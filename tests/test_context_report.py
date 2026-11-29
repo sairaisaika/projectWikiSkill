@@ -63,6 +63,19 @@ class ContextReportTests(unittest.TestCase):
         self.assertIn('新旧效果未测 · 0/1 组可判定', page)
         self.assertIn('工具执行层受阻', page)
 
+    def test_skill_metadata_and_opening_are_independent_of_cli_calls(self):
+        old = {**task('old'), 'called': False, 'skill_description_visible': False, 'skill_opened': True}
+        new = {**task('new'), 'called': False, 'skill_opened': False}
+        result = report.summarize([sample(old, new, condition='catalog-diagnostic')])
+        run = result['runs'][0]
+        self.assertEqual(run['hidden_skill_descriptions'], 1)
+        self.assertEqual([report.show_metric(row['called']) for row in run['funnel']], ['0/1', '0/1'])
+        page = report.render(result)
+        self.assertIn('宿主目录未显示 Skill 描述 · 1 条记录', page)
+        self.assertIn('描述缺失 / 已打开 Skill', page)
+        self.assertIn('描述未测 / 未打开 Skill', page)
+        self.assertIn('首份同题对照 · catalog-diagnostic', page)
+
     def test_fixture_and_maintenance_export_only_counts(self):
         evaluation = {'tiers': {'fixture_reachability': {
             'top1': {'numerator': 5, 'denominator': 6}, 'tasks': [{'query': 'raw prompt'}]}}}

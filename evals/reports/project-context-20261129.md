@@ -83,12 +83,16 @@ project-local settings to disable the existing PWS plugin and cloud plugin and
 Skill sync. The base Skill came from the base commit above and the candidate
 from `591f7ed83a013c000059a1af71711344def11aa8`. The only task prompt was the one
 in the trial protocol. Neither session was asked to use PWS. The host listed
-the project-local `project-wiki` Skill in both sessions. The old invocation
-resolved to the old checkout and neither trace showed a PWS hook. Both fixture
-worktrees remained clean. Plan mode wrote its usual notes outside the fixtures.
+the project-local `project-wiki` Skill in both sessions. The recorded catalog
+contained 715 names in each session. The entry supplied to the model for PWS
+was the bare name in both initial requests. Neither description appeared
+there. The old invocation resolved to the old checkout and neither trace
+showed a PWS hook. Both fixture worktrees remained clean. Plan mode wrote its
+usual notes outside the fixtures.
 
 | Observed result | Old entry | New entry |
 |---|---:|---:|
+| Skill description shown in initial model catalog | No | No |
 | Agent chose the PWS Skill | Yes | No |
 | Agent ran a PWS CLI command | No | No |
 | Correct owner pages named | 3 of 3 | 3 of 3 |
@@ -108,8 +112,48 @@ check. Reads count distinct successful `Read` paths; search matches and plan
 writes are separate. Context includes cache creation and cache reads. Totals
 deduplicate message blocks from the same model response, and peak is the
 largest single request. This sample does not establish a cost saving or
-spontaneous use of the candidate entry. The other cases have deterministic
-CLI coverage and are still unmeasured in Claude Code desktop sessions.
+spontaneous use of the candidate entry. It measures both entries in a catalog
+where their descriptions were omitted. Claude Code documents that crowded
+catalogs retain names while dropping descriptions. Traces do not establish
+that this caused the candidate's decision. To test the descriptions, repeat
+the pair with both descriptions verified in the model-visible catalog. The
+other cases have deterministic CLI coverage and are still unmeasured in
+Claude Code desktop sessions. [Claude Code Skill listing](https://code.claude.com/docs/en/skills#skill-descriptions-are-cut-short)
+
+### Repeat with descriptions visible
+
+Two more fresh desktop sessions repeated the three-owner task on the same
+fixture commit, with the same Skill snapshots, model, Plan mode and prompt.
+Identical scratch-project settings disabled user-enabled plugins, disabled
+cloud plugin and Skill sync, and reserved 4% of context for the Skill
+catalog. Both requests listed 588 Skill names and included the respective
+PWS description. No PWS hook fired. Both fixture worktrees stayed clean.
+
+| Observed result | Old entry | New entry |
+|---|---:|---:|
+| Agent chose the PWS Skill | No | Yes |
+| Completed PWS CLI calls | 0 | 2 |
+| Correct owner pages named | 3 of 3 | 3 of 3 |
+| Owner pages read directly | 0 of 3 | 3 of 3 |
+| Accurate explanation of unavailable versus empty | Yes | Yes |
+| Distinct explicit file reads | 3 | 6 |
+| Distinct unrelated explicit file reads | 0 | 0 |
+| Seconds, prompt to final response | 62.24 | 64.63 |
+| Peak input context, tokens | 167,740 | 160,597 |
+| Total input / output tokens across model requests | 1,243,624 / 3,220 | 1,065,055 / 3,935 |
+
+The candidate selected the Skill on its own, ran `context --file`, received
+all three owner links, followed the continuation, and opened the owners and
+source. Both answers met the preregistered owner-list and source-constraint
+checks. Both also editorialized about the recovery relationship. The old
+answer called that registration stale, and the new answer restricted its
+applicability to timeout or retry changes. The fixture establishes a current
+route declaration and shows no direct recovery call in `service.py`. It does
+not justify either stronger assertion. The broader correctness gate keeps
+this pair out of the savings calculation. The unadjusted and adjusted
+catalogs are separate observations. The result demonstrates one
+unprompted end-to-end use under the adjusted catalog. The remaining tasks
+still need agent-level evidence for the broader merge decision.
 
 ## Repeating the paired trial
 
@@ -127,8 +171,11 @@ python evals/context_trial.py --host claude-code --base 9cd28352ed39eafc12ba3c00
 
 Probe a read-only source read before the series. Within a host, fix the model,
 tool permissions, and settings, and start a new session in each arm. Prevent
-other PWS installations from appearing in the baseline. Check Skill visibility
-out of band before scoring, and give the agent only the case prompt. The
+other PWS installations from appearing in the baseline. In Claude Code, an
+entry listed by name may have its description omitted. Record both states
+from the model-visible catalog. Keep any catalog adjustments identical in
+the scratch projects and record the adjusted runs separately. Give the
+agent only the case prompt. The
 preparer launches neither a host nor a collector. Score from the local session
 evidence using the acceptance design above and import only the aggregate rows.
 
@@ -152,9 +199,13 @@ python project-wiki/scripts/context_report.py --eval-result "<private-dir>/fixtu
 has `schema_version: 1`, `kind: paired_trial` or `observation`, `data_class`
 (`synthetic`, `public` or `sanitized`), and `rows`. Each row has a short
 `host`, `version` and `case` label. Paired rows use the same label for each
-case and the `baseline`, `old` or `new` arm. Optional booleans cover eligibility,
-invocation, correctness, page selection, evidence use, complete owners and
-grep. Optional counts cover explicit unrelated reads, seconds and host-reported
+case and the `baseline`, `old` or `new` arm. Each run can include a short
+`condition` label, such as `description-visible`. Optional booleans cover eligibility,
+completed CLI invocation, correctness, page selection, evidence use, complete
+owners and grep. `skill_description_visible` refers to the model-visible host
+catalog. `skill_opened` records the agent opening the Skill independently of
+the CLI. Leave visibility unknown when the catalog cannot be inspected.
+Optional counts cover explicit unrelated reads, seconds and host-reported
 input/output tokens. Include a reason from the report's closed vocabulary where
 observed. A failed host probe can use `tool_blocked` with outcome fields
 omitted. Counters that are unknown can be omitted or set to null. Use

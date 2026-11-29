@@ -17,7 +17,8 @@ LABEL = re.compile(r'[A-Za-z0-9][A-Za-z0-9._+-]{0,63}')
 HOSTS = {'codex', 'claude-code', 'dsh', 'other'}
 ARMS = {'baseline', 'old', 'new'}
 FLAGS = {'eligible', 'called', 'new_entry', 'correct', 'pages_correct', 'evidence_used',
-         'owners_complete', 'grep', 'pages_applicable', 'evidence_applicable'}
+         'owners_complete', 'grep', 'pages_applicable', 'evidence_applicable',
+         'skill_description_visible', 'skill_opened'}
 COSTS = ('unrelated_files', 'seconds', 'input_tokens', 'output_tokens')
 REASONS = {'entry_not_discovered', 'entry_not_called', 'stale_index', 'ambiguous',
            'unregistered', 'invalid_wiki', 'unresolved_source', 'no_result',
@@ -44,7 +45,7 @@ def read_input(path):
 
 def validate_run(record):
     common = {'schema_version', 'kind', 'data_class', 'rows'}
-    optional = {'model', 'base_revision', 'candidate_digest', 'maintenance', 'date'}
+    optional = {'model', 'condition', 'base_revision', 'candidate_digest', 'maintenance', 'date'}
     if (not isinstance(record, dict) or not common <= record.keys() or
             record.keys() - common - optional or type(record['schema_version']) is not int or
             record['schema_version'] != 1 or record['kind'] not in ('paired_trial', 'observation') or
@@ -55,8 +56,8 @@ def validate_run(record):
         if key in record and (not isinstance(record[key], str) or
                               not re.fullmatch(f'[0-9a-f]{{{length}}}', record[key])):
             raise ValueError('Invalid revision or payload digest')
-    if 'model' in record and not safe_label(record['model']):
-        raise ValueError('Invalid model label')
+    if any(key in record and not safe_label(record[key]) for key in ('model', 'condition')):
+        raise ValueError('Invalid model or condition label')
     if 'date' in record and date.fromisoformat(record['date']).isoformat() != record['date']:
         raise ValueError('Invalid observation date')
     maintenance = record.get('maintenance', {})
@@ -155,10 +156,12 @@ def summarize(records, evaluation=None):
         run = validate_run(record)
         meta = {key: run[key] for key in run if key not in ('rows', 'maintenance')}
         reasons = Counter(row['reason'] for row in run['rows'] if row['reason'] is not None)
+        hidden_descriptions = sum(row['skill_description_visible'] is False for row in run['rows'])
         counters = {key: run.get('maintenance', {}).get(key) for key in MAINTENANCE}
         runs.append({**meta, 'samples': len(run['rows']), 'funnel': funnel(run),
                      'pairs': comparison(run) if run['kind'] == 'paired_trial' else [],
-                     'reasons': dict(reasons), 'maintenance': counters})
+                     'reasons': dict(reasons), 'hidden_skill_descriptions': hidden_descriptions,
+                     'maintenance': counters})
     by_date = {}
     for run in runs:
         if run['kind'] == 'observation' and run.get('date') and run['maintenance']['wiki_revised'] is not None:
@@ -207,15 +210,22 @@ def render(summary):
                    f'新旧效果未测 · 0/{len(pairs)} 组可判定' if pairs else '未提供完整同题对照')
         problem = max(sorted(first['reasons']), key=first['reasons'].get) if first['reasons'] else None
         issue = ('宿主工具受阻' if problem == 'tool_blocked' else problem) if problem else '未提供原因'
+        headline = issue + (f' · {first["reasons"][problem]} 次' if problem else '')
+        if first['hidden_skill_descriptions']:
+            headline = f'宿主目录未显示 Skill 描述 · {first["hidden_skill_descriptions"]} 条记录'
         cards = [('有没有用起来？', f'{first["samples"]} 条记录' + (' · 查看各版本调用' if observed_call else ' · 调用未测')),
                  ('有没有帮上忙？', benefit),
-                 ('现在该修哪儿？', issue + (f' · {first["reasons"][problem]} 次' if problem else ''))]
+                 ('现在该修哪儿？', headline)]
         scope = '首份同题对照' if first['kind'] == 'paired_trial' else '首份日常观察'
+        if first.get('condition'):
+            scope += ' · ' + first['condition']
         pieces.append(f'<p>{scope}</p><div class="cards">' + ''.join(
             f'<article><h2>{title}</h2><p>{escape(value)}</p></article>' for title, value in cards) + '</div>')
     for run in summary['runs']:
         name = ('同题对照' if run['kind'] == 'paired_trial' else '日常观察') + ' · ' + {
             'synthetic': '合成', 'public': '公开', 'sanitized': '脱敏'}[run['data_class']]
+        if run.get('condition'):
+            name += ' · ' + run['condition']
         pieces.append(f'<section><h2>{escape(name)}</h2><p>{run["samples"]} 条样本记录</p>')
         pieces.append('<h3>有没有用起来？</h3>')
         stages = ('eligible', 'called', 'pages_correct', 'evidence_used')
@@ -233,6 +243,13 @@ def render(summary):
             def outcome(row, key):
                 value = row.get(key)
                 return '—' if value is None else '通过' if value else '失败'
+
+            def skill(row):
+                visible, opened = row.get('skill_description_visible'), row.get('skill_opened')
+                description = '描述可见' if visible is True else '描述缺失' if visible is False else '描述未测'
+                opened_label = '已打开 Skill' if opened is True else '未打开 Skill' if opened is False else '打开未测'
+                return f'{description} / {opened_label}'
+
             values = []
             old_cases, new_cases = [], []
             for pair in run['pairs']:
@@ -252,6 +269,11 @@ def render(summary):
                                  '多用输入 token', '多用输出 token'), values))
             pieces.append(details('同题结果、grep 与计算依据', {'口径': '仅在旧版和新版均正确时计算新减旧；空值表示缺数据或不适用。',
                                                                 '样本': run['pairs']}))
+            if any(row[key] is not None for pair in run['pairs'] for row in pair['arms'].values()
+                   for key in ('skill_description_visible', 'skill_opened')):
+                pieces.append(table(('宿主', '任务', '旧入口 Skill', '新入口 Skill'),
+                                    [(pair['host'], pair['case'], skill(pair['arms'].get('old', {})),
+                                      skill(pair['arms'].get('new', {}))) for pair in run['pairs']]))
         else:
             pieces.append('<p>本组没有同题对照。</p>')
         pieces.append('<h3>现在该修哪儿？</h3>')
@@ -259,6 +281,8 @@ def render(summary):
                       else '<p>未提供原因记录。</p>')
         if 'tool_blocked' in run['reasons']:
             pieces.append('<p>工具执行层受阻。先用同一权限配置验证一个只读文件探针，再重跑同题对照。</p>')
+        if run['hidden_skill_descriptions']:
+            pieces.append('<p>宿主目录未显示 Skill 描述。对照可以描述当时的使用情况，验证描述的作用需要在两组都确认描述可见。</p>')
         names = ('Wiki 新增', 'Wiki 正文修订', '生成索引修订', '积压过时页', 'PR 修订轮次')
         pieces.append(table(('维护读数', '次数'), [(name, run['maintenance'][key] if run['maintenance'][key] is not None
                                                    else '未测') for key, name in zip(MAINTENANCE, names)]))

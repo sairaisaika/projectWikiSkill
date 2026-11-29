@@ -292,8 +292,8 @@
           "path": "project-wiki/scripts/context_report.py",
           "symbol": "summarize",
           "reason": "Opt-in local aggregation of paired runs, observations and existing eval counts",
-          "line": 152,
-          "sha256": "1e3d879221082bc555663504e0461693908eba33bcad55c052c739ba692c7f67"
+          "line": 153,
+          "sha256": "8616b31df1ae40a564dbea4cb5d3151fbff46facfc4130a75a851294d85cbd7a"
         }
       ]
     },
