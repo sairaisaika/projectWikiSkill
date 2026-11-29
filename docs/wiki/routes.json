@@ -131,7 +131,7 @@
         "errors": [
           "{\"valid\": false, \"error\": ...} with exit 1",
           "check exits 1 when audit is not ready or the index is stale",
-            "find/status exit 1 with reason invalid_wiki|stale_index|unknown|ambiguous|unresolved_source and 2 with reason no_wiki; eval exits 1 when the self-test fails or the opt-in ledger has any defect"
+          "find/status exit 1 with reason invalid_wiki|stale_index|unknown|ambiguous|unresolved_source and 2 with reason no_wiki; eval exits 1 when the self-test fails or the opt-in ledger has any defect"
         ],
         "compatibility": "Schema 1 stays query/audit-only legacy gap analysis; build and check require schema 2. Field additions must keep existing manifests valid.",
         "failure_modes": {
@@ -259,7 +259,10 @@
         "文件级上下文前置",
         "prepare",
         "workflow.py prepare",
-        "文件级上下文"
+        "文件级上下文",
+        "native-router.json",
+        "native router declaration",
+        "原生路由声明"
       ],
       "sources": [
         {
@@ -312,6 +315,13 @@
           "reason": "One native capture with file owners, saved page views and explicit existing-change observation"
         },
         {
+          "id": "declared-router",
+          "role": "implementation",
+          "path": "project-wiki/scripts/workflow.py",
+          "reason": "Committed native router prefix and runtime inputs used when --native-argv is omitted; adds itself as a runtime input",
+          "symbol": "declared_native_router"
+        },
+        {
           "id": "prepare-reuse",
           "role": "implementation",
           "path": "project-wiki/scripts/workflow.py",
@@ -327,7 +337,7 @@
       ],
       "interface": {
         "inputs": [
-          "--root, --query, --native-argv JSON, --runtime-input (repeatable), --files groups (accumulate)",
+          "--root, --query, --native-argv JSON, --runtime-input (repeatable), --files groups (accumulate); prepare/capture may omit --native-argv when the checkout commits .project-wiki/native-router.json ({argv, runtime_inputs, optional note}); extra --runtime-input values are added",
           "optional --wiki-root, --peer ALIAS=CHECKOUT, --native-source-context, --preserve-artifact",
           "prepare accepts no --files (query-only capture: cards/omissions, file owners unknown); optional --observed-revision LABEL=REV is caller data, not live verification",
           "Existing prepare output may be reused only for an identical current declared request; native execution and capture-time rewriting are skipped on a valid hit."
@@ -369,6 +379,17 @@
           ]
         },
         {
+          "id": "declared-router-grants-nothing",
+          "statement": "A committed native router declaration only supplies argv and runtime inputs: it never grants execution, is never read from wiki text, and is itself a runtime input so editing it makes saved captures stale; explicit --native-argv wins.",
+          "source_ids": [
+            "declared-router",
+            "cli"
+          ],
+          "tests": [
+            "tests/test_native_router_declaration.py"
+          ]
+        },
+        {
           "id": "stable-inputs",
           "statement": "A capture is rejected when wiki/runtime inputs, peers or preserved artifacts change during the native run.",
           "source_ids": [
@@ -398,7 +419,8 @@
         "tests/test_workflow.py",
         "tests/test_readonly_baseline.py",
         "tests/test_context_reading.py",
-        "tests/test_reading_flow.py"
+        "tests/test_reading_flow.py",
+        "tests/test_native_router_declaration.py"
       ],
       "checks": [
         {
@@ -423,7 +445,7 @@
         ]
       },
       "kind": "interface",
-      "reviewed_at": "2026-11-06"
+      "reviewed_at": "2026-11-29"
     },
     {
       "id": "workflow-delegate",

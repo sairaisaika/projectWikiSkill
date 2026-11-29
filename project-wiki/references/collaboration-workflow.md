@@ -45,6 +45,34 @@ inputs. The helper does not infer executable argv from Wiki prose. Missing helpe
 `routes.json` is a format/adoption result (exit2), not evidence that a native Wiki
 is broken and not a request to create a second manifest.
 
+### Declare the reviewed prefix once
+
+When the project mandates its own router (for example its agent instructions say
+"run the native task command first"), retyping the JSON prefix and runtime inputs on
+every task makes this path more expensive than the native command, so workers fall
+back to it and lose the file-first ordering. The project can instead commit the
+reviewed prefix once as `.project-wiki/native-router.json`:
+
+```json
+{"argv": ["npx", "tsx", "scripts/native_task.ts"], "runtime_inputs": ["scripts/native_task.ts"], "note": "who reviewed it and when"}
+```
+
+Then `prepare` and `capture` may omit `--native-argv`:
+
+```sh
+python <skill>/scripts/workflow.py prepare --root <checkout> --query "user task" \
+  --files src/editor.ts --allow-native-execution --output <new-private-context.json>
+```
+
+The declaration is a repository file reviewed like code, not Wiki text, and it
+grants nothing: `--allow-native-execution` is still required, an explicit
+`--native-argv` still wins, and extra `--runtime-input` values are added. The
+declaration is itself recorded as a runtime input, so editing it makes saved
+captures stale. Only `argv`, `runtime_inputs` and `note` are accepted; anything
+else, an empty list or a path outside the checkout is refused. `capture-return`
+still takes the original argv explicitly. Point the project's own entry
+instructions at this short command, so the cheaper path is also the file-first one.
+
 For capture page/history views and `update-state`, `--path feature.md` and
 `--path docs/wiki/feature.md` select the same saved page when `docs/wiki` is the
 configured Wiki root. Only exact saved keys are resolved; unknown, escaping or
