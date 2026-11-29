@@ -198,7 +198,10 @@ def show_metric(value):
         return '不适用'
     if value['state'] == 'count_only':
         return f'{value["yes"]} 次 · 分母未知'
-    return f'{value["yes"]}/{value["observed"]}'
+    ratio = f'{value["yes"]}/{value["observed"]}'
+    if value['missing']:
+        return f'{ratio} 已观察 · 覆盖 {value["observed"]}/{value["scope"]} · {value["missing"]} 未测'
+    return ratio
 
 
 def details(label, value):
@@ -212,48 +215,52 @@ def table(headers, rows):
     return f'<div class="table"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>'
 
 
+def run_title(run):
+    kind = '同题对照' if run['kind'] == 'paired_trial' else '日常观察'
+    data = {'synthetic': '合成', 'public': '公开', 'sanitized': '脱敏'}[run['data_class']]
+    hosts = ' / '.join(sorted({row['host'] for row in run['funnel']}))
+    return ' · '.join(filter(None, (kind, data, run.get('condition'), hosts)))
+
+
+def overview_cards(run):
+    observed_calls = [row for row in run['funnel'] if row['called']['state'] != 'unmeasured']
+    usage = ' · 调用未测'
+    if 0 < len(observed_calls) <= 3:
+        usage = ' · ' + ' · '.join(
+            f'{ARM_LABELS.get(row["arm"], row["host"])} {show_metric(row["called"])}' for row in observed_calls)
+    elif observed_calls:
+        usage = ' · 查看各版本调用'
+    pairs = [pair['arms'] for pair in run['pairs'] if {'old', 'new'} <= pair['arms'].keys()]
+    evaluated = [pair for pair in pairs if all(pair[arm]['correct'] is not None for arm in ('old', 'new'))]
+    if evaluated:
+        observed = len(evaluated)
+        matched = sum(pair['old']['correct'] and pair['new']['correct'] for pair in evaluated)
+        old_correct = sum(pair['old']['correct'] for pair in evaluated)
+        new_correct = sum(pair['new']['correct'] for pair in evaluated)
+        benefit = (f'旧入口答对 {old_correct}/{observed} · 新入口答对 {new_correct}/{observed} · '
+                   f'双方都答对 {matched}/{observed} · {observed}/{len(pairs)} 组可判定')
+    else:
+        benefit = f'新旧效果未测 · 0/{len(pairs)} 组可判定' if pairs else '未提供完整同题对照'
+    problem = max(sorted(run['reasons']), key=run['reasons'].get) if run['reasons'] else None
+    headline = REASON_LABELS.get(problem, '未提供原因') + (f' · {run["reasons"][problem]} 次' if problem else '')
+    if run['hidden_skill_descriptions']:
+        headline = f'宿主目录未显示 Skill 描述 · {run["hidden_skill_descriptions"]} 条记录'
+    cards = [('有没有用起来？', f'{run["samples"]} 条记录' + usage),
+             ('有没有帮上忙？', benefit),
+             ('现在该修哪儿？', headline)]
+    return f'<h3>{escape(run_title(run))}</h3><div class="cards">' + ''.join(
+        f'<article><h4>{title}</h4><p>{escape(value)}</p></article>' for title, value in cards) + '</div>'
+
+
 def render(summary):
     pieces = ['<p>仅显示显式导入的本地记录。未测表示没有可核验的数值，0 表示已观察到零次。</p>']
-    if not summary['runs']:
-        pieces.append('<section><h2>暂无试跑或日常观察</h2><p>导入本地聚合记录后查看使用、对照和待修问题。</p></section>')
+    if summary['runs']:
+        pieces.append('<section id="overview"><h2>各范围概览</h2>' + ''.join(
+            overview_cards(run) for run in sorted(summary['runs'], key=run_title)) + '</section>')
     else:
-        first = next((run for run in summary['runs'] if run['kind'] == 'paired_trial'), summary['runs'][0])
-        observed_calls = [row for row in first['funnel'] if row['called']['state'] != 'unmeasured']
-        usage = ' · 调用未测'
-        if 0 < len(observed_calls) <= 3:
-            usage = ' · ' + ' · '.join(
-                f'{ARM_LABELS.get(row["arm"], row["host"])} {show_metric(row["called"])}' for row in observed_calls)
-        elif observed_calls:
-            usage = ' · 查看各版本调用'
-        pairs = [pair['arms'] for pair in first['pairs'] if {'old', 'new'} <= pair['arms'].keys()]
-        evaluated = [pair for pair in pairs if all(pair[arm]['correct'] is not None for arm in ('old', 'new'))]
-        matched = sum(pair['old']['correct'] and pair['new']['correct'] for pair in evaluated)
-        if evaluated:
-            old_correct = sum(pair['old']['correct'] for pair in evaluated)
-            new_correct = sum(pair['new']['correct'] for pair in evaluated)
-            benefit = (f'旧入口答对 {old_correct}/{len(evaluated)} · 新入口答对 {new_correct}/{len(evaluated)} · '
-                       f'双方都答对 {matched}/{len(evaluated)} · {len(evaluated)}/{len(pairs)} 组可判定')
-        else:
-            benefit = f'新旧效果未测 · 0/{len(pairs)} 组可判定' if pairs else '未提供完整同题对照'
-        problem = max(sorted(first['reasons']), key=first['reasons'].get) if first['reasons'] else None
-        issue = REASON_LABELS.get(problem, '未提供原因')
-        headline = issue + (f' · {first["reasons"][problem]} 次' if problem else '')
-        if first['hidden_skill_descriptions']:
-            headline = f'宿主目录未显示 Skill 描述 · {first["hidden_skill_descriptions"]} 条记录'
-        cards = [('有没有用起来？', f'{first["samples"]} 条记录' + usage),
-                 ('有没有帮上忙？', benefit),
-                 ('现在该修哪儿？', headline)]
-        scope = '首份同题对照' if first['kind'] == 'paired_trial' else '首份日常观察'
-        if first.get('condition'):
-            scope += ' · ' + first['condition']
-        pieces.append(f'<p>{escape(scope)}</p><div class="cards">' + ''.join(
-            f'<article><h2>{title}</h2><p>{escape(value)}</p></article>' for title, value in cards) + '</div>')
+        pieces.append('<section><h2>暂无试跑或日常观察</h2><p>导入本地聚合记录后查看使用、对照和待修问题。</p></section>')
     for run in summary['runs']:
-        name = ('同题对照' if run['kind'] == 'paired_trial' else '日常观察') + ' · ' + {
-            'synthetic': '合成', 'public': '公开', 'sanitized': '脱敏'}[run['data_class']]
-        if run.get('condition'):
-            name += ' · ' + run['condition']
-        pieces.append(f'<section><h2>{escape(name)}</h2><p>{run["samples"]} 条样本记录</p>')
+        pieces.append(f'<section><h2>{escape(run_title(run))}</h2><p>{run["samples"]} 条样本记录</p>')
         pieces.append('<h3>有没有用起来？</h3>')
         stages = ('eligible', 'called', 'pages_correct', 'evidence_used')
         if run['funnel']:
@@ -264,7 +271,7 @@ def render(summary):
         else:
             pieces.append('<p>未测</p>')
         pieces.append(details('计算依据、样本与版本', {'运行': {key: run[key] for key in run if key not in ('funnel', 'pairs', 'reasons', 'maintenance')},
-                             '口径': '分母为上一步通过且本步有观测的任务。缺任务分母时只计次数。',
+                             '口径': '比值分母为上一步通过且本步有观测的任务。覆盖数以本步适用范围为分母。缺任务分母时只计次数。',
                              '漏斗': run['funnel']}))
         pieces.append('<h3>有没有帮上忙？</h3>')
         if run['pairs']:
@@ -335,7 +342,7 @@ def render(summary):
 main{max-width:70rem;margin:auto;padding:3rem clamp(1rem,4vw,3rem)}h1{font-size:clamp(2rem,5vw,3.4rem);margin:0;letter-spacing:-.04em}
 h2{margin-top:0}p{color:var(--muted)}section{background:#fffdf8;border:1px solid var(--line);border-radius:1rem;margin:1.5rem 0;padding:1.5rem}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:.75rem}.cards article{background:#e8eee4;border-radius:.75rem;padding:1rem}
-.cards h2{font-size:1rem}.cards p{margin-bottom:0;font-weight:650;color:var(--ink)}
+.cards h4{margin:0;font-size:1rem}.cards p{margin-bottom:0;font-weight:650;color:var(--ink)}
 .table,pre{overflow:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 td,th{text-align:left;padding:.65rem .8rem;border-bottom:1px solid var(--line)}th{background:#e8eee4}
 details{margin:.8rem 0}summary{cursor:pointer;color:#1a654e}pre{padding:.8rem;background:#f2f5ef;font-size:.85rem}

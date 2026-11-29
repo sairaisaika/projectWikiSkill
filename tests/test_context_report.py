@@ -72,6 +72,45 @@ class ContextReportTests(unittest.TestCase):
         self.assertIn('PWS 版本', page)
         self.assertIn('旧入口答对 1/1 · 新入口答对 0/1 · 双方都答对 0/1', page)
 
+    def test_home_shows_both_paired_scopes_regardless_of_import_order(self):
+        cases = range(5)
+        blocked = sample(*[
+            {**task(arm), 'case': f'task-{case}', 'called': None, 'correct': None, 'reason': 'tool_blocked'}
+            for case in cases for arm in ('old', 'new')
+        ])
+        scored = sample(*[
+            {**task(arm), 'host': 'claude-code', 'case': f'task-{case}',
+             'called': False if arm == 'old' else True if case == 0 else None}
+            for case in cases for arm in ('old', 'new')
+        ], condition='description-visible')
+        fixture = {'tiers': {'fixture_reachability': {'top1': {'numerator': 5, 'denominator': 5}}}}
+        home_sections = []
+        for records in ((blocked, scored), (scored, blocked)):
+            summary = report.summarize(records, fixture)
+            page = report.render(summary)
+            home = page.split('<section id="overview">', 1)[1].split('</section>', 1)[0]
+            home_sections.append(home)
+            self.assertIn('同题对照 · 合成 · codex', home)
+            self.assertIn('同题对照 · 合成 · description-visible · claude-code', home)
+            self.assertIn('调用未测', home)
+            self.assertIn('新旧效果未测 · 0/5 组可判定', home)
+            self.assertIn('双方都答对 5/5', home)
+            self.assertIn('旧入口 0/5', home)
+            coverage = '1/1 已观察 · 覆盖 1/5 · 4 未测'
+            self.assertIn('新入口 ' + coverage, home)
+            self.assertIn(f'<td>{coverage}</td>', page)
+            self.assertEqual(summary['fixture']['top1'], {'numerator': 5, 'denominator': 5})
+        self.assertEqual(*home_sections)
+
+    def test_downstream_funnel_shows_coverage_beside_an_observed_zero(self):
+        rows = [
+            {**task('new'), 'case': f'task-{case}', 'pages_correct': False if case == 0 else None}
+            for case in range(5)
+        ]
+        rows.append({**task('new'), 'case': 'refusal', 'pages_applicable': False})
+        page = report.render(report.summarize([sample(*rows)]))
+        self.assertIn('<td>0/1 已观察 · 覆盖 1/5 · 4 未测</td><td>未测</td>', page)
+
     def test_observation_distinguishes_a_correct_refusal_from_an_error(self):
         row = {'host': 'claude-code', 'version': 'revision', 'case': 'unowned',
                'eligible': True, 'called': True, 'correct': True, 'reason': 'unregistered'}
@@ -91,7 +130,7 @@ class ContextReportTests(unittest.TestCase):
         self.assertIn('宿主目录未显示 Skill 描述 · 1 条记录', page)
         self.assertIn('描述缺失 / 已打开 Skill', page)
         self.assertIn('描述未测 / 未打开 Skill', page)
-        self.assertIn('首份同题对照 · catalog-diagnostic', page)
+        self.assertIn('同题对照 · 合成 · catalog-diagnostic · codex', page)
 
     def test_fixture_and_maintenance_export_only_counts(self):
         evaluation = {'tiers': {'fixture_reachability': {
