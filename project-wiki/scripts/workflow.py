@@ -66,13 +66,32 @@ def declared_native_router(root: Path) -> tuple[list[str], list[str]]:
     through it goes stale when the declaration changes. It grants no execution: callers still pass
     --allow-native-execution, and Wiki text is still never read as a command."""
     root = Path(root).resolve()
+    literal = root / NATIVE_ROUTER_DECLARATION
     path = within(root, NATIVE_ROUTER_DECLARATION)
-    if not path.is_file():
-        raise ValueError(f'Pass --native-argv and --runtime-input, or commit a reviewed {NATIVE_ROUTER_DECLARATION} '
-                         'holding "argv" (program prefix) and "runtime_inputs"')
-    if path.stat().st_size > MAX_NATIVE_ROUTER_DECLARATION:
-        raise ValueError(f'{NATIVE_ROUTER_DECLARATION} exceeds 64 KiB')
-    value = json.loads(path.read_text(encoding='utf-8-sig'))
+    hint = (f'Pass --native-argv and --runtime-input, or commit a reviewed {NATIVE_ROUTER_DECLARATION} '
+            'holding "argv" (program prefix) and "runtime_inputs"')
+    if path != literal or literal.is_symlink() or literal.parent.is_symlink():
+        raise ValueError(f'{NATIVE_ROUTER_DECLARATION} must be a regular project file')
+    try:
+        revision = head(root)
+        record = git(root, 'ls-tree', '-l', '-z', revision, '--', NATIVE_ROUTER_DECLARATION)
+        if not record or not path.is_file():
+            raise ValueError(hint)
+        fields, _, name = record.rstrip(b'\0').partition(b'\t')
+        mode, kind, blob, size = fields.split()
+        if name.decode('utf-8') != NATIVE_ROUTER_DECLARATION or kind != b'blob' or mode not in (b'100644', b'100755'):
+            raise ValueError(f'{NATIVE_ROUTER_DECLARATION} must be a regular file committed in HEAD')
+        if int(size) > MAX_NATIVE_ROUTER_DECLARATION:
+            raise ValueError(f'{NATIVE_ROUTER_DECLARATION} exceeds 64 KiB')
+        committed = git(root, 'cat-file', 'blob', blob.decode('ascii'))
+    except (subprocess.SubprocessError, OSError) as exc:
+        raise ValueError(hint) from exc
+    with path.open('rb') as stream:
+        current = stream.read(MAX_NATIVE_ROUTER_DECLARATION + 1)
+    # Allow Git's line-ending conversion on Windows; read the committed bytes only.
+    if current.replace(b'\r\n', b'\n') != committed.replace(b'\r\n', b'\n'):
+        raise ValueError(f'{NATIVE_ROUTER_DECLARATION} differs from HEAD; commit or restore it before using the default')
+    value = json.loads(committed.decode('utf-8-sig'))
     if not isinstance(value, dict) or set(value) - {'argv', 'runtime_inputs', 'note'}:
         raise ValueError(f'{NATIVE_ROUTER_DECLARATION} must be an object with only "argv", "runtime_inputs" and "note"')
     argv, inputs = value.get('argv'), value.get('runtime_inputs')

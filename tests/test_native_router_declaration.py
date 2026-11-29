@@ -22,6 +22,10 @@ class NativeRouterDeclarationTests(unittest.TestCase):
         path.parent.mkdir(exist_ok=True)
         path.write_text(value if isinstance(value, str) else json.dumps(value), encoding='utf-8')
 
+    def commit_declaration(self):
+        self.git('add', DECLARATION)
+        self.git('commit', '-m', 'Review router declaration')
+
     def run_prepare(self, *extra, out='context.json'):
         args = [sys.executable, SCRIPT, 'prepare', '--root', str(self.root), '--query', 'editor',
                 '--files', 'src/editor.py', *extra, '--output', str(Path(self.tmp.name) / out)]
@@ -29,6 +33,7 @@ class NativeRouterDeclarationTests(unittest.TestCase):
 
     def test_short_prepare_uses_declared_prefix_and_tracks_the_declaration(self):
         self.declare({'argv': [sys.executable, 'native.py'], 'runtime_inputs': ['native.py'], 'note': 'reviewed'})
+        self.commit_declaration()
         cp = self.run_prepare('--allow-native-execution')
         self.assertEqual(cp.returncode, 0, cp.stdout + cp.stderr)
         self.assertIn(f'NATIVE PREFIX: {DECLARATION}', cp.stdout)
@@ -46,9 +51,10 @@ class NativeRouterDeclarationTests(unittest.TestCase):
 
     def test_declaration_grants_no_execution(self):
         self.declare({'argv': [sys.executable, 'native.py'], 'runtime_inputs': ['native.py']})
+        self.commit_declaration()
+        program, runtime = wf.declared_native_router(self.root)
         with patch.object(wf.subprocess, 'run', side_effect=AssertionError('native ran')):
             with self.assertRaisesRegex(ValueError, 'opt-in'):
-                program, runtime = wf.declared_native_router(self.root)
                 wf.prepare(self.root, 'editor', ['src/editor.py'], program, runtime)
         cp = self.run_prepare()
         self.assertNotEqual(cp.returncode, 0)
@@ -66,6 +72,16 @@ class NativeRouterDeclarationTests(unittest.TestCase):
         self.assertEqual(cp.returncode, 0, cp.stdout + cp.stderr)
         self.assertNotIn('NATIVE PREFIX', cp.stdout)
 
+    def test_default_requires_committed_unchanged_declaration(self):
+        self.declare({'argv': [sys.executable, 'native.py'], 'runtime_inputs': ['native.py']})
+        with self.assertRaisesRegex(ValueError, 'commit a reviewed'):
+            wf.declared_native_router(self.root)
+        self.commit_declaration()
+        self.assertEqual(wf.declared_native_router(self.root)[0], [sys.executable, 'native.py'])
+        self.declare({'argv': [sys.executable, 'native.py'], 'runtime_inputs': ['native.py'], 'note': 'local edit'})
+        with self.assertRaisesRegex(ValueError, 'differs from HEAD'):
+            wf.declared_native_router(self.root)
+
     def test_malformed_declarations_fail_closed(self):
         for value in ['{broken', [], {'argv': [], 'runtime_inputs': ['native.py']},
                       {'argv': [sys.executable], 'runtime_inputs': []},
@@ -74,6 +90,7 @@ class NativeRouterDeclarationTests(unittest.TestCase):
                       {'argv': [sys.executable], 'runtime_inputs': ['native.py'], 'command': 'rm -rf /'}]:
             with self.subTest(value=value):
                 self.declare(value)
+                self.commit_declaration()
                 with self.assertRaises(ValueError):
                     wf.declared_native_router(self.root)
 
