@@ -33,6 +33,23 @@ The version identity is [`plugin.json`](plugin.json). What is verified for each 
 
 ## 使用
 
+### 先拿项目上下文 / Get project context
+
+在项目根目录运行。Claude Code、Codex、dsh 和终端使用同一个 Skill 脚本。
+Run from the project root and use the installed Skill's script path.
+
+```sh
+python "<skill-dir>/scripts/wiki.py" context "What governs this interface change?"
+python "<skill-dir>/scripts/wiki.py" context --file src/service.py
+```
+
+可重复传入 `--file`。打开 `NEXT READ` 指向的页面，按 `NEXT PART` 读完超出首屏的
+责任页和证据。过时、歧义和未登记会明确返回。项目仅有自己的原生 Wiki 接口时，
+沿该项目的原生入口继续。[上下文契约 / Context contract](docs/wiki/architecture.md#read-only-project-context)
+
+[本地观察台](evals/reports/project-context-20261129.md#local-report)可将显式提供的试跑记录
+生成离线 HTML 和 JSON。
+
 ### 在 Claude Code 安装插件
 
 在终端运行：

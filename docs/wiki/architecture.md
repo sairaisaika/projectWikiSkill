@@ -119,6 +119,27 @@ check in an owned isolated checkout, not a concurrent-writer lease. No backgroun
 updater, new registry or task gate is introduced. Regression and adoption evidence:
 [reading-flow report](../../evals/reports/reading-flow-20261107.md).
 
+### Read-only project context
+
+`wiki.py context TASK` selects a unique leading route using the same ranking as
+`find`. `context --file PATH` can be repeated and reports every route that
+declares the exact path in its sources, Wiki references, tests, or diagrams.
+File overlaps are declared co-owners. Ranked task ties list all candidates
+without selecting an owner. A mixed registered/unregistered request exits 1
+and retains the known owners. Missing helper manifests retain the native
+adoption guidance and exit 2.
+
+The live projection requires a ready audit and current index. It supplies next
+pages, rule IDs linked to source IDs, resolved lines, and content hashes. Planned
+and proposed rules are labelled. Verify prose at the cited page and source.
+Text uses the existing 4,000-byte / 40-line continuation. Each part checks
+freshness and the rendered-content identity. The command reads live inputs and
+has no native execution, saved-packet or write path.
+
+Claude Code and Codex discover the same Skill entry; dsh can call the same CLI.
+Native `prepare` still requires explicit authorization. See the
+[paired context trial](../../evals/reports/project-context-20261129.md).
+
 ## workflow-capture
 
 `workflow.py capture` turns one native task-context report into a `native-wiki-capture`.

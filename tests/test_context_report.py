@@ -1,0 +1,80 @@
+"""Validate the local observer's denominators, pairing and export boundaries."""
+import importlib.util
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+REPO = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location('pws_context_report', REPO / 'project-wiki/scripts/context_report.py')
+report = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(report)
+
+
+def sample(*rows, kind='paired_trial', **metadata):
+    return {'schema_version': 1, 'kind': kind, 'data_class': 'synthetic', 'rows': list(rows), **metadata}
+
+
+def task(arm, **extra):
+    return {'host': 'codex', 'version': arm, 'case': 'owner', 'arm': arm,
+            'eligible': True, 'called': True, 'correct': True, **extra}
+
+
+class ContextReportTests(unittest.TestCase):
+    def test_pairs_use_only_jointly_correct_comparable_costs(self):
+        old = task('old', pages_correct=True, evidence_used=True, seconds=12, input_tokens=900,
+                   unrelated_files=2, owners_complete=True)
+        new = task('new', pages_correct=True, evidence_used=True, seconds=9, input_tokens=800,
+                   unrelated_files=0, owners_complete=True)
+        run = report.summarize([sample(old, new)])['runs'][0]
+        self.assertEqual(run['pairs'][0]['new_minus_old'],
+                         {'seconds': -3, 'input_tokens': -100, 'output_tokens': None, 'unrelated_files': -2})
+        self.assertEqual(run['funnel'][0]['evidence_used']['observed'], 1)
+        broken = report.summarize([sample(old, {**new, 'correct': False})])['runs'][0]
+        self.assertTrue(all(value is None for value in broken['pairs'][0]['new_minus_old'].values()))
+        incomplete = report.summarize([sample(old)])['runs'][0]
+        self.assertNotIn('new', incomplete['pairs'][0]['arms'])
+
+    def test_missing_unknown_and_observed_zero_are_distinct(self):
+        logged = {'host': 'dsh', 'version': 'candidate', 'case': 'log-only', 'called': True}
+        plain = {**logged, 'case': 'task', 'eligible': True, 'called': False}
+        controls = {**logged, 'host': 'codex', 'case': 'control', 'eligible': True, 'pages_applicable': False}
+        results = report.summarize([sample(logged, kind='observation'),
+                                    sample(plain, controls, kind='observation')])
+        first, second = [row['funnel'] for row in results['runs']]
+        self.assertEqual(report.show_metric(first[0]['called']), '1 次 · 分母未知')
+        self.assertEqual(report.show_metric(first[0]['eligible']), '未测')
+        self.assertEqual(report.show_metric(second[0]['pages_correct']), '不适用')
+        self.assertEqual(report.show_metric(second[1]['called']), '0/1')
+
+    def test_empty_report_and_invalid_records(self):
+        empty = report.summarize([])
+        self.assertIn('暂无试跑或日常观察', report.render(empty))
+        self.assertNotIn('<script', report.render(empty))
+        for invalid in (task('new', prompt='raw'), task('new', seconds=float('inf')),
+                        task('new', input_tokens=True), {**task('new'), 'case': '/absolute/path'}):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                report.summarize([sample(invalid)])
+
+    def test_fixture_and_maintenance_export_only_counts(self):
+        evaluation = {'tiers': {'fixture_reachability': {
+            'top1': {'numerator': 5, 'denominator': 6}, 'tasks': [{'query': 'raw prompt'}]}}}
+        today = sample(kind='observation', date='2026-11-29', maintenance={'wiki_revised': 0, 'generated_index': 4})
+        yesterday = sample(kind='observation', date='2026-11-28', maintenance={'wiki_revised': 2})
+        result = report.summarize([today, yesterday], evaluation)
+        self.assertEqual(result['fixture'], {'top1': {'numerator': 5, 'denominator': 6}})
+        self.assertEqual(result['runs'][0]['maintenance']['wiki_revised'], 0)
+        self.assertEqual([row['wiki_revised'] for row in result['maintenance_trend']], [2, 0])
+        self.assertEqual(report.summarize([today])['maintenance_trend'], [])
+        self.assertNotIn('raw prompt', report.render(result))
+
+    def test_cli_creates_offline_outputs_outside_project_only(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project = root / 'project'
+            project.mkdir()
+            self.assertEqual(report.main(['--root', str(project), '--output', str(project / 'report')]), 1)
+            output = root / 'report'
+            self.assertEqual(report.main(['--root', str(project), '--output', str(output)]), 0)
+            self.assertEqual(json.loads((output / 'summary.json').read_text(encoding='utf-8'))['runs'], [])
+            self.assertNotIn(str(root), (output / 'index.html').read_text(encoding='utf-8'))

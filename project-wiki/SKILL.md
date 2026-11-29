@@ -1,12 +1,29 @@
 ---
 name: project-wiki
-description: Build, audit, and maintain source-backed engineering wikis that route project questions to exact interfaces, rules, impacts, checks, and implementation plans. Use for wiki creation, project orientation, engineering knowledge handoffs, documentation drift, project disk growth/resource inventory, or evaluating whether a wiki can replace exploratory code search.
+description: Find project context before broad search or edits. Use when a task asks which Wiki pages, current rules, or source evidence govern a feature, an unfamiliar project change, or proposed files. Also build, audit, and maintain source-backed engineering wikis, handoffs, and resource inventories.
 ---
 
 # Project Wiki
 
 Make the wiki cheaper to use than guessing filenames. Optimize **time to a correct,
 actionable location** for a task, and a correct system model for orientation, not page count, diagram count, or an impressive aggregate score.
+
+## Get project context
+
+For unfamiliar engineering work with a project Wiki, start with the read-only
+`context` command from this skill directory before broad search. Supply exact
+proposed file paths when known, or one focused task otherwise.
+
+```sh
+python "<skill-dir>/scripts/wiki.py" context --file src/service.py
+python "<skill-dir>/scripts/wiki.py" context "What governs the article source failure contract?"
+```
+
+Open the `NEXT READ` page or section and the cited source before relying on a rule.
+For several declared owners, follow every continuation to see their evidence.
+Treat `stale_index`, `ambiguous`, and `unregistered` as unresolved. For a project with
+only its own native Wiki interface, read the project's entry and use its approved
+workflow. The context command neither runs a native router nor opens a saved packet.
 
 ## Keep the entry proportional
 

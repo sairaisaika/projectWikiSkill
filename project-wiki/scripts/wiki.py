@@ -14,6 +14,7 @@ import json
 import math
 from pathlib import Path, PureWindowsPath
 import re
+import runpy
 import sys
 
 
@@ -23,6 +24,10 @@ class MissingManifest(ValueError):
 
 class Invalid(ValueError):
     """An actionable manifest, path or source error."""
+
+
+class SourceUnavailable(Invalid):
+    """A declared source could not be resolved or read."""
 
 
 ROLES = {'declaration', 'implementation', 'caller', 'consumer', 'contract'}
@@ -165,18 +170,25 @@ def resolve_source(root, entry):
         raise Invalid('Source record must be an object')
     path = local(root, entry.get('path'))
     if not path.is_file():
-        raise Invalid(f'Missing source: {entry.get("path")}')
-    content = path.read_text(encoding='utf-8-sig')  # universal newlines
+        raise SourceUnavailable(f'Missing source: {entry.get("path")}')
+    try:
+        content = path.read_text(encoding='utf-8-sig')  # universal newlines
+    except (OSError, UnicodeError) as error:
+        raise SourceUnavailable(f'Cannot read declared UTF-8 source: {entry["path"]}') from error
     if text(entry.get('symbol')) == text(entry.get('needle')):
         raise Invalid(f'Choose exactly one symbol or needle: {entry.get("path")}')
     if text(entry.get('symbol')):
         if path.suffix != '.py':
             raise Invalid(f'AST symbols support Python; use a unique needle for {entry["path"]}')
-        matches = [line for name, line in py_symbols(ast.parse(content)) if name == entry['symbol']]
+        try:
+            syntax = ast.parse(content)
+        except SyntaxError as error:
+            raise SourceUnavailable(f'Cannot parse declared Python source: {entry["path"]}') from error
+        matches = [line for name, line in py_symbols(syntax) if name == entry['symbol']]
     else:
         matches = [n for n, line in enumerate(content.splitlines(), 1) if entry['needle'] in line]
     if len(matches) != 1:
-        raise Invalid(f'Expected one source match, got {len(matches)}: {entry["path"]}::{entry.get("symbol") or entry.get("needle")}')
+        raise SourceUnavailable(f'Expected one source match, got {len(matches)}: {entry["path"]}::{entry.get("symbol") or entry.get("needle")}')
     return dict(entry, line=matches[0], sha256=hashlib.sha256(content.encode('utf-8')).hexdigest())
 
 
@@ -619,7 +631,10 @@ def audit(root, manifest):
                             'engineering': resolved.get('engineering_metrics'),
                             'gaps': [field for field in ('kind', 'interface', 'rules', 'impact', 'unknowns', 'evidence', 'reviewed_at') if field not in row]})
         except (ValueError, OSError, SyntaxError, TypeError, AttributeError, KeyError) as error:
-            reports.append({'id': row['id'], 'valid': False, 'error': str(error), 'score': None})
+            failure = {'id': row['id'], 'valid': False, 'error': str(error), 'score': None}
+            if isinstance(error, SourceUnavailable):
+                failure['error_code'] = 'unresolved_source'
+            reports.append(failure)
     totals = [item['score']['total'] for item in reports if item['score'] is not None]
     floor = manifest.get('quality', {}).get('min_structural_score', 85)
     policy = manifest.get('diagram_policy', {})
@@ -920,15 +935,29 @@ def evaluate(root, manifest, taskfile):
 NOT_MEASURED = 'not measured'
 
 
-def find_gate(root, manifest):
-    """Why a find answer would not be authoritative right now; None when the gate is open."""
+def current_index(root, manifest, *, distinguish_source=False):
+    """Return the verified live projection or the existing find refusal."""
     report = audit(root, manifest)
     if not report['ready']:
+        unavailable = [row['id'] for row in report['routes'] if row.get('error_code') == 'unresolved_source']
+        if distinguish_source and unavailable:
+            return None, {'reason': 'unresolved_source', 'detail': 'Cannot verify source for: ' + ', '.join(unavailable) + '; see audit'}
         broken = [row['id'] for row in report['routes'] if not row['valid']]
-        return {'reason': 'invalid_wiki', 'detail': 'audit is not ready; routes with errors: ' + (', '.join(broken) or 'none') + '; see audit'}
-    if is_stale(root, snapshot(root, manifest)):
-        return {'reason': 'stale_index', 'detail': 'docs/wiki/route-index.* does not match current sources; rerun build after review'}
-    return None
+        return None, {'reason': 'invalid_wiki', 'detail': 'audit is not ready; routes with errors: ' + (', '.join(broken) or 'none') + '; see audit'}
+    current = snapshot(root, manifest)
+    if is_stale(root, current):
+        return None, {'reason': 'stale_index', 'detail': 'docs/wiki/route-index.* does not match current sources; rerun build after review'}
+    return current, None
+
+
+def find_gate(root, manifest):
+    return current_index(root, manifest)[1]
+
+
+def leading_tie(hits):
+    if len(hits) > 1 and hits[0]['match_score'] == hits[1]['match_score']:
+        return [row for row in hits if row['match_score'] == hits[0]['match_score']]
+    return []
 
 
 def find(root, manifest, question):
@@ -939,9 +968,10 @@ def find(root, manifest, question):
     hits = rank(question, manifest['routes'])
     if not hits:
         return {'determinable': False, 'reason': 'unknown', 'detail': 'No curated route matches; repair the route instead of guessing', 'candidate_count': 0}
-    if len(hits) > 1 and hits[0]['match_score'] == hits[1]['match_score']:
-        tied = [row['id'] for row in hits if row['match_score'] == hits[0]['match_score']]
-        return {'determinable': False, 'reason': 'ambiguous', 'detail': 'Top candidates tie; split the question or add aliases', 'candidates': tied, 'candidate_count': len(hits)}
+    tied = leading_tie(hits)
+    if tied:
+        candidates = [row['id'] for row in tied]
+        return {'determinable': False, 'reason': 'ambiguous', 'detail': 'Top candidates tie; split the question or add aliases', 'candidates': candidates, 'candidate_count': len(hits)}
     try:
         row = resolve_route(root, hits[0], manifest['schema_version'])
     except (ValueError, OSError, SyntaxError, TypeError) as error:
@@ -1179,12 +1209,18 @@ def main(argv=None):
     require_supported_python()
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
-    for command in ('query', 'task', 'list', 'audit', 'build', 'check', 'evaluate', 'find', 'status', 'eval'):
+    for command in ('query', 'task', 'list', 'audit', 'build', 'check', 'evaluate', 'find', 'status', 'eval', 'context'):
         sub = commands.add_parser(command)
         sub.add_argument('--root', type=Path, default=Path.cwd())
         if command in ('query', 'find'):
             sub.add_argument('question')
             sub.add_argument('--json', action='store_true')
+        if command == 'context':
+            selection = sub.add_mutually_exclusive_group(required=True)
+            selection.add_argument('question', nargs='?', help='Task to route through the current Wiki')
+            selection.add_argument('--task', dest='named_question', help='Named form of the task argument')
+            selection.add_argument('--file', action='append', help='Exact project-relative path; repeat to include more files')
+            sub.add_argument('--cursor', help='Exact continuation from the previous context part')
         if command == 'query':
             sub.add_argument('--limit', type=int, choices=range(1, 6), default=2)
         if command == 'audit':
@@ -1202,6 +1238,8 @@ def main(argv=None):
     root = args.root.resolve()
     try:
         manifest = load(root)
+        if args.command == 'context':
+            return print_context(root, manifest, args)
         if args.command == 'find':
             result = find(root, manifest, args.question)
             emit(result) if args.json else print(find_text(result))
@@ -1268,13 +1306,107 @@ def main(argv=None):
                 if local(root,name).is_file():markers.append(name)
             except Invalid:pass
         emit({'valid':False,'error_code':'helper_manifest_missing','error':str(error),'native_markers':markers,
-              **({'determinable':False,'reason':'no_wiki','wiki':'absent','find_gate':'closed'} if args.command in ('find','status') else {}),
+              **({'determinable':False,'reason':'no_wiki','wiki':'absent','find_gate':'closed'} if args.command in ('find','status','context') else {}),
               'next_step':'Read the project entry/native-wiki-adoption guide. For native JSON routes use workflow.py prepare with explicit --files, reviewed --native-argv prefix and --runtime-input plus execution opt-in. Do not create a second manifest merely to satisfy this helper.',
               'reference':'references/native-wiki-adoption.md','native_execution':'not performed'})
         return 2
     except (ValueError, OSError, SyntaxError, TypeError, KeyError) as error:
+        if args.command == 'context':
+            detail = (str(error).splitlines() or ['Invalid request'])[0][:400]
+            print('CONTEXT UNAVAILABLE (invalid_input): ' + detail)
+            return 1
         emit({'valid': False, 'error': str(error)})
         return 1
+
+
+def context_file(root, name):
+    path = local(root, name).relative_to(root).as_posix()
+    if path == '.' or '..' in name.split('/'):
+        raise Invalid('Context files must be project-relative file paths without traversal')
+    return path
+
+
+def route_file_references(row):
+    """Use existing declarations for exact file edges, independent of task ranking."""
+    sources = {item['path'] for item in row.get('sources', [])}
+    references = [*row.get('docs', []), *row.get('tests', []),
+                  *(item['path'] for item in row.get('diagrams', []))]
+    return sources | {reference.partition('#')[0] for reference in references}
+
+
+def context_lines(root, manifest, question, files):
+    index, gate = current_index(root, manifest, distinguish_source=True)
+    if gate:
+        return gate['reason'], [f'CONTEXT UNAVAILABLE ({gate["reason"]}): {gate["detail"]}',
+                   'NEXT READ: project engineering entry and current source; review the Wiki index before using its routes.']
+    routes = index['routes']
+    if files:
+        requested = list(dict.fromkeys(context_file(root, name) for name in files))
+        edges = [(row['id'], {context_file(root, ref) for ref in route_file_references(row)}) for row in routes]
+        by_file = {name: [owner for owner, refs in edges if name in refs] for name in requested}
+        missing = sum(not owners for owners in by_file.values())
+        selected = {owner for owners in by_file.values() for owner in owners}
+        chosen = [row for row in routes if row['id'] in selected]
+        lines = [f'CONTEXT {"PARTIAL (unregistered)" if missing else "CURRENT"}: '
+                 f'{len(chosen)} declared routes; {missing} of {len(requested)} files unregistered.']
+        for name, owners in by_file.items():
+            lines.append(f'FILE {name}: ' + (', '.join(owners) if owners else 'UNREGISTERED; inspect the project entry and source.'))
+    else:
+        hits = rank(question, routes)
+        if not hits:
+            return 'unknown', ['CONTEXT UNAVAILABLE (unknown): No curated route matches this task.',
+                       'NEXT READ: project engineering entry; use an exact proposed file path when known.']
+        tied = leading_tie(hits)
+        if tied:
+            lines = [f'CONTEXT UNAVAILABLE (ambiguous): {len(tied)} routes tie; no owner selected.',
+                     'NEXT READ: compare these candidate sections or supply exact proposed files.']
+            lines.extend(f'CANDIDATE {row["id"]}: ' + (' | '.join(row.get('docs', [])) or 'no declared page')
+                         for row in tied)
+            return 'ambiguous', lines
+        chosen, missing = hits[:1], 0
+        lines = ['CONTEXT CURRENT: 1 selected task route.']
+
+    for row in chosen:
+        lines.extend('NEXT READ: ' + section + f' [{row["id"]}]' for section in row.get('docs', []))
+        if not row.get('docs'):
+            lines.append(f'NEXT READ: declared source below; {row["id"]} has no registered Wiki page.')
+    for row in chosen:
+        state = row['evidence']['implementation']
+        lines.append(f'OWNER {row["id"]} [{state}]: {row["title"]}')
+        for rule in row.get('rules', []):
+            label = 'PROPOSED RULE' if state == 'planned' or rule.get('proposed') else 'RULE'
+            sources = ', '.join(rule.get('source_ids', [])) or 'no source'
+            lines.append(f'{label} {rule["id"]} [{sources}]: {rule["statement"]}')
+        for item in row['locations']:
+            lines.append(f'SOURCE {item["id"]}: {item["path"]}:{item["line"]} [{item["role"]}] sha256 {item["sha256"]}')
+        if not row['locations']:
+            lines.append('SOURCE: no implementation evidence declared.')
+        lines.append('BOUNDARY: ' + row['boundary'])
+        lines.extend('UNKNOWN: ' + unknown for unknown in row.get('unknowns', []))
+    if chosen:
+        lines.append('Freshness: the route index matches current declarations and located sources. Verify semantics at the cited page and source.')
+    return ('unregistered' if missing else 'current'), lines
+
+
+def print_context(root, manifest, args):
+    question = args.question if args.question is not None else args.named_question
+    if len(args.file or []) > 64:
+        raise Invalid('At most 64 files per context request; split the request')
+    if question is not None and not text(question):
+        raise Invalid('Pass a nonempty task or at least one file')
+    status, lines = context_lines(root, manifest, question, args.file)
+    query_args = ['--file=' + name for name in args.file] if args.file else ['--task=' + question]
+    command = [sys.executable, str(Path(__file__).resolve()), 'context', '--root', str(root), *query_args]
+    reading = runpy.run_path(str(Path(__file__).with_name('context_reading.py')))
+    identity = json.dumps([str(root), question, args.file])
+    # Reserve room for Windows newline translation in the existing byte budget.
+    budget = reading['CLI_TEXT_BYTES'] - reading['CLI_TEXT_LINES']
+    cursor = args.cursor if status in ('current', 'unregistered', 'ambiguous') else None
+    display = reading['text_page']('\n'.join(lines) + '\n', identity, command, budget=budget,
+                                   line_budget=reading['CLI_TEXT_LINES'], cursor=cursor,
+                                   early_continuation=True)
+    sys.stdout.write(display['text'])
+    return int(status != 'current')
 
 
 if __name__ == '__main__':
