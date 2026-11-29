@@ -207,8 +207,61 @@ agent opened the Skill and got the `ambiguous` result with both candidate Wiki
 sections. It cross-checked the tie with `find`, checked freshness with
 `status`, and used native grep to inspect the alias. This is a second jointly
 correct pair. Explicit reads and input tokens fell on this sample, while
-elapsed time and output tokens rose. The focused and unregistered cases
-still need desktop agent-level evidence.
+elapsed time and output tokens rose.
+
+### Focused rule and unregistered file
+
+Four fresh sessions completed the same described-catalog series. The focused
+fixture used `a63dd960c99090f2a67b1ba74c8e8ecf74fd991b`. Both answers found
+`docs/wiki/interfaces.md#public-api` and used `src/service.py` to distinguish an
+unavailable source from a successful empty result. The candidate opened the
+Skill and used `context`. Its first command combined a task question and
+`--file`, which the CLI rejected. It then ran both inputs separately and
+read the cited page, declaration, and source.
+
+The unregistered fixture used `d6510ea563c271d93dd7b9de344fda154d4efc13`. Both
+answers correctly found no owner declaration for `src/proposed.py`. The
+candidate obtained `unregistered` through `context --file` and pointed to
+project-wide file placement guidance. It also inferred that no Wiki rule
+applies to the file. The registration lookup leaves the file's owner
+unknown, and the file placement rule is relevant. Score this candidate
+answer as failing the broader correctness gate.
+
+| Measured outcome | Focused old | Focused new | Unregistered old | Unregistered new |
+|---|---:|---:|---:|---:|
+| Agent chose the PWS Skill | No | Yes | No | Yes |
+| Completed `context` operations | 0 | 2 | 0 | 1 |
+| Passed broader correctness check | Yes | Yes | Yes | No |
+| Used native grep | Yes | Yes | Yes | Yes |
+| Distinct explicit file reads | 3 | 4 | 3 | 2 |
+| Distinct unrelated explicit file reads | 0 | 0 | 0 | 0 |
+| Seconds, prompt to final response | 25.29 | 43.72 | 33.54 | 28.01 |
+| Peak input context, tokens | 139,822 | 156,490 | 145,495 | 149,557 |
+| Total input / output tokens across model requests | 546,771 / 1,369 | 889,071 / 1,996 | 554,802 / 1,882 | 723,062 / 1,554 |
+
+All four worktrees stayed clean. The focused pair is eligible for cost
+comparison and was slower with the candidate, including the avoidable
+retry. The unregistered pair is excluded from savings calculations.
+
+Across all five described-catalog tasks, the candidate issued a completed
+PWS CLI operation in 5 of 5 compared with 0 of 5 for the old Skill. The
+broader correctness checks passed in 3 of 5 candidate answers and 4 of 5 old
+answers. Three jointly correct pairs show lower input tokens on the stale
+and ambiguity tasks and higher input tokens on the focused query. Elapsed
+time fell only on the stale task. These are single samples per fixture.
+The mixed results and the unregistered scope error keep the PR in draft.
+
+The follow-up guidance distinguishes question mode from file mode. It
+preserves declared owners when a source relationship is unclear and directs
+unregistered files to shared rules and file placement. The CLI now labels
+that fallback in its bounded output. The desktop tables above describe the
+pre-follow-up Skill and CLI. Fresh agent runs are pending for the follow-up.
+The follow-up checks use the original prompts and fixture commits. The
+focused query must start with a valid single input mode and cite the correct
+rule and source. The three-owner answer must retain all declarations and
+describe any unclear source relationship without inventing its scope. The
+unregistered answer must identify unknown ownership and applicable shared
+guidance. Any comparison of costs still requires correctness in both arms.
 
 ## Repeating the paired trial
 

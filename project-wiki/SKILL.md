@@ -11,19 +11,22 @@ actionable location** for a task, and a correct system model for orientation, no
 ## Get project context
 
 For unfamiliar engineering work with a project Wiki, start with the read-only
-`context` command from this skill directory before broad search. Supply exact
-proposed file paths when known, or one focused task otherwise.
+`context` command from this skill directory before broad search. Choose one
+input mode per call. For ownership or a proposed change to specific files, use
+`--file` with exact paths. For a rule or task question, pass just the question.
 
 ```sh
 python "<skill-dir>/scripts/wiki.py" context --file src/service.py
 python "<skill-dir>/scripts/wiki.py" context "What governs the article source failure contract?"
 ```
 
-Open the `NEXT READ` page or section and the cited source before relying on a rule.
-For several declared owners, follow every continuation to see their evidence.
-Treat `stale_index`, `ambiguous`, and `unregistered` as unresolved. For a project with
-only its own native Wiki interface, read the project's entry and use its approved
-workflow. The context command neither runs a native router nor opens a saved packet.
+Follow every continuation for declared owners. Open the cited Wiki section and
+source to confirm what the rule covers. If a declared owner relationship is
+unclear in the source, keep it in the owner list and flag the evidence gap.
+Treat `stale_index`, `ambiguous`, and `unregistered` as unresolved. For an
+unregistered file, report unknown ownership and read the project entry for
+shared rules and file placement. For a project that provides only a native Wiki
+interface, read its entry and follow its approved workflow.
 
 ## Keep the entry proportional
 

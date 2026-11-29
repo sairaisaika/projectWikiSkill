@@ -221,7 +221,7 @@
           "reason": "argparse subcommands query|task|list|audit|build|check|evaluate|find|status|eval|context and exit codes",
           "symbol": "main",
           "line": 1208,
-          "sha256": "4964403e5331a1e0dd63b8d6c4b644307282539569ebf0169ab93ba53993900d"
+          "sha256": "25faa0c20bb0e33d252d50bec61dbdffe2bcfd6eff41d26555f5ee6237d1ce49"
         },
         {
           "id": "route",
@@ -230,7 +230,7 @@
           "reason": "Validates one schema 1/2 route record, its sources, docs, rules and evidence",
           "symbol": "resolve_route",
           "line": 478,
-          "sha256": "4964403e5331a1e0dd63b8d6c4b644307282539569ebf0169ab93ba53993900d"
+          "sha256": "25faa0c20bb0e33d252d50bec61dbdffe2bcfd6eff41d26555f5ee6237d1ce49"
         },
         {
           "id": "locate",
@@ -239,7 +239,7 @@
           "reason": "Exactly one Python symbol or needle match per source; no first-match fallback",
           "symbol": "resolve_source",
           "line": 168,
-          "sha256": "4964403e5331a1e0dd63b8d6c4b644307282539569ebf0169ab93ba53993900d"
+          "sha256": "25faa0c20bb0e33d252d50bec61dbdffe2bcfd6eff41d26555f5ee6237d1ce49"
         },
         {
           "id": "audit",
@@ -248,7 +248,7 @@
           "reason": "Per-route structural score against min_structural_score; readiness",
           "symbol": "audit",
           "line": 615,
-          "sha256": "4964403e5331a1e0dd63b8d6c4b644307282539569ebf0169ab93ba53993900d"
+          "sha256": "25faa0c20bb0e33d252d50bec61dbdffe2bcfd6eff41d26555f5ee6237d1ce49"
         },
         {
           "id": "rank",
@@ -257,7 +257,7 @@
           "reason": "Alias/title/id matching that orders query hits",
           "symbol": "rank",
           "line": 730,
-          "sha256": "4964403e5331a1e0dd63b8d6c4b644307282539569ebf0169ab93ba53993900d"
+          "sha256": "25faa0c20bb0e33d252d50bec61dbdffe2bcfd6eff41d26555f5ee6237d1ce49"
         },
         {
           "id": "ci",
@@ -275,7 +275,7 @@
           "symbol": "diagram_review",
           "reason": "Bounded changed-file candidates through existing diagram source IDs",
           "line": 669,
-          "sha256": "4964403e5331a1e0dd63b8d6c4b644307282539569ebf0169ab93ba53993900d"
+          "sha256": "25faa0c20bb0e33d252d50bec61dbdffe2bcfd6eff41d26555f5ee6237d1ce49"
         },
         {
           "id": "context",
@@ -284,7 +284,7 @@
           "symbol": "context_lines",
           "reason": "Fresh project context with file co-owners, task tie refusal, rule sources and next pages",
           "line": 1337,
-          "sha256": "4964403e5331a1e0dd63b8d6c4b644307282539569ebf0169ab93ba53993900d"
+          "sha256": "25faa0c20bb0e33d252d50bec61dbdffe2bcfd6eff41d26555f5ee6237d1ce49"
         },
         {
           "id": "observer",

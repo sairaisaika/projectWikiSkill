@@ -1349,8 +1349,11 @@ def context_lines(root, manifest, question, files):
         chosen = [row for row in routes if row['id'] in selected]
         lines = [f'CONTEXT {"PARTIAL (unregistered)" if missing else "CURRENT"}: '
                  f'{len(chosen)} declared routes; {missing} of {len(requested)} files unregistered.']
+        if missing:
+            lines.append('NEXT READ: project engineering entry for shared rules and file placement; '
+                         'inspect current source for files with unknown owners.')
         for name, owners in by_file.items():
-            lines.append(f'FILE {name}: ' + (', '.join(owners) if owners else 'UNREGISTERED; inspect the project entry and source.'))
+            lines.append(f'FILE {name}: ' + (', '.join(owners) if owners else 'UNREGISTERED'))
     else:
         hits = rank(question, routes)
         if not hits:

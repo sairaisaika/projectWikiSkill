@@ -93,6 +93,7 @@ class TerminalCliTests(unittest.TestCase):
         self.assertIn('CONTEXT PARTIAL (unregistered)', output)
         self.assertIn('FILE src/service.py: public-api, project-views', output)
         self.assertIn('FILE src/proposed.py: UNREGISTERED', output)
+        self.assertIn('NEXT READ: project engineering entry for shared rules and file placement', output)
         self.assertIn('NEXT READ: docs/wiki/interfaces.md#public-api', output)
         self.assertIn('NEXT READ: docs/wiki/project-views.md#architecture', output)
         self.assertNotIn('OWNER external-source', output)
