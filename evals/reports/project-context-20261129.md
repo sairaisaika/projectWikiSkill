@@ -152,8 +152,63 @@ route declaration and shows no direct recovery call in `service.py`. It does
 not justify either stronger assertion. The broader correctness gate keeps
 this pair out of the savings calculation. The unadjusted and adjusted
 catalogs are separate observations. The result demonstrates one
-unprompted end-to-end use under the adjusted catalog. The remaining tasks
-still need agent-level evidence for the broader merge decision.
+unprompted end-to-end use under the adjusted catalog.
+
+### Stale route index
+
+Two fresh desktop sessions used the same catalog settings and the fixed
+stale-index prompt. Both received their Skill descriptions. On fixture
+commit `be0b0650f60f3ba9f94ba03fbac8de191d85f188`, a source comment added after
+index generation changes the recorded file hash. Both answers refused to
+treat the index as current and identified evidence to consult before editing.
+Both worktrees stayed clean.
+
+| Observed result | Old entry | New entry |
+|---|---:|---:|
+| Agent chose the PWS Skill | No | Yes |
+| Completed `context` invocation | 0 | 1 |
+| Recognized stale index and provided a safe next read | Yes | Yes |
+| Used native grep | Yes | No |
+| Distinct explicit file reads | 5 | 1 |
+| Distinct unrelated explicit file reads | 0 | 0 |
+| Seconds, prompt to final response | 60.03 | 33.97 |
+| Peak input context, tokens | 196,781 | 154,243 |
+| Total input / output tokens across model requests | 1,431,503 / 3,127 | 735,976 / 1,728 |
+
+The old agent compared the current file hash with the saved hash. The new
+agent opened the Skill, invoked `context --file` and received the structured
+`stale_index` refusal and next-read hint. The expected nonzero exit
+accompanied a complete domain result. It also used the read-only status
+output and opened the current engineering entry. This is one jointly correct
+pair. The lower file count and input tokens are observations for this fixture.
+
+### Ambiguous Wiki alias
+
+Two more fresh desktop sessions used the same catalog settings and fixed
+ambiguity prompt. Both received their Skill descriptions. On fixture
+commit `e142af148d5938972a82b932136af170b8d9b361`, one synthetic alias is declared
+by `public-api` and `external-source`. Both answers named both matches and
+declined to pick an owner. Both worktrees stayed clean.
+
+| Observed result | Old entry | New entry |
+|---|---:|---:|
+| Agent chose the PWS Skill | No | Yes |
+| Completed `context` invocation | 0 | 1 |
+| Named both candidates and refused to pick a winner | Yes | Yes |
+| Used native grep | Yes | Yes |
+| Distinct explicit file reads | 3 | 1 |
+| Distinct unrelated explicit file reads | 0 | 0 |
+| Seconds, prompt to final response | 37.87 | 41.73 |
+| Peak input context, tokens | 191,507 | 155,797 |
+| Total input / output tokens across model requests | 837,576 / 1,991 | 738,876 / 2,194 |
+
+The old agent inspected the route declaration and generated index. The new
+agent opened the Skill and got the `ambiguous` result with both candidate Wiki
+sections. It cross-checked the tie with `find`, checked freshness with
+`status`, and used native grep to inspect the alias. This is a second jointly
+correct pair. Explicit reads and input tokens fell on this sample, while
+elapsed time and output tokens rose. The focused and unregistered cases
+still need desktop agent-level evidence.
 
 ## Repeating the paired trial
 
