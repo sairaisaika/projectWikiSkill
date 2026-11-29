@@ -16,13 +16,26 @@ import sys
 LABEL = re.compile(r'[A-Za-z0-9][A-Za-z0-9._+-]{0,63}')
 HOSTS = {'codex', 'claude-code', 'dsh', 'other'}
 ARMS = {'baseline', 'old', 'new'}
+ARM_LABELS = {'baseline': '未装 PWS', 'old': '旧入口', 'new': '新入口'}
 FLAGS = {'eligible', 'called', 'new_entry', 'correct', 'pages_correct', 'evidence_used',
          'owners_complete', 'grep', 'pages_applicable', 'evidence_applicable',
          'skill_description_visible', 'skill_opened'}
 COSTS = ('unrelated_files', 'seconds', 'input_tokens', 'output_tokens')
-REASONS = {'entry_not_discovered', 'entry_not_called', 'stale_index', 'ambiguous',
-           'unregistered', 'invalid_wiki', 'unresolved_source', 'no_result',
-           'wrong_or_incomplete', 'tool_blocked', 'hook_skipped', 'hook_blocked', 'hook_failed'}
+REASON_LABELS = {
+    'entry_not_discovered': '入口未发现',
+    'entry_not_called': '入口未调用',
+    'stale_index': '索引过时',
+    'ambiguous': '路由歧义',
+    'unregistered': '文件未登记',
+    'invalid_wiki': 'Wiki 校验未通过',
+    'unresolved_source': '源码证据不可核验',
+    'no_result': '没有返回结果',
+    'wrong_or_incomplete': '答复有误或缺少证据',
+    'tool_blocked': '宿主工具受阻',
+    'hook_skipped': 'Hook 跳过',
+    'hook_blocked': 'Hook 拦截',
+    'hook_failed': 'Hook 执行失败',
+}
 MAINTENANCE = ('wiki_new', 'wiki_revised', 'generated_index', 'wiki_stale', 'pr_rounds')
 CAP = 1_048_576
 
@@ -83,7 +96,7 @@ def validate_run(record):
         seconds = row.get('seconds')
         if seconds is not None and (type(seconds) not in (int, float) or not math.isfinite(seconds) or not 0 <= seconds <= 86400):
             raise ValueError('Invalid elapsed time')
-        if row.get('reason') is not None and row['reason'] not in REASONS:
+        if row.get('reason') is not None and row['reason'] not in REASON_LABELS:
             raise ValueError('Unknown observation reason')
         key = (row['host'], row['case'], arm,
                row['version'] if record['kind'] == 'observation' else None)
@@ -202,24 +215,30 @@ def render(summary):
         pieces.append('<section><h2>暂无试跑或日常观察</h2><p>导入本地聚合记录后查看使用、对照和待修问题。</p></section>')
     else:
         first = next((run for run in summary['runs'] if run['kind'] == 'paired_trial'), summary['runs'][0])
-        observed_call = any(row['called']['state'] != 'unmeasured' for row in first['funnel'])
+        observed_calls = [row for row in first['funnel'] if row['called']['state'] != 'unmeasured']
+        usage = ' · 调用未测'
+        if 0 < len(observed_calls) <= 3:
+            usage = ' · ' + ' · '.join(
+                f'{ARM_LABELS.get(row["arm"], row["host"])} {show_metric(row["called"])}' for row in observed_calls)
+        elif observed_calls:
+            usage = ' · 查看各版本调用'
         pairs = [pair['arms'] for pair in first['pairs'] if {'old', 'new'} <= pair['arms'].keys()]
         evaluated = [pair for pair in pairs if all(pair[arm]['correct'] is not None for arm in ('old', 'new'))]
         matched = sum(pair['old']['correct'] and pair['new']['correct'] for pair in evaluated)
         benefit = (f'双边正确 {matched}/{len(evaluated)} · {len(evaluated)}/{len(pairs)} 组可判定' if evaluated else
                    f'新旧效果未测 · 0/{len(pairs)} 组可判定' if pairs else '未提供完整同题对照')
         problem = max(sorted(first['reasons']), key=first['reasons'].get) if first['reasons'] else None
-        issue = ('宿主工具受阻' if problem == 'tool_blocked' else problem) if problem else '未提供原因'
+        issue = REASON_LABELS.get(problem, '未提供原因')
         headline = issue + (f' · {first["reasons"][problem]} 次' if problem else '')
         if first['hidden_skill_descriptions']:
             headline = f'宿主目录未显示 Skill 描述 · {first["hidden_skill_descriptions"]} 条记录'
-        cards = [('有没有用起来？', f'{first["samples"]} 条记录' + (' · 查看各版本调用' if observed_call else ' · 调用未测')),
+        cards = [('有没有用起来？', f'{first["samples"]} 条记录' + usage),
                  ('有没有帮上忙？', benefit),
                  ('现在该修哪儿？', headline)]
         scope = '首份同题对照' if first['kind'] == 'paired_trial' else '首份日常观察'
         if first.get('condition'):
             scope += ' · ' + first['condition']
-        pieces.append(f'<p>{scope}</p><div class="cards">' + ''.join(
+        pieces.append(f'<p>{escape(scope)}</p><div class="cards">' + ''.join(
             f'<article><h2>{title}</h2><p>{escape(value)}</p></article>' for title, value in cards) + '</div>')
     for run in summary['runs']:
         name = ('同题对照' if run['kind'] == 'paired_trial' else '日常观察') + ' · ' + {
@@ -230,8 +249,9 @@ def render(summary):
         pieces.append('<h3>有没有用起来？</h3>')
         stages = ('eligible', 'called', 'pages_correct', 'evidence_used')
         if run['funnel']:
-            pieces.append(table(('宿主', '版本', '符合条件', '主动调用', '找对页', '用了证据'),
-                                [(row['host'], row['version'], *(show_metric(row[key]) for key in stages))
+            pieces.append(table(('宿主', '入口', 'PWS 版本', '符合条件', '主动调用', '找对页', '用了证据'),
+                                [(row['host'], ARM_LABELS.get(row['arm'], '—'), row['version'],
+                                  *(show_metric(row[key]) for key in stages))
                                  for row in run['funnel']]))
         else:
             pieces.append('<p>未测</p>')
@@ -277,7 +297,8 @@ def render(summary):
         else:
             pieces.append('<p>本组没有同题对照。</p>')
         pieces.append('<h3>现在该修哪儿？</h3>')
-        pieces.append(table(('原因', '次数'), sorted(run['reasons'].items())) if run['reasons']
+        pieces.append(table(('原因', '次数'), [(REASON_LABELS[key], value) for key, value in
+                                             sorted(run['reasons'].items())]) if run['reasons']
                       else '<p>未提供原因记录。</p>')
         if 'tool_blocked' in run['reasons']:
             pieces.append('<p>工具执行层受阻。先用同一权限配置验证一个只读文件探针，再重跑同题对照。</p>')

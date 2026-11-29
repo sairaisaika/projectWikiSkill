@@ -63,6 +63,14 @@ class ContextReportTests(unittest.TestCase):
         self.assertIn('新旧效果未测 · 0/1 组可判定', page)
         self.assertIn('工具执行层受阻', page)
 
+        pair = sample({**task('old'), 'called': False},
+                      {**task('new'), 'correct': False, 'reason': 'wrong_or_incomplete'})
+        page = report.render(report.summarize([pair]))
+        self.assertIn('旧入口 0/1', page)
+        self.assertIn('新入口 1/1', page)
+        self.assertIn('答复有误或缺少证据 · 1 次', page)
+        self.assertIn('PWS 版本', page)
+
     def test_skill_metadata_and_opening_are_independent_of_cli_calls(self):
         old = {**task('old'), 'called': False, 'skill_description_visible': False, 'skill_opened': True}
         new = {**task('new'), 'called': False, 'skill_opened': False}

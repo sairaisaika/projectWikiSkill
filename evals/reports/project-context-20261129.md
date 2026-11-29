@@ -328,9 +328,10 @@ python project-wiki/scripts/context_report.py --eval-result "<private-dir>/fixtu
 
 `--records` may be repeated. Omit both inputs for an empty report. A record
 has `schema_version: 1`, `kind: paired_trial` or `observation`, `data_class`
-(`synthetic`, `public` or `sanitized`), and `rows`. Each row has a short
-`host`, `version` and `case` label. Paired rows use the same label for each
-case and the `baseline`, `old` or `new` arm. Each run can include a short
+(`synthetic`, `public` or `sanitized`), and `rows`. Each row has short
+`host`, `version` and `case` labels. The `version` identifies the PWS version
+or revision. Paired rows identify the case and the `baseline`, `old` or
+`new` arm. Each run can include a short
 `condition` label, such as `description-visible`. Optional booleans cover eligibility,
 completed CLI invocation, correctness, page selection, evidence use, complete
 owners and grep. `skill_description_visible` refers to the model-visible host
