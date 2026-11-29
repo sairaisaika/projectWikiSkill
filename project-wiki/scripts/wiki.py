@@ -1267,9 +1267,42 @@ def main(argv=None):
                              help='Opt-in: explicit local JSONL of vetted synthetic/public witnessed trials; any defect rejects the whole file')
         if command == 'task':
             sub.add_argument('task_id', nargs='?')
+    terms = commands.add_parser('terms', help='Inspect declared term bindings and structural drift')
+    terms.add_argument('--root', type=Path, default=Path.cwd())
+    terms.add_argument('term', nargs='?')
+    terms.add_argument('--path')
+    terms.add_argument('--key')
+    terms.add_argument('--check', action='store_true')
+    terms.add_argument('--rename')
     args = parser.parse_args(argv)
     root = args.root.resolve()
     try:
+        if args.command == 'terms':
+            import term_bindings
+            if sum((bool(args.term), bool(args.path), args.check)) != 1 or (args.key and not args.path) or (args.rename and not args.term):
+                raise ValueError('Choose one term, --path, or --check; --key requires --path and --rename requires a term')
+            if args.rename is not None and not term_bindings.nonempty(args.rename):
+                raise ValueError('Rename form must be a non-empty single-line string')
+            bindings = term_bindings.load(root)
+            if args.check:
+                drift = term_bindings.check(root, bindings)
+                print('\n'.join(drift) if drift else 'No declared term drift found.')
+                return 1 if drift else 0
+            if args.path:
+                term_bindings.path_name(args.path)
+                selected = [b for b, _ in term_bindings.matches(bindings, args.path, args.key)]
+            else:
+                selected = [b for b in bindings if b['term'] == args.term or args.term in b.get('forms', {}).values()]
+            if not selected:
+                print('No matching term bindings.')
+                return 1
+            for b in selected:
+                print('TERM: ' + b['term'] + ((' → ' + args.rename + ' (preview only)') if args.rename else ''))
+                print('  implementation: ' + b['implementation']['path'] + ' » ' + b['implementation']['symbol'])
+                for surface in b['surfaces']:
+                    print('  surface: ' + surface['path'] + ' ' + term_bindings.locator(surface) + ((' [' + surface['locale'] + ']') if 'locale' in surface else ''))
+                print('  owner: ' + b['owner'])
+            return 0
         manifest = load(root)
         if args.command == 'find':
             result = find(root, manifest, args.question)

@@ -842,6 +842,13 @@ def prepare(root: Path, query: str, files: list[str], program: list[str], runtim
 
     Without files this saves the native query itself (cards and omissions) for
     bounded reading; file owners stay unknown until a file-scoped request."""
+    spec = importlib.util.spec_from_file_location('project_wiki_terms', Path(__file__).with_name('term_bindings.py'))
+    term_bindings = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(term_bindings)
+    bindings = term_bindings.load(Path(root))
+    declaration = Path(root) / '.project-wiki/terms.json'
+    if declaration.exists():
+        runtime_inputs = list(dict.fromkeys([*runtime_inputs, '.project-wiki/terms.json']))
     request = prepare_request(root, query, files, program, runtime_inputs, observed_revisions or {}, kwargs)
     if reuse is not None:
         if reuse.get('prepare_request') != request:
@@ -896,6 +903,11 @@ def prepare(root: Path, query: str, files: list[str], program: list[str], runtim
                        'selected_paths_with_changes':sorted(changed.intersection(value['files'])),
                        'reading_before_edits':'not established',
                        'meaning':'Existing selected changes are observed, not attributed. Context captured afterward cannot certify prior reading.'}}
+    terms = [{'file': name, 'term': b['term'], 'locator': loc,
+              'surfaces': [s['path'] + ' ' + term_bindings.locator(s) for s in b['surfaces'] if s['path'] != name or term_bindings.locator(s) != loc]}
+             for name in value['files'] for b, loc in term_bindings.matches(bindings, name)]
+    if terms:
+        value['prepared_reading']['terms'] = terms
     value['prepared_reading_sha256'] = report_hash(value['prepared_reading'])
     if len((json.dumps(value, ensure_ascii=False, indent=2)+'\n').encode('utf-8')) > MAX_REPORT:
         raise ValueError('Prepared context exceeds saved-artifact budget; split the explicit file scope; no context was silently truncated')

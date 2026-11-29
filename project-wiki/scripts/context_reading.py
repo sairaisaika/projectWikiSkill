@@ -96,7 +96,7 @@ def collect_pages(report: dict, read_page, selected_pages=()) -> dict:
 
 def summary(value: dict) -> dict:
     native=value['native_report'];reading=value.get('prepared_reading',{})
-    return {'selected_wiki_pages':reading.get('selected_wiki_pages',[]),
+    result = {'selected_wiki_pages':reading.get('selected_wiki_pages',[]),
             'unexpanded_candidates':native['omitted'],
             'selected_cards':[{'path':row['path'],'title':row['title']} for row in native['cards']],
             'unregistered_files':[row['file'] for row in native['impact'] if row['unregistered']],
@@ -115,6 +115,8 @@ def summary(value: dict) -> dict:
             'native_exit_code':value['native_exit_code'],
             'reading_state':'Complete scope index only; page bodies and feature records are not delivered or acknowledged as read.',
             'limits':'Caller-supplied revision observations and authored state are separate. No reading, correctness, adoption or runtime acceptance claim.'}
+    if reading.get('terms'): result['terms'] = reading['terms']
+    return result
 
 
 def summary_text(view: dict, artifact: str) -> str:
@@ -129,6 +131,11 @@ def summary_text(view: dict, artifact: str) -> str:
     # Known-file context must survive the first bounded viewport, even for broad queries.
     # Query-only exploration starts with its actual matches; the complete inventory still follows.
     lines=[f"SCOPE: {len(view['files'])} files; {len(view['unexpanded_candidates'])} unexpanded candidates (not read)"]
+    if view.get('terms'):
+        lines.append('TERMS:')
+        for row in view['terms']:
+            lines.append('  '+row['file']+' — '+row['term']+' ('+row['locator']+')')
+            lines.extend('    other surface: '+surface for surface in row['surfaces'])
     lines.extend(files+cards if view['files'] else cards+files)
     lines.append('UNREGISTERED FILES: '+(', '.join(view['unregistered_files']) or 'none'))
     changes=view['preparation'].get('selected_paths_with_changes',[])

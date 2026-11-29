@@ -78,6 +78,41 @@ misstates its scope. Structural/navigation success alone does not establish less
 agent work or better conclusions; distinguish familiar-author trials from an
 independent evaluation before expanding the convention.
 
+### Bind declared terms to their source locations
+
+The native glossary remains the owner of meaning. It may point to the optional
+`.project-wiki/terms.json` sidecar for machine-readable links to implementation,
+display surfaces and the owning wiki section. For example:
+
+```json
+{"bindings": [{
+  "term": "Block", "forms": {"fr": "Bloc"},
+  "implementation": {"path": "src/booking.py", "symbol": "make_block"},
+  "surfaces": [
+    {"path": "locales/en.json", "key": "booking.label"},
+    {"path": "copy/fr.txt", "anchor": "Bloc", "locale": "fr"},
+    {"path": "tests/test_copy.py", "anchor": "Block"}
+  ],
+  "owner": "docs/wiki/booking.md#terminology"
+}]}
+```
+
+Paths are normalized repository-relative paths. A surface has exactly one locator:
+`key` is a dot-separated object key path, and `anchor` is a unique literal
+line substring. In a `.json` file the key path is parsed exactly; in other files
+(for example a dictionary kept as a JavaScript/TypeScript object literal) a lenient
+scanner skips strings and comments and ignores unnamed levels such as the exported
+object itself. Only the line where the value starts is compared, so a value that
+continues onto later lines needs an anchor instead. Locales must have an entry in `forms`; without a locale the
+expected form is `term`. Declare test pins as surfaces when they should appear in
+the rename plan. `wiki.py terms Block`, `wiki.py terms --path locales/en.json
+--key booking.label`, and `wiki.py terms Block --rename Reservation` inspect or
+preview bindings without edits. `wiki.py terms --check` reports missing files,
+locators, expected forms on the value/anchor line, and implementation symbol
+text, and a missing owner page. Ambiguous locators are drift. This is a structural check of declared
+surfaces only, not a forbidden-word scanner or a semantic proof. Keep the
+sidecar and glossary reviewed together; malformed declarations fail closed.
+
 ### Place task entrances without moving their owners
 
 Use this when adopting or repairing a task-facing entry, not as a startup preamble
