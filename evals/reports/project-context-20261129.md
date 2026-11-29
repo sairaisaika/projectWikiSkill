@@ -44,15 +44,14 @@ all next-read links ahead of detail and distinguishes unavailable source.
 | Codex, no PWS | 5 | 0 | 0 |
 | Codex, base PWS | 5 | 0 | 0 |
 | Codex, candidate PWS | 5 | 0 | 0 |
-| Claude Code, base and candidate | 0 | Unmeasured | Unmeasured |
 
 The Codex host denied nested shell process creation. A separate probe
 confirmed that even reading one synthetic file was rejected before command
 execution. Some final messages inferred likely conditions, but these do not
 count as evidence-backed results. Host timings and token counters exist for
 the attempts; there are no correctly completed, comparable pairs. An earlier
-model-selection attempt was rejected by the account and was excluded. Claude
-Code was installed with no authenticated account available for fresh sessions.
+model-selection attempt was rejected by the account and was excluded. The
+standalone Claude Code CLI had no authenticated session.
 A follow-up through the packaged Codex entry found the same read-only tool
 failure. A dsh read-only probe started a session and returned a missing model
 credential before the agent could read the fixture. The observations establish
@@ -73,6 +72,44 @@ continuation across more owners than fit in one part. The pre-existing
 continuation and agents falling back to native grep are retained in
 [the maintainer status history](../../docs/wiki/status.md). The candidate has
 no new hook and leaves the native execution opt-in with `prepare`.
+
+## Claude Code desktop paired result
+
+One Windows pair ran in fresh local Claude Code desktop sessions (runtime
+`2.1.330`, Opus 5.5 Medium, Plan mode). A separate read-only probe checked that
+the desktop could read a local file. Both arms used synthetic fixture commit
+`a72ecf77729c0cfaf2357c303aaec83d0a1cba06`, the three-owner task above, and identical
+project-local settings to disable the existing PWS plugin and cloud plugin and
+Skill sync. The base Skill came from the base commit above and the candidate
+from `591f7ed83a013c000059a1af71711344def11aa8`. The only task prompt was the one
+in the trial protocol. Neither session was asked to use PWS. The host listed
+the project-local `project-wiki` Skill in both sessions. The old invocation
+resolved to the old checkout and neither trace showed a PWS hook. Both fixture
+worktrees remained clean. Plan mode wrote its usual notes outside the fixtures.
+
+| Observed result | Old entry | New entry |
+|---|---:|---:|
+| Agent chose the PWS Skill | Yes | No |
+| Agent ran a PWS CLI command | No | No |
+| Correct owner pages named | 3 of 3 | 3 of 3 |
+| Accurate explanation of unavailable versus empty | Yes | No |
+| Distinct explicit file reads | 7 | 4 |
+| Seconds, prompt to final response | 70.34 | 51.44 |
+| Peak input context, tokens | 134,193 | 124,833 |
+| Total input / output tokens across model requests | 1,003,336 / 4,135 | 822,814 / 3,474 |
+
+The old agent activated the Skill, then used native reads and search. The new
+agent used native reads and search from the start. It identified all three
+pages from the route evidence and cited the service, but claimed that the
+service never returns a successful empty list. An injected source returning
+`[]` reaches the success branch in `src/service.py`. Both agents therefore
+passed owner selection, and only the old agent passed the source-accuracy
+check. Reads count distinct successful `Read` paths; search matches and plan
+writes are separate. Context includes cache creation and cache reads. Totals
+deduplicate message blocks from the same model response, and peak is the
+largest single request. This sample does not establish a cost saving or
+spontaneous use of the candidate entry. The other cases have deterministic
+CLI coverage and are still unmeasured in Claude Code desktop sessions.
 
 ## Repeating the paired trial
 
