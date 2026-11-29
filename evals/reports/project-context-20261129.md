@@ -255,13 +255,36 @@ The follow-up guidance distinguishes question mode from file mode. It
 preserves declared owners when a source relationship is unclear and directs
 unregistered files to shared rules and file placement. The CLI now labels
 that fallback in its bounded output. The desktop tables above describe the
-pre-follow-up Skill and CLI. Fresh agent runs are pending for the follow-up.
+pre-follow-up Skill and CLI.
 The follow-up checks use the original prompts and fixture commits. The
 focused query must start with a valid single input mode and cite the correct
 rule and source. The three-owner answer must retain all declarations and
 describe any unclear source relationship without inventing its scope. The
 unregistered answer must identify unknown ownership and applicable shared
 guidance. Any comparison of costs still requires correctness in both arms.
+
+### Revised candidate follow-up
+
+Three fresh local desktop sessions used the exact Skill and CLI from
+`77bcfaba1b1234f82ec27678c5765f0c516e154b`. They repeated the original prompts
+on the original fixture commits, with the same model and described-catalog
+settings. The unprompted candidate opened the Skill and completed
+`context` in all three sessions. The traces include the revised Skill
+instructions and all three fixture worktrees stayed clean.
+
+| Follow-up | Result | Explicit file reads | Seconds | Total input / output tokens |
+|---|---|---:|---:|---:|
+| Focused rule | First call used question mode successfully. Read the right Wiki section and source, and explained the two branches correctly. It also ran file mode separately. | 4 | 50.19 | 1,049,855 / 2,483 |
+| Three owners | Called file mode and its continuation, opened all three owner pages, and retained the recovery owner while flagging that the declaration lacks a direct source call. | 4 | 66.99 | 1,221,805 / 4,036 |
+| Unregistered file | Received the shared-rules and file-placement next read, reported unknown ownership, and opened the engineering entry and placement guidance. | 3 | 46.74 | 886,039 / 2,549 |
+
+The revised candidate met the three follow-up checks. The unregistered
+reply used an imprecise phrase about a neighboring route, then explicitly
+limited the result to a missing declaration and unknown ownership. It made
+no ownership assignment and preserved the project-wide guidance. The
+observatory keeps these sessions as candidate-only observations. The
+five-case paired results and their cost comparisons retain their original
+version labels.
 
 ## Repeating the paired trial
 
