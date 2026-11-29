@@ -321,6 +321,15 @@ blocker and the missing comparison. The initial “zero jointly correct pairs”
 headline could imply both entries had failed. The revised headline shows the
 count of scorable pairs and recommends a read-only tool probe for this blocker.
 
+A separate fresh Claude Code session read the final trial dashboard from
+its rendered home page and local HTML. It found the adoption gain and the
+mixed correctness and cost results. The review caught two ambiguities in the
+display. The home page now shows each arm's score beside the count of pairs
+both arms got right. The reason table shows how many answers with a given
+status passed. The reader then recovered the old and new scores of 4/5 and
+3/5, the three jointly correct pairs, and the successful unregistered-file
+answer in the separate 3/3 revision follow-up.
+
 ```sh
 python project-wiki/scripts/wiki.py eval --root evals/fixture-project --tasks evals/tasks.json > "<private-dir>/fixture.json"
 python project-wiki/scripts/context_report.py --eval-result "<private-dir>/fixture.json" --records "<private-dir>/observations.json" --output "<private-dir>/new-report"

@@ -293,7 +293,7 @@
           "symbol": "summarize",
           "reason": "Opt-in local aggregation of paired runs, observations and existing eval counts",
           "line": 166,
-          "sha256": "9c2b19a8c8ec90590f026295c7af1b9f9e0c6e2a6f12f04b4d7114adb06d1636"
+          "sha256": "0a7b3256f7d01e78434d1d19dd1720b0ffa8044c38a6773559e40c36c0ae20c3"
         }
       ]
     },

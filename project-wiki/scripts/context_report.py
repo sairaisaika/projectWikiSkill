@@ -169,11 +169,14 @@ def summarize(records, evaluation=None):
         run = validate_run(record)
         meta = {key: run[key] for key in run if key not in ('rows', 'maintenance')}
         reasons = Counter(row['reason'] for row in run['rows'] if row['reason'] is not None)
+        reason_correctness = {key: metric([row for row in run['rows'] if row['reason'] == key], 'correct')
+                              for key in reasons}
         hidden_descriptions = sum(row['skill_description_visible'] is False for row in run['rows'])
         counters = {key: run.get('maintenance', {}).get(key) for key in MAINTENANCE}
         runs.append({**meta, 'samples': len(run['rows']), 'funnel': funnel(run),
                      'pairs': comparison(run) if run['kind'] == 'paired_trial' else [],
                      'reasons': dict(reasons), 'hidden_skill_descriptions': hidden_descriptions,
+                     'correct': metric(run['rows'], 'correct'), 'reason_correctness': reason_correctness,
                      'maintenance': counters})
     by_date = {}
     for run in runs:
@@ -225,8 +228,13 @@ def render(summary):
         pairs = [pair['arms'] for pair in first['pairs'] if {'old', 'new'} <= pair['arms'].keys()]
         evaluated = [pair for pair in pairs if all(pair[arm]['correct'] is not None for arm in ('old', 'new'))]
         matched = sum(pair['old']['correct'] and pair['new']['correct'] for pair in evaluated)
-        benefit = (f'双边正确 {matched}/{len(evaluated)} · {len(evaluated)}/{len(pairs)} 组可判定' if evaluated else
-                   f'新旧效果未测 · 0/{len(pairs)} 组可判定' if pairs else '未提供完整同题对照')
+        if evaluated:
+            old_correct = sum(pair['old']['correct'] for pair in evaluated)
+            new_correct = sum(pair['new']['correct'] for pair in evaluated)
+            benefit = (f'旧入口答对 {old_correct}/{len(evaluated)} · 新入口答对 {new_correct}/{len(evaluated)} · '
+                       f'双方都答对 {matched}/{len(evaluated)} · {len(evaluated)}/{len(pairs)} 组可判定')
+        else:
+            benefit = f'新旧效果未测 · 0/{len(pairs)} 组可判定' if pairs else '未提供完整同题对照'
         problem = max(sorted(first['reasons']), key=first['reasons'].get) if first['reasons'] else None
         issue = REASON_LABELS.get(problem, '未提供原因')
         headline = issue + (f' · {first["reasons"][problem]} 次' if problem else '')
@@ -296,9 +304,12 @@ def render(summary):
                                       skill(pair['arms'].get('new', {}))) for pair in run['pairs']]))
         else:
             pieces.append('<p>本组没有同题对照。</p>')
+            if run['kind'] == 'observation':
+                pieces.append(f'<p>本组答复正确 {show_metric(run["correct"])}。</p>')
         pieces.append('<h3>现在该修哪儿？</h3>')
-        pieces.append(table(('原因', '次数'), [(REASON_LABELS[key], value) for key, value in
-                                             sorted(run['reasons'].items())]) if run['reasons']
+        pieces.append(table(('观察到的原因或状态', '次数', '其中答对'), [
+            (REASON_LABELS[key], value, show_metric(run['reason_correctness'][key]))
+            for key, value in sorted(run['reasons'].items())]) if run['reasons']
                       else '<p>未提供原因记录。</p>')
         if 'tool_blocked' in run['reasons']:
             pieces.append('<p>工具执行层受阻。先用同一权限配置验证一个只读文件探针，再重跑同题对照。</p>')

@@ -70,6 +70,15 @@ class ContextReportTests(unittest.TestCase):
         self.assertIn('新入口 1/1', page)
         self.assertIn('答复有误或缺少证据 · 1 次', page)
         self.assertIn('PWS 版本', page)
+        self.assertIn('旧入口答对 1/1 · 新入口答对 0/1 · 双方都答对 0/1', page)
+
+    def test_observation_distinguishes_a_correct_refusal_from_an_error(self):
+        row = {'host': 'claude-code', 'version': 'revision', 'case': 'unowned',
+               'eligible': True, 'called': True, 'correct': True, 'reason': 'unregistered'}
+        run = sample(row, kind='observation')
+        page = report.render(report.summarize([run]))
+        self.assertIn('本组答复正确 1/1', page)
+        self.assertIn('<td>文件未登记</td><td>1</td><td>1/1</td>', page)
 
     def test_skill_metadata_and_opening_are_independent_of_cli_calls(self):
         old = {**task('old'), 'called': False, 'skill_description_visible': False, 'skill_opened': True}
