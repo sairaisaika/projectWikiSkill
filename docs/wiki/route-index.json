@@ -280,7 +280,10 @@
         "文件级上下文前置",
         "prepare",
         "workflow.py prepare",
-        "文件级上下文"
+        "文件级上下文",
+        "native-router.json",
+        "native router declaration",
+        "原生路由声明"
       ],
       "sources": [
         {
@@ -333,6 +336,13 @@
           "reason": "One native capture with file owners, saved page views and explicit existing-change observation"
         },
         {
+          "id": "declared-router",
+          "role": "implementation",
+          "path": "project-wiki/scripts/workflow.py",
+          "reason": "Committed native router prefix and runtime inputs used when --native-argv is omitted; adds itself as a runtime input",
+          "symbol": "declared_native_router"
+        },
+        {
           "id": "prepare-reuse",
           "role": "implementation",
           "path": "project-wiki/scripts/workflow.py",
@@ -348,7 +358,7 @@
       ],
       "interface": {
         "inputs": [
-          "--root, --query, --native-argv JSON, --runtime-input (repeatable), --files groups (accumulate)",
+          "--root, --query, --native-argv JSON, --runtime-input (repeatable), --files groups (accumulate); prepare/capture may omit --native-argv when the checkout commits .project-wiki/native-router.json ({argv, runtime_inputs, optional note}); extra --runtime-input values are added",
           "optional --wiki-root, --peer ALIAS=CHECKOUT, --native-source-context, --preserve-artifact",
           "prepare accepts no --files (query-only capture: cards/omissions, file owners unknown); optional --observed-revision LABEL=REV is caller data, not live verification",
           "Existing prepare output may be reused only for an identical current declared request; native execution and capture-time rewriting are skipped on a valid hit."
@@ -390,6 +400,17 @@
           ]
         },
         {
+          "id": "declared-router-grants-nothing",
+          "statement": "A committed native router declaration only supplies argv and runtime inputs: it never grants execution, is never read from wiki text, and is itself a runtime input so editing it makes saved captures stale; explicit --native-argv wins.",
+          "source_ids": [
+            "declared-router",
+            "cli"
+          ],
+          "tests": [
+            "tests/test_native_router_declaration.py"
+          ]
+        },
+        {
           "id": "stable-inputs",
           "statement": "A capture is rejected when wiki/runtime inputs, peers or preserved artifacts change during the native run.",
           "source_ids": [
@@ -419,7 +440,8 @@
         "tests/test_workflow.py",
         "tests/test_readonly_baseline.py",
         "tests/test_context_reading.py",
-        "tests/test_reading_flow.py"
+        "tests/test_reading_flow.py",
+        "tests/test_native_router_declaration.py"
       ],
       "checks": [
         {
@@ -444,7 +466,7 @@
         ]
       },
       "kind": "interface",
-      "reviewed_at": "2026-11-06",
+      "reviewed_at": "2026-11-29",
       "locations": [
         {
           "id": "cli",
@@ -452,8 +474,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "capture subcommand and its explicit argv/runtime-input options",
           "needle": "cap = subs.add_parser('capture')",
-          "line": 1114,
-          "sha256": "4621417198b43a2c75a691dc4143ce24cda630d128ac18a229b6a8f83a969c6b"
+          "line": 1150,
+          "sha256": "f51c4282335a512ff9a5e2de01bcf46513fc37a9d7db9383c668c220f6ca6ce6"
         },
         {
           "id": "capture",
@@ -461,8 +483,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "Opt-in native run, input hashing before/after, report validation",
           "symbol": "capture",
-          "line": 281,
-          "sha256": "4621417198b43a2c75a691dc4143ce24cda630d128ac18a229b6a8f83a969c6b"
+          "line": 317,
+          "sha256": "f51c4282335a512ff9a5e2de01bcf46513fc37a9d7db9383c668c220f6ca6ce6"
         },
         {
           "id": "validate",
@@ -470,8 +492,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "Native report shape and exact impact-file coverage",
           "symbol": "validate_native",
-          "line": 193,
-          "sha256": "4621417198b43a2c75a691dc4143ce24cda630d128ac18a229b6a8f83a969c6b"
+          "line": 229,
+          "sha256": "f51c4282335a512ff9a5e2de01bcf46513fc37a9d7db9383c668c220f6ca6ce6"
         },
         {
           "id": "current",
@@ -479,8 +501,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "Recheck that a saved capture is still current before use",
           "symbol": "check_capture",
-          "line": 346,
-          "sha256": "4621417198b43a2c75a691dc4143ce24cda630d128ac18a229b6a8f83a969c6b"
+          "line": 382,
+          "sha256": "f51c4282335a512ff9a5e2de01bcf46513fc37a9d7db9383c668c220f6ca6ce6"
         },
         {
           "id": "start",
@@ -488,8 +510,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "start builds a work packet only from a current capture",
           "symbol": "start",
-          "line": 376,
-          "sha256": "4621417198b43a2c75a691dc4143ce24cda630d128ac18a229b6a8f83a969c6b"
+          "line": 412,
+          "sha256": "f51c4282335a512ff9a5e2de01bcf46513fc37a9d7db9383c668c220f6ca6ce6"
         },
         {
           "id": "return",
@@ -497,8 +519,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "capture-return reuses capture over the actual diff",
           "symbol": "capture_return",
-          "line": 465,
-          "sha256": "4621417198b43a2c75a691dc4143ce24cda630d128ac18a229b6a8f83a969c6b"
+          "line": 501,
+          "sha256": "f51c4282335a512ff9a5e2de01bcf46513fc37a9d7db9383c668c220f6ca6ce6"
         },
         {
           "id": "prepare",
@@ -506,8 +528,17 @@
           "path": "project-wiki/scripts/workflow.py",
           "symbol": "prepare",
           "reason": "One native capture with file owners, saved page views and explicit existing-change observation",
-          "line": 784,
-          "sha256": "4621417198b43a2c75a691dc4143ce24cda630d128ac18a229b6a8f83a969c6b"
+          "line": 820,
+          "sha256": "f51c4282335a512ff9a5e2de01bcf46513fc37a9d7db9383c668c220f6ca6ce6"
+        },
+        {
+          "id": "declared-router",
+          "role": "implementation",
+          "path": "project-wiki/scripts/workflow.py",
+          "reason": "Committed native router prefix and runtime inputs used when --native-argv is omitted; adds itself as a runtime input",
+          "symbol": "declared_native_router",
+          "line": 62,
+          "sha256": "f51c4282335a512ff9a5e2de01bcf46513fc37a9d7db9383c668c220f6ca6ce6"
         },
         {
           "id": "prepare-reuse",
@@ -515,8 +546,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "symbol": "prepare_request",
           "reason": "Exact request identity for immutable current prepare reuse",
-          "line": 693,
-          "sha256": "4621417198b43a2c75a691dc4143ce24cda630d128ac18a229b6a8f83a969c6b"
+          "line": 729,
+          "sha256": "f51c4282335a512ff9a5e2de01bcf46513fc37a9d7db9383c668c220f6ca6ce6"
         }
       ]
     },
@@ -663,8 +694,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "start subcommand; delegate shares --task-id/--owner/--allow-file/--read-only",
           "needle": "sta = subs.add_parser('start')",
-          "line": 1122,
-          "sha256": "4621417198b43a2c75a691dc4143ce24cda630d128ac18a229b6a8f83a969c6b"
+          "line": 1158,
+          "sha256": "f51c4282335a512ff9a5e2de01bcf46513fc37a9d7db9383c668c220f6ca6ce6"
         },
         {
           "id": "start",
@@ -672,8 +703,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "Planned files must be covered by allowed_files; read-only grants none",
           "symbol": "start",
-          "line": 376,
-          "sha256": "4621417198b43a2c75a691dc4143ce24cda630d128ac18a229b6a8f83a969c6b"
+          "line": 412,
+          "sha256": "f51c4282335a512ff9a5e2de01bcf46513fc37a9d7db9383c668c220f6ca6ce6"
         },
         {
           "id": "delegate",
@@ -681,8 +712,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "Child packet may only narrow allowed_files",
           "symbol": "delegate",
-          "line": 407,
-          "sha256": "4621417198b43a2c75a691dc4143ce24cda630d128ac18a229b6a8f83a969c6b"
+          "line": 443,
+          "sha256": "f51c4282335a512ff9a5e2de01bcf46513fc37a9d7db9383c668c220f6ca6ce6"
         },
         {
           "id": "baseline",
@@ -690,8 +721,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "read_only_baseline observation for read-only tasks",
           "symbol": "readonly_baseline",
-          "line": 534,
-          "sha256": "4621417198b43a2c75a691dc4143ce24cda630d128ac18a229b6a8f83a969c6b"
+          "line": 570,
+          "sha256": "f51c4282335a512ff9a5e2de01bcf46513fc37a9d7db9383c668c220f6ca6ce6"
         },
         {
           "id": "finish",
@@ -699,8 +730,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "finish reports actual files outside allowed_files as unplanned",
           "symbol": "finish",
-          "line": 582,
-          "sha256": "4621417198b43a2c75a691dc4143ce24cda630d128ac18a229b6a8f83a969c6b"
+          "line": 618,
+          "sha256": "f51c4282335a512ff9a5e2de01bcf46513fc37a9d7db9383c668c220f6ca6ce6"
         }
       ]
     },
@@ -990,8 +1021,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "show --view/--path/--snapshot-only options",
           "needle": "show.add_argument('--snapshot-only'",
-          "line": 1151,
-          "sha256": "4621417198b43a2c75a691dc4143ce24cda630d128ac18a229b6a8f83a969c6b"
+          "line": 1187,
+          "sha256": "f51c4282335a512ff9a5e2de01bcf46513fc37a9d7db9383c668c220f6ca6ce6"
         },
         {
           "id": "view",
@@ -999,8 +1030,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "Renders index/feature/impact/all; snapshot_only skips check_capture",
           "symbol": "task_view",
-          "line": 937,
-          "sha256": "4621417198b43a2c75a691dc4143ce24cda630d128ac18a229b6a8f83a969c6b"
+          "line": 973,
+          "sha256": "f51c4282335a512ff9a5e2de01bcf46513fc37a9d7db9383c668c220f6ca6ce6"
         },
         {
           "id": "lifecycle",
@@ -1017,8 +1048,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "symbol": "capture_view",
           "reason": "Fresh or snapshot-only views over a saved native context without a task packet",
-          "line": 864,
-          "sha256": "4621417198b43a2c75a691dc4143ce24cda630d128ac18a229b6a8f83a969c6b"
+          "line": 900,
+          "sha256": "f51c4282335a512ff9a5e2de01bcf46513fc37a9d7db9383c668c220f6ca6ce6"
         },
         {
           "id": "page-projection",
@@ -1053,8 +1084,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "symbol": "prepare",
           "reason": "Records explicitly selected Wiki page status separately from source-owner registration",
-          "line": 784,
-          "sha256": "4621417198b43a2c75a691dc4143ce24cda630d128ac18a229b6a8f83a969c6b"
+          "line": 820,
+          "sha256": "f51c4282335a512ff9a5e2de01bcf46513fc37a9d7db9383c668c220f6ca6ce6"
         },
         {
           "id": "text-page",
@@ -1071,8 +1102,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "symbol": "state_update",
           "reason": "Source-bound authored-state replacement preview",
-          "line": 707,
-          "sha256": "4621417198b43a2c75a691dc4143ce24cda630d128ac18a229b6a8f83a969c6b"
+          "line": 743,
+          "sha256": "f51c4282335a512ff9a5e2de01bcf46513fc37a9d7db9383c668c220f6ca6ce6"
         },
         {
           "id": "state-apply",
@@ -1080,8 +1111,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "symbol": "apply_state",
           "reason": "Explicit atomic update of an unchanged selected Wiki page",
-          "line": 753,
-          "sha256": "4621417198b43a2c75a691dc4143ce24cda630d128ac18a229b6a8f83a969c6b"
+          "line": 789,
+          "sha256": "f51c4282335a512ff9a5e2de01bcf46513fc37a9d7db9383c668c220f6ca6ce6"
         },
         {
           "id": "state-rotation",
@@ -1116,8 +1147,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "symbol": "captured_page_key",
           "reason": "Resolve exact saved Wiki/repository spellings without filesystem reads; reject ambiguous selection",
-          "line": 851,
-          "sha256": "4621417198b43a2c75a691dc4143ce24cda630d128ac18a229b6a8f83a969c6b"
+          "line": 887,
+          "sha256": "f51c4282335a512ff9a5e2de01bcf46513fc37a9d7db9383c668c220f6ca6ce6"
         },
         {
           "id": "section-outline",
@@ -1278,8 +1309,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "capture-return subcommand; argv must equal the saved one",
           "needle": "rec = subs.add_parser('capture-return'",
-          "line": 1118,
-          "sha256": "4621417198b43a2c75a691dc4143ce24cda630d128ac18a229b6a8f83a969c6b"
+          "line": 1154,
+          "sha256": "f51c4282335a512ff9a5e2de01bcf46513fc37a9d7db9383c668c220f6ca6ce6"
         },
         {
           "id": "recapture",
@@ -1287,8 +1318,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "Rechecks saved inputs, collects actual files, reruns capture, rejects movement",
           "symbol": "capture_return",
-          "line": 465,
-          "sha256": "4621417198b43a2c75a691dc4143ce24cda630d128ac18a229b6a8f83a969c6b"
+          "line": 501,
+          "sha256": "f51c4282335a512ff9a5e2de01bcf46513fc37a9d7db9383c668c220f6ca6ce6"
         },
         {
           "id": "collector",
@@ -1296,8 +1327,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "Single actual-diff predicate shared with finish",
           "symbol": "repository_changes",
-          "line": 436,
-          "sha256": "4621417198b43a2c75a691dc4143ce24cda630d128ac18a229b6a8f83a969c6b"
+          "line": 472,
+          "sha256": "f51c4282335a512ff9a5e2de01bcf46513fc37a9d7db9383c668c220f6ca6ce6"
         },
         {
           "id": "finish",
@@ -1305,8 +1336,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "finish consumes the recapture as --after-capture",
           "symbol": "finish",
-          "line": 582,
-          "sha256": "4621417198b43a2c75a691dc4143ce24cda630d128ac18a229b6a8f83a969c6b"
+          "line": 618,
+          "sha256": "f51c4282335a512ff9a5e2de01bcf46513fc37a9d7db9383c668c220f6ca6ce6"
         }
       ]
     },
@@ -1462,8 +1493,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "finish subcommand (--packet --after-capture --review --output)",
           "needle": "end = subs.add_parser('finish')",
-          "line": 1134,
-          "sha256": "4621417198b43a2c75a691dc4143ce24cda630d128ac18a229b6a8f83a969c6b"
+          "line": 1170,
+          "sha256": "f51c4282335a512ff9a5e2de01bcf46513fc37a9d7db9383c668c220f6ca6ce6"
         },
         {
           "id": "template-cli",
@@ -1471,8 +1502,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "review-template subcommand",
           "needle": "template = subs.add_parser('review-template'",
-          "line": 1138,
-          "sha256": "4621417198b43a2c75a691dc4143ce24cda630d128ac18a229b6a8f83a969c6b"
+          "line": 1174,
+          "sha256": "f51c4282335a512ff9a5e2de01bcf46513fc37a9d7db9383c668c220f6ca6ce6"
         },
         {
           "id": "template",
@@ -1480,8 +1511,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "Every satellite, capability and unregistered file starts unreviewed",
           "symbol": "review_template",
-          "line": 550,
-          "sha256": "4621417198b43a2c75a691dc4143ce24cda630d128ac18a229b6a8f83a969c6b"
+          "line": 586,
+          "sha256": "f51c4282335a512ff9a5e2de01bcf46513fc37a9d7db9383c668c220f6ca6ce6"
         },
         {
           "id": "finish",
@@ -1489,8 +1520,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "Recomputes the actual diff and lists issues",
           "symbol": "finish",
-          "line": 582,
-          "sha256": "4621417198b43a2c75a691dc4143ce24cda630d128ac18a229b6a8f83a969c6b"
+          "line": 618,
+          "sha256": "f51c4282335a512ff9a5e2de01bcf46513fc37a9d7db9383c668c220f6ca6ce6"
         },
         {
           "id": "main",
@@ -1498,8 +1529,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "Exits 1 when structural_reconciliation is false",
           "symbol": "main",
-          "line": 1107,
-          "sha256": "4621417198b43a2c75a691dc4143ce24cda630d128ac18a229b6a8f83a969c6b"
+          "line": 1143,
+          "sha256": "f51c4282335a512ff9a5e2de01bcf46513fc37a9d7db9383c668c220f6ca6ce6"
         }
       ]
     },

@@ -55,6 +55,42 @@ def within(root: Path, name: str) -> Path:
     return path
 
 
+NATIVE_ROUTER_DECLARATION = '.project-wiki/native-router.json'
+MAX_NATIVE_ROUTER_DECLARATION = 64 * 1024
+
+
+def declared_native_router(root: Path) -> tuple[list[str], list[str]]:
+    """The project's reviewed native router prefix, committed once instead of retyped by every worker.
+
+    Returns (argv, runtime inputs). The declaration file is itself a runtime input, so a capture made
+    through it goes stale when the declaration changes. It grants no execution: callers still pass
+    --allow-native-execution, and Wiki text is still never read as a command."""
+    root = Path(root).resolve()
+    path = within(root, NATIVE_ROUTER_DECLARATION)
+    if not path.is_file():
+        raise ValueError(f'Pass --native-argv and --runtime-input, or commit a reviewed {NATIVE_ROUTER_DECLARATION} '
+                         'holding "argv" (program prefix) and "runtime_inputs"')
+    if path.stat().st_size > MAX_NATIVE_ROUTER_DECLARATION:
+        raise ValueError(f'{NATIVE_ROUTER_DECLARATION} exceeds 64 KiB')
+    value = json.loads(path.read_text(encoding='utf-8-sig'))
+    if not isinstance(value, dict) or set(value) - {'argv', 'runtime_inputs', 'note'}:
+        raise ValueError(f'{NATIVE_ROUTER_DECLARATION} must be an object with only "argv", "runtime_inputs" and "note"')
+    argv, inputs = value.get('argv'), value.get('runtime_inputs')
+    if not isinstance(argv, list) or not argv or not all(isinstance(x, str) and x for x in argv):
+        raise ValueError(f'{NATIVE_ROUTER_DECLARATION} "argv" must be a non-empty list of non-empty strings')
+    if not isinstance(inputs, list) or not inputs:
+        raise ValueError(f'{NATIVE_ROUTER_DECLARATION} "runtime_inputs" must list the files the native router reads')
+    return argv, list(dict.fromkeys([*(relative(x) for x in inputs), NATIVE_ROUTER_DECLARATION]))
+
+
+def native_program(args) -> tuple[list[str], list[str], str | None]:
+    """Explicit --native-argv wins; otherwise the committed declaration, plus any extra --runtime-input."""
+    if args.native_argv is not None:
+        return json.loads(args.native_argv), args.runtime_input, None
+    argv, declared = declared_native_router(args.root)
+    return argv, list(dict.fromkeys([*declared, *args.runtime_input])), NATIVE_ROUTER_DECLARATION
+
+
 def file_hash(path: Path) -> str | None:
     if not path.is_file():
         return None
@@ -1086,7 +1122,7 @@ def capture_arguments(parser):
     parser.add_argument('--files', action='extend', nargs='*', default=[],
                      help='Planned file groups accumulate; repeating the option never replaces earlier paths')
     parser.add_argument('--runtime-input', action='append', default=[], help='Repeat for each reviewed native runtime input; required before execution')
-    parser.add_argument('--native-argv', required=True, help='JSON program prefix only; helper appends query --json --files <paths>; never read from wiki text')
+    parser.add_argument('--native-argv', help='JSON program prefix only; helper appends query --json --files <paths>; never read from wiki text. Omit to use the committed .project-wiki/native-router.json')
     parser.add_argument('--allow-native-execution', action='store_true')
     parser.add_argument('--peer', action='append', default=[], help='Explicit alias=checkout; missing is not an empty diff')
     parser.add_argument('--native-source-context', help='Caller-selected JSON pointer to native {label: {root, revision}} observations; compare every selected checkout')
@@ -1240,13 +1276,15 @@ def main(argv=None) -> int:
                 label,ref=entry.split('=',1)
                 if label in observations:raise ValueError('Duplicate observed revision label')
                 observations[label]=ref
-            result=prepare(args.root,args.query,args.files,json.loads(args.native_argv),args.runtime_input,
+            program,runtime,declared=native_program(args)
+            result=prepare(args.root,args.query,args.files,program,runtime,
                            wiki_root=args.wiki_root,allow_execution=args.allow_native_execution,
                            peers=dict(entry.split('=',1) for entry in args.peer),
                            native_source_context=args.native_source_context,preserve_artifacts=args.preserve_artifact,
                            observed_revisions=observations,reuse=reuse)
             if reuse is None:write_new(args.output,result)
             prefix="REUSED CURRENT CONTEXT — no native execution, capture unchanged\n" if reuse is not None else ''
+            if declared:prefix+=f"NATIVE PREFIX: {declared} (committed project file; execution still needs --allow-native-execution)\n"
             shown=capture_view(result,'locator' if reuse is not None else 'summary')
             renderer=reading_module().render_locator if reuse is not None else render_context_summary
             print(prefix+renderer(shown,str(args.output.resolve()),
@@ -1264,7 +1302,8 @@ def main(argv=None) -> int:
                               'apply_preview_argv':[sys.executable,str(Path(__file__).resolve()),'apply-state','--plan',str(args.output.resolve())]},ensure_ascii=False))
             return 0
         if args.command == 'capture':
-            result = capture(args.root, args.query, args.files, json.loads(args.native_argv), args.runtime_input,
+            program, runtime, _ = native_program(args)
+            result = capture(args.root, args.query, args.files, program, runtime,
                              wiki_root=args.wiki_root, allow_execution=args.allow_native_execution,
                              peers=dict(entry.split('=', 1) for entry in args.peer),
                              native_source_context=args.native_source_context, preserve_artifacts=args.preserve_artifact)
