@@ -697,7 +697,7 @@ def diagram_review(root, manifest, changed_files, offset=0, limit=20):
         candidates.append({'route_id': None, 'path': path, 'kind': None,
                            'basis': 'undeclared Mermaid names a changed file; review it or declare it',
                            'disposition': 'pending'})
-    candidates.sort(key=lambda item: (item['route_id'] or '', item['path'] or '', item['kind'] or ''))
+    candidates.sort(key=lambda item: (item['route_id'] is None, item['route_id'] or '', item['path'] or '', item['kind'] or ''))
     rows, size = [], 0
     for item in candidates[offset:offset + limit]:
         length = len(json.dumps(item, ensure_ascii=False).encode('utf-8'))
@@ -721,6 +721,7 @@ def diagram_review(root, manifest, changed_files, offset=0, limit=20):
 #: Bounds for reading undeclared Mermaid in the Wiki directory during a change review.
 NATIVE_PAGE_LIMIT = 2000
 NATIVE_PAGE_BYTES = 1024 * 1024
+NATIVE_SCAN_BYTES = 16 * 1024 * 1024
 
 
 def undeclared_diagram_mentions(root, changed, declared):
@@ -736,16 +737,26 @@ def undeclared_diagram_mentions(root, changed, declared):
     for path in changed:
         base = path.rsplit('/', 1)[-1]
         names[path] = [path] + ([base] if '.' in base else [])
-    wiki_dir = local(root, 'docs/wiki')
-    if not wiki_dir.is_dir():
+    wiki_dir = root / 'docs/wiki'
+    if wiki_dir.resolve() != wiki_dir or not wiki_dir.is_dir():
         return [], 0
-    pages = sorted(p for p in wiki_dir.rglob('*.md') if p.is_file())
+    pages = sorted(p for p in wiki_dir.rglob('*.md') if not p.is_symlink() and p.is_file())
     skipped = max(0, len(pages) - NATIVE_PAGE_LIMIT)
     found = {}
-    for page in pages[:NATIVE_PAGE_LIMIT]:
-        with page.open('rb') as stream:
-            raw = stream.read(NATIVE_PAGE_BYTES + 1)
-        if len(raw) > NATIVE_PAGE_BYTES:
+    remaining = NATIVE_SCAN_BYTES
+    for index, page in enumerate(pages[:NATIVE_PAGE_LIMIT]):
+        if remaining <= 0:
+            skipped += min(len(pages), NATIVE_PAGE_LIMIT) - index
+            break
+        budget = min(NATIVE_PAGE_BYTES + 1, remaining)
+        try:
+            with page.open('rb') as stream:
+                raw = stream.read(budget)
+        except OSError:
+            skipped += 1
+            continue
+        remaining -= len(raw)
+        if len(raw) > NATIVE_PAGE_BYTES or (budget <= NATIVE_PAGE_BYTES and len(raw) == budget):
             skipped += 1
             continue
         content = raw.decode('utf-8-sig', errors='replace')
@@ -760,7 +771,7 @@ def undeclared_diagram_mentions(root, changed, declared):
                 continue
             body = '\n'.join(lines[first + 1:last])
             hits = {path for path, needles in names.items()
-                    if any(re.search(r'(?<![\w/.-])' + re.escape(needle) + r'(?![\w])', body) for needle in needles)}
+                    if any(re.search(r'(?<![\w/.-])' + re.escape(needle) + r'(?![\w/.-])', body) for needle in needles)}
             if hits:
                 found.setdefault(anchor, set()).update(hits)
     return sorted(found.items()), skipped
