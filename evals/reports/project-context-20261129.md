@@ -53,8 +53,10 @@ count as evidence-backed results. Host timings and token counters exist for
 the attempts; there are no correctly completed, comparable pairs. An earlier
 model-selection attempt was rejected by the account and was excluded. Claude
 Code was installed with no authenticated account available for fresh sessions.
-dsh session discovery was not tested. The observations establish a host-access
-blocker, not a discovery rate or a change in reading cost.
+A follow-up through the packaged Codex entry found the same read-only tool
+failure. A dsh read-only probe started a session and returned a missing model
+credential before the agent could read the fixture. The observations establish
+host-access blockers, not a discovery rate or a change in reading cost.
 
 Codex's model-visible prompt diagnostics showed the old metadata only in the
 old condition, the new metadata only in the candidate condition, and neither
@@ -71,6 +73,27 @@ continuation across more owners than fit in one part. The pre-existing
 continuation and agents falling back to native grep are retained in
 [the maintainer status history](../../docs/wiki/status.md). The candidate has
 no new hook and leaves the native execution opt-in with `prepare`.
+
+## Repeating the paired trial
+
+The fixture preparer reads both Skill versions and the common fixture from
+explicit commits. For each case it commits the fixture once and copies that
+same clean checkout into the baseline, old, and new arms. Only project-local
+Skill discovery differs. The parent directory holds `protocol.json` with the
+fixed prompts, expected pages or refusal, and case commits. Keep that file
+outside the checkout shown to each agent.
+
+```sh
+python evals/context_trial.py --host codex --base 9cd28352ed39eafc12ba3c005916a5d0037af096 --candidate <full-candidate-SHA> --output "<private-dir>/codex-trial"
+python evals/context_trial.py --host claude-code --base 9cd28352ed39eafc12ba3c005916a5d0037af096 --candidate <full-candidate-SHA> --output "<private-dir>/claude-trial"
+```
+
+Probe a read-only source read before the series. Within a host, fix the model,
+tool permissions, and settings, and start a new session in each arm. Prevent
+other PWS installations from appearing in the baseline. Check Skill visibility
+out of band before scoring, and give the agent only the case prompt. The
+preparer launches neither a host nor a collector. Score from the local session
+evidence using the acceptance design above and import only the aggregate rows.
 
 ## Local report
 
