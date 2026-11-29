@@ -78,6 +78,11 @@ Use output paths outside any worktree. The reporting command is explicit and
 reads only the files supplied. HTML uses inline styles and opens offline. The
 same summary supplies the JSON for a daily review.
 
+An independent reader of the offline report correctly identified the host
+blocker and the missing comparison. The initial “zero jointly correct pairs”
+headline could imply both entries had failed. The revised headline shows the
+count of scorable pairs and recommends a read-only tool probe for this blocker.
+
 ```sh
 python project-wiki/scripts/wiki.py eval --root evals/fixture-project --tasks evals/tasks.json > "<private-dir>/fixture.json"
 python project-wiki/scripts/context_report.py --eval-result "<private-dir>/fixture.json" --records "<private-dir>/observations.json" --output "<private-dir>/new-report"

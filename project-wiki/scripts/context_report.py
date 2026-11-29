@@ -200,12 +200,15 @@ def render(summary):
     else:
         first = next((run for run in summary['runs'] if run['kind'] == 'paired_trial'), summary['runs'][0])
         observed_call = any(row['called']['state'] != 'unmeasured' for row in first['funnel'])
-        matched = sum(all(pair['arms'].get(arm, {}).get('correct') is True for arm in ('old', 'new'))
-                      for pair in first['pairs'])
+        pairs = [pair['arms'] for pair in first['pairs'] if {'old', 'new'} <= pair['arms'].keys()]
+        evaluated = [pair for pair in pairs if all(pair[arm]['correct'] is not None for arm in ('old', 'new'))]
+        matched = sum(pair['old']['correct'] and pair['new']['correct'] for pair in evaluated)
+        benefit = (f'双边正确 {matched}/{len(evaluated)} · {len(evaluated)}/{len(pairs)} 组可判定' if evaluated else
+                   f'新旧效果未测 · 0/{len(pairs)} 组可判定' if pairs else '未提供完整同题对照')
         problem = max(sorted(first['reasons']), key=first['reasons'].get) if first['reasons'] else None
         issue = ('宿主工具受阻' if problem == 'tool_blocked' else problem) if problem else '未提供原因'
         cards = [('有没有用起来？', f'{first["samples"]} 条记录' + (' · 查看各版本调用' if observed_call else ' · 调用未测')),
-                 ('有没有帮上忙？', f'{matched} 组双边正确' if first['pairs'] else '未提供同题对照'),
+                 ('有没有帮上忙？', benefit),
                  ('现在该修哪儿？', issue + (f' · {first["reasons"][problem]} 次' if problem else ''))]
         scope = '首份同题对照' if first['kind'] == 'paired_trial' else '首份日常观察'
         pieces.append(f'<p>{scope}</p><div class="cards">' + ''.join(
@@ -254,6 +257,8 @@ def render(summary):
         pieces.append('<h3>现在该修哪儿？</h3>')
         pieces.append(table(('原因', '次数'), sorted(run['reasons'].items())) if run['reasons']
                       else '<p>未提供原因记录。</p>')
+        if 'tool_blocked' in run['reasons']:
+            pieces.append('<p>工具执行层受阻。先用同一权限配置验证一个只读文件探针，再重跑同题对照。</p>')
         names = ('Wiki 新增', 'Wiki 正文修订', '生成索引修订', '积压过时页', 'PR 修订轮次')
         pieces.append(table(('维护读数', '次数'), [(name, run['maintenance'][key] if run['maintenance'][key] is not None
                                                    else '未测') for key, name in zip(MAINTENANCE, names)]))

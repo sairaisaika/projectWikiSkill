@@ -56,6 +56,13 @@ class ContextReportTests(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 report.summarize([sample(invalid)])
 
+    def test_home_distinguishes_blocked_comparison_from_wrong_answers(self):
+        blocked = [{**task(arm), 'correct': None, 'called': None, 'reason': 'tool_blocked'}
+                   for arm in ('old', 'new')]
+        page = report.render(report.summarize([sample(*blocked)]))
+        self.assertIn('新旧效果未测 · 0/1 组可判定', page)
+        self.assertIn('工具执行层受阻', page)
+
     def test_fixture_and_maintenance_export_only_counts(self):
         evaluation = {'tiers': {'fixture_reachability': {
             'top1': {'numerator': 5, 'denominator': 6}, 'tasks': [{'query': 'raw prompt'}]}}}
