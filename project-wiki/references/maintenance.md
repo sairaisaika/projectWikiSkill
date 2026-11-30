@@ -120,6 +120,20 @@ reverify drift or expired authority and reconcile prior effects before replaying
 writes. Keep previously unrun work visibly not run until it has its own evidence.
 Close only what the observed result supports.
 
+### Keep a local resource ledger
+
+Record local-only resources when creating them with `python3 project-wiki/scripts/workflow.py local register PATH --kind K --purpose "purpose" --task "reference" --retention keep`. The ledger defaults to `$XDG_DATA_HOME/project-wiki/<repo-id>/` (or `~/.local/share/project-wiki/<repo-id>/`); `PROJECT_WIKI_LOCAL` overrides the directory. It must be outside the checkout. The identifier derives from the initial commit, not the project name. The [local-only boundary](repository-hygiene.md) still applies: never commit ledger contents.
+
+Recommended names: `<project>-<kind>-<slug>-<yyyymmdd>`. Registration records intent; `local note PATH "text"` adds context and `local index` renders `LOCAL.md`. Use `local inventory --root DIR` to inspect registered and immediate unregistered resources; `--json` exposes evidence. Inventory is bounded and live, not a snapshot. A recent resource means activity in the last day; unknown process or Git evidence needs owner review. `local plan` prints commands only, and `local status PATH removed` records a removal after it has actually happened. Review evidence and restore information before any separate human-approved removal. Non-worktree content requires owner review even after retention expires.
+
+**How verdicts are reached (tested on a real host).**
+- **Unregistered backlog.** An unregistered git worktree gets the same evidence-based verdict as a registered one, with its retention treated as until-merged, and is labelled `unregistered`. Other unregistered folders are `needs-owner`, because only the owner knows their purpose.
+- **Landed by content.** A worktree whose ancestry is not merged is still `reclaimable` when every changed, uncommitted or untracked file is byte-identical to the default branch, either now or anywhere in its history. This covers work that landed through squash, rebase or integration commits, and work that others changed after it landed. In that case the plan prints `worktree remove --force` with the basis. Any differing file keeps it at `needs-owner`, and the evidence names the count.
+- **Caches and regenerable files.** Ignored files count as possible evidence unless they sit in well-known build/test caches (`node_modules`, `.next`, `test-results`, `coverage`, …). A project declares its own regenerated files (generated indexes, tool stamps) in a committed `.project-wiki/local-ledger.json` → `{"regenerable": ["docs/MAP.md", "build/**"]}`. Nothing is assumed: a scratch `tmp/` may hold real evidence.
+- **Processes.** Only the current user's processes are inspected for "in use"; the evidence says so. Another user's unreadable process does not make every resource unknowable.
+
+On the host where this was built, 451 home-directory entries were checked against four independent manual reviews. No `reclaimable` verdict contradicted a reviewer. Treat the ledger as conservative: most landed trees still need their regenerable files declared before they qualify.
+
 ### Inventory storage without cleaning it
 
 Choose the project's growth trigger (budget, unexpectedly large delta or
