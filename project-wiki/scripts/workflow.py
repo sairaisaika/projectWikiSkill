@@ -411,6 +411,12 @@ def check_capture(value: dict, *, require_current: bool = True) -> Path:
         raise ValueError('Native context was changed after capture; regenerate instead of editing its projection')
     if require_current and input_snapshot(root, value['wiki_root'], value['runtime_inputs']) != value['base']:
         raise ValueError('Capture is stale for this checkout or wiki/runtime inputs')
+    reading = value.get('prepared_reading', {})
+    if require_current and 'term_declaration_sha256' in reading:
+        terms = terms_module()
+        actual = term_declaration_digest(terms.declaration_bytes(root))
+        if actual != reading['term_declaration_sha256']:
+            raise ValueError(f'Capture is stale: {terms.DECLARATION} changed')
     peers = value.get('peers', {})
     if require_current:
         check_peer_namespace(root, peers)
@@ -745,10 +751,26 @@ def reading_module():
     return module
 
 
+def terms_module():
+    spec = importlib.util.spec_from_file_location('project_wiki_terms', Path(__file__).with_name('term_bindings.py'))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def term_declaration_digest(raw):
+    return sha(raw) if raw is not None else None
+
+
 def prepare_request(root, query, files, program, runtime_inputs, observed_revisions, kwargs):
     if not kwargs.get('allow_execution'):
         raise ValueError('Native preparation requires explicit opt-in, including reuse')
+    if not runtime_inputs:
+        raise ValueError('Declare native argv and its reviewed runtime inputs: missing --runtime-input')
     root=Path(root).resolve()
+    script = Path(__file__)
+    reader = script.read_bytes() + b''.join(script.with_name(name).read_bytes()
+                                            for name in ('context_reading.py', 'term_bindings.py'))
     return {'root':str(root),'query':query,'files':sorted(set(relative(f) for f in files)),
             'native_argv':program,'runtime_inputs':runtime_inputs,
             'wiki_root':kwargs.get('wiki_root','docs/wiki'),
@@ -756,7 +778,7 @@ def prepare_request(root, query, files, program, runtime_inputs, observed_revisi
             'native_source_context':kwargs.get('native_source_context'),
             'preserve_artifacts':sorted(str(Path(p).resolve()) for p in (kwargs.get('preserve_artifacts') or [])),
             'observed_revisions':observed_revisions,
-            'reader_sha256':sha(Path(__file__).read_bytes()+Path(__file__).with_name('context_reading.py').read_bytes())}
+            'reader_sha256':sha(reader)}
 
 
 def state_update(value: dict, path: str, current: str, recorded_at: str, verification: str | None=None) -> dict:
@@ -852,6 +874,9 @@ def prepare(root: Path, query: str, files: list[str], program: list[str], runtim
             if resolved != reuse['prepared_reading']['observed_revisions'][label]['resolved_sha']:
                 raise ValueError('Observed revision changed; select a new output path')
         return reuse
+    term_bindings = terms_module()
+    declaration = term_bindings.declaration_bytes(root)
+    bindings = term_bindings.parse(root, declaration)
     value = capture(root, query, files, program, runtime_inputs, **kwargs)
     value['prepare_request'] = request
     root = Path(value['root'])
@@ -892,10 +917,16 @@ def prepare(root: Path, query: str, files: list[str], program: list[str], runtim
                                                [row['path'] for row in selected_pages if row['status']=='captured']),
         'selected_wiki_pages':selected_pages,
         'observed_revisions':observations,
+        'term_declaration_sha256':term_declaration_digest(declaration),
         'preparation':{'prepared_at':datetime.now(timezone.utc).isoformat(),
                        'selected_paths_with_changes':sorted(changed.intersection(value['files'])),
                        'reading_before_edits':'not established',
                        'meaning':'Existing selected changes are observed, not attributed. Context captured afterward cannot certify prior reading.'}}
+    terms = [{'file': name, 'term': b['term'], 'locator': loc,
+              'surfaces': [s['path'] + ' ' + term_bindings.locator(s) for s in b['surfaces'] if s['path'] != name or term_bindings.locator(s) != loc]}
+             for name in value['files'] for b, loc in term_bindings.matches(bindings, name)]
+    if terms:
+        value['prepared_reading']['terms'] = terms
     value['prepared_reading_sha256'] = report_hash(value['prepared_reading'])
     if len((json.dumps(value, ensure_ascii=False, indent=2)+'\n').encode('utf-8')) > MAX_REPORT:
         raise ValueError('Prepared context exceeds saved-artifact budget; split the explicit file scope; no context was silently truncated')

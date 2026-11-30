@@ -458,3 +458,5 @@ Fresh guided Opus received the installed6049/6144-byte complete6-edge index befo
 Dated-heading handling is bounded to the common reader/state transform: it does not infer the latest true deployment from dates. See [dated-state evidence](../../evals/reports/dated-state-20261107.md).
 
 No automatic updater was added; global settings/original sessions and other hosts remain unchanged. One controlled same-scope repeat reduced stdout2829→840 bytes, with complete context recoverable; no token/fee claim. Guided tasks and source/host/use are separate. Evidence: [reuse locator](../../evals/reports/reuse-locator-20261107.md), [captured paths](../../evals/reports/captured-page-path-20261107.md).
+
+Optional term bindings provide file-first context, lookup, structural drift checks and read-only rename previews; they do not establish semantic correctness.
