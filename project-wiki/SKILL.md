@@ -159,6 +159,8 @@ existing Wiki entries gain missing fields in place without a second source of tr
 
 ## Maintain project storage and close out development
 
+- Register local resources at creation in the [local resource ledger](references/maintenance.md#keep-a-local-resource-ledger).
+
 When a project grows past its budget or reaches a selected maintenance cadence,
 start at the project's Maintenance section and use the
 [read-only storage inventory](references/maintenance.md#inventory-storage-without-cleaning-it).

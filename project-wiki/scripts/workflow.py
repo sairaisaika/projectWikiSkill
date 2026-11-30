@@ -1161,6 +1161,11 @@ def require_supported_python() -> None:
 
 def main(argv=None) -> int:
     require_supported_python()
+    if argv is None:
+        argv = sys.argv[1:]
+    if argv and argv[0] == 'local':
+        import local_ledger
+        return local_ledger.main(argv[1:])
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8',newline='\n')
     parser = argparse.ArgumentParser(description=__doc__)

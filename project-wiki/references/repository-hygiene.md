@@ -322,7 +322,7 @@ proposes the exact missing section in the handoff without changing it.
 > [visibility review](repository-hygiene.md#visibility-and-publication-scope), including authorized internal
 > Wiki content only for its verified audience. Machine absolute paths, personal
 > preferences, drafts, caches, private personal records, credentials, user data and raw logs
-> belong to local-only/private handling, not canonical Wiki. Local-only does not
+> belong to local-only/private handling, not canonical Wiki. Record local-only resources in the machine-local resource ledger. Local-only does not
 > necessarily mean inside this clone: sensitive material stays in an approved
 > protected location. Publish only safe summaries/references that disclose neither
 > private paths nor content. Follow **[our hygiene procedure]**, **[our retention
