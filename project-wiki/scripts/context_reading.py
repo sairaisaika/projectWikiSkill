@@ -131,12 +131,12 @@ def summary_text(view: dict, artifact: str) -> str:
     # Known-file context must survive the first bounded viewport, even for broad queries.
     # Query-only exploration starts with its actual matches; the complete inventory still follows.
     lines=[f"SCOPE: {len(view['files'])} files; {len(view['unexpanded_candidates'])} unexpanded candidates (not read)"]
+    lines.extend(files+cards if view['files'] else cards+files)
     if view.get('terms'):
         lines.append('TERMS:')
         for row in view['terms']:
             lines.append('  '+row['file']+' — '+row['term']+' ('+row['locator']+')')
             lines.extend('    other surface: '+surface for surface in row['surfaces'])
-    lines.extend(files+cards if view['files'] else cards+files)
     lines.append('UNREGISTERED FILES: '+(', '.join(view['unregistered_files']) or 'none'))
     changes=view['preparation'].get('selected_paths_with_changes',[])
     lines.append('EXISTING SELECTED CHANGES: '+(', '.join(changes) or 'none observed / see preparation record'))

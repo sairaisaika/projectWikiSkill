@@ -1285,7 +1285,7 @@ def main(argv=None):
                 raise ValueError('Rename form must be a non-empty single-line string')
             bindings = term_bindings.load(root)
             if args.check:
-                drift = term_bindings.check(root, bindings)
+                drift = term_bindings.check(root, bindings, verify_ref)
                 print('\n'.join(drift) if drift else 'No declared term drift found.')
                 return 1 if drift else 0
             if args.path:

@@ -99,19 +99,18 @@ display surfaces and the owning wiki section. For example:
 
 Paths are normalized repository-relative paths. A surface has exactly one locator:
 `key` is a dot-separated object key path, and `anchor` is a unique literal
-line substring. In a `.json` file the key path is parsed exactly; in other files
-(for example a dictionary kept as a JavaScript/TypeScript object literal) a lenient
-scanner skips strings and comments and ignores unnamed levels such as the exported
-object itself. Only the line where the value starts is compared, so a value that
-continues onto later lines needs an anchor instead. Locales must have an entry in `forms`; without a locale the
-expected form is `term`. Declare test pins as surfaces when they should appear in
-the rename plan. `wiki.py terms Block`, `wiki.py terms --path locales/en.json
---key booking.label`, and `wiki.py terms Block --rename Reservation` inspect or
-preview bindings without edits. `wiki.py terms --check` reports missing files,
-locators, expected forms on the value/anchor line, and implementation symbol
-text, and a missing owner page. Ambiguous locators are drift. This is a structural check of declared
-surfaces only, not a forbidden-word scanner or a semantic proof. Keep the
-sidecar and glossary reviewed together; malformed declarations fail closed.
+line substring. A JSON key must resolve to a decoded string value. Duplicate JSON keys
+are rejected. For JavaScript/TypeScript code dictionaries, a lightweight scanner accepts
+standalone quoted values and checks their literal source text. It skips comments and
+ignores unnamed levels such as the exported object. Use an anchor for computed
+values or other syntax outside this subset. Locales must have an entry in `forms`.
+Without a locale the expected form is `term`. Declare test pins as surfaces when
+they should appear in the rename plan. `wiki.py terms Block`, `wiki.py terms --path
+locales/en.json --key booking.label`, and `wiki.py terms Block --rename Reservation`
+inspect or preview bindings without edits. `wiki.py terms --check` reports missing
+files, missing or ambiguous locators, absent expected forms, missing implementation
+symbol text, and missing Wiki owner pages or anchors. Keep the sidecar and
+glossary reviewed together. Malformed declarations fail closed.
 
 ### Place task entrances without moving their owners
 

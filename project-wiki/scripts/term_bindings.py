@@ -26,15 +26,42 @@ def nonempty(value):
     return isinstance(value, str) and bool(value.strip()) and '\n' not in value and '\r' not in value
 
 
+def declaration_bytes(root):
+    """Read the bounded optional input once, retaining its exact on-disk bytes."""
+    try:
+        file = local(Path(root), DECLARATION)
+        if not file.exists():
+            return None
+        if not file.is_file():
+            raise ValueError('must be a regular file of at most 64 KiB')
+        with file.open('rb') as source:
+            raw = source.read(65536 + 1)
+        if len(raw) > 65536:
+            raise ValueError('must be a regular file of at most 64 KiB')
+        return raw
+    except (ValueError, OSError, RuntimeError) as exc:
+        raise ValueError(f'{DECLARATION}: {exc}') from exc
+
+
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f'duplicate JSON key: {key!r}')
+        result[key] = value
+    return result
+
+
 def load(root):
+    return parse(root, declaration_bytes(root))
+
+
+def parse(root, raw):
+    if raw is None:
+        return []
     root = Path(root).resolve()
     try:
-        file = local(root, DECLARATION)
-        if not file.exists():
-            return []
-        if not file.is_file() or file.stat().st_size > 65536:
-            raise ValueError('must be a regular file of at most 64 KiB')
-        value = json.loads(file.read_text(encoding='utf-8-sig'))
+        value = json.loads(raw.decode('utf-8-sig'), object_pairs_hook=unique_object)
         if not isinstance(value, dict) or set(value) != {'bindings'} or not isinstance(value['bindings'], list):
             raise ValueError('expected an object containing a bindings array')
         seen = set()
@@ -69,7 +96,7 @@ def load(root):
                 if 'locale' in surface and (not nonempty(surface['locale']) or surface['locale'] not in forms):
                     raise ValueError('surface locale must have a declared form')
         return value['bindings']
-    except (ValueError, OSError, UnicodeError, TypeError, KeyError) as exc:
+    except (ValueError, OSError, TypeError, KeyError, RuntimeError) as exc:
         raise ValueError(f'{DECLARATION}: {exc}') from exc
 
 
@@ -88,101 +115,106 @@ def matches(bindings, path, key=None):
     return result
 
 
-def key_line(text, key):
-    """Locate a JSON object key's value line, rejecting ambiguous duplicate keys."""
-    decoder = json.JSONDecoder(object_pairs_hook=lambda pairs: pairs)
-    # Parse with offsets so repeated key names in different objects stay distinct.
-    def ws(i):
-        while i < len(text) and text[i].isspace(): i += 1
-        return i
-    def parse(i, parts):
-        i = ws(i)
-        if i < len(text) and text[i] == '{':
-            i = ws(i + 1)
-            found = []
-            while i < len(text) and text[i] != '}':
-                name, end = decoder.raw_decode(text, i)
-                if not isinstance(name, str): raise ValueError('invalid JSON object key')
-                i = ws(end)
-                if text[i:i+1] != ':': raise ValueError('invalid JSON object')
-                start = ws(i + 1)
-                end, child = parse(start, parts[1:] if parts and name == parts[0] else [])
-                if parts and name == parts[0]:
-                    if len(parts) == 1: found.append(start)
-                    else: found.extend(child)
-                i = ws(end)
-                if text[i:i+1] == ',': i = ws(i + 1)
-                elif text[i:i+1] != '}': raise ValueError('invalid JSON object')
-            if i >= len(text): raise ValueError('invalid JSON object')
-            return i + 1, found
-        _, end = decoder.raw_decode(text, i)
-        return end, []
-    end, offsets = parse(0, key.split('.'))
-    if ws(end) != len(text) or len(offsets) != 1: raise ValueError('key missing or ambiguous')
-    start = text.rfind('\n', 0, offsets[0]) + 1
-    end = text.find('\n', offsets[0])
-    return text[start:end if end != -1 else len(text)]
+def json_key_value(text, key):
+    value = json.loads(text, object_pairs_hook=unique_object)
+    for part in key.split('.'):
+        if not isinstance(value, dict) or part not in value:
+            raise ValueError('key missing or ambiguous')
+        value = value[part]
+    if not isinstance(value, str):
+        raise ValueError('expected a string value')
+    return value
 
 
-def literal_key_line(text, key):
-    """Locate a key path in a JavaScript/TypeScript-style object literal (dictionaries kept as code).
+def quoted_end(text, start):
+    quote = text[start]
+    i = start + 1
+    while i < len(text):
+        if text[i] == quote:
+            return i + 1
+        i += 2 if text[i] == '\\' else 1
+    raise ValueError('unclosed quoted text')
 
-    A lenient scanner, not a parser: it skips strings and comments, tracks `{`/`[` nesting and
-    treats `name:` / `'name':` / `"name":` at the current level as a key. Unnamed levels (the
-    exported object itself, array elements) do not count in the path. Ambiguity or absence fails."""
+
+def skip_trivia(text, start):
+    i = start
+    while i < len(text):
+        if text[i].isspace():
+            i += 1
+        elif text.startswith('//', i):
+            end = text.find('\n', i + 2)
+            i = len(text) if end == -1 else end + 1
+        elif text.startswith('/*', i):
+            end = text.find('*/', i + 2)
+            if end == -1:
+                raise ValueError('unclosed comment')
+            i = end + 2
+        else:
+            break
+    return i
+
+
+IDENTIFIER = re.compile(r'[A-Za-z_$][\w$]*')
+QUOTES = "'\"`"
+
+
+def literal_key_value(text, key):
+    """Scan a code dictionary for a standalone quoted value at one key path."""
     parts = key.split('.')
-    stack, pending, found, i, n = [], None, [], 0, len(text)
-    while i < n:
+    counts = [0] * len(parts)
+    stack, pending, value = [], None, None
+    i = skip_trivia(text, 0)
+    while i < len(text):
         c = text[i]
-        if c.isspace():
-            i += 1; continue
-        if text.startswith('//', i):
-            i = text.find('\n', i); i = n if i == -1 else i; continue
-        if text.startswith('/*', i):
-            i = text.find('*/', i + 2); i = n if i == -1 else i + 2; continue
         if pending is not None:
-            # First token after `key:` starts the value.
-            if [*(x for x in stack if x is not None), pending] == parts and c not in '{[':
-                found.append(i)
+            path = [*(name for name in stack if name is not None), pending]
+            if path == parts[:len(path)]:
+                counts[len(path) - 1] += 1
+                if path == parts and c in QUOTES:
+                    end = quoted_end(text, i)
+                    tail = skip_trivia(text, end)
+                    literal = text[i + 1:end - 1]
+                    if (tail < len(text) and text[tail] in ',}'
+                            and (c != QUOTES[-1] or '${' not in literal)):
+                        value = literal
             if c in '{[':
-                stack.append(pending); pending = None; i += 1; continue
+                stack.append(pending)
+                pending = None
+                i = skip_trivia(text, i + 1)
+                continue
             pending = None
-        if c in '\'"`':
-            j = i + 1
-            while j < n and text[j] != c:
-                j += 2 if text[j] == '\\' else 1
-            name, i = text[i + 1:j], j + 1
-            k = i
-            while k < n and text[k] in ' \t': k += 1
-            if text[k:k + 1] == ':':
-                pending, i = name, k + 1
+        identifier = IDENTIFIER.match(text, i)
+        if c in QUOTES:
+            end = quoted_end(text, i)
+            name = text[i + 1:end - 1]
+        elif identifier:
+            name, end = identifier.group(), identifier.end()
+        else:
+            if c in '{[':
+                stack.append(None)
+            elif c in '}]' and stack:
+                stack.pop()
+            i = skip_trivia(text, i + 1)
             continue
-        m = re.match(r'[A-Za-z_$][\w$]*', text[i:i + 256]) if (c.isalpha() or c in '_$') else None
-        if m:
-            k = i + m.end()
-            while k < n and text[k] in ' \t': k += 1
-            if text[k:k + 1] == ':' and text[k + 1:k + 2] != ':':
-                pending, i = m.group(0), k + 1
-            else:
-                i += m.end()
-            continue
-        if c in '{[':
-            stack.append(None)
-        elif c in '}]' and stack:
-            stack.pop()
-        i += 1
-    if len(found) != 1: raise ValueError('key missing or ambiguous')
-    start = text.rfind('\n', 0, found[0]) + 1
-    end = text.find('\n', found[0])
-    return text[start:end if end != -1 else n]
+        tail = skip_trivia(text, end)
+        if text[tail:tail + 1] == ':' and text[tail + 1:tail + 2] != ':':
+            pending, tail = name, skip_trivia(text, tail + 1)
+        i = tail
+
+    if any(count != 1 for count in counts):
+        raise ValueError('key missing or ambiguous')
+    if value is None:
+        raise ValueError('expected a standalone quoted value')
+    return value
 
 
-def check(root, bindings):
+def check(root, bindings, verify_owner):
     drift = []
     for b in bindings:
-        page = b['owner'].split('#')[0]
-        if not local(root, page).is_file():
-            drift.append(f"{b['term']}: owner page {page} missing")
+        try:
+            verify_owner(root, b['owner'])
+        except (OSError, ValueError) as exc:
+            drift.append(f"{b['term']}: owner {b['owner']} ({exc})")
         impl = b['implementation']
         try:
             text = local(root, impl['path']).read_text(encoding='utf-8-sig')
@@ -195,12 +227,13 @@ def check(root, bindings):
             try:
                 text = local(root, s['path']).read_text(encoding='utf-8-sig')
                 if 'key' in s:
-                    line = key_line(text, s['key']) if s['path'].endswith('.json') else literal_key_line(text, s['key'])
+                    read_value = json_key_value if s['path'].endswith('.json') else literal_key_value
+                    content = read_value(text, s['key'])
                 else:
                     lines = [line for line in text.splitlines() if s['anchor'] in line]
                     if len(lines) != 1: raise ValueError('anchor missing or ambiguous')
-                    line = lines[0]
-                if expected not in line: raise ValueError('expected form absent')
-            except (OSError, UnicodeError, ValueError, IndexError) as exc:
+                    content = lines[0]
+                if expected not in content: raise ValueError('expected form absent')
+            except (OSError, ValueError, RecursionError) as exc:
                 drift.append(f"{b['term']}: {s['path']} {locator(s)} expected {expected!r} ({exc})")
     return drift
