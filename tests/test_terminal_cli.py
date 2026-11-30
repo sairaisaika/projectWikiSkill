@@ -4,6 +4,7 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import re
 import shutil
 import tempfile
 import unittest
@@ -71,6 +72,99 @@ class TerminalCliTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertTrue(text.startswith('OWNER public-api:'))
         self.assertIn('section: docs/wiki/interfaces.md#public-api', text)
+
+    def test_context_reports_current_rule_source_and_next_read_without_writing(self):
+        def files():
+            return {p.relative_to(self.root): p.read_bytes() for p in self.root.rglob('*') if p.is_file()}
+
+        before = files()
+        with patch.object(wiki, 'snapshot', wraps=wiki.snapshot) as snapshot:
+            code, output = self.call('context', KNOWN)
+        self.assertEqual(code, 0, output)
+        self.assertEqual(snapshot.call_count, 1)
+        self.assertIn('NEXT READ: docs/wiki/interfaces.md#public-api', output)
+        self.assertIn('RULE failure-not-empty [service, client]', output)
+        self.assertRegex(output, r'SOURCE service: src/service.py:\d+ .*sha256 [0-9a-f]{64}')
+        self.assertEqual(before, files())
+
+    def test_context_file_keeps_all_declared_owners_and_reports_unregistered_files(self):
+        code, output = self.call('context', '--file', 'src/service.py', '--file', 'src/proposed.py')
+        self.assertEqual(code, 1, output)
+        self.assertIn('CONTEXT PARTIAL (unregistered)', output)
+        self.assertIn('FILE src/service.py: public-api, project-views', output)
+        self.assertIn('FILE src/proposed.py: UNREGISTERED', output)
+        self.assertIn('NEXT READ: project engineering entry for shared rules and file placement', output)
+        self.assertIn('NEXT READ: docs/wiki/interfaces.md#public-api', output)
+        self.assertIn('NEXT READ: docs/wiki/project-views.md#architecture', output)
+        self.assertNotIn('OWNER external-source', output)
+
+    def test_context_refuses_missing_source_without_promoting_old_evidence(self):
+        (self.root / 'src/service.py').unlink()
+        code, output = self.call('context', '--file', 'src/service.py')
+        self.assertEqual(code, 1, output)
+        self.assertIn('(unresolved_source)', output)
+        self.assertNotIn('OWNER ', output)
+        self.assertEqual(self.call_json('find', KNOWN, '--json')[1]['reason'], 'invalid_wiki')
+
+    def test_context_does_not_select_a_task_owner_when_ambiguous_or_stale(self):
+        question = 'synthetictier'
+        for row in self.manifest['routes'][:3]:
+            row['aliases'].append(question)
+        manifest_path = self.root / 'docs/wiki/routes.json'
+        manifest_path.write_text(json.dumps(self.manifest), encoding='utf-8')
+        self.assertEqual(self.call('build')[0], 0)
+        code, output = self.call('context', question)
+        self.assertEqual(code, 1, output)
+        self.assertIn('(ambiguous): 3 routes tie', output)
+        for row in self.manifest['routes'][:3]:
+            self.assertIn('CANDIDATE ' + row['id'], output)
+        self.assertNotIn('RULE ', output)
+        service = self.root / 'src/service.py'
+        service.write_text(service.read_text(encoding='utf-8') + '\n# edit after index\n', encoding='utf-8')
+        for selection in ([question], ['--file', 'src/service.py']):
+            code, output = self.call('context', *selection)
+            self.assertEqual(code, 1, output)
+            self.assertIn('(stale_index)', output)
+            self.assertNotIn('OWNER ', output)
+            self.assertNotIn('SOURCE ', output)
+
+    def test_context_continuation_retains_every_owner_and_rechecks_freshness(self):
+        source = self.manifest['routes'][0]
+        for number in range(18):
+            row = {**source, 'id': f'shared-owner-{number}', 'title': '共享工作面 ' + str(number)}
+            self.manifest['routes'].append(row)
+        path = self.root / 'docs/wiki/routes.json'
+        path.write_text(json.dumps(self.manifest, ensure_ascii=False), encoding='utf-8')
+        self.assertEqual(self.call('build')[0], 0)
+        selection = ('context', '--file', 'src/service.py')
+        _, contents = wiki.context_lines(self.root, wiki.load(self.root), None, ['src/service.py'])
+        combined = ''
+        cursor = None
+        first_cursor = None
+        for _ in range(40):
+            code, output = self.call(*selection, *(['--cursor', cursor] if cursor else []))
+            self.assertEqual(code, 0, output)
+            self.assertLessEqual(len(output.replace('\n', '\r\n').encode('utf-8')), 4000)
+            self.assertLessEqual(len(output.splitlines()), 40)
+            combined += output.split('--- CONTENT ---\n', 1)[1].rsplit('\n--- END CONTENT ---', 1)[0]
+            command = next((line for line in output.splitlines() if line.startswith('NEXT PART:')), '')
+            if not command:
+                break
+            cursor = re.search(r'--cursor[\x27]? [\x27]?([A-Za-z0-9_=-]+)', command).group(1)
+            first_cursor = first_cursor or cursor
+        else:
+            self.fail('Context never completed')
+        self.assertIsNotNone(first_cursor)
+        self.assertEqual(combined, '\n'.join(contents) + '\n')
+        code, output = self.call('context', '--file', 'src/client.py', '--cursor', first_cursor)
+        self.assertEqual(code, 1)
+        self.assertIn('changed cursor', output)
+        source_file = self.root / 'src/service.py'
+        source_file.write_text(source_file.read_text(encoding='utf-8') + '\n# cursor drift\n', encoding='utf-8')
+        code, output = self.call(*selection, '--cursor', first_cursor)
+        self.assertEqual(code, 1)
+        self.assertIn('(stale_index)', output)
+        self.assertNotIn('OWNER ', output)
 
     def test_find_accepts_adjacent_han_and_exact_ascii_alias(self):
         question = 'ArticleSource挂了会返回空列表吗？'

@@ -23,7 +23,7 @@
           "id": "cli",
           "role": "declaration",
           "path": "project-wiki/scripts/wiki.py",
-          "reason": "argparse subcommands query|task|list|audit|build|check|evaluate|find|status|eval and exit codes",
+          "reason": "argparse subcommands query|task|list|audit|build|check|evaluate|find|status|eval|context and exit codes",
           "symbol": "main"
         },
         {
@@ -67,10 +67,25 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "diagram_review",
           "reason": "Bounded changed-file candidates through existing diagram source IDs"
+        },
+        {
+          "id": "context",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "context_lines",
+          "reason": "Fresh project context with file co-owners, task tie refusal, rule sources and next pages"
+        },
+        {
+          "id": "observer",
+          "role": "implementation",
+          "path": "project-wiki/scripts/context_report.py",
+          "symbol": "summarize",
+          "reason": "Opt-in local aggregation of paired runs, observations and existing eval counts"
         }
       ],
       "docs": [
         "docs/wiki/architecture.md#wiki-helper",
+        "docs/wiki/architecture.md#read-only-project-context",
         "docs/wiki/invariants.md#wiki-helper-wikipy",
         "project-wiki/references/route-contract.md#field-semantics"
       ],
@@ -78,7 +93,7 @@
         "inputs": [
           "--root PATH (default cwd)",
           "<root>/docs/wiki/routes.json plus the sources and Markdown anchors it names",
-          "query QUESTION [--limit 1..5] [--json]; task [TASK_ID]; evaluate --tasks PATH; find QUESTION [--json]; status; eval --tasks PATH [--ledger PATH.jsonl]"
+          "query QUESTION [--limit 1..5] [--json]; task [TASK_ID]; evaluate --tasks PATH; find QUESTION [--json]; status; eval --tasks PATH [--ledger PATH.jsonl]; context TASK or context --file PATH"
         ],
         "outputs": [
           "JSON reports (plain text for list and non-JSON query)",
@@ -203,10 +218,10 @@
           "id": "cli",
           "role": "declaration",
           "path": "project-wiki/scripts/wiki.py",
-          "reason": "argparse subcommands query|task|list|audit|build|check|evaluate|find|status|eval and exit codes",
+          "reason": "argparse subcommands query|task|list|audit|build|check|evaluate|find|status|eval|context and exit codes",
           "symbol": "main",
-          "line": 1247,
-          "sha256": "b8d152170f17f50c661240a2677860989d44cda1282406f129151d8c3320741b"
+          "line": 1277,
+          "sha256": "b7ecb2d5b72df3c3ffdb24f830809903276ea13e75fcfff1f11edcf602f130ee"
         },
         {
           "id": "route",
@@ -214,8 +229,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "Validates one schema 1/2 route record, its sources, docs, rules and evidence",
           "symbol": "resolve_route",
-          "line": 466,
-          "sha256": "b8d152170f17f50c661240a2677860989d44cda1282406f129151d8c3320741b"
+          "line": 478,
+          "sha256": "b7ecb2d5b72df3c3ffdb24f830809903276ea13e75fcfff1f11edcf602f130ee"
         },
         {
           "id": "locate",
@@ -223,8 +238,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "Exactly one Python symbol or needle match per source; no first-match fallback",
           "symbol": "resolve_source",
-          "line": 163,
-          "sha256": "b8d152170f17f50c661240a2677860989d44cda1282406f129151d8c3320741b"
+          "line": 168,
+          "sha256": "b7ecb2d5b72df3c3ffdb24f830809903276ea13e75fcfff1f11edcf602f130ee"
         },
         {
           "id": "audit",
@@ -232,8 +247,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "Per-route structural score against min_structural_score; readiness",
           "symbol": "audit",
-          "line": 603,
-          "sha256": "b8d152170f17f50c661240a2677860989d44cda1282406f129151d8c3320741b"
+          "line": 615,
+          "sha256": "b7ecb2d5b72df3c3ffdb24f830809903276ea13e75fcfff1f11edcf602f130ee"
         },
         {
           "id": "rank",
@@ -241,8 +256,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "Alias/title/id matching that orders query hits",
           "symbol": "rank",
-          "line": 784,
-          "sha256": "b8d152170f17f50c661240a2677860989d44cda1282406f129151d8c3320741b"
+          "line": 799,
+          "sha256": "b7ecb2d5b72df3c3ffdb24f830809903276ea13e75fcfff1f11edcf602f130ee"
         },
         {
           "id": "ci",
@@ -259,8 +274,26 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "diagram_review",
           "reason": "Bounded changed-file candidates through existing diagram source IDs",
-          "line": 654,
-          "sha256": "b8d152170f17f50c661240a2677860989d44cda1282406f129151d8c3320741b"
+          "line": 669,
+          "sha256": "b7ecb2d5b72df3c3ffdb24f830809903276ea13e75fcfff1f11edcf602f130ee"
+        },
+        {
+          "id": "context",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "context_lines",
+          "reason": "Fresh project context with file co-owners, task tie refusal, rule sources and next pages",
+          "line": 1439,
+          "sha256": "b7ecb2d5b72df3c3ffdb24f830809903276ea13e75fcfff1f11edcf602f130ee"
+        },
+        {
+          "id": "observer",
+          "role": "implementation",
+          "path": "project-wiki/scripts/context_report.py",
+          "symbol": "summarize",
+          "reason": "Opt-in local aggregation of paired runs, observations and existing eval counts",
+          "line": 166,
+          "sha256": "982501d66e3b2ba156400b24853722fbba3a0a5f569beaf9aabf46f9d6c678ee"
         }
       ]
     },

@@ -67,7 +67,7 @@
           "id": "cli",
           "role": "declaration",
           "path": "project-wiki/scripts/wiki.py",
-          "reason": "argparse subcommands query|task|list|audit|build|check|evaluate|find|status|eval and exit codes",
+          "reason": "argparse subcommands query|task|list|audit|build|check|evaluate|find|status|eval|context and exit codes",
           "symbol": "main"
         },
         {
@@ -111,10 +111,25 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "diagram_review",
           "reason": "Bounded changed-file candidates through existing diagram source IDs"
+        },
+        {
+          "id": "context",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "context_lines",
+          "reason": "Fresh project context with file co-owners, task tie refusal, rule sources and next pages"
+        },
+        {
+          "id": "observer",
+          "role": "implementation",
+          "path": "project-wiki/scripts/context_report.py",
+          "symbol": "summarize",
+          "reason": "Opt-in local aggregation of paired runs, observations and existing eval counts"
         }
       ],
       "docs": [
         "docs/wiki/architecture.md#wiki-helper",
+        "docs/wiki/architecture.md#read-only-project-context",
         "docs/wiki/invariants.md#wiki-helper-wikipy",
         "project-wiki/references/route-contract.md#field-semantics"
       ],
@@ -122,7 +137,7 @@
         "inputs": [
           "--root PATH (default cwd)",
           "<root>/docs/wiki/routes.json plus the sources and Markdown anchors it names",
-          "query QUESTION [--limit 1..5] [--json]; task [TASK_ID]; evaluate --tasks PATH; find QUESTION [--json]; status; eval --tasks PATH [--ledger PATH.jsonl]"
+          "query QUESTION [--limit 1..5] [--json]; task [TASK_ID]; evaluate --tasks PATH; find QUESTION [--json]; status; eval --tasks PATH [--ledger PATH.jsonl]; context TASK or context --file PATH"
         ],
         "outputs": [
           "JSON reports (plain text for list and non-JSON query)",
