@@ -50,12 +50,17 @@ class ReleaseChannelTests(unittest.TestCase):
                 else:
                     path.unlink()
         shutil.copytree(root, repo, dirs_exist_ok=True)
+        # Each synthetic snapshot comes from the copied files, never a prior index stat cache.
+        fixture.release.git(repo, 'read-tree', '--empty')
         fixture.release.git(repo, 'add', '-A')
         tree = fixture.release.git(repo, 'write-tree')
         parent_args = [part for parent in parents for part in ('-p', parent)]
         commit = fixture.release.git(repo, '-c', 'user.name=Synthetic', '-c', 'commit.gpgsign=false',
                                      '-c', 'user.email=fixture@example.invalid', 'commit-tree',
                                      tree, *parent_args, '-m', f'Synthetic {channel} snapshot')
+        expected_receipt = (root / channels.CHANNEL_RECEIPT).read_bytes()
+        self.assertEqual(channels.git_objects(repo, 'show', f'{commit}:{channels.CHANNEL_RECEIPT}'),
+                         expected_receipt)
         fixture.release.git(repo, 'update-ref', f'refs/heads/{channel}', commit)
         return commit
 
