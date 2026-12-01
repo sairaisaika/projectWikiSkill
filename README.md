@@ -8,7 +8,7 @@ Wiki as the fact owner; the skill supplies the working method.
 - Decide where new knowledge belongs, diagnose a missed rule, or migrate a page:
   [Wiki evolution](project-wiki/references/wiki-evolution.md).
 - Capture and return work across agents: [collaboration workflow](project-wiki/references/collaboration-workflow.md).
-- [Claude Code](#在-claude-code-安装插件) · [Codex candidate](docs/wiki/release-channel-plan.md#install-update-and-roll-back-in-a-disposable-profile) · [DSH and standalone Skill/CLI](#独立-skill-与-python-工具).
+- [Claude Code](README.md#在-claude-code-安装插件) · [Codex candidate](docs/wiki/release-channel-plan.md#install-update-and-roll-back-in-a-disposable-profile) · [DSH and standalone Skill/CLI](README.md#独立-skill-与-python-工具).
 - Maintain this repository: [engineering entry](docs/wiki/engineering-entry.md).
 
 The version identity is [`plugin.json`](plugin.json). What is verified for each version
