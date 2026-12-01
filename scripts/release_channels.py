@@ -5,12 +5,13 @@ import argparse
 import json
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 
 sys.dont_write_bytecode = True
 import package_plugin as builder
-from pws_sync import DIGEST, REPOSITORY, REPOSITORY_ID, check, read_receipt, sha256
-from release_plugin import ROOT, bundle, semver
+from pws_sync import DIGEST, REPOSITORY, REPOSITORY_ID, SHA, check, read_receipt, sha256
+from release_plugin import ROOT, bundle, git_objects, semver, snapshot
 
 
 CHANNELS = ('stable', 'beta')
@@ -20,6 +21,7 @@ CHANNEL_RECEIPT = 'channel-receipt.json'
 CLAUDE = '.claude-plugin/marketplace.json'
 CODEX = '.agents/plugins/marketplace.json'
 LAYOUT = {CLAUDE, CODEX, '.gitattributes', RECEIPT, CHANNEL_RECEIPT}
+CHANNEL_REFS = {f'refs/heads/{channel}': channel for channel in CHANNELS}
 
 
 def projections(channel, identity):
@@ -152,6 +154,84 @@ def transition(candidate, current=None, approved_beta=None, known=()):
     return 'beta_ready'
 
 
+def ref_heads(source: Path) -> dict[str, str | None]:
+    heads = dict.fromkeys(CHANNELS)
+    refs = git_objects(source, 'for-each-ref', '--format=%(refname)%09%(objectname)%09%(symref)', *CHANNEL_REFS)
+    for line in refs.decode('utf-8').splitlines():
+        ref, digest, target = line.split('\t')
+        if ref in CHANNEL_REFS:
+            if target:
+                raise ValueError('Channel heads must be direct branch refs')
+            heads[CHANNEL_REFS[ref]] = digest
+    return heads
+
+
+def retained_history(source: Path, channel: str, head: str | None) -> dict[str, dict]:
+    """Walk literal parents so shallow, grafted, or substituted history cannot hide a version."""
+    history = {}
+    newer = None
+    while head is not None:
+        if not SHA.fullmatch(head) or git_objects(source, 'cat-file', '-t', head).strip() != b'commit':
+            raise ValueError(f'{channel} history requires exact commit objects')
+        header = git_objects(source, 'cat-file', 'commit', head).split(b'\n\n', 1)[0]
+        parents = [line[7:].decode('ascii') for line in header.splitlines() if line.startswith(b'parent ')]
+        if len(parents) > 1:
+            raise ValueError(f'{channel} catalog history must be linear')
+        try:
+            with snapshot(source, head) as root:
+                receipt = root / CHANNEL_RECEIPT
+                record = verify_catalog(root, sha256(receipt.read_bytes()))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.CalledProcessError) as error:
+            raise ValueError(f'Cannot verify {channel} catalog at {head}: {error}') from error
+        if record['channel'] != channel:
+            raise ValueError(f'{channel} history contains a different catalog channel')
+        if newer and semver(record['version']) > semver(newer['version']):
+            raise ValueError(f'{channel} catalog history moved backward')
+        history[head] = record
+        newer = record
+        head = parents[0] if parents else None
+    return history
+
+
+def plan_promotion(candidate: dict, source: Path, stable_head: str | None,
+                   beta_head: str | None, approved_beta_commit: str | None = None) -> dict:
+    expected = {'stable': stable_head, 'beta': beta_head}
+    if any(head is not None and not SHA.fullmatch(head) for head in expected.values()):
+        raise ValueError('Supply exact channel head SHAs or explicitly declare absent refs')
+    bare = git_objects(source, 'rev-parse', '--is-bare-repository').strip() == b'true'
+    root_arg = '--absolute-git-dir' if bare else '--show-toplevel'
+    root = Path(git_objects(source, 'rev-parse', root_arg).decode('utf-8').rstrip('\r\n'))
+    if root.resolve() != source.resolve():
+        raise ValueError('Select the catalog repository root')
+    if git_objects(source, 'rev-parse', '--is-shallow-repository').strip() != b'false':
+        raise ValueError('Use a full local catalog repository with both channel histories')
+    if ref_heads(source) != expected:
+        raise ValueError('Local channel heads differ from the reviewed pins')
+    histories = {channel: retained_history(source, channel, head) for channel, head in expected.items()}
+    known = {}
+    for channel, history in histories.items():
+        for commit, record in history.items():
+            version = record['version']
+            first = known.setdefault(version, record)
+            if identity(first) != identity(record):
+                raise ValueError(f'Version {version} conflicts in retained history at {channel} commit {commit}')
+    beta_identities = {identity(record) for record in histories['beta'].values()}
+    if any(identity(record) not in beta_identities for record in histories['stable'].values()):
+        raise ValueError('Retained stable catalog has no matching beta snapshot')
+    approved = histories['beta'].get(approved_beta_commit)
+    if approved_beta_commit is not None and (candidate['channel'] != 'stable' or approved is None):
+        raise ValueError('Use an approved commit reachable from the pinned beta head for stable promotion')
+    channel = candidate['channel']
+    current = histories[channel].get(expected[channel])
+    status = transition(candidate, current, approved, known.values())
+    if ref_heads(source) != expected:
+        raise ValueError('Local channel heads changed during review')
+    return {'status': status, 'candidate': candidate, 'expected_heads': expected,
+            'approved_beta_commit': approved_beta_commit,
+            'history_counts': {channel: len(history) for channel, history in histories.items()},
+            'ref_written': False}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
@@ -166,12 +246,24 @@ def main() -> int:
         options = {'action': 'append', 'default': []} if name == 'known' else {}
         plan.add_argument('--' + name, nargs=2, metavar=('CATALOG', 'RECEIPT_SHA256'),
                           required=name == 'candidate', **options)
+    promotion = commands.add_parser('plan-promotion', help='Check a release against both pinned Git channel histories')
+    promotion.add_argument('--candidate', nargs=2, metavar=('CATALOG', 'RECEIPT_SHA256'), required=True)
+    promotion.add_argument('--history-repo', type=Path, required=True)
+    for channel in CHANNELS:
+        promotion.add_argument(f'--{channel}-head', metavar='SHA_OR_ABSENT', required=True)
+    promotion.add_argument('--approved-beta-commit', metavar='SHA')
     args = parser.parse_args()
     try:
         if args.command == 'build':
             result = build(ROOT, args.output, args.commit)
         elif args.command == 'verify':
             result = verify_catalog(args.catalog, args.receipt_sha256)
+        elif args.command == 'plan-promotion':
+            catalog, pin = args.candidate
+            result = plan_promotion(verify_catalog(Path(catalog), pin), args.history_repo,
+                                    None if args.stable_head == 'absent' else args.stable_head,
+                                    None if args.beta_head == 'absent' else args.beta_head,
+                                    args.approved_beta_commit)
         else:
             def checked(pair):
                 return verify_catalog(Path(pair[0]), pair[1]) if pair else None
@@ -179,6 +271,9 @@ def main() -> int:
             status = transition(candidate, checked(args.current), checked(args.approved_beta),
                                 [checked(pair) for pair in args.known])
             result = {'status': status, 'candidate': candidate, 'ref_written': False}
+    except subprocess.CalledProcessError:
+        print(json.dumps({'ok': False, 'error': 'Could not read the required local Git objects'}))
+        return 1
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         print(json.dumps({'ok': False, 'error': str(error)}, ensure_ascii=True))
         return 1

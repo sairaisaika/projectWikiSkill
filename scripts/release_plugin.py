@@ -34,6 +34,12 @@ def git(root: Path, *args: str) -> str:
     return subprocess.check_output(['git', '-C', str(root), *args], text=True).strip()
 
 
+def git_objects(root: Path, *args: str, input: bytes | None = None) -> bytes:
+    """Read local Git objects without fetching or honoring replacement refs."""
+    env = dict(os.environ, GIT_NO_REPLACE_OBJECTS='1', GIT_NO_LAZY_FETCH='1', GIT_ALLOW_PROTOCOL='')
+    return subprocess.check_output(['git', '-C', str(root), *args], input=input, env=env)
+
+
 def semver(value: str) -> tuple[int, int, int]:
     if not re.fullmatch(r'(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)', value):
         raise ValueError('A numeric three-part release version is required')
@@ -75,7 +81,7 @@ def snapshot(source: Path, commit: str):
     with tempfile.TemporaryDirectory() as tmp:
         root = (Path(tmp) / 'source').resolve()  # macOS temporary roots may have aliases
         root.mkdir()
-        listing = subprocess.check_output(['git', '-C', str(source), 'ls-tree', '-rz', '--full-tree', commit])
+        listing = git_objects(source, 'ls-tree', '-rz', '--full-tree', commit)
         entries = []
         for entry in listing.split(b'\0'):
             if not entry:
@@ -86,11 +92,12 @@ def snapshot(source: Path, commit: str):
             relative = PurePosixPath(name)
             if (mode not in ('100644', '100755') or kind != 'blob'
                     or not SHA.fullmatch(object_id) or relative.is_absolute()
-                    or '..' in relative.parts or '\\' in name or relative.as_posix() != name):
+                    or '..' in relative.parts or ':' in name or '\\' in name or relative.as_posix() != name
+                    or any(part.casefold() == '.git' for part in relative.parts)):
                 raise ValueError('Unsupported tracked path, alias or submodule')
             entries.append((name, object_id))
-        raw = subprocess.check_output(['git', '-C', str(source), 'cat-file', '--batch'],
-                                      input=''.join(oid + '\n' for _, oid in entries).encode('ascii'))
+        raw = git_objects(source, 'cat-file', '--batch',
+                          input=''.join(oid + '\n' for _, oid in entries).encode('ascii'))
         offset = 0
         for name, oid in entries:
             end = raw.index(b'\n', offset)
@@ -101,8 +108,8 @@ def snapshot(source: Path, commit: str):
             if actual_oid != oid or kind != 'blob' or len(data) != size or raw[start + size:start + size + 1] != b'\n':
                 raise ValueError('Incomplete Git blob response')
             path = root / name
-            if not path.resolve().is_relative_to(root):
-                raise ValueError('Tracked path escapes snapshot')
+            if not path.resolve().is_relative_to(root) or path.exists():
+                raise ValueError('Tracked path escapes snapshot or aliases another path')
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
             offset = start + size + 1
