@@ -36,10 +36,9 @@ The proposed names are `pws-stable` and `pws-beta`. Both host projections inside
 plugin directory. Its content is pinned by the catalog Git commit. The channel name is catalog metadata. Beta promotion
 points stable at the already verified beta source and payload digest. The
 same version always identifies the same source and payload, across channels.
-Candidate checks compare the supplied trusted current and historical approval
-receipts. A future publisher must verify the complete retained history before
-advancing a channel ref. Stable can skip
-beta versions that were never approved for promotion.
+Fixture checks can compare individually supplied receipts. The promotion
+planner reads the complete history reachable from both reviewed catalog
+heads. Stable can skip beta versions that were never approved for promotion.
 
 Provide separate catalog Git refs where host support is verified. Test
 whether each host can keep identities and caches separate before documenting
@@ -72,6 +71,7 @@ for its hashes.
 | R3 Push check | On repository push or PR, build both candidate catalogs with read-only Actions permissions and surface version, digests and output archives in the job summary. The existing publish job stays disabled. | Exit nonzero on inconsistent package, projection or version data. Candidate checks and notifications are distinct from publication. |
 | R4 Lifecycle | Use isolated Git catalogs and two synthetic versioned sources. Execute A install, B update or discovery, B identity check, A rollback and A identity check. Reuse actual host-native commands where available without reusing the user's profile or changing login. Validate the exact package separately. | Record activation/auto-update only when observed in a matching host and profile. A blocked model or unsupported host is marked with the specific missing evidence. |
 | R5 Review candidate | Test stable/beta separation, corrupt package rejection, repeated candidate build, prior version rollback, and no profile/wiki changes. Run the suite, wiki check and packaging verify. Update bilingual onboarding and the support matrix. | Formal refs, real tags/releases, package registries and any auto-publication remain separately reviewed actions. |
+| R6 Prepare promotion | Check a candidate against both complete pinned catalog histories. Rehearse the initial beta and a later stable promotion in an isolated catalog Git repository. | Reject conflicting version records, missing history, stale heads and a mismatched beta approval. Produce a read-only plan for the expected predecessor heads. |
 
 ### Host checks
 
@@ -128,6 +128,54 @@ need an independently authenticated origin, such as an exact reviewed Git
 tree or a future canonical release. A checksum supplied along with untrusted
 bytes is only an integrity value. A failed build lacks `candidates.json`.
 The output is ready for isolated review only when it has this verified record.
+
+### Review a promotion against retained history
+
+The release maintainer reviews the candidate receipt digest, both catalog head
+SHAs, and the approved beta commit before running the planner. Use a full
+local clone of the catalog repository with the exact reviewed heads at
+`refs/heads/stable` and `refs/heads/beta`. A disposable catalog can be used
+for rehearsal. Use `absent` only for a channel that has never been created in
+that catalog. A stable snapshot needs a matching retained beta so both
+histories must preserve every released snapshot.
+
+```sh
+python scripts/release_channels.py plan-promotion \
+  --history-repo <local-catalog-repo> \
+  --stable-head <reviewed-stable-sha-or-absent> \
+  --beta-head <reviewed-beta-sha> \
+  --approved-beta-commit <approved-beta-catalog-sha> \
+  --candidate <output>/catalogs/stable <trusted-stable-receipt-sha256>
+```
+
+For a beta proposal, use the beta candidate and omit `--approved-beta-commit`.
+The first beta can start with both heads `absent` in a new disposable
+repository. Stable checks the exact approval commit on the retained beta
+lineage, including when a newer beta exists. Each snapshot binds its receipt
+and both host projections to one Git tree.
+
+```mermaid
+flowchart LR
+    CI["Candidate catalog and receipt"] --> Planner["Local promotion planner"]
+    Git["Stable and beta Git histories"] --> Planner
+    Review["Reviewed heads and beta approval"] --> Planner
+    Planner --> Result["Maintainer review of result and expected heads"]
+```
+
+The result reports `beta_ready`, `promotion_ready` or `unchanged`, the source
+and payload identity, both expected heads, the selected approval and the
+numbers of inspected commits. A mismatch exits 1 with an error. For stale
+pins, review the actual heads again. For missing or shallow history, supply
+a complete clone. If a version already means different bytes or source,
+reconcile the trusted catalog before using a new unique version. For an
+approval mismatch, review the beta commit that actually matches the
+candidate and rerun the same command.
+
+The planner reads committed objects without fetching or checking them out.
+It does not write repository refs. The local head pins and candidate receipt
+must come from a trusted review. The output records the expected predecessors
+for a future approved publishing operation, which must recheck both
+authoritative refs before publishing.
 
 ### Install, update and roll back in a disposable profile
 

@@ -1965,6 +1965,8 @@
         "插件包",
         "PWS 更新路线",
         "stable beta release channels",
+        "PWS 渠道晋级",
+        "plan-promotion",
         "automatic release",
         "release gate",
         "release_plugin.py",
@@ -2005,6 +2007,13 @@
           "path": "scripts/release_plugin.py",
           "reason": "Exact-main release decisions and no-hooks bundle using the canonical builder/doctor",
           "symbol": "run_github"
+        },
+        {
+          "id": "promotion",
+          "role": "implementation",
+          "path": "scripts/release_channels.py",
+          "reason": "Read-only promotion plan from both pinned channel histories",
+          "symbol": "plan_promotion"
         }
       ],
       "docs": [
@@ -2012,7 +2021,8 @@
         "docs/wiki/architecture.md#host-manifests",
         "docs/wiki/invariants.md#packaging-and-doctor-package_pluginpy-plugin_doctorpy",
         "docs/wiki/architecture.md#release-gate-and-offline-comparison",
-        "docs/wiki/release-channel-plan.md#distribution-contract"
+        "docs/wiki/release-channel-plan.md#distribution-contract",
+        "docs/wiki/release-channel-plan.md#review-a-promotion-against-retained-history"
       ],
       "interface": {
         "inputs": [
@@ -2075,6 +2085,16 @@
           "tests": [
             "tests/test_package_newlines.py"
           ]
+        },
+        {
+          "id": "channel-history",
+          "statement": "A promotion requires complete pinned catalog histories, globally unique release identity for each version, and a retained approved beta snapshot matching the stable candidate.",
+          "source_ids": [
+            "promotion"
+          ],
+          "tests": [
+            "tests/test_release_channels.py"
+          ]
         }
       ],
       "impact": [
@@ -2086,7 +2106,8 @@
         "tests/test_portable_hooks.py",
         "tests/test_package_newlines.py",
         "tests/test_package_integrity.py",
-        "tests/test_release_sync.py"
+        "tests/test_release_sync.py",
+        "tests/test_release_channels.py"
       ],
       "checks": [
         {
@@ -2153,8 +2174,17 @@
           "path": "scripts/release_plugin.py",
           "reason": "Exact-main release decisions and no-hooks bundle using the canonical builder/doctor",
           "symbol": "run_github",
-          "line": 299,
-          "sha256": "97bd9bfc1298df1f0f8431c8d15add23fd058c5ee8a4cdef8e5bd1f701ffb516"
+          "line": 306,
+          "sha256": "57aeaed36116477dabf68998e045b98ac82491eac51e0fd0bc88d8c061ef0bd7"
+        },
+        {
+          "id": "promotion",
+          "role": "implementation",
+          "path": "scripts/release_channels.py",
+          "reason": "Read-only promotion plan from both pinned channel histories",
+          "symbol": "plan_promotion",
+          "line": 207,
+          "sha256": "3b5dd19840e9ce52efc62b23b1869e85dc625eeee8c493324377c6058cfbecf9"
         }
       ]
     },

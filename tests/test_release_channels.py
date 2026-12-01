@@ -2,7 +2,10 @@
 import json
 from pathlib import Path
 import shutil
+import subprocess
+import sys
 import unittest
+from unittest.mock import patch
 
 import test_release_sync as fixture
 import release_channels as channels
@@ -31,6 +34,35 @@ class ReleaseChannelTests(unittest.TestCase):
             data = json.loads(path.read_bytes())
             (data['plugins'][0] if 'plugins' in data else data)['version'] = value
             path.write_bytes(channels.builder.json_bytes(data))
+
+    def history_repo(self):
+        repo = self.home / 'catalogs'
+        repo.mkdir()
+        fixture.release.git(repo, 'init', '-q')
+        return repo
+
+    def commit_catalog(self, repo, output, channel, *parents):
+        root, _ = self.catalog(output, channel)
+        for path in repo.iterdir():
+            if path.name != '.git':
+                if path.is_dir():
+                    shutil.rmtree(path)
+                else:
+                    path.unlink()
+        shutil.copytree(root, repo, dirs_exist_ok=True)
+        # Each synthetic snapshot comes from the copied files, never a prior index stat cache.
+        fixture.release.git(repo, 'read-tree', '--empty')
+        fixture.release.git(repo, 'add', '-A')
+        tree = fixture.release.git(repo, 'write-tree')
+        parent_args = [part for parent in parents for part in ('-p', parent)]
+        commit = fixture.release.git(repo, '-c', 'user.name=Synthetic', '-c', 'commit.gpgsign=false',
+                                     '-c', 'user.email=fixture@example.invalid', 'commit-tree',
+                                     tree, *parent_args, '-m', f'Synthetic {channel} snapshot')
+        expected_receipt = (root / channels.CHANNEL_RECEIPT).read_bytes()
+        self.assertEqual(channels.git_objects(repo, 'show', f'{commit}:{channels.CHANNEL_RECEIPT}'),
+                         expected_receipt)
+        fixture.release.git(repo, 'update-ref', f'refs/heads/{channel}', commit)
+        return commit
 
     def test_determinism_and_both_native_projections_share_one_package(self):
         first, second = self.build('first'), self.build('second')
@@ -106,3 +138,105 @@ class ReleaseChannelTests(unittest.TestCase):
         stable_c, beta_c = [self.verified(c, name) for name in channels.CHANNELS]
         self.assertEqual(stable_c['skill_sha256'], stable_a['skill_sha256'])
         self.assertEqual(channels.transition(stable_c, stable_b, beta_c), 'promotion_ready')
+
+    def test_plan_promotion_reviews_both_complete_pinned_git_histories(self):
+        a = self.build('a')
+        self.version('0.2.40')
+        self.commit()
+        b = self.build('b')
+        repo = self.history_repo()
+        beta_a = self.commit_catalog(repo, a, 'beta')
+        stable_a = self.commit_catalog(repo, a, 'stable')
+        beta_b = self.commit_catalog(repo, b, 'beta', beta_a)
+        root, pin = self.catalog(b, 'stable')
+        # A dirty local file must not change the evidence from the pinned tree.
+        (repo / channels.CHANNEL_RECEIPT).write_text('{}')
+        before = {p.relative_to(repo): p.read_bytes() for p in repo.rglob('*') if p.is_file()}
+        result = subprocess.run([sys.executable, str(fixture.ROOT / 'scripts/release_channels.py'),
+                                 'plan-promotion', '--history-repo', str(repo), '--stable-head', stable_a,
+                                 '--beta-head', beta_b, '--approved-beta-commit', beta_b,
+                                 '--candidate', str(root), pin], capture_output=True, text=True, check=True)
+        plan = json.loads(result.stdout)
+        self.assertEqual(plan['status'], 'promotion_ready')
+        self.assertEqual(plan['history_counts'], {'stable': 1, 'beta': 2})
+        self.assertEqual(plan['expected_heads'], {'stable': stable_a, 'beta': beta_b})
+        self.assertEqual(plan['approved_beta_commit'], beta_b)
+        self.assertFalse(plan['ref_written'])
+        self.assertEqual(before, {p.relative_to(repo): p.read_bytes() for p in repo.rglob('*') if p.is_file()})
+        with self.assertRaisesRegex(ValueError, 'reviewed pins'):
+            channels.plan_promotion(plan['candidate'], repo, None, beta_b, beta_b)
+        with self.assertRaisesRegex(ValueError, 'catalog repository root'):
+            channels.plan_promotion(plan['candidate'], repo / 'plugins', stable_a, beta_b, beta_b)
+        with self.assertRaisesRegex(ValueError, 'reachable from the pinned beta head'):
+            channels.plan_promotion(plan['candidate'], repo, stable_a, beta_b, stable_a)
+        with self.assertRaisesRegex(ValueError, 'approved beta'):
+            channels.plan_promotion(plan['candidate'], repo, stable_a, beta_b, beta_a)
+        with patch.object(channels, 'ref_heads', side_effect=[plan['expected_heads'], {'stable': None, 'beta': beta_b}]):
+            with self.assertRaisesRegex(ValueError, 'changed during review'):
+                channels.plan_promotion(plan['candidate'], repo, stable_a, beta_b, beta_b)
+        stable_b = self.commit_catalog(repo, b, 'stable', stable_a)
+        self.assertEqual(channels.plan_promotion(plan['candidate'], repo, stable_b, beta_b)['status'], 'unchanged')
+        with self.assertRaisesRegex(ValueError, 'cannot move backward'):
+            channels.plan_promotion(self.verified(a, 'stable'), repo, stable_b, beta_b, beta_a)
+        bare = self.home / 'bare.git'
+        fixture.release.git(repo, 'clone', '-q', '--bare', str(repo), str(bare))
+        self.assertEqual(channels.plan_promotion(plan['candidate'], bare, stable_b, beta_b)['status'], 'unchanged')
+
+    def test_plan_refuses_historical_collisions_and_backward_or_incomplete_history(self):
+        a = self.build('a')
+        skill = self.source / 'project-wiki/SKILL.md'
+        skill.write_bytes(skill.read_bytes() + b'\nAlternate synthetic fixture.\n')
+        self.commit()
+        collision = self.build('collision')
+        self.version('0.2.40')
+        self.commit()
+        b = self.build('b')
+        target = self.verified(b, 'stable')
+        repo = self.history_repo()
+        # Bootstrap beta explicitly on a catalog repository with two absent refs.
+        self.assertEqual(channels.plan_promotion(self.verified(a, 'beta'), repo, None, None)['status'],
+                         'beta_ready')
+        beta_a = self.commit_catalog(repo, a, 'beta')
+        beta_collision = self.commit_catalog(repo, collision, 'beta', beta_a)
+        beta_b = self.commit_catalog(repo, b, 'beta', beta_collision)
+        with self.assertRaisesRegex(ValueError, 'in retained history'):
+            channels.plan_promotion(target, repo, None, beta_b, beta_b)
+        backward = self.commit_catalog(repo, a, 'beta', beta_b)
+        with self.assertRaisesRegex(ValueError, 'history moved backward'):
+            channels.plan_promotion(target, repo, None, backward, backward)
+        shallow = self.home / 'shallow'
+        fixture.release.git(repo, 'clone', '-q', '--depth', '1', '--branch', 'beta', repo.as_uri(), str(shallow))
+        with self.assertRaisesRegex(ValueError, 'full local catalog repository'):
+            channels.plan_promotion(target, shallow, None, backward, backward)
+        merged = self.commit_catalog(repo, b, 'beta', beta_b, beta_a)
+        with self.assertRaisesRegex(ValueError, 'history must be linear'):
+            channels.plan_promotion(target, repo, None, merged, merged)
+
+    def test_plan_refuses_stable_history_without_beta_and_ignores_replacement_objects(self):
+        a = self.build('a')
+        self.version('0.2.40')
+        self.commit()
+        b = self.build('b')
+        repo = self.history_repo()
+        beta_b = self.commit_catalog(repo, b, 'beta')
+        stable_a = self.commit_catalog(repo, a, 'stable')
+        target = self.verified(b, 'stable')
+        with self.assertRaisesRegex(ValueError, 'stable catalog has no matching beta snapshot'):
+            channels.plan_promotion(target, repo, stable_a, beta_b, beta_b)
+        beta_a = self.commit_catalog(repo, a, 'beta')
+        revised_beta_b = self.commit_catalog(repo, b, 'beta', beta_a)
+        fixture.release.git(repo, 'replace', revised_beta_b, beta_b)
+        plan = channels.plan_promotion(target, repo, stable_a, revised_beta_b, revised_beta_b)
+        self.assertEqual(plan['history_counts'], {'stable': 1, 'beta': 2})
+        root, _ = self.catalog(b, 'beta')
+        manifest = root / channels.CODEX
+        manifest.write_bytes(manifest.read_bytes() + b' ')
+        tampered = self.commit_catalog(repo, b, 'beta', revised_beta_b)
+        with self.assertRaisesRegex(ValueError, f'Cannot verify beta catalog at {tampered}: Channel projection differs'):
+            channels.plan_promotion(target, repo, stable_a, tampered, revised_beta_b)
+        fixture.release.git(repo, 'symbolic-ref', 'refs/heads/beta', 'refs/heads/stable')
+        with self.assertRaisesRegex(ValueError, 'direct branch refs'):
+            channels.plan_promotion(target, repo, stable_a, stable_a)
+        fixture.release.git(repo, 'symbolic-ref', 'refs/heads/beta', 'refs/heads/unborn')
+        with self.assertRaisesRegex(ValueError, 'direct branch refs'):
+            channels.plan_promotion(target, repo, stable_a, None)
