@@ -8,7 +8,7 @@ Wiki as the fact owner; the skill supplies the working method.
 - Decide where new knowledge belongs, diagnose a missed rule, or migrate a page:
   [Wiki evolution](project-wiki/references/wiki-evolution.md).
 - Capture and return work across agents: [collaboration workflow](project-wiki/references/collaboration-workflow.md).
-- Run the helper or package it: [usage](README.md#使用).
+- [Claude Code](README.md#在-claude-code-安装插件) · [Codex candidate](docs/wiki/release-channel-plan.md#install-update-and-roll-back-in-a-disposable-profile) · [DSH and standalone Skill/CLI](README.md#独立-skill-与-python-工具).
 - Maintain this repository: [engineering entry](docs/wiki/engineering-entry.md).
 
 The version identity is [`plugin.json`](plugin.json). What is verified for each version
@@ -33,6 +33,16 @@ The version identity is [`plugin.json`](plugin.json). What is verified for each 
 - [复合改动定位](project-wiki/references/change-navigation.md)：任务地图、内部编辑接缝、捕获范围、共用规则与完整工作面验收。
 
 ## 使用
+
+### Stable / Beta 渠道与更新 / Release channels and updates
+
+Maintainers can build and verify both candidate catalogs from one reviewed source
+commit. For host-specific progress, checksums, upgrade and rollback procedures,
+see the [release channel plan](docs/wiki/release-channel-plan.md#operating-a-candidate).
+
+目前 stable 和 beta 是待发布的候选渠道。现有 Claude Code 入口继续提供开发版本。
+候选包的来源、安装、验版本、升级、回退和支持范围可见
+[发布渠道与验收](docs/wiki/release-channel-plan.md#operating-a-candidate)。
 
 ### 在 Claude Code 安装插件
 
