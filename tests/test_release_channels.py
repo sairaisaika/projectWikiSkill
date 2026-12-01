@@ -232,3 +232,6 @@ class ReleaseChannelTests(unittest.TestCase):
         fixture.release.git(repo, 'symbolic-ref', 'refs/heads/beta', 'refs/heads/stable')
         with self.assertRaisesRegex(ValueError, 'direct branch refs'):
             channels.plan_promotion(target, repo, stable_a, stable_a)
+        fixture.release.git(repo, 'symbolic-ref', 'refs/heads/beta', 'refs/heads/unborn')
+        with self.assertRaisesRegex(ValueError, 'direct branch refs'):
+            channels.plan_promotion(target, repo, stable_a, None)

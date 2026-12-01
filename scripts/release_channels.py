@@ -163,6 +163,17 @@ def ref_heads(source: Path) -> dict[str, str | None]:
             if target:
                 raise ValueError('Channel heads must be direct branch refs')
             heads[CHANNEL_REFS[ref]] = digest
+    # Git's enumerator omits dangling symbolic refs. They cannot count as an absent channel.
+    for ref, channel in CHANNEL_REFS.items():
+        if heads[channel] is not None:
+            continue
+        try:
+            git_objects(source, 'symbolic-ref', '--quiet', '--no-recurse', ref)
+        except subprocess.CalledProcessError as error:
+            if error.returncode != 1:
+                raise ValueError(f'Cannot verify whether the {channel} branch ref is absent') from error
+        else:
+            raise ValueError('Channel heads must be direct branch refs')
     return heads
 
 
