@@ -251,7 +251,7 @@
           "reason": "CI runs check/evaluate on the fixture and check on this repo",
           "needle": "wiki.py check --root evals/fixture-project",
           "line": 21,
-          "sha256": "20f002e84a74e8f0c4d77ab8db1cc8283c1bc3158ea52604da6551fccbecd60d"
+          "sha256": "71db28ba4648e80a43903452a1bcc4f95bb8fe08ddc3df988cb365af529cd408"
         },
         {
           "id": "diagram-review",
@@ -1963,6 +1963,8 @@
         "receipt",
         "打包",
         "插件包",
+        "PWS 更新路线",
+        "stable beta release channels",
         "automatic release",
         "release gate",
         "release_plugin.py",
@@ -2009,7 +2011,8 @@
         "docs/wiki/architecture.md#packaging",
         "docs/wiki/architecture.md#host-manifests",
         "docs/wiki/invariants.md#packaging-and-doctor-package_pluginpy-plugin_doctorpy",
-        "docs/wiki/architecture.md#release-gate-and-offline-comparison"
+        "docs/wiki/architecture.md#release-gate-and-offline-comparison",
+        "docs/wiki/release-channel-plan.md#distribution-contract"
       ],
       "interface": {
         "inputs": [
@@ -2219,7 +2222,8 @@
       "docs": [
         "docs/wiki/architecture.md#doctor",
         "docs/wiki/invariants.md#packaging-and-doctor-package_pluginpy-plugin_doctorpy",
-        "docs/wiki/architecture.md#release-gate-and-offline-comparison"
+        "docs/wiki/architecture.md#release-gate-and-offline-comparison",
+        "docs/wiki/release-channel-plan.md#distribution-contract"
       ],
       "interface": {
         "inputs": [

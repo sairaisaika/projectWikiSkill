@@ -30,6 +30,7 @@ table when you already know the area.
 | When the optional pre-edit gate blocks an edit | `edit-gate` | [hooks-and-gates.md#edit-gate](hooks-and-gates.md#edit-gate) |
 | What a package contains, and what the hook layouts are | `packaging` | [architecture.md#packaging](architecture.md#packaging) |
 | What the doctor verifies, and which host evidence it reads | `doctor` | [architecture.md#doctor](architecture.md#doctor) |
+| How stable and beta are prepared, upgraded and verified | `packaging` / `doctor` | [Release channels](release-channel-plan.md) |
 | How main releases are gated, or how to compare a local package without installing | `packaging` / `doctor` | [Release gate and offline comparison](architecture.md#release-gate-and-offline-comparison) |
 | Which JSON kind each command reads or writes | — | [architecture.md#packet-kinds](architecture.md#packet-kinds) |
 | Which path basis a field uses | — | [architecture.md#path-kinds](architecture.md#path-kinds) |

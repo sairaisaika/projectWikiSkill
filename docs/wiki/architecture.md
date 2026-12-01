@@ -250,6 +250,15 @@ exposes the skill. The separately built package provides provenance receipts and
 - **Outputs**: `skills/project-wiki/**` (only `.md/.py/.yaml/.yml/.json`; `__pycache__` and `.pytest_cache` are skipped; any other suffix or a hidden path fails the build), `LICENSE`, `scripts/plugin_doctor.py`, `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`, plus `hooks/{codex,claude}.json` when hooks are included, and the receipt `PACKAGE-SOURCES.json` (`schema_version` 2, `source_byte_policy` `utf8-crlf-to-lf-v1`). `root_manifest_projection` is `canonical-identity-v1` without hooks, `legacy-host-hooks-v1` for the legacy layout (no root `plugin.json`), or `portable-openai-hooks-v1` (root `plugin.json` whose `extensions["com.openai"].hooks` is `./hooks/codex.json`).
 - **Never**: installs, enables or trusts anything, writes inside the source checkout, overwrites an existing output, follows symlinks or junction aliases, or packages hidden or unlisted files.
 
+### Release channels
+
+[Release channels and acceptance](release-channel-plan.md) defines stable,
+beta, candidate verification and separate host-use evidence. The
+[projection tool](../../scripts/release_channels.py) derives both native
+catalogs from the existing verified bundle. Push and pull-request CI produces
+read-only review artifacts. Publication requires a separately reviewed enable
+change.
+
 ### Release gate and offline comparison
 
 [`release_plugin.py`](../../scripts/release_plugin.py) orchestrates the existing

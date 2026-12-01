@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Prepare stable and beta candidate catalogs from one verified commit. Push and
+  PR CI produces read-only candidate artifacts and checksums. Offline checks
+  enforce matching catalogs, explicit beta approval before stable promotion,
+  and immutable version identity for supplied release records.
+  [Operations and evidence](docs/wiki/release-channel-plan.md).
+
 - Optional `.project-wiki/terms.json` binds a glossary term to its implementation symbol, the surfaces that display it (JSON key path, object-literal key path in code dictionaries, or a unique line anchor; per-locale forms) and its owning wiki section. `prepare --files` lists file owners first, followed by bound terms and their other surfaces; `wiki.py terms` looks a term up by name or by file/key, `--check` reports structural drift (surface text no longer carries the declared form, missing symbol, file or Wiki owner anchor), and `--rename` previews everything that must change together. Observed cause (pilot project, 2026-11-29, #16): a plain-language copy pass needed to know which dictionary keys carried governed terms; file-first preparation listed a dozen owner pages but no terms, glossary bindings existed only as prose, and one sign-in feature had drifted to three names across 15 strings unnoticed. Read-only and optional: no declaration ⇒ unchanged output; malformed ⇒ fail closed. Structural only; not a forbidden-word scanner or a semantic proof. Not measured: whether workers consult it before renaming.
 
 - Add [page status, plans and retirement](project-wiki/references/page-status.md): a derived per-page status line (completion, debt recovery, plan and retirement counts from the page's own records, never a typed score; "not assessed" is valid), a plan section kept on the owning page, and a retirement ledger for old implementations with checkable exit conditions. Plan rows name the retirement rows they release; the task entrance surfaces both before an edit. Removal remains an ordinary reviewed change.

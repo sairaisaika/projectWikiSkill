@@ -1,0 +1,187 @@
+# PWS stable and beta release plan
+
+## Scope and current evidence
+
+Priority 1 for PWS. Start from the reviewed main tree. The first usable
+slice is a versioned host installation that can receive or discover the next
+version, prove what loaded, and return to the prior version.
+
+PR #5 provides the exact-Git-object bundler, disabled release gate and
+read-only offline comparison. The candidate integrates that foundation with
+current main, including regenerated indexes. Review the combined candidate or
+land #5 and rebase the channel work. The publication guard stays disabled and
+its first-release bootstrap remains a prerequisite for publication. The offline
+comparison diagnoses package identity.
+
+Context7 and Superpowers publish host-specific installation instructions for
+one product. PWS can follow the same distribution split and retain a shared
+Skill/CLI. Claude Code can update through an enabled marketplace. Codex
+supports configured Git sources and marketplace upgrade. Its startup path
+and the version actually loaded need a real host check. DSH manages
+profile-specific packages through its plugin manager. Standalone Skill/CLI
+and a release notification path cover DSH first.
+
+- [Context7 installation](https://context7.com/docs/installation)
+- [Superpowers installation](https://github.com/obra/superpowers#installation)
+- [Claude Code update behavior](https://code.claude.com/docs/en/plugins/install#keep-plugins-updated)
+- [Codex marketplace operations](https://developers.openai.com/plugins/build/plugins#add-a-marketplace-from-the-cli)
+- [DSH plugin packaging](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/publish.md)
+- [PR #5](https://github.com/sairaisaika/projectWikiSkill/pull/5)
+
+## Distribution contract
+
+Use one source commit and one canonical numeric plugin version per artifact.
+Separate the catalog selectors for stable and beta from development main.
+The proposed names are `pws-stable` and `pws-beta`. Both host projections inside each catalog point to the same local packaged
+plugin directory. Its content is pinned by the catalog Git commit. The channel name is catalog metadata. Beta promotion
+points stable at the already verified beta source and payload digest. The
+same version always identifies the same source and payload, across channels.
+Candidate checks compare the supplied trusted current and historical approval
+receipts. A future publisher must verify the complete retained history before
+advancing a channel ref. Stable can skip
+beta versions that were never approved for promotion.
+
+Provide separate catalog Git refs where host support is verified. Test
+whether each host can keep identities and caches separate before documenting
+a shared-profile switch. A clean profile selects one channel. Test a newer beta followed by an older
+stable in isolation. Require the stable bytes or an explicit refusal. An exact
+prior snapshot or verified offline package provides an explicit rollback path.
+Keep that distinct from recovery by publishing a higher version with the last
+good Skill bytes. Verify both paths from the actual payload and a fresh session
+to rule out reuse of stale cache. Review profile
+behavior before removing any existing marketplace. Ship only Skill/CLI in
+the default artifact. Installation and updates preserve project data,
+user config and hook trust decisions.
+
+Every candidate records channel, source commit, plugin version, archive and
+receipt SHA-256, and the selected host manifests. Supply real host evidence
+separately for catalog seen, installed cache, Skill loaded and read-only Wiki use.
+For automatic evidence, record the startup/session boundary and settings and
+watch without issuing an update command. Label manual refresh and notification
+separately. Compare installed Skill and bundled CLI against the same receipt. An
+authenticated reference to the exact catalog or release supplies provenance
+for its hashes.
+
+## Phases and acceptance
+
+| Step | Change and evidence | Stop condition |
+|---|---|---|
+| R0 Review | Check official host docs and existing plugins. Review the work breakdown with Claude using only non-private planning text. Record actual feedback and disposition. | Keep unresolved distribution assumptions visible. An unavailable reviewer is a reported dependency for that review. |
+| R1 Reuse | Integrate #5 into the current-main candidate. Preserve its read-only checker and disabled write-enabled job. Rebuild indexes, run #5 focused tests, verify exact commit parents. | Stop for unresolved integration or a weakened guard. |
+| R2 Build | Add a write-new local channel catalog projection over the exact-commit bundle and verify it using the existing receipt and package checks. Generate Codex and Claude marketplace layouts and an independent artifact, with one shared payload per version. | Reject wrong source/version, tampering, unsafe output, or channel/payload mismatches. Validate any proposed same-version promotion against existing beta evidence. |
+| R3 Push check | On repository push or PR, build both candidate catalogs with read-only Actions permissions and surface version, digests and output archives in the job summary. The existing publish job stays disabled. | Exit nonzero on inconsistent package, projection or version data. Candidate checks and notifications are distinct from publication. |
+| R4 Lifecycle | Use isolated Git catalogs and two synthetic versioned sources. Execute A install, B update or discovery, B identity check, A rollback and A identity check. Reuse actual host-native commands where available without reusing the user's profile or changing login. Validate the exact package separately. | Record activation/auto-update only when observed in a matching host and profile. A blocked model or unsupported host is marked with the specific missing evidence. |
+| R5 Review candidate | Test stable/beta separation, corrupt package rejection, repeated candidate build, prior version rollback, and no profile/wiki changes. Run the suite, wiki check and packaging verify. Update bilingual onboarding and the support matrix. | Formal refs, real tags/releases, package registries and any auto-publication remain separately reviewed actions. |
+
+### Host checks
+
+| Host | Native path to prove | Fallback and evidence |
+|---|---|---|
+| Claude Code | Validate catalog and package. In a disposable configuration install source A, let the enabled marketplace see B, confirm the cache and new-session invocation, then select A again and verify. | Native manual update/reload if startup update cannot be observed. Explicit install/reload and manifest validation receive their own labels. |
+| Codex | Register a Git-backed catalog or supported equivalent. Check whether client startup refreshes it. Compare explicitly refreshing and loading a new session with A then B and rolling back to A. | Native marketplace upgrade plus version and installed-source verification. Distinguish any app-server refresh from actual invocation. |
+| DSH | First verify the standalone CLI payload in an isolated scratch project. Select an official profile-manager path for a later native adapter only if there is real need and documented compatibility. | GitHub release watch after formal releases exist, plus authenticated standalone package check and explicit switch. Automatic update of PWS through DSH remains unverified. |
+
+For a real use check, start a fresh session with the same task and no special
+prompt. A resolved Wiki page or source consultation is the useful result.
+A recorded version string or package fingerprint has a lower evidence scope.
+When release publication is authorized, users can subscribe to the repository
+release notifications through GitHub. Candidate CI reports are maintainer
+signals and do not trigger an end-user install.
+
+## Independent review disposition
+
+Claude Desktop, Opus 5.5, reviewed the public design as text on 2026-12-01.
+Seven findings were returned. This is plan review evidence.
+
+| Finding | Applied acceptance |
+|---|---|
+| Cache identity | Reject a reused numeric version with different bytes or source across trusted receipts. Host cache key behavior remains an isolated empirical check. |
+| Channel switching | Record the higher-beta-to-lower-stable case separately. Only claim switches the tested host can distinguish. Numeric versions stay globally unique across both channels. |
+| Atomic promotion | Both projections and payload must resolve inside one catalog Git tree. Promote identical reviewed beta content. A future authorized ref update checks its predecessor and commits both manifests together. |
+| False rollback | Confirm real installed bytes and fresh invocation. Record literal downgrade and higher-version recovery independently. |
+| Automatic update claims | Record seen, cached, loaded, used, and automatic trigger per host. Use a read-only Wiki query and tool evidence. Release notices have their own status. |
+| Skill/CLI mismatch | Compare both via the existing package and offline check before recommending use. The shipped workflow continues to use its bundled helper. |
+| Isolation and failure controls | Use new output and temporary host configs. Compare repeated build bytes under the same toolchain and package inventories across hosts. Exercise corrupted output, same-version collision, and stable from unapproved beta. Verify the read-only CI permission declaration and disabled release job. |
+
+A Wiki write stamp, forced host profile replacement, and real publication tests
+are outside this slice. A fresh read-only Wiki task can give the use evidence.
+
+## Operating a candidate
+
+Use an exact reviewed commit and a clean source checkout. Choose a new output
+directory outside the checkout. The workflow runs the same builder after the
+matrix and uploads the candidate directory, including the native dotfile
+manifests. The source content for review is the recorded source SHA plus the
+verified bundle and receipts.
+
+```sh
+python scripts/release_channels.py build --commit <source-sha> --output <new-output>
+python scripts/release_channels.py verify --catalog <new-output>/catalogs/beta --receipt-sha256 <trusted-beta-pin>
+python scripts/release_channels.py check-transition --candidate <new-output>/catalogs/stable <trusted-stable-pin> --approved-beta <reviewed-beta-catalog> <trusted-beta-pin>
+python scripts/pws-sync --check --candidate <new-output>/bundle --trusted-receipt-sha256 <trusted-release-receipt-pin> --target <installed-package>
+```
+
+Use `--current CATALOG PIN` to check the current version in that channel.
+Repeat `--known CATALOG PIN` for retained verified versions from either channel.
+A stable transition needs the explicitly reviewed matching beta. All hashes
+need an independently authenticated origin, such as an exact reviewed Git
+tree or a future canonical release. A checksum supplied along with untrusted
+bytes is only an integrity value. A failed build lacks `candidates.json`.
+The output is ready for isolated review only when it has this verified record.
+
+### Install, update and roll back in a disposable profile
+
+- **Claude Code** — in a disposable project, add the selected Git catalog
+  with `claude plugin marketplace add <git-url>#beta --scope local`, then run
+  `claude plugin install project-wiki@pws-beta --scope local`. After the reviewed
+  snapshot advances, run `claude plugin marketplace update pws-beta` followed by
+  `claude plugin update project-wiki@pws-beta --scope local`. Read the selected
+  version and install path with `claude plugin list --json`. For a local
+  candidate, use its catalog directory in place of the Git URL with ref.
+- **Codex** — in a disposable Codex profile, run
+  `codex plugin marketplace add <git-url> --ref beta` and
+  `codex plugin add project-wiki@pws-beta`. Use
+  `codex plugin marketplace upgrade pws-beta` after the reviewed snapshot advances.
+  Check `codex plugin list --json --marketplace pws-beta` and verify the selected
+  cache with the receipt. To test a local-path catalog, omit `--ref` and explicitly
+  reinstall after changing the local snapshot.
+- **DSH or standalone** — select the candidate's
+  `bundle/package/skills/project-wiki` and its bundled Python CLI.
+  Compare it with `pws-sync --check --target-kind standalone-skill`
+  against an authenticated receipt. Repeat the check when selecting the
+  previous package. A future GitHub release provides an optional user
+  notification through **Watch → Custom → Releases**.
+
+Record exact version, receipt and selected cache after every operation.
+Use ref `stable` and selector `pws-stable` when testing the stable catalog.
+For rollback in a test catalog, make a new synthetic catalog commit containing
+the previous pinned snapshot and repeat the native operation and verification.
+An offline rollback uses that pinned snapshot directly. Published channel
+versions advance monotonically. A future recovery release can carry the previous
+verified Skill payload under a new unique version. Only one channel should
+be active in a profile while switching is unverified.
+
+候选包从选定源码提交生成，两种入口使用同一份 Skill/CLI。选 beta 或 stable
+候选市场，在临时配置中安装。更新、回退后用宿主清单和 `pws-sync --check`
+核对实际选中的包，再用新会话确认使用。只有在未发刷新或更新命令的情况下观察到
+相应版本才记为自动更新。用户需要的实际支持范围以本页证据矩阵为准。
+
+## Acceptance observed on Windows
+
+An isolated local Git remote supplied synthetic versions 0.2.39 and 0.2.40.
+Both hosts used their native Git marketplace commands. At each step, the
+installed inventory identified the selected version and the bundled Skill
+and CLI matched its verified release receipt. The bundled CLI resolved
+`docs/wiki/interfaces.md#public-api` from the same synthetic task throughout.
+The fixture Wiki files were byte-identical at the end.
+
+| Entry | Catalog and selection | Fresh process and Wiki use | Automatic delivery |
+|---|---|---|---|
+| Claude Code 2.1.280 | Native A → B → A verified. With beta B removed, stable A was selected and independently verified. | Bundled CLI found the expected page at all three steps. An authenticated agent session was unavailable in the scratch profile. | Startup auto-update unverified. |
+| Codex CLI 0.160.0 | Native Git marketplace A → B → A verified. With beta B removed, stable A was selected and independently verified. | Fresh app-server `skills/list` resolved the selected Skill path after each native operation. The bundled CLI found the expected page. Authenticated model invocation is unverified. | Three fresh app-server observations after the B push still selected A. Explicit marketplace upgrade selected B. |
+| Standalone Skill/CLI for DSH | Independent payload verified through A → B → A. | Bundled CLI found the expected page each time. DSH host registration, loading and model invocation are unverified. | Release notification requires a published release and a user subscription. |
+
+Native host lifecycle tests on macOS and Ubuntu are unverified. The CI matrix
+covers repository tests and fixture checks on all three operating systems.
+The default package omits hooks. Hook trust and use statistics are outside
+this install acceptance.

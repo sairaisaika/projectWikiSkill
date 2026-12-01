@@ -1469,6 +1469,8 @@
         "receipt",
         "打包",
         "插件包",
+        "PWS 更新路线",
+        "stable beta release channels",
         "automatic release",
         "release gate",
         "release_plugin.py",
@@ -1515,7 +1517,8 @@
         "docs/wiki/architecture.md#packaging",
         "docs/wiki/architecture.md#host-manifests",
         "docs/wiki/invariants.md#packaging-and-doctor-package_pluginpy-plugin_doctorpy",
-        "docs/wiki/architecture.md#release-gate-and-offline-comparison"
+        "docs/wiki/architecture.md#release-gate-and-offline-comparison",
+        "docs/wiki/release-channel-plan.md#distribution-contract"
       ],
       "interface": {
         "inputs": [
@@ -1678,7 +1681,8 @@
       "docs": [
         "docs/wiki/architecture.md#doctor",
         "docs/wiki/invariants.md#packaging-and-doctor-package_pluginpy-plugin_doctorpy",
-        "docs/wiki/architecture.md#release-gate-and-offline-comparison"
+        "docs/wiki/architecture.md#release-gate-and-offline-comparison",
+        "docs/wiki/release-channel-plan.md#distribution-contract"
       ],
       "interface": {
         "inputs": [
