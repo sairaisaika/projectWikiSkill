@@ -1482,10 +1482,14 @@ def context_lines(root, manifest, question, files):
             for item in row['locations']:
                 if context_file(root, item['path']) not in requested_paths or not item.get('reason'):
                     continue
-                declarations.append(f'DECLARED SOURCE {row["id"]} / {item["id"]}: '
-                                    f'{item["path"]}:{item["line"]} [{item["role"]}] — {item["reason"]}')
+                ref = f'{row["id"]} / {item["id"]}'
+                declarations.extend([
+                    f'WIKI REGISTRATION {ref}: {item["path"]}:{item["line"]} [declared role: {item["role"]}]',
+                    f'SCOPE REASON {ref}: {item["reason"]}',
+                ])
         if declarations:
-            lines.append('Source roles below are Wiki declarations; verify the relationship in the cited source.')
+            lines.append('Roles and scope reasons describe why the Wiki includes the file. '
+                         'A direct call requires a call site in source.')
             lines.extend(declarations)
     for row in chosen:
         state = row['evidence']['implementation']
@@ -1495,7 +1499,8 @@ def context_lines(root, manifest, question, files):
             sources = ', '.join(rule.get('source_ids', [])) or 'no source'
             lines.append(f'{label} {rule["id"]} [{sources}]: {rule["statement"]}')
         for item in row['locations']:
-            lines.append(f'SOURCE {item["id"]}: {item["path"]}:{item["line"]} [{item["role"]}] sha256 {item["sha256"]}')
+            lines.append(f'SOURCE {item["id"]}: {item["path"]}:{item["line"]} '
+                         f'[declared role: {item["role"]}] sha256 {item["sha256"]}')
         if not row['locations']:
             lines.append('SOURCE: no implementation evidence declared.')
         lines.append('BOUNDARY: ' + row['boundary'])

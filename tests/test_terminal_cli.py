@@ -110,9 +110,11 @@ class TerminalCliTests(unittest.TestCase):
         self.assertEqual(code, 0, output)
         self.assertIn('FILE src/service.py: public-api, recovery, project-views', output)
         self.assertIn('NEXT READ: docs/wiki/engineering-contracts.md#recovery', output)
-        self.assertIn('DECLARED SOURCE recovery / service-satellite: src/service.py:4 [caller] — '
+        self.assertIn('WIKI REGISTRATION recovery / service-satellite: src/service.py:4 '
+                      '[declared role: caller]', output)
+        self.assertIn('SCOPE REASON recovery / service-satellite: '
                       'Synthetic compatibility satellite for service detach handling', output)
-        self.assertIn('verify the relationship in the cited source', output)
+        self.assertIn('A direct call requires a call site in source.', output)
 
     def test_context_refuses_missing_source_without_promoting_old_evidence(self):
         (self.root / 'src/service.py').unlink()

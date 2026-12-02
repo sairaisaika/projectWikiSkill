@@ -21,10 +21,16 @@ python "<skill-dir>/scripts/wiki.py" context "What governs the article source fa
 ```
 
 Follow every continuation for declared owners. Open the cited Wiki section and
-source to confirm what the rule covers. If a declared owner relationship is
-unclear in the source, keep it in the owner list and flag the evidence gap.
-Treat `stale_index`, `ambiguous`, and `unregistered` as unresolved. For an
-unregistered file, report unknown ownership and read the project entry for
+source to confirm what the rule covers. Report the Wiki registration and the
+behavior visible in source as separate facts. A role and its scope reason
+explain the registration. Cite a call site for a direct-call claim. If you
+find none, report the declared relationship and the unverified call, and keep
+the owner in the list.
+
+For `stale_index`, report why the index is stale and name the current files to
+read before trusting it. Leave rebuilding to a separately requested change.
+For `ambiguous`, report all tied candidates and leave the owner unresolved.
+For `unregistered`, report unknown ownership and read the project entry for
 shared rules and file placement. For a project that provides only a native Wiki
 interface, read its entry and follow its approved workflow.
 
