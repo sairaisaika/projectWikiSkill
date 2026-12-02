@@ -12,7 +12,6 @@ from datetime import date
 import hashlib
 import json
 import math
-import os
 from pathlib import Path, PurePosixPath, PureWindowsPath
 import re
 import stat
@@ -996,9 +995,11 @@ NOT_MEASURED = 'not measured'
 
 # Review receipts live on existing rules, independently of the generated index.
 def review_git(root, *args):
+    from os import environ
+
     repo_env = {'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY',
                 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_NAMESPACE', 'GIT_PREFIX', 'GIT_QUARANTINE_PATH'}
-    env = {key: value for key, value in os.environ.items() if key not in repo_env}
+    env = {key: value for key, value in environ.items() if key not in repo_env}
     try:
         result = subprocess.run(['git', '--no-optional-locks', '--no-replace-objects', '--no-lazy-fetch', '-C', str(root), *args],
                                 capture_output=True, check=False, timeout=15, env=env)

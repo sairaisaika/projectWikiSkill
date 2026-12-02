@@ -236,8 +236,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "argparse subcommands query|task|list|audit|build|check|evaluate|find|status|eval and exit codes; opt-in review receipts",
           "symbol": "main",
-          "line": 1527,
-          "sha256": "720a79ab1fa5551e139330c06fbb27cafab9d212b568d09b3176b8aa192b86dd"
+          "line": 1528,
+          "sha256": "b84ceb1a50947f8cef8888b8a4f5d21baa4f62a539c434f1e1659f7af0f6e22e"
         },
         {
           "id": "route",
@@ -245,8 +245,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "Validates one schema 1/2 route record, its sources, docs, rules and evidence",
           "symbol": "resolve_route",
-          "line": 471,
-          "sha256": "720a79ab1fa5551e139330c06fbb27cafab9d212b568d09b3176b8aa192b86dd"
+          "line": 470,
+          "sha256": "b84ceb1a50947f8cef8888b8a4f5d21baa4f62a539c434f1e1659f7af0f6e22e"
         },
         {
           "id": "locate",
@@ -254,8 +254,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "Exactly one Python symbol or needle match per source; no first-match fallback",
           "symbol": "resolve_source",
-          "line": 168,
-          "sha256": "720a79ab1fa5551e139330c06fbb27cafab9d212b568d09b3176b8aa192b86dd"
+          "line": 167,
+          "sha256": "b84ceb1a50947f8cef8888b8a4f5d21baa4f62a539c434f1e1659f7af0f6e22e"
         },
         {
           "id": "audit",
@@ -263,8 +263,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "Per-route structural score against min_structural_score; readiness",
           "symbol": "audit",
-          "line": 608,
-          "sha256": "720a79ab1fa5551e139330c06fbb27cafab9d212b568d09b3176b8aa192b86dd"
+          "line": 607,
+          "sha256": "b84ceb1a50947f8cef8888b8a4f5d21baa4f62a539c434f1e1659f7af0f6e22e"
         },
         {
           "id": "rank",
@@ -272,8 +272,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "Alias/title/id matching that orders query hits",
           "symbol": "rank",
-          "line": 789,
-          "sha256": "720a79ab1fa5551e139330c06fbb27cafab9d212b568d09b3176b8aa192b86dd"
+          "line": 788,
+          "sha256": "b84ceb1a50947f8cef8888b8a4f5d21baa4f62a539c434f1e1659f7af0f6e22e"
         },
         {
           "id": "ci",
@@ -290,8 +290,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "diagram_review",
           "reason": "Bounded changed-file candidates through existing diagram source IDs",
-          "line": 659,
-          "sha256": "720a79ab1fa5551e139330c06fbb27cafab9d212b568d09b3176b8aa192b86dd"
+          "line": 658,
+          "sha256": "b84ceb1a50947f8cef8888b8a4f5d21baa4f62a539c434f1e1659f7af0f6e22e"
         },
         {
           "id": "section-review",
@@ -299,8 +299,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "section_reviews",
           "reason": "Existing rule evidence drift and retained explicit Git review baseline",
-          "line": 1207,
-          "sha256": "720a79ab1fa5551e139330c06fbb27cafab9d212b568d09b3176b8aa192b86dd"
+          "line": 1208,
+          "sha256": "b84ceb1a50947f8cef8888b8a4f5d21baa4f62a539c434f1e1659f7af0f6e22e"
         },
         {
           "id": "record-review",
@@ -308,8 +308,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "record_review",
           "reason": "Explicit committed evidence review receipt; never an automatic rebuild acknowledgement",
-          "line": 1216,
-          "sha256": "720a79ab1fa5551e139330c06fbb27cafab9d212b568d09b3176b8aa192b86dd"
+          "line": 1217,
+          "sha256": "b84ceb1a50947f8cef8888b8a4f5d21baa4f62a539c434f1e1659f7af0f6e22e"
         }
       ]
     },
