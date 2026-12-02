@@ -52,7 +52,8 @@ class ContextReportTests(unittest.TestCase):
         self.assertIn('暂无试跑或日常观察', report.render(empty))
         self.assertNotIn('<script', report.render(empty))
         for invalid in (task('new', prompt='raw'), task('new', seconds=float('inf')),
-                        task('new', input_tokens=True), {**task('new'), 'case': '/absolute/path'}):
+                        task('new', input_tokens=True), {**task('new'), 'case': '/absolute/path'},
+                        task('new', reason='plan_approval_pending')):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 report.summarize([sample(invalid)])
 
@@ -118,6 +119,27 @@ class ContextReportTests(unittest.TestCase):
         page = report.render(report.summarize([run]))
         self.assertIn('本组答复正确 1/1', page)
         self.assertIn('<td>文件未登记</td><td>1</td><td>1/1</td>', page)
+        home = page.split('<section id="overview">', 1)[1].split('</section>', 1)[0]
+        self.assertNotIn('文件未登记 · 1 次', home)
+
+    def test_three_arm_home_prioritizes_pending_approval_over_correct_refusal(self):
+        rows = [
+            {**task('baseline'), 'skill_description_visible': False, 'called': False},
+            {**task('old'), 'skill_description_visible': True, 'called': False},
+            {**task('new'), 'skill_description_visible': True, 'reason': 'ambiguous'},
+            {**task('old'), 'case': 'pending', 'skill_description_visible': True, 'called': False},
+            {**task('new'), 'case': 'pending', 'skill_description_visible': True, 'called': False,
+             'correct': None, 'reason': 'plan_approval_pending'},
+        ]
+        summary = report.summarize([sample(*rows)])
+        page = report.render(summary)
+        home = page.split('<section id="overview">', 1)[1].split('</section>', 1)[0]
+        self.assertEqual(summary['runs'][0]['hidden_skill_descriptions'], 0)
+        self.assertIn('可判定同题 · 旧入口答对 1/1 · 新入口答对 1/1', home)
+        self.assertIn('1/2 组可判定', home)
+        self.assertIn('等待宿主 Plan 审批 · 1 次', home)
+        self.assertNotIn('路由歧义 · 1 次', home)
+        self.assertIn('<td>pending</td><td>通过</td><td>等待宿主 Plan 审批</td>', page)
 
     def test_skill_metadata_and_opening_are_independent_of_cli_calls(self):
         old = {**task('old'), 'called': False, 'skill_description_visible': False, 'skill_opened': True}

@@ -30,6 +30,7 @@ REASON_LABELS = {
     'invalid_wiki': 'Wiki 校验未通过',
     'unresolved_source': '源码证据不可核验',
     'no_result': '没有返回结果',
+    'plan_approval_pending': '等待宿主 Plan 审批',
     'wrong_or_incomplete': '答复有误或缺少证据',
     'tool_blocked': '宿主工具受阻',
     'hook_skipped': 'Hook 跳过',
@@ -98,6 +99,8 @@ def validate_run(record):
             raise ValueError('Invalid elapsed time')
         if row.get('reason') is not None and row['reason'] not in REASON_LABELS:
             raise ValueError('Unknown observation reason')
+        if row.get('reason') == 'plan_approval_pending' and row.get('correct') is not None:
+            raise ValueError('A pending approval has no scored answer')
         key = (row['host'], row['case'], arm,
                row['version'] if record['kind'] == 'observation' else None)
         if key in seen:
@@ -171,7 +174,8 @@ def summarize(records, evaluation=None):
         reasons = Counter(row['reason'] for row in run['rows'] if row['reason'] is not None)
         reason_correctness = {key: metric([row for row in run['rows'] if row['reason'] == key], 'correct')
                               for key in reasons}
-        hidden_descriptions = sum(row['skill_description_visible'] is False for row in run['rows'])
+        hidden_descriptions = sum(row['arm'] != 'baseline' and row['skill_description_visible'] is False
+                                  for row in run['rows'])
         counters = {key: run.get('maintenance', {}).get(key) for key in MAINTENANCE}
         runs.append({**meta, 'samples': len(run['rows']), 'funnel': funnel(run),
                      'pairs': comparison(run) if run['kind'] == 'paired_trial' else [],
@@ -237,14 +241,19 @@ def overview_cards(run):
         matched = sum(pair['old']['correct'] and pair['new']['correct'] for pair in evaluated)
         old_correct = sum(pair['old']['correct'] for pair in evaluated)
         new_correct = sum(pair['new']['correct'] for pair in evaluated)
-        benefit = (f'旧入口答对 {old_correct}/{observed} · 新入口答对 {new_correct}/{observed} · '
+        benefit = (f'可判定同题 · 旧入口答对 {old_correct}/{observed} · 新入口答对 {new_correct}/{observed} · '
                    f'双方都答对 {matched}/{observed} · {observed}/{len(pairs)} 组可判定')
     else:
         benefit = f'新旧效果未测 · 0/{len(pairs)} 组可判定' if pairs else '未提供完整同题对照'
-    problem = max(sorted(run['reasons']), key=run['reasons'].get) if run['reasons'] else None
-    headline = REASON_LABELS.get(problem, '未提供原因') + (f' · {run["reasons"][problem]} 次' if problem else '')
+    issues = {key: occurrences - run['reason_correctness'][key]['yes']
+              for key, occurrences in run['reasons'].items()}
+    problem = max(sorted(issues), key=issues.get, default=None)
     if run['hidden_skill_descriptions']:
         headline = f'宿主目录未显示 Skill 描述 · {run["hidden_skill_descriptions"]} 条记录'
+    elif problem and issues[problem]:
+        headline = f'{REASON_LABELS[problem]} · {issues[problem]} 次'
+    else:
+        headline = '未观察到待处理的原因' if issues else '未提供原因'
     cards = [('有没有用起来？', f'{run["samples"]} 条记录' + usage),
              ('有没有帮上忙？', benefit),
              ('现在该修哪儿？', headline)]
@@ -277,6 +286,8 @@ def render(summary):
         if run['pairs']:
             def outcome(row, key):
                 value = row.get(key)
+                if key == 'correct' and row.get('reason') == 'plan_approval_pending':
+                    return REASON_LABELS['plan_approval_pending']
                 return '—' if value is None else '通过' if value else '失败'
 
             def skill(row):

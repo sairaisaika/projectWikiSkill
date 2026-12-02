@@ -349,7 +349,10 @@ the CLI. Leave visibility unknown when the catalog cannot be inspected.
 Optional counts cover explicit unrelated reads, seconds and host-reported
 input/output tokens. Include a reason from the report's closed vocabulary where
 observed. A failed host probe can use `tool_blocked` with outcome fields
-omitted. Counters that are unknown can be omitted or set to null. Use
+omitted. Use `plan_approval_pending` for an observed approval wait and
+leave correctness unscored. An intentionally uninstalled `baseline` does
+not count as a hidden Skill description. Unknown counters can be omitted or
+set to null. Use
 `pages_applicable: false` or `evidence_applicable: false` for inapplicable controls.
 
 Daily records may supply `date` and `maintenance` counts for `wiki_new`,
@@ -496,3 +499,36 @@ passed with both Codex/Claude import orders, partial coverage, and separate
 observed-zero and unmeasured values. The integration tree matched the PR
 head tree on `2fbe0d1`. The six-job test-merge run passed on Windows,
 macOS and Ubuntu. [Runtime source CI](https://github.com/sairaisaika/projectWikiSkill/actions/runs/46826447270)
+
+## Maintainer review walkthrough, 2026-12-02
+
+An independent Claude reviewer used a single packet with the public PR
+description, exact refs and test merge, CI jobs, checked-in trial results,
+and direct CLI output. The decision was whether the evidence could support
+reviewing the current draft. The reader found the exact clean integration
+and the four correct first attempts plus successful retry. The public PR
+description still called an earlier revision current. The reader also
+could not establish that the newer head and the tested candidate shared
+the same Skill and routing CLI. The actual diff between tested runtime
+`5a5fc8e` and reviewed head `9fd1d0e` changed only this Markdown report.
+The PR description now places the exact integration and runtime lineage
+before the historical results.
+
+The same reviewer then read the existing offline observer output from
+those trials. It made the three arms, separate stale retry, and unscored
+older Codex trial easier to find. The reader found that the report treated
+the no-PWS controls as hidden Skill descriptions and omitted the actual
+Plan approval reason. The overview also compared four jointly scorable
+pairs without naming that denominator up front. The observer now excludes
+the uninstalled control from hidden-description counts, names the paired
+denominator, and identifies pending approval without grading it. Correct
+refusals remain in the reason table and do not compete with unresolved
+conditions in the overview. These changes use the existing report input,
+renderer and bundled CLI.
+
+This is one real PR decision with an independent agent reader and public
+evidence. The report helped retrieve aggregate trial facts. The PR and its
+Git and CI evidence supplied the runtime lineage. The walkthrough did
+not show a repeated need to browse private saved captures or refresh data
+while the report was open. A separate capture viewer and local service
+remain proposed.
