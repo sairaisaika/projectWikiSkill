@@ -159,6 +159,22 @@ check; plain `check` keeps its structure/index contract. Rules without `review`
 retain their existing behavior and need no Git history. There is no automatic hook,
 background collection or adoption/migration requirement.
 
+For opted-in rules, `find`, `status`, and `check --reviews` keep navigation
+and evidence review visible independently. In JSON, read `navigation_gate`
+for the index or audit state and `section_reviews.rules[].diagnostics` for
+the rule-specific reason and next action. Text `find` shows both when both
+are closed. `semantic_validation: unverified` stays visible after recording a
+review. Run the appropriate bound tests and verify behavior separately.
+
+| Reported diagnostic | Recovery and verification |
+|---|---|
+| `stale_index` | Inspect the changed inputs, then run `build` and `check --reviews` with the same root. Read the review result again. |
+| `invalid_wiki` | Use `audit` to locate structurally invalid routes. Restore the affected paths or unique selectors before rerunning `check --reviews`. |
+| `bound_evidence_changed` | Open the current and historical locators, inspect the diff, and run the bound tests. Record the reviewed revision explicitly, rebuild, and repeat `find` and `check --reviews`. |
+| `current_evidence_unavailable` | Restore or correct the declared target, using the remaining current and historical locators to recover it. Verify with `check --reviews`. |
+| `review_history_unavailable` | Restore the recorded commit and its evidence objects locally, then rerun `check --reviews`. |
+| `review_not_recorded` or `review_receipt_invalid` | Inspect the committed inputs and record the chosen revision explicitly, or restore a verifiable receipt. Rebuild and rerun `check --reviews`. |
+
 Fingerprint boundaries are deliberately explicit:
 
 - The exact ATX section (including its subsections) ends at the next same/higher

@@ -111,6 +111,25 @@ class SectionReviewTests(unittest.TestCase):
         self.assertEqual(self.find()[0], 0)
         self.assertIn("{'ok': True, 'data': []}", (self.root / 'src/service.py').read_text())
 
+    def test_index_and_review_failures_have_separate_diagnostics_and_recovery(self):
+        self.edit('src/service.py', "{'ok': False, 'error': 'unavailable'}", "{'ok': True, 'data': []}")
+        for command in [('status',), ('find', 'client failures', '--json'), ('check', '--reviews')]:
+            with self.subTest(command=command):
+                code, result = self.call(*command)
+                self.assertEqual(code, 1)
+                self.assertEqual(result['navigation_gate']['reason'], 'stale_index')
+                self.assertIn('build', result['navigation_gate']['next'])
+                reviews = result['section_reviews']
+                self.assertEqual(reviews['semantic_validation'], 'unverified')
+                issue, = reviews['rules'][0]['diagnostics']
+                self.assertEqual(issue['code'], 'bound_evidence_changed')
+                self.assertIn('review public-api failure-not-empty --revision', issue['next'])
+        self.assertIn('navigation: stale_index', wiki.find_text(self.find()[1]))
+        self.assertIn('check --reviews', wiki.find_text(self.find()[1]))
+        self.call('build')
+        self.assertEqual(self.call('status')[1]['navigation_gate'], {'state': 'open'})
+        self.assertEqual(self.find()[1]['reason'], 'needs_review')
+
     def test_authored_prose_change_without_source_change(self):
         self.edit('docs/wiki/interfaces.md', '`None` from the source means unavailable', '`None` from the source means success')
         self.assertEqual(self.find()[1]['reason'], 'needs_review')
@@ -245,10 +264,53 @@ class SectionReviewTests(unittest.TestCase):
 
     def test_missing_live_source_preserves_verified_historical_locator(self):
         (self.root / 'src/service.py').unlink()
-        result = self.find()[1]['section_reviews']['rules'][0]
+        found = self.find()[1]
+        self.assertEqual(found['navigation_gate']['reason'], 'invalid_wiki')
+        result = found['section_reviews']['rules'][0]
         self.assertEqual(result['status'], 'needs_review')
+        issue, = result['diagnostics']
+        self.assertEqual(issue['code'], 'current_evidence_unavailable')
+        self.assertEqual(issue['path'], 'src/service.py')
+        self.assertIn('check --reviews', issue['next'])
+        self.assertTrue(any(target['key'] == 'section' for target in result['current']))
         old = next(target for target in result['reviewed'] if target['key'] == 'source:service')
         self.assertIn('/blob/' + self.initial + '/src/service.py#L', old['url'])
+        self.assertEqual(self.call('check', '--reviews')[1]['navigation_gate']['reason'], 'invalid_wiki')
+
+    def test_unavailable_history_and_unrecorded_review_are_distinct(self):
+        self.rule['review']['baseline']['revision'] = '0' * 40
+        self.save()
+        self.call('build')
+        report = self.find()[1]['section_reviews']['rules'][0]
+        self.assertEqual([issue['code'] for issue in report['diagnostics']], ['review_history_unavailable'])
+        self.assertEqual(report['recorded_revision'], '0' * 40)
+        self.assertTrue(report['current'])
+        self.assertNotIn('reviewed', report)
+        self.rule['review']['baseline'] = {}
+        self.save()
+        self.call('build')
+        report = self.find()[1]['section_reviews']['rules'][0]
+        self.assertEqual([issue['code'] for issue in report['diagnostics']], ['review_receipt_invalid'])
+        self.rule['review'].pop('baseline')
+        self.save()
+        self.call('build')
+        report = self.find()[1]['section_reviews']['rules'][0]
+        self.assertEqual([issue['code'] for issue in report['diagnostics']], ['review_not_recorded'])
+
+    def test_pending_review_does_not_choose_between_tied_owners(self):
+        self.rule['review'].pop('baseline')
+        twin = copy.deepcopy(self.row)
+        twin['id'] = 'public-api-twin'
+        twin['title'] = 'Twin of public API'
+        twin['rules'][0].pop('review')
+        self.manifest['routes'].append(twin)
+        self.save()
+        self.call('build')
+        with mock.patch.object(wiki, 'review_git', side_effect=AssertionError('Tie must not read review history')):
+            code, result = self.call('find', 'ArticleSource', '--json')
+        self.assertEqual((code, result['reason']), (1, 'ambiguous'))
+        self.assertEqual(set(result['candidates']), {'public-api', 'public-api-twin'})
+        self.assertNotIn('section_reviews', result)
 
     def test_record_does_not_overwrite_concurrent_manifest_or_evidence_edits(self):
         manifest_path = self.root / 'docs/wiki/routes.json'
@@ -338,6 +400,8 @@ class NonOptInSectionReviewTests(unittest.TestCase):
             self.assertEqual(self.call('build')[0], 0)
             self.assertEqual(self.find()[0], 0)
             self.assertNotIn('section_reviews', self.find()[1])
+            self.assertNotIn('navigation_gate', self.find()[1])
+            self.assertNotIn('navigation_gate', self.call('status')[1])
             self.assertEqual(self.call('check')[0], 0)
             self.assertEqual(self.call('check', '--reviews')[0], 0)
 

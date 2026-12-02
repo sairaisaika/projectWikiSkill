@@ -60,7 +60,10 @@
         "evaluate tasks",
         "路由清单",
         "路由索引",
-        "wiki 检查"
+        "wiki 检查",
+        "规则待复核",
+        "索引过时与规则待复核",
+        "section evidence review"
       ],
       "sources": [
         {
@@ -143,7 +146,7 @@
         "outputs": [
           "JSON reports (plain text for list and non-JSON query)",
           "build writes only docs/wiki/route-index.json and route-index.md",
-          "Explicit review writes only baseline receipts on existing rules; find/status expose needs_review and live/reviewed evidence locators"
+          "Explicit review writes only baseline receipts on existing rules. Opted-in find, status and check --reviews expose navigation, review diagnostics and verified locators."
         ],
         "errors": [
           "{\"valid\": false, \"error\": ...} with exit 1",
