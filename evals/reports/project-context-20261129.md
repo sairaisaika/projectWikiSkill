@@ -359,3 +359,68 @@ continuous day-by-day series appears only when supported by the input.
 Keep any raw transcripts and worktree paths out of records. Imports from
 `wiki.py eval` project only numerical fixture counts. No runtime collection
 or upload is enabled by the CLI or the report.
+
+## Latest-main owner trial, 2026-12-02
+
+The common base and old Skill came from `2fbe0d1239c7c02d731f335eb56773dd686894fd`.
+The first new arm used `0b855c5417c21ce9263cf24af84d6d74266324b8`, the merge of
+that main and the previous PR head `56c299abd36210a923aee235b9e77df015a520bc`.
+The merge reconciled the changelog and regenerated both route indexes. The
+`context` command reuses route declarations, freshness and ambiguity checks,
+and bounded text from main. The separate `prepare` and saved-context commands
+still support explicitly authorized native routers and saved task state.
+
+Windows Claude Code Desktop, Opus 5.5 Medium, first passed a separate
+read-only tool probe. Then each arm started a new local Plan-mode session on
+synthetic fixture `5af864ee58424501e8d07827d7000e0ac7031031` with the same
+three-owner prompt and project-local settings. The host catalog exposed the
+old and new project-local Skill descriptions in their respective arms. The
+separate control had no project-local Skill or PWS catalog entry. No prompt
+named PWS or directed the agent to an entry point. Git confirmed the project
+trees stayed clean. The tool traces place host plan notes outside the project.
+
+The answer key requires the public API, recovery and project views pages,
+one accurate source constraint, and a distinction between the declared
+recovery compatibility relationship and source evidence of a direct call.
+
+| Measured result | No PWS | Old entry | New entry | New entry after fix |
+| --- | ---: | ---: | ---: | ---: |
+| Expected owner pages named | 3/3 | 3/3 | 3/3 | 3/3 |
+| Answer passed the full correctness check | Yes | Yes | No | No |
+| Agent opened the PWS Skill | 0 | 0 | 1 | 1 |
+| Completed `context` invocations | 0 | 0 | 1 | 1 |
+| Distinct explicit file reads | 6 | 8 | 2 | 3 |
+| Seconds from prompt to final answer | 34.93 | 40.50 | 39.57 | 41.49 |
+| Peak input tokens in one request | 152,078 | 159,460 | 160,467 | 159,480 |
+| Total input / output tokens across requests | 721,972 / 3,489 | 1,188,948 / 3,501 | 1,074,020 / 3,431 | 1,226,654 / 3,450 |
+
+The old answer used the route declaration to identify the recovery entry as
+a compatibility satellite. The no-PWS control kept the registered owner and
+flagged that the declared role had no direct call site. The first new answer
+saw its `caller` label and treated the absent direct call as a reason to
+consider removing the owner.
+The CLI had displayed the role without the authored reason.
+
+Revision `f95a7f5713b9b17b8bf0b2aef39eaf6472f5119d` now shows the role and
+authored reason together for the requested file, after the owner list and
+page links. A new regression failed on the previous implementation and passed
+with the correction. The fresh retest invoked `context` and received the new
+lines. It kept all owners and explained the difference between `None` and
+an empty list. It still paraphrased the registry reason as a claim that
+`service.py` handles detach, which the reason does not assert. Neither new
+answer qualifies for a cost comparison. Times and token counts are included
+as observations from these individual sessions.
+
+The CLI also found all five manifest-declared owners of the real
+`project-wiki/scripts/workflow.py` file. On the synthetic counterexamples it
+returned `stale_index`, `ambiguous` with both candidates, and `unregistered`
+with shared file placement guidance. All four CLI runs left their worktrees
+unchanged. The offline report tests passed with the unmeasured Codex record
+and scored Claude record supplied in both orders. They also asserted that an
+observed `0/1` with coverage `1/5` is shown beside a separate unmeasured cell.
+These checks cover the CLI and the report. Host-level correctness for those
+three counterexamples was not rerun in this latest-main owner trial.
+
+The GitHub test merge of `f95a7f5` used the same tree as the PR head, with
+`2fbe0d1` as the first parent. All six OS and Python combinations passed.
+[GitHub Actions run](https://github.com/sairaisaika/projectWikiSkill/actions/runs/46823958918)
