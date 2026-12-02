@@ -61,3 +61,33 @@ refuses the write and preserves the affected files. The original behavior,
 prose, bound-test and pure-move probes still pass. The four new cases all
 failed against the integrated draft before the fix. All 22 focused cases pass
 afterward on Windows.
+
+## Public maintenance replay
+
+The first phase-two maintainer replay used the public
+[`workflow-capture / exact-impact` owner](../../docs/wiki/architecture.md#workflow-capture)
+and the corrective commit from [PR #17](https://github.com/sairaisaika/projectWikiSkill/pull/17).
+In an isolated checkout, a test-only opt-in selected the existing rule, owner
+section, `validate_native`, `check_capture`, and the bound workflow tests.
+The baseline used public revision `853a7da8ad2e6c5ea3cf2e7d4aa7cd99f46d5c99`.
+The replay applied the actual patch through `0952a622aa8cff3cd1c72adde571b478a3acc1d1`
+and regenerated indexes separately. The original rule statement remained valid
+after inspecting the changed capture input check.
+
+The same default package from `51d383a386064da557c8edcb7c4cb4260a7d8037` drove
+the complete walkthrough on Windows. Doctor matched the package to that
+source, including support files and identity. The bundled `wiki.py` SHA-256
+was `1cd90239271f6e10bd0b8b3a519f4855aa1331feddd7930b1787706ab319836d`.
+
+| Operation | Observed result |
+|---|---|
+| Record the baseline, build, then find the existing owner | Navigation open and rule reviewed. The earlier package also resolved the same owner through its original commands. |
+| Apply the actual source fix, then run `find`, `status`, and `check --reviews` | All three returned 1 and reported `stale_index` alongside `bound_evidence_changed`. The affected `source:current` resolved to `project-wiki/scripts/workflow.py:401` on both sides. Its fingerprint changed even though the line did not move. |
+| Rebuild and rerun checks | Navigation opened and plain `check` passed. `find` and `check --reviews` still required review. |
+| Verify the change | The new public regression `test_terms_created_after_capture_make_it_historical` exited 1 before the fix and 0 after it. All 97 bound workflow cases in the replay passed. |
+| Explicitly record the reviewed revision, build and recheck | The rule returned to `reviewed`. The receipt write changed only `docs/wiki/routes.json`. Builds changed only the generated indexes. The diagnostic commands left tracked bytes intact. |
+
+The opt-in and two receipt revisions were local to the replay. This measures
+one maintainer walkthrough on an actual public change. The CLI still reports
+semantic validation as unverified. Independent adoption, installed host
+behavior and general accuracy remain unmeasured.
