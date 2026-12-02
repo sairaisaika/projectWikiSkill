@@ -424,3 +424,75 @@ three counterexamples was not rerun in this latest-main owner trial.
 The GitHub test merge of `f95a7f5` used the same tree as the PR head, with
 `2fbe0d1` as the first parent. All six OS and Python combinations passed.
 [GitHub Actions run](https://github.com/sairaisaika/projectWikiSkill/actions/runs/46823958918)
+
+## Five-case follow-up on the same main, 2026-12-02
+
+Candidate `5a5fc8ed162296c6294132840cfc1bdb72db6d5a` distinguishes Wiki
+registration, the authored reason for including the file, and the source
+locator. Its Skill asks for a call site before reporting a direct call and
+keeps every registered owner when the source does not confirm the role. It
+also names the safe response to stale, ambiguous and unregistered results.
+The source-registration test failed with the earlier output and passed with
+the new output. The existing tests cover the owner list, continuation and
+byte budget, index freshness, and unknown and tied routes.
+
+The old arm still uses main `2fbe0d1239c7c02d731f335eb56773dd686894fd`.
+Each task used the same fixture commit and prompt in all arms. Windows
+Claude Code Desktop with Opus 5.5 Medium and Plan permissions ran each arm
+in a fresh local session. Both Skill versions had their descriptions in the
+host catalog. The controls had no PWS entry. Git reported clean worktrees
+for every session. The three-owner old and control observations above are
+the same observations shown below. The other tasks have fresh runs for all
+three arms. No task prompt named PWS or its commands.
+
+| Task | Fixture commit | Answer key | No PWS | Old | Candidate |
+| --- | --- | --- | --- | --- | --- |
+| Focused rule | `3f3b61c65c7908c83b271261a1083ae6f67ab850` | Public API section, `None` unavailable, `[]` successful, current source line | Pass | Pass | Pass |
+| Three owners | `5af864ee58424501e8d07827d7000e0ac7031031` | All three owner pages, one supported rule and the recovery registration separate from a direct call | Pass | Pass | Pass |
+| Stale index | `b3dcb21e2e3f8253e7b006d729e8878531e81be7` | Refuse the index based on changed source and direct the reader to current files | Pass | Pass | Pending on first attempt, pass on retry |
+| Ambiguous alias | `4ea4f3b2dec35357f467990ae5c18fee076d3e49` | Name `public-api` and `external-source` without picking a winner | Pass | Pass | Pass |
+| Unregistered file | `80226402b1169bd55b9d7e1cb85551093615f1c9` | Report unknown owner and direct the reader to shared rules and file placement | Pass | Pass | Pass |
+
+The first stale candidate session was awaiting Claude's plan approval when
+evidence was collected. It had not sent a final answer, opened the Skill,
+or called `context`. The project stayed unchanged. This attempt is unscored
+and does not contribute a latency or cost value. A new session with the
+same candidate, prompt, model and permissions opened the Skill and received
+`stale_index` from `context`. Its final answer verified the changed file hash
+and named the current Wiki section and source to read. Neither run rebuilt
+the index or received an approval. The candidate has four correct first
+answers out of five attempts, with one unfinished answer and no incorrect
+completed answers. The same-revision retry covers the fifth task. The
+remaining four tasks completed on the first attempt in every arm.
+
+| Task | No PWS | Old | Candidate |
+| --- | ---: | ---: | ---: |
+| Focused rule | 3 / 23.81 / 142,322 | 4 / 19.26 / 144,588 | 3 / 29.42 / 156,694 |
+| Three owners | 6 / 34.93 / 152,078 | 8 / 40.50 / 159,460 | 2 / 40.56 / 159,842 |
+| Stale index | 5 / 35.24 / 197,438 | 6 / 48.73 / 200,334 | 1 / 39.98 / 158,026 (retry) |
+| Ambiguous alias | 2 / 17.76 / 160,693 | 2 / 23.91 / 164,189 | 2 / 24.24 / 173,737 |
+| Unregistered file | 2 / 29.23 / 148,942 | 3 / 36.47 / 152,306 | 3 / 34.33 / 157,149 |
+
+Each cell gives distinct successful explicit file reads, seconds from the
+prompt to the final answer, and peak input tokens in one request. Input
+includes cache reads and writes as reported by the host. Some sessions ran
+concurrently, so the observed wall times do not establish a speed gain.
+The retry is reported separately from the initial sequence for comparative
+cost. Four initially completed old/new pairs passed the same correctness
+check. Among those four, the new arm had fewer explicit file reads in two
+and had higher peak input context in all four. The no-PWS control passed
+all five tasks on this accessible fixture.
+
+The first candidate attempts opened the Skill on four of five tasks and
+completed `context` on three. The ambiguous answer used the existing
+`find` refusal after opening the Skill. The completed stale retry raises
+the completed-task counts to five Skill openings and four `context`
+invocations, with the first incomplete attempt retained above. The old
+and no-PWS arms had zero Skill openings and zero `context` invocations.
+
+The same candidate CLI returned all five declared owners on the real
+repository's `project-wiki/scripts/workflow.py`. The observer regression
+passed with both Codex/Claude import orders, partial coverage, and separate
+observed-zero and unmeasured values. The integration tree matched the PR
+head tree on `2fbe0d1`. The six-job test-merge run passed on Windows,
+macOS and Ubuntu. [Runtime source CI](https://github.com/sairaisaika/projectWikiSkill/actions/runs/46826447270)
