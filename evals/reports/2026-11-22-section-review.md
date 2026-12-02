@@ -45,3 +45,19 @@ Recording also requires the exact opted-in section in the supplied committed rul
 dirty opt-in additions and switches to another existing anchor are rejected. Fresh
 non-opt-in controls require no Git executable; only opt-in cases capability-skip
 when Git 2.45+ / `--no-lazy-fetch` is unavailable. The no-fetch guard is not relaxed.
+
+## 2026-12-01 follow-up after integration with main
+
+On the synthetic `public-api / failure-not-empty` rule, the existing draft
+accepted an edited statement when the receipt's statement hash was edited
+with it. A receipt could also cite a byte-identical file outside the reviewed
+rule's binding. Both cases now require review. Historical evidence is resolved
+from the immutable rule and its declared targets. A missing current source
+keeps its verified historical link available for recovery.
+
+Two writer checks simulate edits during review. Replacing the manifest with
+an unrelated new title or changing the selected implementation before saving
+refuses the write and preserves the affected files. The original behavior,
+prose, bound-test and pure-move probes still pass. The four new cases all
+failed against the integrated draft before the fix. All 22 focused cases pass
+afterward on Windows.

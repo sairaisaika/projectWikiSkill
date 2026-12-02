@@ -12,10 +12,13 @@ from datetime import date
 import hashlib
 import json
 import math
-from pathlib import Path, PureWindowsPath
+import os
+from pathlib import Path, PurePosixPath, PureWindowsPath
 import re
+import stat
 import sys
 import subprocess
+import tempfile
 from urllib.parse import quote, urlsplit
 
 
@@ -993,9 +996,12 @@ NOT_MEASURED = 'not measured'
 
 # Review receipts live on existing rules, independently of the generated index.
 def review_git(root, *args):
+    repo_env = {'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY',
+                'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_NAMESPACE', 'GIT_PREFIX', 'GIT_QUARANTINE_PATH'}
+    env = {key: value for key, value in os.environ.items() if key not in repo_env}
     try:
         result = subprocess.run(['git', '--no-optional-locks', '--no-replace-objects', '--no-lazy-fetch', '-C', str(root), *args],
-                                capture_output=True, check=False, timeout=15)
+                                capture_output=True, check=False, timeout=15, env=env)
     except subprocess.TimeoutExpired as error:
         raise Invalid('Review Git lookup timed out; evidence remains unresolved') from error
     if result.returncode:
@@ -1102,52 +1108,99 @@ def review_current(root, row, rule):
     return targets
 
 
+def select_review_rule(manifest, route_id, rule_id):
+    if (not isinstance(manifest, dict) or type(manifest.get('schema_version')) is not int
+            or manifest['schema_version'] != 2 or not isinstance(manifest.get('routes'), list)):
+        raise Invalid('Section review is opt-in on existing schema 2 rules')
+    rows = [row for row in manifest['routes'] if isinstance(row, dict) and row.get('id') == route_id]
+    if len(rows) != 1 or not isinstance(rows[0].get('rules'), list):
+        raise Invalid('Review route must resolve uniquely')
+    row = rows[0]
+    rules = [rule for rule in row['rules'] if isinstance(rule, dict) and rule.get('id') == rule_id]
+    if len(rules) != 1 or 'review' not in rules[0]:
+        raise Invalid('Review rule must resolve uniquely and explicitly opt in')
+    return row, rules[0]
+
+
+def committed_review_rule(root, revision, route_id, rule_id):
+    if not isinstance(revision, str) or not re.fullmatch(r'[0-9a-f]{40}|[0-9a-f]{64}', revision):
+        raise Invalid('Review revision must be a full Git commit ID')
+    if review_git(root, 'rev-parse', '--verify', revision + '^{commit}').strip() != revision:
+        raise Invalid('Review commit is unavailable')
+    prefix = review_git(root, 'rev-parse', '--show-prefix').rstrip('\n')
+    manifest = json.loads(review_git(root, 'show', revision + ':' + prefix + 'docs/wiki/routes.json'))
+    return prefix, *select_review_rule(manifest, route_id, rule_id)
+
+
+def review_git_path(prefix, path):
+    posix = PurePosixPath(path)
+    if posix.is_absolute() or PureWindowsPath(path).anchor or '..' in posix.parts or '\\' in path:
+        raise Invalid('Invalid reviewed Git path')
+    return prefix + posix.as_posix()
+
+
+def reviewed_targets(root, row, rule):
+    review = rule['review']
+    baseline = review.get('baseline') if isinstance(review, dict) else None
+    if not isinstance(baseline, dict):
+        raise Invalid('No explicit review recorded')
+    revision = baseline.get('revision')
+    prefix, old_row, old_rule = committed_review_rule(root, revision, row['id'], rule['id'])
+    if baseline.get('statement_sha256') != review_digest(old_rule['statement']):
+        raise Invalid('Review statement fingerprint does not match the rule in the reviewed commit')
+    expected = {target['key']: target for target in review_targets(old_row, old_rule)}
+    prior = baseline.get('targets')
+    if not isinstance(prior, list) or any(not isinstance(target, dict) for target in prior):
+        raise Invalid('Review receipt has missing evidence')
+    keys = [target.get('key') for target in prior]
+    if len(keys) != len(expected) or set(keys) != expected.keys():
+        raise Invalid('Review receipt does not match the evidence selection in the reviewed commit')
+    reviewed = []
+    for old in prior:
+        target = expected[old['key']]
+        git_path = review_git_path(prefix, target['path'])
+        if any(old.get(key) != value for key, value in target.items()) or old.get('git_path') != git_path:
+            raise Invalid('Review locator does not match the source binding in the reviewed commit')
+        if (type(old.get('line')) is not int or old['line'] < 1
+                or not isinstance(old.get('sha256'), str) or not re.fullmatch(r'[0-9a-f]{64}', old['sha256'])):
+            raise Invalid('Review receipt has malformed fingerprint or locator metadata')
+        git_object = revision + ':' + git_path
+        observed = review_content(review_git(root, 'show', git_object), target['kind'], target['selector'])
+        if observed != {key: old[key] for key in ('sha256', 'line')}:
+            raise Invalid('Review receipt does not match its immutable Git evidence')
+        reviewed.append(dict(old, git_object=git_object,
+                             url=review_url(baseline.get('repository_url'), revision, git_path, old['line'])))
+    return baseline, reviewed
+
+
 def rule_review(root, row, rule):
     result = {'route_id': row['id'], 'rule_id': rule['id'], 'status': 'needs_review', 'reasons': []}
     try:
         current = review_current(root, row, rule)
         result['current'] = [dict(t, locator=t['path'] + '#L' + str(t['line'])) for t in current]
-        baseline = rule['review'].get('baseline')
-        if not isinstance(baseline, dict):
-            raise Invalid('No explicit review recorded')
-        revision = baseline.get('revision', '')
-        if not isinstance(revision, str) or not re.fullmatch(r'[0-9a-f]{40}|[0-9a-f]{64}', revision):
-            raise Invalid('Review revision must be a full Git commit ID')
-        if review_git(root, 'rev-parse', '--verify', revision + '^{commit}').strip() != revision:
-            raise Invalid('Review commit is unavailable')
-        prior = baseline.get('targets')
-        if not isinstance(prior, list) or not prior or any(not isinstance(t, dict) for t in prior):
-            raise Invalid('Review receipt has missing evidence')
-        keys = [t.get('key') for t in prior]
-        if len(set(keys)) != len(keys) or set(keys) != {t['key'] for t in current}:
-            raise Invalid('Review evidence selection changed or is ambiguous')
-        result['reviewed_revision'] = revision
-        result['reviewed'] = []
-        for old in prior:
-            if (type(old.get('line')) is not int or old['line'] < 1 or
-                    old.get('kind') not in {'section', 'symbol', 'needle', 'file'} or
-                    not isinstance(old.get('selector'), str) or
-                    not isinstance(old.get('sha256'), str) or not re.fullmatch(r'[0-9a-f]{64}', old['sha256'])):
-                raise Invalid('Review receipt has malformed fingerprint or locator metadata')
-            git_path = old['git_path']
-            if not text(git_path) or git_path.startswith('/') or '..' in git_path.split('/') or '\\' in git_path:
-                raise Invalid('Invalid reviewed Git path')
-            observed = review_content(review_git(root, 'show', revision + ':' + git_path), old['kind'], old['selector'])
-            if observed != {k: old[k] for k in ('sha256', 'line')}:
-                raise Invalid('Review receipt does not match its immutable Git evidence')
-            item = dict(old, git_object=revision + ':' + git_path,
-                        url=review_url(baseline.get('repository_url'), revision, git_path, old['line']))
-            result['reviewed'].append(item)
-            now = next(t for t in current if t['key'] == old['key'])
-            # Declared source path/line may move; identity, selection and bound bytes may not.
-            fields = ['kind', 'selector', 'sha256'] + ([] if now['key'].startswith('source:') else ['path'])
-            if any(now[k] != old[k] for k in fields):
-                result['reasons'].append(now['key'] + ' changed')
-        if baseline.get('statement_sha256') != review_digest(rule['statement']):
-            result['reasons'].append('rule statement changed')
-        result['status'] = 'needs_review' if result['reasons'] else 'reviewed'
     except (ValueError, OSError, SyntaxError, TypeError, KeyError) as error:
-        result['reasons'].append(str(error))
+        result['reasons'].append('Current evidence: ' + str(error))
+    try:
+        baseline, reviewed = reviewed_targets(root, row, rule)
+        result['reviewed_revision'] = baseline['revision']
+        result['reviewed'] = reviewed
+    except (ValueError, OSError, SyntaxError, TypeError, KeyError) as error:
+        result['reasons'].append('Reviewed evidence: ' + str(error))
+    if result['reasons']:
+        return result
+
+    prior = {target['key']: target for target in reviewed}
+    if prior.keys() != {target['key'] for target in current}:
+        result['reasons'].append('Review evidence selection changed or is ambiguous')
+    for now in current:
+        old = prior.get(now['key'])
+        # A declaration can follow an unchanged Python symbol to a new path.
+        fields = ['kind', 'selector', 'sha256'] + ([] if now['kind'] == 'symbol' else ['path'])
+        if old is None or any(now[key] != old[key] for key in fields):
+            result['reasons'].append(now['key'] + ' changed')
+    if baseline['statement_sha256'] != review_digest(rule['statement']):
+        result['reasons'].append('rule statement changed')
+    result['status'] = 'needs_review' if result['reasons'] else 'reviewed'
     return result
 
 
@@ -1161,51 +1214,39 @@ def section_reviews(root, manifest, route_id=None):
 
 
 def record_review(root, manifest, route_id, rule_id, revision, repository_url=None):
-    if manifest['schema_version'] != 2:
-        raise Invalid('Section review is opt-in on existing schema 2 rules')
-    if not re.fullmatch(r'[0-9a-f]{40}|[0-9a-f]{64}', revision):
-        raise Invalid('Supply the full Git commit explicitly reviewed with --revision')
-    if review_git(root, 'rev-parse', '--verify', revision + '^{commit}').strip() != revision:
-        raise Invalid('Review revision is not an available commit')
-    repo_root = Path(review_git(root, 'rev-parse', '--show-toplevel').strip()).resolve()
-    rows = [r for r in manifest['routes'] if r['id'] == route_id]
-    if len(rows) != 1:
-        raise Invalid('Review route must resolve uniquely')
-    row = rows[0]
-    rules = [r for r in row.get('rules', []) if r['id'] == rule_id and 'review' in r]
-    if len(rules) != 1:
-        raise Invalid('Review rule must resolve uniquely and explicitly opt in')
-    rule = rules[0]
-    current = review_current(root, row, rule)
-    original_manifest = local(root, 'docs/wiki/routes.json').read_bytes()
-    # A dirty selected rule cannot be blessed under a commit that never contained it.
     manifest_path = local(root, 'docs/wiki/routes.json')
-    committed = json.loads(review_git(root, 'show', revision + ':' + manifest_path.relative_to(repo_root).as_posix()))
-    old_rules = [r for row_ in committed['routes'] if row_['id'] == route_id for r in row_.get('rules', []) if r['id'] == rule_id]
-    if len(old_rules) != 1 or any(old_rules[0].get(k, []) != rule.get(k, []) for k in ('statement', 'source_ids', 'tests')):
-        raise Invalid('Commit the reviewed rule before recording its revision')
-    old_review = old_rules[0].get('review')
-    if not isinstance(old_review, dict) or old_review.get('section') != rule['review']['section']:
-        raise Invalid('Commit the rule opt-in and selected section before recording review')
-    old_row = next(r for r in committed['routes'] if r['id'] == route_id)
-    if rule['review']['section'] not in old_row.get('docs', []):
-        raise Invalid('Commit the selected section binding before recording review')
-    for source_id in rule['source_ids']:
-        old_sources = [s for s in old_row.get('sources', []) if isinstance(s, dict) and s.get('id') == source_id]
-        source = next(s for s in row['sources'] if s['id'] == source_id)
-        if len(old_sources) != 1 or any(old_sources[0].get(k) != source.get(k) for k in ('path', 'symbol', 'needle')):
-            raise Invalid('Commit selected source bindings before recording review')
-    for target in current:
-        target['git_path'] = local(root, target['path']).relative_to(repo_root).as_posix()
-        at_revision = review_content(review_git(root, 'show', revision + ':' + target['git_path']), target['kind'], target['selector'])
-        if at_revision != {k: target[k] for k in ('sha256', 'line')}:
-            raise Invalid('Commit selected evidence before recording its reviewed revision')
-        review_url(repository_url, revision, target['git_path'], target['line'])
-    rule['review']['baseline'] = {'revision': revision, 'statement_sha256': review_digest(rule['statement']),
-                                 'targets': current, 'repository_url': repository_url}
-    if manifest_path.read_bytes() != original_manifest:
+    if manifest_path != root / 'docs/wiki/routes.json':
+        raise Invalid('Review requires the declared manifest without aliases')
+    original_manifest = manifest_path.read_bytes()
+    if json.loads(original_manifest.decode('utf-8-sig')) != manifest:
         raise Invalid('Manifest changed during review; no receipt written')
-    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n')
+    row, rule = select_review_rule(manifest, route_id, rule_id)
+    current = review_current(root, row, rule)
+    # A dirty selected rule cannot be blessed under a commit that never contained it.
+    prefix, old_row, old_rule = committed_review_rule(root, revision, route_id, rule_id)
+    targets = review_targets(row, rule)
+    if old_rule['statement'] != rule['statement'] or review_targets(old_row, old_rule) != targets:
+        raise Invalid('Commit the reviewed rule and its selected bindings before recording its revision')
+    recorded = []
+    for target in current:
+        git_path = review_git_path(prefix, target['path'])
+        at_revision = review_content(review_git(root, 'show', revision + ':' + git_path),
+                                     target['kind'], target['selector'])
+        if at_revision != {key: target[key] for key in ('sha256', 'line')}:
+            raise Invalid('Commit selected evidence before recording its reviewed revision')
+        review_url(repository_url, revision, git_path, target['line'])
+        recorded.append(dict(target, git_path=git_path))
+    rule['review']['baseline'] = {'revision': revision, 'statement_sha256': review_digest(rule['statement']),
+                                 'targets': recorded, 'repository_url': repository_url}
+    with tempfile.TemporaryDirectory(prefix='.rule-review-', dir=manifest_path.parent) as staging:
+        receipt = Path(staging) / manifest_path.name
+        receipt.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n')
+        receipt.chmod(stat.S_IMODE(manifest_path.stat().st_mode))
+        if review_current(root, row, rule) != current:
+            raise Invalid('Selected evidence changed during review; no receipt written')
+        if manifest_path.read_bytes() != original_manifest:
+            raise Invalid('Manifest changed during review; no receipt written')
+        receipt.replace(manifest_path)
     return {'recorded': {'route_id': route_id, 'rule_id': rule_id, 'revision': revision},
             'next': 'Review the receipt diff, then build to refresh generated locations; no authored prose or tests were edited'}
 

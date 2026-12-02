@@ -145,11 +145,12 @@ python project-wiki/scripts/wiki.py check --root evals/fixture-project --reviews
 
 `review` writes only a `baseline` receipt under that rule in `routes.json`: the
 explicitly reviewed commit, rule/section/evidence SHA256 fingerprints and reviewed
-locations. Inspect that receipt diff before committing. It refuses selected content
-or bindings that do not match the supplied commit. It does **not** assess truth,
-run tests, change authored prose or repair code. A reviewer may verify an unchanged
-rule against changed evidence, or revise it first; either requires this explicit
-recording step. `build` only regenerates indexes and never clears a review baseline.
+locations. Inspect that receipt diff before committing. It verifies the selected
+content and bindings against the supplied commit and rechecks them before writing.
+If the manifest or selected evidence changes during review, inspect the new inputs
+and run the command again. A reviewer may verify an unchanged rule against changed
+evidence or revise it first. Either requires this explicit recording step.
+`build` regenerates indexes. Run the bound tests and assess the rule independently.
 
 `find` reports `needs_review` for a selected rule whose prose, statement, evidence
 or selection changed, including after rebuilding. `status` exposes outstanding
@@ -172,8 +173,10 @@ Fingerprint boundaries are deliberately explicit:
   Selected tests also hash their whole file. UTF-8 and normalized newlines are used;
   same line/function counts cannot hide content changes.
 
-Both text and JSON `find` retain a current path/line locator and the immutable
-reviewed Git object/line. Optional `--repository-url` supplies GitHub-compatible
+Text and JSON `find` expose the current path/line when it resolves and retain
+the independently verified historical location when a current target goes
+missing. The recorded statement, source bindings and locators must agree with
+the rule and tree at the reviewed commit. Optional `--repository-url` supplies GitHub-compatible
 `/blob/COMMIT/PATH#L…` links; it is caller-declared, never inferred from a remote or
 proof of repository identity/access. Without it, use the recorded Git object with
 `git show`. The opt-in path requires Git 2.45+ with `--no-lazy-fetch` support. It disables optional

@@ -222,6 +222,62 @@ class SectionReviewTests(unittest.TestCase):
         self.assertEqual(self.find()[1]['reason'], 'needs_review')
         self.assertEqual(self.call('review', 'public-api', 'failure-not-empty', '--revision', self.initial)[0], 1)
 
+    def test_receipt_cannot_rewrite_the_reviewed_statement(self):
+        self.rule['statement'] += ' New unreviewed constraint.'
+        self.rule['review']['baseline']['statement_sha256'] = wiki.review_digest(self.rule['statement'])
+        self.save()
+        self.call('build')
+        self.assertEqual(self.find()[1]['reason'], 'needs_review')
+        self.assertEqual(self.call('check', '--reviews')[0], 1)
+
+    def test_receipt_cannot_substitute_unbound_git_evidence(self):
+        shutil.copyfile(self.root / 'src/service.py', self.root / 'src/unbound.py')
+        self.commit()
+        revision = self.git('rev-parse', 'HEAD').strip()
+        self.assertEqual(self.call('review', 'public-api', 'failure-not-empty', '--revision', revision)[0], 0)
+        self.reload()
+        targets = self.rule['review']['baseline']['targets']
+        next(target for target in targets if target['key'] == 'source:service')['git_path'] = 'src/unbound.py'
+        self.save()
+        self.call('build')
+        self.assertEqual(self.find()[1]['reason'], 'needs_review')
+        self.assertEqual(self.call('check', '--reviews')[0], 1)
+
+    def test_missing_live_source_preserves_verified_historical_locator(self):
+        (self.root / 'src/service.py').unlink()
+        result = self.find()[1]['section_reviews']['rules'][0]
+        self.assertEqual(result['status'], 'needs_review')
+        old = next(target for target in result['reviewed'] if target['key'] == 'source:service')
+        self.assertIn('/blob/' + self.initial + '/src/service.py#L', old['url'])
+
+    def test_record_does_not_overwrite_concurrent_manifest_or_evidence_edits(self):
+        manifest_path = self.root / 'docs/wiki/routes.json'
+        review_current = wiki.review_current
+        concurrent = copy.deepcopy(self.manifest)
+        concurrent['routes'][0]['title'] += ' Concurrent title'
+        expected = json.dumps(concurrent).encode()
+
+        def edit_manifest(*args):
+            manifest_path.write_bytes(expected)
+            return review_current(*args)
+
+        with mock.patch.object(wiki, 'review_current', side_effect=edit_manifest):
+            self.assertEqual(self.call('review', 'public-api', 'failure-not-empty', '--revision', self.initial)[0], 1)
+        self.assertEqual(manifest_path.read_bytes(), expected)
+        self.save()
+        before = manifest_path.read_bytes()
+        review_git = wiki.review_git
+
+        def edit_evidence(root, *args):
+            result = review_git(root, *args)
+            if args[-1].endswith(':src/service.py'):
+                self.edit('src/service.py', "{'ok': False, 'error': 'unavailable'}", "{'ok': True, 'data': []}")
+            return result
+
+        with mock.patch.object(wiki, 'review_git', side_effect=edit_evidence):
+            self.assertEqual(self.call('review', 'public-api', 'failure-not-empty', '--revision', self.initial)[0], 1)
+        self.assertEqual(manifest_path.read_bytes(), before)
+
     def test_no_opt_in_retains_existing_find_and_check_without_git(self):
         del self.rule['review'];self.save()
         (self.root / '.git').rename(self.root.parent / 'saved-git')
