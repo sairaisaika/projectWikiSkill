@@ -98,6 +98,22 @@ class TerminalCliTests(unittest.TestCase):
         self.assertIn('NEXT READ: docs/wiki/project-views.md#architecture', output)
         self.assertNotIn('OWNER external-source', output)
 
+    def test_context_file_exposes_declared_source_role_and_reason_on_first_page(self):
+        recovery = next(row for row in self.manifest['routes'] if row['id'] == 'recovery')
+        recovery['sources'].append({
+            'id': 'service-satellite', 'path': 'src/service.py', 'symbol': 'get_articles',
+            'role': 'caller', 'reason': 'Synthetic compatibility satellite for service detach handling',
+        })
+        (self.root / 'docs/wiki/routes.json').write_text(json.dumps(self.manifest), encoding='utf-8')
+        self.assertEqual(self.call('build')[0], 0)
+        code, output = self.call('context', '--file', 'src/service.py')
+        self.assertEqual(code, 0, output)
+        self.assertIn('FILE src/service.py: public-api, recovery, project-views', output)
+        self.assertIn('NEXT READ: docs/wiki/engineering-contracts.md#recovery', output)
+        self.assertIn('DECLARED SOURCE recovery / service-satellite: src/service.py:4 [caller] — '
+                      'Synthetic compatibility satellite for service detach handling', output)
+        self.assertIn('verify the relationship in the cited source', output)
+
     def test_context_refuses_missing_source_without_promoting_old_evidence(self):
         (self.root / 'src/service.py').unlink()
         code, output = self.call('context', '--file', 'src/service.py')

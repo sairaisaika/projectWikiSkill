@@ -1475,6 +1475,18 @@ def context_lines(root, manifest, question, files):
         lines.extend('NEXT READ: ' + section + f' [{row["id"]}]' for section in row.get('docs', []))
         if not row.get('docs'):
             lines.append(f'NEXT READ: declared source below; {row["id"]} has no registered Wiki page.')
+    if files and chosen:
+        requested_paths = set(requested)
+        declarations = []
+        for row in chosen:
+            for item in row['locations']:
+                if context_file(root, item['path']) not in requested_paths or not item.get('reason'):
+                    continue
+                declarations.append(f'DECLARED SOURCE {row["id"]} / {item["id"]}: '
+                                    f'{item["path"]}:{item["line"]} [{item["role"]}] — {item["reason"]}')
+        if declarations:
+            lines.append('Source roles below are Wiki declarations; verify the relationship in the cited source.')
+            lines.extend(declarations)
     for row in chosen:
         state = row['evidence']['implementation']
         lines.append(f'OWNER {row["id"]} [{state}]: {row["title"]}')
