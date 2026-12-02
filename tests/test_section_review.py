@@ -75,6 +75,39 @@ class SectionReviewTests(unittest.TestCase):
     def find(self):
         return self.call('find', 'client failures', '--json')
 
+    def context(self, *args):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = wiki.main(['context', '--root', str(self.root), *args])
+        return code, out.getvalue()
+
+    def test_context_keeps_current_owners_and_labels_pending_review_after_rebuild(self):
+        self.assertEqual(self.context('client failures')[0], 0)
+        self.edit('src/service.py', "{'ok': False, 'error': 'unavailable'}", "{'ok': True, 'data': []}")
+        self.assertIn('stale_index', self.context('client failures')[1])
+        self.assertEqual(self.call('build')[0], 0)
+        code, task = self.context('client failures')
+        self.assertEqual(code, 1)
+        self.assertIn('CONTEXT PARTIAL (needs_review)', task)
+        self.assertIn('RULE REVIEW REQUIRED: public-api / failure-not-empty', task)
+        self.assertIn('docs/wiki/interfaces.md#public-api', task)
+        self.assertIn('check --reviews', task)
+        self.assertNotIn('RULE failure-not-empty [', task)
+        code, files = self.context('--file', 'src/service.py', '--file', 'src/unregistered.py')
+        self.assertEqual(code, 1)
+        self.assertIn('FILE src/service.py: public-api, project-views', files)
+        self.assertIn('FILE src/unregistered.py: UNREGISTERED', files)
+        self.assertIn('RULE REVIEW REQUIRED: public-api / failure-not-empty', files)
+        self.edit('src/service.py', "{'ok': True, 'data': []}", "{'ok': False, 'error': 'unavailable'}")
+        self.assertEqual(self.call('build')[0], 0)
+        self.assertEqual(self.context('client failures')[0], 0)
+
+    def test_context_does_not_read_review_history_for_unselected_routes(self):
+        with mock.patch.object(wiki, 'review_git', side_effect=AssertionError('unexpected review Git lookup')):
+            code, report = self.context('--file', 'src/heartbeat.py')
+        self.assertEqual(code, 0)
+        self.assertNotIn('RULE REVIEW REQUIRED', report)
+
     def test_reviewed_locators_and_non_mutating_reads(self):
         before = (self.root / 'docs/wiki/routes.json').read_bytes()
         code, result = self.find()
