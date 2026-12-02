@@ -26,7 +26,10 @@ feature cards; file owners remain unknown until paths are supplied. If paths are
 unknown, query first, then prepare the known files into a new capture. Every owner
 and unexpanded candidate remains available through exact continuation, without a
 work packet, owner registry or hook installation. The native program prefix and
-runtime inputs stay explicit and reviewed; execution needs opt-in.
+runtime inputs stay explicit and reviewed; execution needs opt-in. A project that
+mandates its own router can commit that reviewed prefix once as
+`.project-wiki/native-router.json`, so the short `prepare --files` form is not
+costlier than the native command.
 See [the concrete command](references/collaboration-workflow.md#file-first-preparation).
 
 Read a selected file's complete impact record, then the relevant page sections
@@ -193,6 +196,18 @@ consumers. Use [producer–consumer views](references/producer-consumer-views.md
 for the shared-ID ledger, source discovery, local projections, research rationale
 and a reproducible evaluation. A summary workflow diagram is not a complete impact
 inventory. Record unreviewed scope; do not report migration as source completeness.
+
+## Show status, plans and what must be retired
+
+When a page should tell its reader how complete the feature is, what is planned and
+which old implementation is waiting to go, use
+[page status, plans and retirement](references/page-status.md). The status line is
+derived from the page's own completion record, debt ledger, plan rows and retirement
+rows, with counts beside any percentage; nobody types a score, and "not assessed" is a
+valid value. Planned work lives on the owning page; a plan row that replaces something
+names the retirement row it releases, so removal follows delivery. The task entrance
+should surface these rows before an edit. A satisfied condition makes a row removable,
+never removed: removal stays an ordinary reviewed change.
 
 ## Review design as well as facts
 

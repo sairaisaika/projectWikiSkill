@@ -691,7 +691,15 @@ def diagram_review(root, manifest, changed_files, offset=0, limit=20):
             candidates.append({'route_id': row['id'], 'path': None, 'kind': None,
                                'basis': 'changed route has no declared diagram; assess authoring need',
                                'disposition': 'pending'})
-    candidates.sort(key=lambda item: (item['route_id'], item['path'] or '', item['kind'] or ''))
+    declared = {item.get('path') for row in manifest['routes'] if isinstance(row.get('diagrams'), list)
+                for item in row['diagrams'] if isinstance(item, dict)}
+    native, skipped = undeclared_diagram_mentions(root, changed, declared)
+    for path, hits in native:
+        mapped.update(hits)
+        candidates.append({'route_id': None, 'path': path, 'kind': None,
+                           'basis': 'undeclared Mermaid names a changed file; review it or declare it',
+                           'disposition': 'pending'})
+    candidates.sort(key=lambda item: (item['route_id'] is None, item['route_id'] or '', item['path'] or '', item['kind'] or ''))
     rows, size = [], 0
     for item in candidates[offset:offset + limit]:
         length = len(json.dumps(item, ensure_ascii=False).encode('utf-8'))
@@ -701,13 +709,74 @@ def diagram_review(root, manifest, changed_files, offset=0, limit=20):
             break
         rows.append(item); size += length
     end = offset + len(rows)
-    return {'scope': 'Declared references only; not semantic diff, coverage, rendering or review completion',
+    return {'scope': 'Declared references and literal file names inside undeclared Mermaid blocks; '
+                     'not semantic diff, coverage, rendering or review completion',
             'changed_file_count': len(changed), 'unmapped_file_count': len(changed - mapped),
             'candidate_count': len(candidates), 'unavailable_route_count': unavailable,
+            'undeclared_pages_skipped': skipped,
             'offset': offset, 'limit': limit,
             'next_offset': end if end < len(candidates) else None,
             'truncated': end < len(candidates), 'candidates': rows,
             'finish': 'Record updated, reviewed unchanged or pending with reason and diff revision in the native task return; no automatic rewrite'}
+
+
+#: Bounds for reading undeclared Mermaid in the Wiki directory during a change review.
+NATIVE_PAGE_LIMIT = 2000
+NATIVE_PAGE_BYTES = 1024 * 1024
+NATIVE_SCAN_BYTES = 16 * 1024 * 1024
+
+
+def undeclared_diagram_mentions(root, changed, declared):
+    """Sections whose closed Mermaid text names a changed file, outside declared diagrams.
+
+    A Wiki that draws its architecture directly in Markdown, without diagram records,
+    would otherwise get "no declared diagram" for a change to a file its own drawing
+    names. This is a literal text match on the repository-relative path or the file
+    name, bounded and deterministic; it neither parses Mermaid nor reads source files,
+    and a match only suggests review.
+    """
+    names = {}
+    for path in changed:
+        base = path.rsplit('/', 1)[-1]
+        names[path] = [path] + ([base] if '.' in base else [])
+    wiki_dir = root / 'docs/wiki'
+    if wiki_dir.resolve() != wiki_dir or not wiki_dir.is_dir():
+        return [], 0
+    pages = sorted(p for p in wiki_dir.rglob('*.md') if not p.is_symlink() and p.is_file())
+    skipped = max(0, len(pages) - NATIVE_PAGE_LIMIT)
+    found = {}
+    remaining = NATIVE_SCAN_BYTES
+    for index, page in enumerate(pages[:NATIVE_PAGE_LIMIT]):
+        if remaining <= 0:
+            skipped += min(len(pages), NATIVE_PAGE_LIMIT) - index
+            break
+        budget = min(NATIVE_PAGE_BYTES + 1, remaining)
+        try:
+            with page.open('rb') as stream:
+                raw = stream.read(budget)
+        except OSError:
+            skipped += 1
+            continue
+        remaining -= len(raw)
+        if len(raw) > NATIVE_PAGE_BYTES or (budget <= NATIVE_PAGE_BYTES and len(raw) == budget):
+            skipped += 1
+            continue
+        content = raw.decode('utf-8-sig', errors='replace')
+        lines = content.splitlines()
+        _, headings, diagrams = markdown_scan(content)
+        relative = page.relative_to(root).as_posix()
+        for first, last in diagrams:
+            nearest = max((line for _, line, _ in headings if line < first), default=None)
+            section = next((name for name, line, _ in headings if line == nearest), None)
+            anchor = relative + ('#' + section if section else '')
+            if anchor in declared or relative in declared:
+                continue
+            body = '\n'.join(lines[first + 1:last])
+            hits = {path for path, needles in names.items()
+                    if any(re.search(r'(?<![\w/.-])' + re.escape(needle) + r'(?![\w/.-])', body) for needle in needles)}
+            if hits:
+                found.setdefault(anchor, set()).update(hits)
+    return sorted(found.items()), skipped
 
 
 def words(value):
@@ -1444,9 +1513,42 @@ def main(argv=None):
             sub.add_argument('--repository-url', help='Explicit HTTPS repository URL for GitHub-compatible immutable blob links; never inferred from remotes')
         if command == 'task':
             sub.add_argument('task_id', nargs='?')
+    terms = commands.add_parser('terms', help='Inspect declared term bindings and structural drift')
+    terms.add_argument('--root', type=Path, default=Path.cwd())
+    terms.add_argument('term', nargs='?')
+    terms.add_argument('--path')
+    terms.add_argument('--key')
+    terms.add_argument('--check', action='store_true')
+    terms.add_argument('--rename')
     args = parser.parse_args(argv)
     root = args.root.resolve()
     try:
+        if args.command == 'terms':
+            import term_bindings
+            if sum((bool(args.term), bool(args.path), args.check)) != 1 or (args.key and not args.path) or (args.rename and not args.term):
+                raise ValueError('Choose one term, --path, or --check; --key requires --path and --rename requires a term')
+            if args.rename is not None and not term_bindings.nonempty(args.rename):
+                raise ValueError('Rename form must be a non-empty single-line string')
+            bindings = term_bindings.load(root)
+            if args.check:
+                drift = term_bindings.check(root, bindings, verify_ref)
+                print('\n'.join(drift) if drift else 'No declared term drift found.')
+                return 1 if drift else 0
+            if args.path:
+                term_bindings.path_name(args.path)
+                selected = [b for b, _ in term_bindings.matches(bindings, args.path, args.key)]
+            else:
+                selected = [b for b in bindings if b['term'] == args.term or args.term in b.get('forms', {}).values()]
+            if not selected:
+                print('No matching term bindings.')
+                return 1
+            for b in selected:
+                print('TERM: ' + b['term'] + ((' → ' + args.rename + ' (preview only)') if args.rename else ''))
+                print('  implementation: ' + b['implementation']['path'] + ' » ' + b['implementation']['symbol'])
+                for surface in b['surfaces']:
+                    print('  surface: ' + surface['path'] + ' ' + term_bindings.locator(surface) + ((' [' + surface['locale'] + ']') if 'locale' in surface else ''))
+                print('  owner: ' + b['owner'])
+            return 0
         manifest = load(root)
         if args.command == 'review':
             emit(record_review(root, manifest, args.route_id, args.rule_id, args.revision, args.repository_url))

@@ -78,6 +78,40 @@ misstates its scope. Structural/navigation success alone does not establish less
 agent work or better conclusions; distinguish familiar-author trials from an
 independent evaluation before expanding the convention.
 
+### Bind declared terms to their source locations
+
+The native glossary remains the owner of meaning. It may point to the optional
+`.project-wiki/terms.json` sidecar for machine-readable links to implementation,
+display surfaces and the owning wiki section. For example:
+
+```json
+{"bindings": [{
+  "term": "Block", "forms": {"fr": "Bloc"},
+  "implementation": {"path": "src/booking.py", "symbol": "make_block"},
+  "surfaces": [
+    {"path": "locales/en.json", "key": "booking.label"},
+    {"path": "copy/fr.txt", "anchor": "Bloc", "locale": "fr"},
+    {"path": "tests/test_copy.py", "anchor": "Block"}
+  ],
+  "owner": "docs/wiki/booking.md#terminology"
+}]}
+```
+
+Paths are normalized repository-relative paths. A surface has exactly one locator:
+`key` is a dot-separated object key path, and `anchor` is a unique literal
+line substring. A JSON key must resolve to a decoded string value. Duplicate JSON keys
+are rejected. For JavaScript/TypeScript code dictionaries, a lightweight scanner accepts
+standalone quoted values and checks their literal source text. It skips comments and
+ignores unnamed levels such as the exported object. Use an anchor for computed
+values or other syntax outside this subset. Locales must have an entry in `forms`.
+Without a locale the expected form is `term`. Declare test pins as surfaces when
+they should appear in the rename plan. `wiki.py terms Block`, `wiki.py terms --path
+locales/en.json --key booking.label`, and `wiki.py terms Block --rename Reservation`
+inspect or preview bindings without edits. `wiki.py terms --check` reports missing
+files, missing or ambiguous locators, absent expected forms, missing implementation
+symbol text, and missing Wiki owner pages or anchors. Keep the sidecar and
+glossary reviewed together. Malformed declarations fail closed.
+
 ### Place task entrances without moving their owners
 
 Use this when adopting or repairing a task-facing entry, not as a startup preamble

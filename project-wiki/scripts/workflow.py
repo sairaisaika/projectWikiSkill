@@ -55,6 +55,61 @@ def within(root: Path, name: str) -> Path:
     return path
 
 
+NATIVE_ROUTER_DECLARATION = '.project-wiki/native-router.json'
+MAX_NATIVE_ROUTER_DECLARATION = 64 * 1024
+
+
+def declared_native_router(root: Path) -> tuple[list[str], list[str]]:
+    """The project's reviewed native router prefix, committed once instead of retyped by every worker.
+
+    Returns (argv, runtime inputs). The declaration file is itself a runtime input, so a capture made
+    through it goes stale when the declaration changes. It grants no execution: callers still pass
+    --allow-native-execution, and Wiki text is still never read as a command."""
+    root = Path(root).resolve()
+    literal = root / NATIVE_ROUTER_DECLARATION
+    path = within(root, NATIVE_ROUTER_DECLARATION)
+    hint = (f'Pass --native-argv and --runtime-input, or commit a reviewed {NATIVE_ROUTER_DECLARATION} '
+            'holding "argv" (program prefix) and "runtime_inputs"')
+    if path != literal or literal.is_symlink() or literal.parent.is_symlink():
+        raise ValueError(f'{NATIVE_ROUTER_DECLARATION} must be a regular project file')
+    try:
+        revision = head(root)
+        record = git(root, 'ls-tree', '-l', '-z', revision, '--', NATIVE_ROUTER_DECLARATION)
+        if not record or not path.is_file():
+            raise ValueError(hint)
+        fields, _, name = record.rstrip(b'\0').partition(b'\t')
+        mode, kind, blob, size = fields.split()
+        if name.decode('utf-8') != NATIVE_ROUTER_DECLARATION or kind != b'blob' or mode not in (b'100644', b'100755'):
+            raise ValueError(f'{NATIVE_ROUTER_DECLARATION} must be a regular file committed in HEAD')
+        if int(size) > MAX_NATIVE_ROUTER_DECLARATION:
+            raise ValueError(f'{NATIVE_ROUTER_DECLARATION} exceeds 64 KiB')
+        committed = git(root, 'cat-file', 'blob', blob.decode('ascii'))
+    except (subprocess.SubprocessError, OSError) as exc:
+        raise ValueError(hint) from exc
+    with path.open('rb') as stream:
+        current = stream.read(MAX_NATIVE_ROUTER_DECLARATION + 1)
+    # Allow Git's line-ending conversion on Windows; read the committed bytes only.
+    if current.replace(b'\r\n', b'\n') != committed.replace(b'\r\n', b'\n'):
+        raise ValueError(f'{NATIVE_ROUTER_DECLARATION} differs from HEAD; commit or restore it before using the default')
+    value = json.loads(committed.decode('utf-8-sig'))
+    if not isinstance(value, dict) or set(value) - {'argv', 'runtime_inputs', 'note'}:
+        raise ValueError(f'{NATIVE_ROUTER_DECLARATION} must be an object with only "argv", "runtime_inputs" and "note"')
+    argv, inputs = value.get('argv'), value.get('runtime_inputs')
+    if not isinstance(argv, list) or not argv or not all(isinstance(x, str) and x for x in argv):
+        raise ValueError(f'{NATIVE_ROUTER_DECLARATION} "argv" must be a non-empty list of non-empty strings')
+    if not isinstance(inputs, list) or not inputs:
+        raise ValueError(f'{NATIVE_ROUTER_DECLARATION} "runtime_inputs" must list the files the native router reads')
+    return argv, list(dict.fromkeys([*(relative(x) for x in inputs), NATIVE_ROUTER_DECLARATION]))
+
+
+def native_program(args) -> tuple[list[str], list[str], str | None]:
+    """Explicit --native-argv wins; otherwise the committed declaration, plus any extra --runtime-input."""
+    if args.native_argv is not None:
+        return json.loads(args.native_argv), args.runtime_input, None
+    argv, declared = declared_native_router(args.root)
+    return argv, list(dict.fromkeys([*declared, *args.runtime_input])), NATIVE_ROUTER_DECLARATION
+
+
 def file_hash(path: Path) -> str | None:
     if not path.is_file():
         return None
@@ -356,6 +411,12 @@ def check_capture(value: dict, *, require_current: bool = True) -> Path:
         raise ValueError('Native context was changed after capture; regenerate instead of editing its projection')
     if require_current and input_snapshot(root, value['wiki_root'], value['runtime_inputs']) != value['base']:
         raise ValueError('Capture is stale for this checkout or wiki/runtime inputs')
+    reading = value.get('prepared_reading', {})
+    if require_current and 'term_declaration_sha256' in reading:
+        terms = terms_module()
+        actual = term_declaration_digest(terms.declaration_bytes(root))
+        if actual != reading['term_declaration_sha256']:
+            raise ValueError(f'Capture is stale: {terms.DECLARATION} changed')
     peers = value.get('peers', {})
     if require_current:
         check_peer_namespace(root, peers)
@@ -690,10 +751,26 @@ def reading_module():
     return module
 
 
+def terms_module():
+    spec = importlib.util.spec_from_file_location('project_wiki_terms', Path(__file__).with_name('term_bindings.py'))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def term_declaration_digest(raw):
+    return sha(raw) if raw is not None else None
+
+
 def prepare_request(root, query, files, program, runtime_inputs, observed_revisions, kwargs):
     if not kwargs.get('allow_execution'):
         raise ValueError('Native preparation requires explicit opt-in, including reuse')
+    if not runtime_inputs:
+        raise ValueError('Declare native argv and its reviewed runtime inputs: missing --runtime-input')
     root=Path(root).resolve()
+    script = Path(__file__)
+    reader = script.read_bytes() + b''.join(script.with_name(name).read_bytes()
+                                            for name in ('context_reading.py', 'term_bindings.py'))
     return {'root':str(root),'query':query,'files':sorted(set(relative(f) for f in files)),
             'native_argv':program,'runtime_inputs':runtime_inputs,
             'wiki_root':kwargs.get('wiki_root','docs/wiki'),
@@ -701,7 +778,7 @@ def prepare_request(root, query, files, program, runtime_inputs, observed_revisi
             'native_source_context':kwargs.get('native_source_context'),
             'preserve_artifacts':sorted(str(Path(p).resolve()) for p in (kwargs.get('preserve_artifacts') or [])),
             'observed_revisions':observed_revisions,
-            'reader_sha256':sha(Path(__file__).read_bytes()+Path(__file__).with_name('context_reading.py').read_bytes())}
+            'reader_sha256':sha(reader)}
 
 
 def state_update(value: dict, path: str, current: str, recorded_at: str, verification: str | None=None) -> dict:
@@ -797,6 +874,9 @@ def prepare(root: Path, query: str, files: list[str], program: list[str], runtim
             if resolved != reuse['prepared_reading']['observed_revisions'][label]['resolved_sha']:
                 raise ValueError('Observed revision changed; select a new output path')
         return reuse
+    term_bindings = terms_module()
+    declaration = term_bindings.declaration_bytes(root)
+    bindings = term_bindings.parse(root, declaration)
     value = capture(root, query, files, program, runtime_inputs, **kwargs)
     value['prepare_request'] = request
     root = Path(value['root'])
@@ -837,10 +917,16 @@ def prepare(root: Path, query: str, files: list[str], program: list[str], runtim
                                                [row['path'] for row in selected_pages if row['status']=='captured']),
         'selected_wiki_pages':selected_pages,
         'observed_revisions':observations,
+        'term_declaration_sha256':term_declaration_digest(declaration),
         'preparation':{'prepared_at':datetime.now(timezone.utc).isoformat(),
                        'selected_paths_with_changes':sorted(changed.intersection(value['files'])),
                        'reading_before_edits':'not established',
                        'meaning':'Existing selected changes are observed, not attributed. Context captured afterward cannot certify prior reading.'}}
+    terms = [{'file': name, 'term': b['term'], 'locator': loc,
+              'surfaces': [s['path'] + ' ' + term_bindings.locator(s) for s in b['surfaces'] if s['path'] != name or term_bindings.locator(s) != loc]}
+             for name in value['files'] for b, loc in term_bindings.matches(bindings, name)]
+    if terms:
+        value['prepared_reading']['terms'] = terms
     value['prepared_reading_sha256'] = report_hash(value['prepared_reading'])
     if len((json.dumps(value, ensure_ascii=False, indent=2)+'\n').encode('utf-8')) > MAX_REPORT:
         raise ValueError('Prepared context exceeds saved-artifact budget; split the explicit file scope; no context was silently truncated')
@@ -1086,7 +1172,7 @@ def capture_arguments(parser):
     parser.add_argument('--files', action='extend', nargs='*', default=[],
                      help='Planned file groups accumulate; repeating the option never replaces earlier paths')
     parser.add_argument('--runtime-input', action='append', default=[], help='Repeat for each reviewed native runtime input; required before execution')
-    parser.add_argument('--native-argv', required=True, help='JSON program prefix only; helper appends query --json --files <paths>; never read from wiki text')
+    parser.add_argument('--native-argv', help='JSON program prefix only; helper appends query --json --files <paths>; never read from wiki text. Omit to use the committed .project-wiki/native-router.json')
     parser.add_argument('--allow-native-execution', action='store_true')
     parser.add_argument('--peer', action='append', default=[], help='Explicit alias=checkout; missing is not an empty diff')
     parser.add_argument('--native-source-context', help='Caller-selected JSON pointer to native {label: {root, revision}} observations; compare every selected checkout')
@@ -1240,13 +1326,15 @@ def main(argv=None) -> int:
                 label,ref=entry.split('=',1)
                 if label in observations:raise ValueError('Duplicate observed revision label')
                 observations[label]=ref
-            result=prepare(args.root,args.query,args.files,json.loads(args.native_argv),args.runtime_input,
+            program,runtime,declared=native_program(args)
+            result=prepare(args.root,args.query,args.files,program,runtime,
                            wiki_root=args.wiki_root,allow_execution=args.allow_native_execution,
                            peers=dict(entry.split('=',1) for entry in args.peer),
                            native_source_context=args.native_source_context,preserve_artifacts=args.preserve_artifact,
                            observed_revisions=observations,reuse=reuse)
             if reuse is None:write_new(args.output,result)
             prefix="REUSED CURRENT CONTEXT — no native execution, capture unchanged\n" if reuse is not None else ''
+            if declared:prefix+=f"NATIVE PREFIX: {declared} (committed project file; execution still needs --allow-native-execution)\n"
             shown=capture_view(result,'locator' if reuse is not None else 'summary')
             renderer=reading_module().render_locator if reuse is not None else render_context_summary
             print(prefix+renderer(shown,str(args.output.resolve()),
@@ -1264,7 +1352,8 @@ def main(argv=None) -> int:
                               'apply_preview_argv':[sys.executable,str(Path(__file__).resolve()),'apply-state','--plan',str(args.output.resolve())]},ensure_ascii=False))
             return 0
         if args.command == 'capture':
-            result = capture(args.root, args.query, args.files, json.loads(args.native_argv), args.runtime_input,
+            program, runtime, _ = native_program(args)
+            result = capture(args.root, args.query, args.files, program, runtime,
                              wiki_root=args.wiki_root, allow_execution=args.allow_native_execution,
                              peers=dict(entry.split('=', 1) for entry in args.peer),
                              native_source_context=args.native_source_context, preserve_artifacts=args.preserve_artifact)
