@@ -2,6 +2,7 @@
 import copy
 import importlib.util
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -156,7 +157,50 @@ class DiagramLifecycleTests(unittest.TestCase):
         report = wiki.diagram_review(self.root, self.manifest, ['docs/wiki/project-views.md', 'new/unknown.py'])
         self.assertGreater(report['candidate_count'], 0)
         self.assertEqual(report['unmapped_file_count'], 1)
+        self.assertEqual(report['unmapped_files'], ['new/unknown.py'])
+        self.assertEqual(report['unmapped_files_omitted'], 0)
+        self.assertIn('Wiki owner', report['unmapped_next_step'])
         self.assertIn('not semantic', report['scope'])
+
+    def test_unmapped_paths_are_bounded_and_stable_across_candidate_pages(self):
+        paths = [f'new/{i:02d}/new.py' for i in range(40)]
+        first = wiki.diagram_review(self.root, self.manifest, ['src/service.py', *paths], limit=1)
+        second = wiki.diagram_review(self.root, self.manifest, [*reversed(paths), 'src/service.py'],
+                                     offset=first['next_offset'], limit=1)
+        self.assertEqual(first['unmapped_file_count'], 40)
+        self.assertEqual(first['unmapped_files'], paths[:20])
+        self.assertEqual(first['unmapped_files_omitted'], 20)
+        for key in ('unmapped_file_count', 'unmapped_files', 'unmapped_files_omitted', 'unmapped_next_step'):
+            self.assertEqual(first[key], second[key])
+
+        long_paths = [f'new/{i:02d}/' + '界' * 150 + '/' + '図' * 150 + '/new.py' for i in range(20)]
+        bounded = wiki.diagram_review(self.root, self.manifest, long_paths)
+        visible = bounded['unmapped_files']
+        self.assertTrue(visible)
+        self.assertGreater(bounded['unmapped_files_omitted'], 0)
+        self.assertEqual(visible, long_paths[:len(visible)])
+        self.assertEqual(len(visible) + bounded['unmapped_files_omitted'], 20)
+        self.assertLessEqual(len(json.dumps(visible, ensure_ascii=False, indent=2).encode('utf-8')), 8192)
+        self.assertGreater(len(json.dumps(long_paths[:len(visible) + 1], ensure_ascii=False,
+                                          indent=2).encode('utf-8')), 8192)
+        self.assertIn('smaller groups', bounded['unmapped_next_step'])
+
+    def test_route_ownership_and_diagram_review_coverage_change_independently(self):
+        source = dict(self.row['sources'][1], id='retry-policy', path='src/retry_policy.py', symbol='retry_delay')
+        (self.root / source['path']).write_text('def retry_delay():\n    return 2\n', encoding='utf-8')
+        paths = [source['path']]
+        declared = self.row['diagrams'][0]['source_ids']
+        self.assertEqual(wiki.diagram_review(self.root, self.manifest, paths)['unmapped_files'], paths)
+        self.row['sources'].append(source)
+        self.assertEqual(wiki.diagram_review(self.root, self.manifest, paths)['unmapped_files'], paths)
+        declared.append(source['id'])
+        connected = wiki.diagram_review(self.root, self.manifest, paths)
+        self.assertEqual(connected['unmapped_files'], [])
+        self.assertIsNone(connected['unmapped_next_step'])
+        self.assertEqual([row['path'] for row in connected['candidates']], [self.row['diagrams'][0]['path']])
+        declared.remove(source['id'])
+        (self.root / source['path']).unlink()
+        self.assertEqual(wiki.diagram_review(self.root, self.manifest, paths)['unmapped_files'], paths)
 
     def test_deterministic_pagination_and_byte_budget(self):
         diagram = self.row['diagrams'][0]
@@ -192,13 +236,27 @@ class DiagramLifecycleTests(unittest.TestCase):
     def test_audit_cli_exposes_paginated_review_without_mutation(self):
         before = {p.relative_to(self.root): p.read_bytes() for p in self.root.rglob('*') if p.is_file()}
         cp = subprocess.run([sys.executable, '-B', str(ROOT / 'project-wiki/scripts/wiki.py'), 'audit',
-                             '--root', str(self.root), '--changed-file', 'src/service.py', '--diagram-limit', '1'],
+                             '--root', str(self.root), '--changed-file', 'src/service.py',
+                             '--changed-file', 'src/new_file.py', '--changed-file', 'src/新增.py',
+                             '--diagram-limit', '1'],
                             capture_output=True, text=True, encoding='utf-8')
         self.assertEqual(cp.returncode, 0, cp.stderr)
         review = json.loads(cp.stdout)['diagram_review']
         self.assertEqual(len(review['candidates']), 1)
         self.assertTrue(review['truncated'])
+        self.assertIn('src/新增.py', cp.stdout)
+        self.assertEqual(review['unmapped_files'], ['src/new_file.py', 'src/新增.py'])
+        self.assertEqual(review['unmapped_files_omitted'], 0)
         self.assertEqual(before, {p.relative_to(self.root): p.read_bytes() for p in self.root.rglob('*') if p.is_file()})
+
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'Use a Linux filename with a raw non-UTF-8 byte')
+    def test_audit_cli_keeps_an_undecodable_path_round_trippable_in_json(self):
+        name = os.fsdecode(b'src/raw_\xff.py')
+        (self.root / name).touch()
+        result = subprocess.run([sys.executable, '-B', str(ROOT / 'project-wiki/scripts/wiki.py'), 'audit',
+                                 '--root', str(self.root), '--changed-file', name], capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout.decode('utf-8'))['diagram_review']['unmapped_files'], [name])
 
     def test_required_presence_rejects_empty_unclosed_and_wrong_duplicate_section(self):
         self.row['diagram_requirement'] = {'level': 'page', 'required': True, 'reason': 'Behavior view'}
@@ -274,6 +332,7 @@ class UndeclaredMermaidReviewTests(unittest.TestCase):
         report, rows = self.native('src/brand_new.py', 'src/never_mentioned.py')
         self.assertEqual([item['path'] for item in rows], ['docs/wiki/native-architecture.md#architecture'])
         self.assertEqual(report['unmapped_file_count'], 1)
+        self.assertEqual(report['unmapped_files'], ['src/never_mentioned.py'])
 
     def test_a_declared_diagram_section_is_not_suggested_twice(self):
         declared = self.manifest['routes'][0]['diagrams'][0]['path']
@@ -285,11 +344,18 @@ class UndeclaredMermaidReviewTests(unittest.TestCase):
         self.assertNotIn(declared, [item['path'] for item in rows])
 
     def test_an_oversized_page_is_skipped_and_counted(self):
-        self.page.write_text('# Big\n```mermaid\nflowchart LR\n  A["service.py"]\n```\n' + 'x' * (1024 * 1024),
-                             encoding='utf-8')
-        report, rows = self.native('src/service.py')
+        diagram = '# Big\n```mermaid\nflowchart LR\n  A["src/only_here.py"]\n```\n'
+        self.page.write_text(diagram + 'x' * (1024 * 1024), encoding='utf-8')
+        report, rows = self.native('src/only_here.py')
         self.assertEqual(rows, [])
         self.assertEqual(report['undeclared_pages_skipped'], 1)
+        self.assertEqual(report['unmapped_files'], ['src/only_here.py'])
+        self.assertTrue(report['unmapped_next_step'].startswith('Resolve the reported route or inventory gaps'))
+        self.page.write_text(diagram, encoding='utf-8')
+        repaired, rows = self.native('src/only_here.py')
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(repaired['undeclared_pages_skipped'], 0)
+        self.assertEqual(repaired['unmapped_files'], [])
 
     def test_the_review_is_deterministic_and_reads_only(self):
         before = {p.relative_to(self.root): p.read_bytes() for p in self.root.rglob('*') if p.is_file()}
