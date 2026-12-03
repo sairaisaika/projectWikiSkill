@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('diagram_wiki', ROOT / 'project-wiki/scripts/wiki.py')
@@ -23,6 +24,88 @@ class DiagramLifecycleTests(unittest.TestCase):
         shutil.copytree(ROOT / 'evals/fixture-project', self.root, ignore=shutil.ignore_patterns('__pycache__'))
         self.manifest = wiki.load(self.root)
         self.row = self.manifest['routes'][0]
+
+    def test_legacy_audit_counts_closed_blocks_without_changing_readiness(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            wiki_dir = root / 'docs/wiki'
+            wiki_dir.mkdir(parents=True)
+            manifest = {'schema_version': 1, 'project': 'Synthetic legacy Wiki', 'routes': []}
+            (wiki_dir / 'routes.json').write_text(json.dumps(manifest), encoding='utf-8')
+            page = wiki_dir / 'view.md'
+            page.write_text('# Parent\nText.\n', encoding='utf-8')
+
+            def audit_cli(*args):
+                result = subprocess.run([sys.executable, '-B', str(ROOT / 'project-wiki/scripts/wiki.py'),
+                                         'audit', '--root', str(root), *args], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                report = json.loads(result.stdout)
+                self.assertFalse(report['ready'])
+                self.assertEqual(report['mode'], 'legacy-gap-analysis')
+                return report
+
+            self.assertEqual(audit_cli()['native_diagram_inventory']['closed_mermaid_blocks'], 0)
+            page.write_text('# Parent\n```mermaid\nA["src/service.py"] --> B\n```\n'
+                            '\n# Incomplete\n```mermaid\nA --> B\n', encoding='utf-8')
+            report = audit_cli('--changed-file', 'src/service.py')
+            counts = report['native_diagram_inventory']
+            self.assertEqual(counts['closed_mermaid_blocks'], 1)
+            self.assertEqual(counts['outside_declared_scope'], 1)
+            self.assertEqual(counts['state'], 'complete')
+            self.assertEqual(report['diagram_review']['candidate_count'], 1)
+
+    def test_inventory_counts_blocks_once_inside_declared_parent_or_alias(self):
+        page = self.root / 'docs/wiki/inventory.md'
+        block = '```mermaid\nA["src/service.py"] --> B\n```\n'
+        page.write_text('<a id="marked"></a>\n# Parent\n## Child\n' + block +
+                        '# Sibling\n' + block, encoding='utf-8')
+        declared = ['docs/wiki/inventory.md#marked', 'docs/wiki/inventory.md#child']
+        matches, inventory = wiki.scan_native_diagrams(self.root, [], ['src/service.py'])
+        baseline_declared = inventory['in_declared_scope']
+        self.assertIn(('docs/wiki/inventory.md#child', {'src/service.py'}), matches)
+        matches, updated = wiki.scan_native_diagrams(self.root, declared, ['src/service.py'])
+        self.assertEqual(updated['closed_mermaid_blocks'], inventory['closed_mermaid_blocks'])
+        self.assertEqual(updated['in_declared_scope'], baseline_declared + 1)
+        self.assertIn(('docs/wiki/inventory.md#sibling', {'src/service.py'}), matches)
+        self.assertNotIn(('docs/wiki/inventory.md#child', {'src/service.py'}), matches)
+        matches, parent_only = wiki.scan_native_diagrams(self.root, declared[:1], ['src/service.py'])
+        self.assertEqual(parent_only, updated)
+        self.assertIn(('docs/wiki/inventory.md#child', {'src/service.py'}), matches)
+        _, whole_page = wiki.scan_native_diagrams(self.root, ['docs/wiki/inventory.md'])
+        self.assertEqual(whole_page['in_declared_scope'], baseline_declared + 2)
+        _, restored = wiki.scan_native_diagrams(self.root, [])
+        self.assertEqual(restored, inventory)
+
+    def test_inventory_bounds_report_partial_counts(self):
+        (self.root / 'docs/wiki/large.md').write_bytes(b'x' * (1024 * 1024 + 1))
+        _, inventory = wiki.scan_native_diagrams(self.root, [])
+        self.assertEqual(inventory['state'], 'partial')
+        self.assertEqual(inventory['pages_skipped'], 1)
+
+    def test_inventory_reports_unreadable_directory_without_a_complete_zero(self):
+        denied = self.root / 'docs/wiki/denied'
+        denied.mkdir()
+        iterdir = Path.iterdir
+
+        def list_directory(path):
+            if path == denied:
+                raise PermissionError('synthetic unreadable directory')
+            return iterdir(path)
+
+        with patch.object(Path, 'iterdir', list_directory):
+            _, inventory = wiki.scan_native_diagrams(self.root, [])
+        self.assertEqual(inventory['state'], 'partial')
+        self.assertEqual(inventory['discovery_skips'], 1)
+
+    def test_inventory_keeps_cyclic_markdown_links_out_of_the_scan(self):
+        link = self.root / 'docs/wiki/loop.md'
+        try:
+            link.symlink_to(link.name)
+        except OSError as error:
+            self.skipTest(f'Symlink creation unavailable: {error.__class__.__name__}')
+        _, inventory = wiki.scan_native_diagrams(self.root, [])
+        self.assertEqual(inventory['state'], 'partial')
+        self.assertEqual(inventory['pages_skipped'], 1)
 
     def test_new_domain_missing_required_diagram_is_pending_and_not_ready(self):
         self.row['diagram_requirement'] = {'level': 'section', 'required': True, 'reason': 'New business domain boundary'}
