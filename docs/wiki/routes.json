@@ -261,9 +261,9 @@
         "tests/test_skill_package.py",
         "tests/test_context_reading.py",
         "tests/test_diagram_lifecycle.py",
-        "tests/test_section_review.py"
-,
-        "tests/test_context_report.py"      ],
+        "tests/test_section_review.py",
+        "tests/test_context_report.py"
+      ],
       "checks": [
         {
           "command": "python -m unittest discover -s tests -v",
