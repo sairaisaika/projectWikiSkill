@@ -259,7 +259,7 @@ def guard(api: GitHub, source: Path, env: dict, event: dict) -> str:
     return commit
 
 
-def released_receipt(api: GitHub, release: dict) -> dict:
+def released_receipt(api: GitHub, release: dict, *, expected_digest: str | None = None) -> dict:
     if release['draft'] or release['prerelease']:
         raise ValueError('Not a completed formal release')
     version = release['tag_name'].removeprefix('v')
@@ -272,11 +272,16 @@ def released_receipt(api: GitHub, release: dict) -> dict:
     assets = {a['name']: a for a in release['assets']}
     if len(assets) != len(release['assets']) or set(assets) != {'package.zip', 'release-receipt.json'}:
         raise ValueError('Incomplete or unexpected release assets')
-    raw = api.request('/releases/assets/' + str(assets['release-receipt.json']['id']), binary=True)
+    receipt_asset = assets['release-receipt.json']
+    raw = api.request('/releases/assets/' + str(receipt_asset['id']), binary=True)
+    raw_digest = sha256(raw)
+    if expected_digest is not None and (raw_digest != expected_digest
+            or receipt_asset.get('digest') != 'sha256:' + expected_digest):
+        raise ValueError('Readback release receipt differs from the CI digest')
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / 'receipt.json'
         path.write_bytes(raw)
-        receipt = read_receipt(path, sha256(raw))  # authenticated API is this trust boundary
+        receipt = read_receipt(path, raw_digest)  # authenticated API is this trust boundary for unpinned reads
     archive_digest = assets['package.zip'].get('digest')
     if (receipt['version'] != version or receipt['source_commit'] != tag['sha']
             or release['target_commitish'] != tag['sha']
@@ -370,11 +375,11 @@ def run_github(api: GitHub, source: Path, env: dict, event: dict, publish: bool 
         guard(api, source, env, event)
         recheck_baseline(api, releases, formal[0], previous, release['id'])
         pending = api.request('/releases/' + str(release['id']))
-        if not pending['draft'] or released_receipt(api, {**pending, 'draft': False}) != receipt:
+        if not pending['draft'] or released_receipt(api, {**pending, 'draft': False}, expected_digest=ci_pin) != receipt:
             raise ValueError('Draft or assets changed before publication')
         api.request('/releases/' + str(release['id']), 'PATCH', {'draft': False, 'make_latest': 'true'})
         completed = api.request('/releases/' + str(release['id']))
-        if released_receipt(api, completed) != receipt:
+        if released_receipt(api, completed, expected_digest=ci_pin) != receipt:
             raise ValueError('Publication readback differs; outcome needs inspection')
     return {'status': 'released', 'source_commit': commit, 'version': receipt['version'], 'published': True}
 

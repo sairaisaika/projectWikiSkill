@@ -537,7 +537,7 @@ class ReleaseSyncTests(unittest.TestCase):
             path.write_text(json.dumps(data))
         commit = self.commit()
         env, event = self.publication_metadata(commit)
-        for failure in ('baseline', 'readback'):
+        for failure in ('baseline', 'readback', 'draft_receipt_bytes', 'published_receipt_bytes'):
             api = FakeGitHub(commit)
             api.seed(baseline)
             original = api.request
@@ -551,13 +551,20 @@ class ReleaseSyncTests(unittest.TestCase):
                 result = original(path, method, *args, **kwargs)
                 if failure == 'readback' and method == 'PATCH':
                     api.releases[-1]['draft'] = True
+                change_draft = failure == 'draft_receipt_bytes' and path == '/releases/3' and method == 'GET'
+                change_published = failure == 'published_receipt_bytes' and method == 'PATCH'
+                if change_draft or change_published:
+                    asset = next(a for a in result['assets'] if a['name'] == 'release-receipt.json')
+                    api.assets[asset['id']] += b'\n'
+                    asset['digest'] = 'sha256:' + sync.sha256(api.assets[asset['id']])
                 return result
-            with self.subTest(failure=failure), patch.object(api, 'request', changed), self.assertRaises(ValueError):
-                release.run_github(api, self.source, env, event, True)
-            if failure == 'baseline':
-                self.assertFalse(any(method == 'PATCH' for method, path in api.writes))
-            else:
-                self.assertTrue(any(method == 'PATCH' for method, path in api.writes))
+            with self.subTest(failure=failure), patch.object(api, 'request', changed):
+                with self.assertRaises(ValueError) as failure_result:
+                    release.run_github(api, self.source, env, event, True)
+                if failure in ('draft_receipt_bytes', 'published_receipt_bytes'):
+                    self.assertIn('differs from the CI digest', str(failure_result.exception))
+                self.assertEqual(any(method == 'PATCH' for method, path in api.writes),
+                                 failure in ('readback', 'published_receipt_bytes'))
 
     def test_workflow_gates_are_local_main_only_and_disabled(self):
         workflow = (ROOT / '.github/workflows/check.yml').read_text()

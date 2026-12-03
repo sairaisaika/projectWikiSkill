@@ -314,7 +314,9 @@ Before writing and again before publishing, recheck live main, CI and the releas
 inventory/formal baseline; external publication changes stop this attempt. Create a new
 exact tag and draft, upload `package.zip` and `release-receipt.json`, verify both
 asset digests plus the complete draft receipt, then publish. Report success only
-after reading back the published release, tag and receipt. Failures can leave a
+after reading back the published release, tag and receipt. Both readbacks verify
+the original receipt bytes and GitHub's receipt asset digest against the CI pin.
+Failures can leave a
 tag/draft: automatic retry will not overwrite, delete or resume it; an owner must
 inspect it under separate recovery authorization. A failed write response can be
 uncertain (including publication); inspect remote state before retrying. Serialization is not a promise
