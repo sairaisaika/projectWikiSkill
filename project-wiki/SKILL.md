@@ -20,8 +20,13 @@ python "<skill-dir>/scripts/wiki.py" context --file src/service.py
 python "<skill-dir>/scripts/wiki.py" context "What governs the article source failure contract?"
 ```
 
-Follow every continuation for declared owners. Open the cited Wiki section and
-source to confirm what the rule covers. Report the Wiki registration and the
+For file requests, follow continuations until the first `DISPLAY` line of a
+part says `FILE OWNER SUMMARY COMPLETE`. By the end of that part, the output
+includes every requested file, its owner IDs or unregistered status, review
+warnings, and Wiki pointers. Read further parts when the task needs their
+rule or source details. Run the helper in its own shell call when you also
+need other checks. Open the cited Wiki section and source to confirm what the
+rule covers. Report the Wiki registration and the
 behavior visible in source as separate facts. A role and its scope reason
 explain the registration. Cite a call site for a direct-call claim. If you
 find none, report the declared relationship and the unverified call, and keep

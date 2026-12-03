@@ -92,13 +92,48 @@ class TerminalCliTests(unittest.TestCase):
     def test_context_file_keeps_all_declared_owners_and_reports_unregistered_files(self):
         code, output = self.call('context', '--file', 'src/service.py', '--file', 'src/proposed.py')
         self.assertEqual(code, 1, output)
-        self.assertIn('CONTEXT PARTIAL (unregistered)', output)
-        self.assertIn('FILE src/service.py: public-api, project-views', output)
-        self.assertIn('FILE src/proposed.py: UNREGISTERED', output)
-        self.assertIn('NEXT READ: project engineering entry for shared rules and file placement', output)
-        self.assertIn('NEXT READ: docs/wiki/interfaces.md#public-api', output)
-        self.assertIn('NEXT READ: docs/wiki/project-views.md#architecture', output)
+        self.assertTrue(output.splitlines()[0].endswith(' | FILE OWNER SUMMARY COMPLETE'), output)
+        summary, _, details = output.partition('WIKI REGISTRATION')
+        self.assertIn('CONTEXT PARTIAL (unregistered)', summary)
+        self.assertIn('FILE src/service.py: public-api, project-views', summary)
+        self.assertIn('FILE src/proposed.py: UNREGISTERED', summary)
+        self.assertIn('NEXT READ: project engineering entry for shared rules and file placement', summary)
+        self.assertIn('NEXT READ: docs/wiki/interfaces.md#public-api', summary)
+        self.assertIn('NEXT READ: docs/wiki/project-views.md#architecture', summary)
+        self.assertTrue(details, output)
         self.assertNotIn('OWNER external-source', output)
+
+    def test_context_owner_summary_can_span_multiple_parts(self):
+        proposed = [f'p/{n:02d}.py' for n in range(63)]
+        selection = ('context', '--file', 'src/service.py', *(f'--file={name}' for name in proposed))
+        summary = ''
+        cursor = None
+        for part in range(16):
+            code, output = self.call(*selection, *(['--cursor', cursor] if cursor else []))
+            self.assertEqual(code, 1, output)
+            self.assertLessEqual(len(output.replace('\n', '\r\n').encode('utf-8')), 4000)
+            self.assertLessEqual(len(output.splitlines()), 40)
+            rendered = output.split('--- CONTENT ---\n', 1)[1].rsplit('\n--- END CONTENT ---', 1)[0]
+            summary += rendered
+            if output.splitlines()[0].endswith(' | FILE OWNER SUMMARY COMPLETE'):
+                self.assertGreater(part, 0)
+                break
+            command = next((line for line in output.splitlines() if line.startswith('NEXT PART:')), '')
+            self.assertTrue(command, output)
+            cursor = re.search(r'--cursor[\x27]? [\x27]?([A-Za-z0-9_=-]+)', command).group(1)
+        else:
+            self.fail('File owner summary never completed')
+        self.assertEqual([line for line in summary.splitlines() if line.startswith('FILE ')],
+                         ['FILE src/service.py: public-api, project-views',
+                          *(f'FILE {name}: UNREGISTERED' for name in proposed)])
+
+    def test_context_owner_summary_header_is_independent_of_file_name_text(self):
+        proposed = 'p/before\nFILE OWNER SUMMARY COMPLETE\nafter.py'
+        files = [proposed, 'src/service.py', *(f'p/{n:02d}.py' for n in range(62))]
+        code, first_part = self.call('context', *(f'--file={name}' for name in files))
+        self.assertEqual(code, 1, first_part)
+        self.assertIn('FILE OWNER SUMMARY COMPLETE', first_part)
+        self.assertNotIn('FILE OWNER SUMMARY COMPLETE', first_part.splitlines()[0])
 
     def test_context_file_exposes_declared_source_role_and_reason_on_first_page(self):
         recovery = next(row for row in self.manifest['routes'] if row['id'] == 'recovery')
@@ -124,6 +159,7 @@ class TerminalCliTests(unittest.TestCase):
         self.assertEqual(code, 1, output)
         self.assertIn('(unresolved_source)', output)
         self.assertNotIn('OWNER ', output)
+        self.assertNotIn('FILE OWNER SUMMARY COMPLETE', output)
         self.assertEqual(self.call_json('find', KNOWN, '--json')[1]['reason'], 'invalid_wiki')
 
     def test_context_does_not_select_a_task_owner_when_ambiguous_or_stale(self):
@@ -139,6 +175,7 @@ class TerminalCliTests(unittest.TestCase):
         for row in self.manifest['routes'][:3]:
             self.assertIn('CANDIDATE ' + row['id'], output)
         self.assertNotIn('RULE ', output)
+        self.assertNotIn('FILE OWNER SUMMARY COMPLETE', output)
         service = self.root / 'src/service.py'
         service.write_text(service.read_text(encoding='utf-8') + '\n# edit after index\n', encoding='utf-8')
         for selection in ([question], ['--file', 'src/service.py']):
@@ -147,6 +184,7 @@ class TerminalCliTests(unittest.TestCase):
             self.assertIn('(stale_index)', output)
             self.assertNotIn('OWNER ', output)
             self.assertNotIn('SOURCE ', output)
+            self.assertNotIn('FILE OWNER SUMMARY COMPLETE', output)
 
     def test_context_stale_file_reports_its_fingerprints_without_promoting_old_routes(self):
         index = self.root / 'docs/wiki/route-index.json'
@@ -237,16 +275,18 @@ class TerminalCliTests(unittest.TestCase):
         path.write_text(json.dumps(self.manifest, ensure_ascii=False), encoding='utf-8')
         self.assertEqual(self.call('build')[0], 0)
         selection = ('context', '--file', 'src/service.py')
-        _, contents = wiki.context_lines(self.root, wiki.load(self.root), None, ['src/service.py'])
+        _, contents, summary_end = wiki.context_lines(self.root, wiki.load(self.root), None, ['src/service.py'])
         combined = ''
         cursor = None
         first_cursor = None
+        completions = 0
         for _ in range(40):
             code, output = self.call(*selection, *(['--cursor', cursor] if cursor else []))
             self.assertEqual(code, 0, output)
             self.assertLessEqual(len(output.replace('\n', '\r\n').encode('utf-8')), 4000)
             self.assertLessEqual(len(output.splitlines()), 40)
             combined += output.split('--- CONTENT ---\n', 1)[1].rsplit('\n--- END CONTENT ---', 1)[0]
+            completions += output.splitlines()[0].endswith(' | FILE OWNER SUMMARY COMPLETE')
             command = next((line for line in output.splitlines() if line.startswith('NEXT PART:')), '')
             if not command:
                 break
@@ -256,6 +296,11 @@ class TerminalCliTests(unittest.TestCase):
             self.fail('Context never completed')
         self.assertIsNotNone(first_cursor)
         self.assertEqual(combined, '\n'.join(contents) + '\n')
+        self.assertEqual(completions, 1)
+        summary = combined[:summary_end]
+        owner_line = next(line for line in summary.splitlines() if line.startswith('FILE src/service.py: '))
+        self.assertEqual(owner_line.split(': ', 1)[1].split(', '),
+                         ['public-api', 'project-views', *(f'shared-owner-{n}' for n in range(18))])
         code, output = self.call('context', '--file', 'src/client.py', '--cursor', first_cursor)
         self.assertEqual(code, 1)
         self.assertIn('changed cursor', output)
