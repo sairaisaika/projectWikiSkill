@@ -134,11 +134,12 @@ def bundle(source: Path, output: Path, commit: str) -> dict:
     with snapshot(source, commit) as tree:
         description = distribution(tree, output / 'package')
     archive_path = output / 'package.zip'
-    with zipfile.ZipFile(archive_path, 'x', compression=zipfile.ZIP_DEFLATED) as archive:
-        for path in sorted((output / 'package').rglob('*')):
+    package = output / 'package'
+    with zipfile.ZipFile(archive_path, 'x') as archive:
+        for path in sorted(package.rglob('*'), key=lambda item: item.relative_to(package).parts):
             if path.is_file():
-                info = zipfile.ZipInfo(path.relative_to(output / 'package').as_posix(), (1980, 1, 1, 0, 0, 0))
-                info.compress_type = zipfile.ZIP_DEFLATED
+                info = zipfile.ZipInfo(path.relative_to(package).as_posix(), (1980, 1, 1, 0, 0, 0))
+                info.create_system = 3  # ZIP identifies these fixed permission bits as Unix metadata.
                 info.external_attr = 0o100644 << 16
                 archive.writestr(info, path.read_bytes())
     receipt = {'schema_version': 1, 'repository': REPOSITORY, 'repository_id': REPOSITORY_ID,

@@ -68,6 +68,13 @@ separately. Compare installed Skill and bundled CLI against the same receipt. An
 authenticated reference to the exact catalog or release supplies provenance
 for its hashes.
 
+Release builds order the canonical skill inventory and ZIP members by
+case-sensitive relative path components. The ZIP uses stored entries and
+fixed timestamps and permissions. The archive digest binds the exact
+container bytes. Rebuilding a historically compressed ZIP with the current
+builder changes its digest. Keep the original ZIP and receipt together for
+verification or rollback.
+
 ## Phases and acceptance
 
 | Step | Change and evidence | Stop condition |

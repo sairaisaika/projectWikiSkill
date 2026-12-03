@@ -81,7 +81,7 @@ def build(output: Path, source: Path = ROOT, *, with_hooks: bool = False,
     payload = {}
     source_hashes = {}
     input_hashes = {}
-    for path in sorted(skill.rglob('*')):
+    for path in sorted(skill.rglob('*'), key=lambda item: item.relative_to(skill).parts):
         # Even a link to a file inside the skill is refused: archives must stand alone.
         canonical_input(path, skill)
         if any(part in IGNORED_PARTS for part in path.relative_to(skill).parts):
