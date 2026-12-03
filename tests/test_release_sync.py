@@ -100,6 +100,62 @@ class ReleaseSyncTests(unittest.TestCase):
         (target / 'LICENSE').unlink()
         self.assertEqual(sync.check(target, path, sync.sha256(path.read_bytes()))['status'], 'invalid_candidate')
 
+    def test_standalone_invalid_targets_keep_scope_and_refuse_unreadable_entries(self):
+        output, _, pin = self.bundle()
+        receipt = output / 'release-receipt.json'
+        target = self.home / 'standalone'
+        target.write_text('Synthetic input', encoding='utf-8')
+        result = sync.check(target, receipt, pin, 'standalone-skill')
+        self.assertEqual(result.get('target_diagnostic'), {'reason': 'target_not_directory'})
+        self.assertEqual(result.get('ignored_existing_cache_names'), ['__pycache__', '.pytest_cache'])
+        self.assertEqual(result.get('byte_policy'), sync.plugin_doctor.SOURCE_BYTE_POLICY)
+        native = sync.check(target, receipt, pin)
+        self.assertNotIn('byte_policy', native)
+        self.assertNotIn('ignored_existing_cache_names', native)
+        target.unlink()
+        missing = sync.check(target, receipt, pin, 'standalone-skill')
+        self.assertEqual(missing['status'], 'not_installed')
+        self.assertNotIn('byte_policy', missing)
+        self.assertNotIn('ignored_existing_cache_names', missing)
+        shutil.copytree(output / 'package/skills/project-wiki', target)
+        actual_lstat = Path.lstat
+
+        def deny_target(path, *args, **kwargs):
+            if path == target:
+                raise PermissionError('Synthetic private directory')
+            return actual_lstat(path, *args, **kwargs)
+
+        with patch.object(Path, 'lstat', deny_target):
+            for kind in ('standalone-skill', 'package'):
+                result = sync.check(target, receipt, pin, kind)
+                self.assertEqual(result['status'], 'invalid_target')
+                self.assertEqual(result.get('target_diagnostic'), {'reason': 'target_unreadable'})
+                self.assertEqual('byte_policy' in result, kind == 'standalone-skill')
+                self.assertEqual('ignored_existing_cache_names' in result, kind == 'standalone-skill')
+        with patch.object(Path, 'iterdir', side_effect=PermissionError('Synthetic private directory')):
+            result = sync.check(target, receipt, pin, 'standalone-skill')
+        self.assertEqual(result.get('target_diagnostic'), {'reason': 'target_unreadable'})
+        with patch.object(sync.plugin_doctor, 'canonical_source_bytes', side_effect=ValueError('Private input')):
+            result = sync.check(target, receipt, pin, 'standalone-skill')
+        self.assertEqual(result.get('target_diagnostic'), {'reason': 'standalone_validation_failed'})
+        self.assertNotIn('Private input', json.dumps(result))
+
+    def test_native_target_reports_missing_or_invalid_receipt_without_exposing_paths(self):
+        output, _, pin = self.bundle()
+        target = self.home / 'installed'
+        shutil.copytree(output / 'package', target)
+        target_receipt = target / 'PACKAGE-SOURCES.json'
+        target_receipt.unlink()
+        result = sync.check(target, output, pin)
+        self.assertEqual(result['status'], 'invalid_target')
+        self.assertEqual(result.get('target_diagnostic'), {'reason': 'package_receipt_missing'})
+        target_receipt.write_text('Synthetic private content', encoding='utf-8')
+        result = sync.check(target, output, pin)
+        self.assertEqual(result['status'], 'invalid_target')
+        self.assertEqual(result.get('target_diagnostic'), {'reason': 'package_validation_failed'})
+        self.assertNotIn(str(target), json.dumps(result))
+        self.assertNotIn('Synthetic private content', json.dumps(result))
+
     def test_candidate_python_is_never_executed_and_cli_does_not_write_cache(self):
         marker = self.home / 'must-not-exist'
         (self.source / 'project-wiki/scripts/wiki.py').write_text('raise RuntimeError("never execute candidate")\n')
@@ -279,10 +335,23 @@ class ReleaseSyncTests(unittest.TestCase):
         shutil.copytree(output / 'package/skills/project-wiki', target)
         extra = target / 'unexpected.txt'
         extra.write_text('Synthetic extra')
-        self.assertEqual(sync.check(target, output, pin, 'standalone-skill')['status'], 'invalid_target')
+        result = sync.check(target, output, pin, 'standalone-skill')
+        self.assertEqual(result['status'], 'invalid_target')
+        self.assertEqual(result.get('target_diagnostic'),
+                         {'reason': 'inventory_mismatch', 'missing_files': 0, 'unexpected_files': 1})
+        self.assertNotIn(extra.name, json.dumps(result))
         extra.unlink()
-        (target / 'SKILL.md').unlink()
-        self.assertEqual(sync.check(target, output, pin, 'standalone-skill')['status'], 'invalid_target')
+        skill = target / 'SKILL.md'
+        skill.write_bytes(skill.read_bytes() + b'\nSynthetic drift\n')
+        result = sync.check(target, output, pin, 'standalone-skill')
+        self.assertEqual(result['status'], 'different')
+        self.assertEqual(result.get('target_diagnostic'),
+                         {'reason': 'file_content_mismatch', 'changed_files': 1})
+        skill.unlink()
+        result = sync.check(target, output, pin, 'standalone-skill')
+        self.assertEqual(result['status'], 'invalid_target')
+        self.assertEqual(result.get('target_diagnostic'),
+                         {'reason': 'inventory_mismatch', 'missing_files': 1, 'unexpected_files': 0})
         receipt['package_receipt']['canonical_skill_files']['../escape'] = '0' * 64
         path = self.home / 'bad-receipt.json'
         path.write_bytes(release.builder.json_bytes(receipt))
@@ -298,10 +367,16 @@ class ReleaseSyncTests(unittest.TestCase):
             (cache / 'alias').symlink_to(output / 'package/LICENSE')
         except OSError:
             self.skipTest('Symlink creation unavailable on this host')
-        self.assertEqual(sync.check(target, output, pin, 'standalone-skill')['status'], 'invalid_target')
+        result = sync.check(target, output, pin, 'standalone-skill')
+        self.assertEqual(result['status'], 'invalid_target')
+        self.assertEqual(result.get('target_diagnostic'), {'reason': 'aliased_target_entry'})
         alias = self.home / 'alias'
         alias.symlink_to(target, target_is_directory=True)
-        self.assertEqual(sync.check(alias, output, pin, 'standalone-skill')['status'], 'invalid_target')
+        result = sync.check(alias, output, pin, 'standalone-skill')
+        self.assertEqual(result['status'], 'invalid_target')
+        self.assertEqual(result.get('target_diagnostic'), {'reason': 'aliased_target'})
+        self.assertEqual(result.get('byte_policy'), sync.plugin_doctor.SOURCE_BYTE_POLICY)
+        self.assertEqual(result.get('ignored_existing_cache_names'), ['__pycache__', '.pytest_cache'])
 
     def test_exact_git_blobs_exclude_ignored_checkout_and_ignore_export_attributes(self):
         (self.source / '.gitattributes').write_text('/project-wiki/SKILL.md export-ignore\n')

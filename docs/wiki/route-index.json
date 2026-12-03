@@ -1974,6 +1974,27 @@
       ],
       "sources": [
         {
+          "id": "canonical-version",
+          "role": "declaration",
+          "path": "plugin.json",
+          "reason": "Canonical plugin version selected by the packager",
+          "needle": "\"version\":"
+        },
+        {
+          "id": "development-marketplace-version",
+          "role": "declaration",
+          "path": ".claude-plugin/marketplace.json",
+          "reason": "Version of the plugin exposed by the development marketplace",
+          "needle": "\"version\":"
+        },
+        {
+          "id": "distribution-identity",
+          "role": "implementation",
+          "path": "scripts/release_plugin.py",
+          "reason": "Checks manifest agreement before creating the release receipt",
+          "symbol": "distribution"
+        },
+        {
           "id": "cli",
           "role": "declaration",
           "path": "scripts/package_plugin.py",
@@ -2051,6 +2072,18 @@
         }
       },
       "rules": [
+        {
+          "id": "distribution-version-agreement",
+          "statement": "The canonical plugin version and development marketplace plugin version must change together for a release candidate.",
+          "source_ids": [
+            "canonical-version",
+            "development-marketplace-version",
+            "distribution-identity"
+          ],
+          "tests": [
+            "tests/test_release_sync.py"
+          ]
+        },
         {
           "id": "closed-payload",
           "statement": "Only listed suffixes under project-wiki/ are packaged; hidden, unlisted or symlinked inputs fail the build.",
@@ -2132,6 +2165,33 @@
       "kind": "interface",
       "reviewed_at": "2026-11-21",
       "locations": [
+        {
+          "id": "canonical-version",
+          "role": "declaration",
+          "path": "plugin.json",
+          "reason": "Canonical plugin version selected by the packager",
+          "needle": "\"version\":",
+          "line": 4,
+          "sha256": "01759759df70115b29af876dd2d5c47ec47f10ec5cf9a5c4eb11c20b2213bd76"
+        },
+        {
+          "id": "development-marketplace-version",
+          "role": "declaration",
+          "path": ".claude-plugin/marketplace.json",
+          "reason": "Version of the plugin exposed by the development marketplace",
+          "needle": "\"version\":",
+          "line": 12,
+          "sha256": "fca2b939eeaa4c57dd2fb784cc35ad1e4b9440ddb383cda1aaa5741cbb7aa9b8"
+        },
+        {
+          "id": "distribution-identity",
+          "role": "implementation",
+          "path": "scripts/release_plugin.py",
+          "reason": "Checks manifest agreement before creating the release receipt",
+          "symbol": "distribution",
+          "line": 49,
+          "sha256": "57aeaed36116477dabf68998e045b98ac82491eac51e0fd0bc88d8c061ef0bd7"
+        },
         {
           "id": "cli",
           "role": "declaration",
@@ -2404,8 +2464,8 @@
           "path": "scripts/pws_sync.py",
           "reason": "Read-only pinned candidate/target comparison using the trusted doctor",
           "symbol": "check",
-          "line": 104,
-          "sha256": "1d526074150c26bbeac46c09c3fc3de3df65b0932f8cabcff752d7cf6df278ce"
+          "line": 114,
+          "sha256": "eaafbad672ea60877982650f225a058ad499bd675b3f58d1865d93233fc7474b"
         }
       ]
     },

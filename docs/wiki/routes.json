@@ -1480,6 +1480,27 @@
       ],
       "sources": [
         {
+          "id": "canonical-version",
+          "role": "declaration",
+          "path": "plugin.json",
+          "reason": "Canonical plugin version selected by the packager",
+          "needle": "\"version\":"
+        },
+        {
+          "id": "development-marketplace-version",
+          "role": "declaration",
+          "path": ".claude-plugin/marketplace.json",
+          "reason": "Version of the plugin exposed by the development marketplace",
+          "needle": "\"version\":"
+        },
+        {
+          "id": "distribution-identity",
+          "role": "implementation",
+          "path": "scripts/release_plugin.py",
+          "reason": "Checks manifest agreement before creating the release receipt",
+          "symbol": "distribution"
+        },
+        {
           "id": "cli",
           "role": "declaration",
           "path": "scripts/package_plugin.py",
@@ -1557,6 +1578,18 @@
         }
       },
       "rules": [
+        {
+          "id": "distribution-version-agreement",
+          "statement": "The canonical plugin version and development marketplace plugin version must change together for a release candidate.",
+          "source_ids": [
+            "canonical-version",
+            "development-marketplace-version",
+            "distribution-identity"
+          ],
+          "tests": [
+            "tests/test_release_sync.py"
+          ]
+        },
         {
           "id": "closed-payload",
           "statement": "Only listed suffixes under project-wiki/ are packaged; hidden, unlisted or symlinked inputs fail the build.",

@@ -364,6 +364,21 @@ or client connection is performed.
 | `no_trusted_input` | Candidate or independently authenticated receipt pin missing, exit 2 |
 | `invalid_candidate` / `invalid_target` | Corrupt/incomplete/aliased input, exit 2; never equal or updated |
 
+Target diagnostics retain the existing statuses and exit codes. Directory
+and read failures use `target_not_directory`, `aliased_target`, or
+`target_unreadable`. Native package results distinguish
+`package_receipt_missing`, `package_validation_failed`, and
+`package_receipt_mismatch`. The first two indicate a check failure.
+A receipt mismatch means the valid package differs from the pinned one.
+Use the local doctor to see native validation details.
+
+Standalone checks distinguish `aliased_target_entry`,
+`unsupported_target_entry`, and `standalone_validation_failed`.
+An `inventory_mismatch` reports missing and unexpected counts.
+A `file_content_mismatch` reports the changed count and preserves
+status `different`. Unreadable entries fail verification. Target names
+and local contents stay out of the diagnostic.
+
 Checking does not install, replace, cache, enable hooks, change configuration,
 execute/download candidate content or report a successful update. Host loading,
 trust, active sessions and adoption remain unverified. Linux handoff commands and
