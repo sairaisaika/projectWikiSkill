@@ -1841,7 +1841,7 @@
           "reason": "Hook files are packaged only with --with-lifecycle-hooks",
           "needle": "hook_inputs = ('hooks/codex.json', 'hooks/claude.json')",
           "line": 102,
-          "sha256": "abe4113e6394d85b71e16c0ace7c37e4fb68618d3a1c303226f21cbaacffb891"
+          "sha256": "6c24a66dee78aed5a3d80e5ad94636cb87c7d9f7be9d8278f8a52d840f555d21"
         }
       ]
     },
@@ -2293,7 +2293,7 @@
           "reason": "Checks manifest agreement before creating the release receipt",
           "symbol": "distribution",
           "line": 49,
-          "sha256": "57aeaed36116477dabf68998e045b98ac82491eac51e0fd0bc88d8c061ef0bd7"
+          "sha256": "ae52afc3de42176fd246eea57fa8f422cc1eddb70a3f5b66a0c5d68046aeba92"
         },
         {
           "id": "cli",
@@ -2302,7 +2302,7 @@
           "reason": "--hook-layout legacy|portable (default legacy)",
           "needle": "parser.add_argument('--hook-layout'",
           "line": 176,
-          "sha256": "abe4113e6394d85b71e16c0ace7c37e4fb68618d3a1c303226f21cbaacffb891"
+          "sha256": "6c24a66dee78aed5a3d80e5ad94636cb87c7d9f7be9d8278f8a52d840f555d21"
         },
         {
           "id": "build",
@@ -2311,7 +2311,7 @@
           "reason": "Payload closure, receipt and host manifests",
           "symbol": "build",
           "line": 56,
-          "sha256": "abe4113e6394d85b71e16c0ace7c37e4fb68618d3a1c303226f21cbaacffb891"
+          "sha256": "6c24a66dee78aed5a3d80e5ad94636cb87c7d9f7be9d8278f8a52d840f555d21"
         },
         {
           "id": "manifest",
@@ -2320,7 +2320,7 @@
           "reason": "Portable root manifest with com.openai hooks extension",
           "symbol": "root_manifest",
           "line": 46,
-          "sha256": "abe4113e6394d85b71e16c0ace7c37e4fb68618d3a1c303226f21cbaacffb891"
+          "sha256": "6c24a66dee78aed5a3d80e5ad94636cb87c7d9f7be9d8278f8a52d840f555d21"
         },
         {
           "id": "doctor",
@@ -2337,8 +2337,8 @@
           "path": "scripts/release_plugin.py",
           "reason": "Exact-main release decisions and no-hooks bundle using the canonical builder/doctor",
           "symbol": "run_github",
-          "line": 306,
-          "sha256": "57aeaed36116477dabf68998e045b98ac82491eac51e0fd0bc88d8c061ef0bd7"
+          "line": 307,
+          "sha256": "ae52afc3de42176fd246eea57fa8f422cc1eddb70a3f5b66a0c5d68046aeba92"
         },
         {
           "id": "promotion",
@@ -2559,7 +2559,7 @@
           "reason": "Every package ships the doctor, so doctor edits change package bytes",
           "needle": "payload['scripts/plugin_doctor.py']",
           "line": 119,
-          "sha256": "abe4113e6394d85b71e16c0ace7c37e4fb68618d3a1c303226f21cbaacffb891"
+          "sha256": "6c24a66dee78aed5a3d80e5ad94636cb87c7d9f7be9d8278f8a52d840f555d21"
         },
         {
           "id": "sync-check",
