@@ -22,7 +22,7 @@ import zipfile
 sys.dont_write_bytecode = True
 import package_plugin as builder
 import plugin_doctor as doctor
-from pws_sync import REPOSITORY, REPOSITORY_ID, SHA, sha256, read_receipt
+from pws_sync import DIGEST, REPOSITORY, REPOSITORY_ID, SHA, sha256, read_receipt
 
 ROOT = Path(__file__).resolve().parents[1]
 API = 'https://api.github.com/repos/' + REPOSITORY
@@ -253,10 +253,13 @@ def guard(api: GitHub, source: Path, env: dict, event: dict) -> str:
     checks = [j for j in jobs['jobs'] if j['name'] in EXPECTED_JOBS]
     if len(checks) != 6 or {j['name'] for j in checks} != EXPECTED_JOBS or any(j['conclusion'] != 'success' for j in checks):
         raise ValueError('All six exact-run matrix jobs must succeed')
+    candidates = [job for job in jobs['jobs'] if job['name'] == 'channel-candidates']
+    if len(candidates) != 1 or candidates[0]['conclusion'] != 'success':
+        raise ValueError('Exact-run channel candidate job must succeed')
     return commit
 
 
-def released_receipt(api: GitHub, release: dict) -> dict:
+def released_receipt(api: GitHub, release: dict, *, expected_digest: str | None = None) -> dict:
     if release['draft'] or release['prerelease']:
         raise ValueError('Not a completed formal release')
     version = release['tag_name'].removeprefix('v')
@@ -269,11 +272,16 @@ def released_receipt(api: GitHub, release: dict) -> dict:
     assets = {a['name']: a for a in release['assets']}
     if len(assets) != len(release['assets']) or set(assets) != {'package.zip', 'release-receipt.json'}:
         raise ValueError('Incomplete or unexpected release assets')
-    raw = api.request('/releases/assets/' + str(assets['release-receipt.json']['id']), binary=True)
+    receipt_asset = assets['release-receipt.json']
+    raw = api.request('/releases/assets/' + str(receipt_asset['id']), binary=True)
+    raw_digest = sha256(raw)
+    if expected_digest is not None and (raw_digest != expected_digest
+            or receipt_asset.get('digest') != 'sha256:' + expected_digest):
+        raise ValueError('Readback release receipt differs from the CI digest')
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / 'receipt.json'
         path.write_bytes(raw)
-        receipt = read_receipt(path, sha256(raw))  # authenticated API is this trust boundary
+        receipt = read_receipt(path, raw_digest)  # authenticated API is this trust boundary for unpinned reads
     archive_digest = assets['package.zip'].get('digest')
     if (receipt['version'] != version or receipt['source_commit'] != tag['sha']
             or release['target_commitish'] != tag['sha']
@@ -339,30 +347,39 @@ def run_github(api: GitHub, source: Path, env: dict, event: dict, publish: bool 
         raise ValueError('Version already has a tag; manual recovery required')
     if not publish or env.get('PWS_RELEASE_ENABLED') != 'true':
         return {'status': 'ready_dry_run' if not publish else 'publication_disabled', 'source_commit': commit, 'published': False}
+    ci_pin = env.get('PWS_CI_RECEIPT_SHA256', '')
+    if not DIGEST.fullmatch(ci_pin):
+        raise ValueError('Missing or invalid CI release receipt digest')
     with tempfile.TemporaryDirectory() as tmp:
         output = Path(tmp) / 'bundle'
         receipt = bundle(source, output, commit)
         if any(receipt[key] != current[key] for key in ('version', 'inputs_sha256', 'package_receipt')):
             raise ValueError('Bundle differs from approved descriptor')
+        assets = {name: (output / name).read_bytes() for name in ('package.zip', 'release-receipt.json')}
+        if assets['release-receipt.json'] != builder.json_bytes(receipt):
+            raise ValueError('Serialized release receipt differs from the verified bundle')
+        if sha256(assets['release-receipt.json']) != ci_pin:
+            raise ValueError('CI release receipt digest differs from the rebuilt receipt')
+        if sha256(assets['package.zip']) != receipt['archive_sha256']:
+            raise ValueError('Rebuilt archive differs from the verified receipt')
         guard(api, source, env, event)  # recheck live main, permissions boundary and CI before first write
         recheck_baseline(api, releases, formal[0], previous)
         api.request('/git/refs', 'POST', {'ref': 'refs/tags/' + tag, 'sha': commit})
         release = api.request('/releases', 'POST', {'tag_name': tag, 'target_commitish': commit,
                     'name': tag, 'draft': True, 'prerelease': False,
                     'body': 'No-hooks package from ' + commit + '. Verify release-receipt.json before comparing or installing.'})
-        for name in ('package.zip', 'release-receipt.json'):
-            data = (output / name).read_bytes()
+        for name, data in assets.items():
             asset = api.upload(release['id'], name, data)
             if asset.get('state') != 'uploaded' or asset.get('digest') != 'sha256:' + sha256(data):
                 raise ValueError('Upload not verified; draft retained for manual recovery')
         guard(api, source, env, event)
         recheck_baseline(api, releases, formal[0], previous, release['id'])
         pending = api.request('/releases/' + str(release['id']))
-        if not pending['draft'] or released_receipt(api, {**pending, 'draft': False}) != receipt:
+        if not pending['draft'] or released_receipt(api, {**pending, 'draft': False}, expected_digest=ci_pin) != receipt:
             raise ValueError('Draft or assets changed before publication')
         api.request('/releases/' + str(release['id']), 'PATCH', {'draft': False, 'make_latest': 'true'})
         completed = api.request('/releases/' + str(release['id']))
-        if released_receipt(api, completed) != receipt:
+        if released_receipt(api, completed, expected_digest=ci_pin) != receipt:
             raise ValueError('Publication readback differs; outcome needs inspection')
     return {'status': 'released', 'source_commit': commit, 'version': receipt['version'], 'published': True}
 
