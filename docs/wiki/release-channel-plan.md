@@ -26,6 +26,7 @@ and a release notification path cover DSH first.
 - [Claude Code update behavior](https://code.claude.com/docs/en/plugins/install#keep-plugins-updated)
 - [Codex marketplace operations](https://learn.chatgpt.com/docs/developer-commands#codex-plugin-marketplace)
 - [DSH plugin packaging](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/publish.md)
+- [DSH Skill discovery order](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/skills.md#local-discovery-priority)
 - [PR #5](https://github.com/sairaisaika/projectWikiSkill/pull/5)
 
 ## Distribution contract
@@ -230,11 +231,22 @@ authoritative refs before publishing.
   cache with the receipt. To test a local-path catalog, omit `--ref` and explicitly
   reinstall after changing the local snapshot.
 - **DSH or standalone** — select the candidate's
-  `bundle/package/skills/project-wiki` and its bundled Python CLI.
-  Compare it with `pws-sync --check --target-kind standalone-skill`
-  against an authenticated receipt. Repeat the check when selecting the
-  previous package. A future GitHub release provides an optional user
-  notification through **Watch → Custom → Releases**.
+  `bundle/package/skills/project-wiki` and its bundled Python CLI. For DSH,
+  close the project's sessions before switching. Verify the new folder against
+  its authenticated receipt in staging outside the discovery directories. Move
+  any existing `.agents/skills/project-wiki` to a backup outside those directories
+  before copying the staged folder to that vacant project path. Check the copy
+  with `pws-sync --check --target-kind standalone-skill` against the same bundle
+  and receipt pin. Start a fresh session from the project when the check returns
+  exit 0 and `same`. If the check fails, move the copy aside and restore the backup
+  if there is one. For rollback, select the previous verified folder and repeat
+  the same procedure with its own receipt.
+  From the synthetic project root, the example CLI command is
+  `python -B .agents/skills/project-wiki/scripts/wiki.py find "client failures" --json --root .`.
+  Check for a higher-priority project-local `.dsh/skills/project-wiki` if DSH shows
+  unexpected content.
+  A published GitHub release provides an optional notification through
+  **Watch → Custom → Releases**.
 
 Record exact version, receipt and selected cache after every operation.
 Use ref `stable` and selector `pws-stable` when testing the stable catalog.
@@ -263,7 +275,17 @@ The fixture Wiki files were byte-identical at the end.
 |---|---|---|---|
 | Claude Code 2.1.280 | Native A → B → A verified. With beta B removed, stable A was selected and independently verified. | Bundled CLI found the expected page at all three steps. An authenticated agent session was unavailable in the scratch profile. | Startup auto-update unverified. |
 | Codex CLI 0.160.0 | Native Git marketplace A → B → A verified. With beta B removed, stable A was selected and independently verified. | Fresh app-server `skills/list` resolved the selected Skill path after each native operation. The bundled CLI found the expected page. Authenticated model invocation is unverified. | Three fresh app-server observations after the B push still selected A. Explicit marketplace upgrade selected B. |
-| Standalone Skill/CLI for DSH | Independent payload verified through A → B → A. | Bundled CLI found the expected page each time. DSH host registration, loading and model invocation are unverified. | Release notification requires a published release and a user subscription. |
+| Standalone Skill/CLI for DSH | A disposable Windows DSH headless profile exercised a staged A → B → A switch at the project-local Skill path. Both candidates were `0.2.39` and had distinct pinned receipts. | A deterministic local provider issued scripted native Skill, shell and read calls. DSH delivered the selected catalog entry and Skill body prefix, the bundled CLI returned the expected owner, and the read returned the Wiki page. A source edit caused the CLI to return `stale_index`, and restoration recovered navigation. Authenticated model selection and spontaneous use remain unverified. | Release notification requires a published release and a subscription. Automatic update through DSH is unverified. |
+
+The Windows DSH check used CLI `0.2.2-rc.1` and a disposable fixture. A was
+CI preview `823b732` and B was local integration candidate `36c6517`.
+The baseline could read the Wiki with no PWS catalog entry. At each
+selection, a fresh session matched the expected catalog description and
+Skill body prefix for the receipt-verified package. The structured CLI
+result came from the shell call. An initial live probe stopped at
+`MISSING_CREDENTIAL` for its selected API route. Each local-provider task
+preserved the fixture's file contents with upload disabled. The harness
+applied and restored the source edit between tasks.
 
 ## Codex lifecycle on Windows, macOS and Ubuntu
 
