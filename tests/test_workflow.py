@@ -392,6 +392,52 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'changed during'):
             self.capture()
 
+    def test_capture_and_prepare_refuse_selected_source_drift_without_writing_output(self):
+        source = self.root / 'src/editor.py'
+        original = source.read_bytes()
+        native = self.root / 'native.py'
+        mutating = NATIVE.replace(
+            "'limits':'registered impacts are not semantic completeness'",
+            "'observed_source':Path('src/editor.py').read_text(), "
+            "'limits':'registered impacts are not semantic completeness'",
+        ) + "\nPath('src/editor.py').write_text('changed after native read')\n"
+        for command in ('capture', 'prepare'):
+            with self.subTest(command=command):
+                output = self.home / f'{command}.json'
+                native.write_text(mutating, encoding='utf-8')
+                result = subprocess.run([
+                    sys.executable, str(ROOT / 'project-wiki/scripts/workflow.py'), command,
+                    '--root', str(self.root), '--query', 'editor task',
+                    '--native-argv', json.dumps([sys.executable, 'native.py']),
+                    '--runtime-input', 'native.py', '--allow-native-execution',
+                    '--files', 'src/editor.py', '--output', str(output),
+                ], capture_output=True, encoding='utf-8')
+                self.assertEqual(source.read_text(encoding='utf-8'), 'changed after native read')
+                source.write_bytes(original)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn('Selected source files changed during native capture', result.stdout)
+                self.assertFalse(output.exists())
+
+        native.write_text(NATIVE, encoding='utf-8')
+        restored = self.capture()
+        self.assertEqual(wf.check_capture(restored), self.root.resolve())
+        self.assertEqual(
+            [page['path'] for page in restored['native_report']['impact'][0]['pages']],
+            ['feature.md', 'secondary.md', 'consumer.md'],
+        )
+
+    def test_capture_refuses_selected_peer_file_that_appears_during_native_run(self):
+        peer = self.home / 'mobile'
+        git(self.root, 'clone', '--quiet', str(self.root), str(peer))
+        proposed = peer / 'src/proposed.py'
+        (self.root / 'native.py').write_text(
+            NATIVE + f"\nPath({str(proposed)!r}).write_text('new peer file')\n",
+            encoding='utf-8',
+        )
+        with self.assertRaisesRegex(ValueError, 'Selected source files changed during native capture'):
+            self.capture(['mobile/src/proposed.py'], peers={'mobile': str(peer)})
+        self.assertTrue(proposed.is_file())
+
     def test_delegate_cannot_widen_scope_and_does_not_claim_delivery(self):
         packet = self.packet()
         child = wf.delegate(packet, 'worker', 'child-1', ['src/editor.py'])

@@ -391,7 +391,7 @@
         },
         {
           "id": "stable-inputs",
-          "statement": "A capture is rejected when wiki/runtime inputs, peers or preserved artifacts change during the native run.",
+          "statement": "Capture rejects changes observed across native execution to Wiki or runtime inputs, peer revisions, selected source files or preserved artifacts.",
           "source_ids": [
             "capture"
           ],
