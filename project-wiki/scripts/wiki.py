@@ -1975,7 +1975,7 @@ def context_lines(root, manifest, question, files):
     if gate:
         return gate['reason'], [f'CONTEXT UNAVAILABLE ({gate["reason"]}): {gate["detail"]}',
                    *gate.get('changes', []),
-                   'NEXT READ: project engineering entry and current source; review the Wiki index before using its routes.']
+                   'NEXT READ: project engineering entry and current source; review the Wiki index before using its routes.'], None
     routes = index['routes']
     if files:
         requested = list(dict.fromkeys(context_file(root, name) for name in files))
@@ -1995,14 +1995,14 @@ def context_lines(root, manifest, question, files):
         hits = rank(question, routes)
         if not hits:
             return 'unknown', ['CONTEXT UNAVAILABLE (unknown): No curated route matches this task.',
-                       'NEXT READ: project engineering entry; use an exact proposed file path when known.']
+                       'NEXT READ: project engineering entry; use an exact proposed file path when known.'], None
         tied = leading_tie(hits)
         if tied:
             lines = [f'CONTEXT UNAVAILABLE (ambiguous): {len(tied)} routes tie; no owner selected.',
                      'NEXT READ: compare these candidate sections or supply exact proposed files.']
             lines.extend(f'CANDIDATE {row["id"]}: ' + (' | '.join(row.get('docs', [])) or 'no declared page')
                          for row in tied)
-            return 'ambiguous', lines
+            return 'ambiguous', lines, None
         chosen, missing = hits[:1], 0
         lines = ['CONTEXT CURRENT: 1 selected task route.']
 
@@ -2021,6 +2021,8 @@ def context_lines(root, manifest, question, files):
         lines.extend('NEXT READ: ' + section + f' [{row["id"]}]' for section in row.get('docs', []))
         if not row.get('docs'):
             lines.append(f'NEXT READ: declared source below; {row["id"]} has no registered Wiki page.')
+    # print_context joins these strings verbatim with one newline per entry.
+    summary_end = sum(len(line) + 1 for line in lines) if files else None
     if files and chosen:
         requested_paths = set(requested)
         declarations = []
@@ -2058,8 +2060,8 @@ def context_lines(root, manifest, question, files):
     if chosen:
         lines.append('Freshness: the route index matches current declarations and located sources. Verify semantics at the cited page and source.')
     if missing:
-        return 'unregistered', lines
-    return ('needs_review' if pending else 'current'), lines
+        return 'unregistered', lines, summary_end
+    return ('needs_review' if pending else 'current'), lines, summary_end
 
 
 def print_context(root, manifest, args):
@@ -2068,18 +2070,25 @@ def print_context(root, manifest, args):
         raise Invalid('At most 64 files per context request; split the request')
     if question is not None and not text(question):
         raise Invalid('Pass a nonempty task or at least one file')
-    status, lines = context_lines(root, manifest, question, args.file)
+    status, lines, summary_end = context_lines(root, manifest, question, args.file)
     query_args = ['--file=' + name for name in args.file] if args.file else ['--task=' + question]
     command = [sys.executable, str(Path(__file__).resolve()), 'context', '--root', str(root), *query_args]
     reading = runpy.run_path(str(Path(__file__).with_name('context_reading.py')))
     identity = json.dumps([str(root), question, args.file])
     # Reserve room for Windows newline translation in the existing byte budget.
     budget = reading['CLI_TEXT_BYTES'] - reading['CLI_TEXT_LINES']
+    summary_label = ' | FILE OWNER SUMMARY COMPLETE'
+    if summary_end is not None:
+        budget -= len(summary_label)
     cursor = args.cursor if status in ('current', 'unregistered', 'ambiguous', 'needs_review') else None
     display = reading['text_page']('\n'.join(lines) + '\n', identity, command, budget=budget,
                                    line_budget=reading['CLI_TEXT_LINES'], cursor=cursor,
                                    early_continuation=True)
-    sys.stdout.write(display['text'])
+    output = display['text']
+    if summary_end is not None and display['start'] < summary_end <= display['end']:
+        header, newline, rest = output.partition('\n')
+        output = header + summary_label + newline + rest
+    sys.stdout.write(output)
     return int(status != 'current')
 
 
