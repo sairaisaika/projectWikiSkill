@@ -1531,6 +1531,7 @@
         "stable beta release channels",
         "PWS 渠道晋级",
         "plan-promotion",
+        "release_channels.py",
         "automatic release",
         "release gate",
         "release_plugin.py",
@@ -1599,6 +1600,13 @@
           "path": "scripts/release_channels.py",
           "reason": "Read-only promotion plan from both pinned channel histories",
           "symbol": "plan_promotion"
+        },
+        {
+          "id": "promotion-bundle",
+          "role": "implementation",
+          "path": "scripts/release_channels.py",
+          "reason": "Verifies the retained offline artifact against the pinned catalog before planning",
+          "symbol": "verify_promotion_bundle"
         }
       ],
       "docs": [
@@ -1688,6 +1696,16 @@
           "statement": "A promotion requires complete pinned catalog histories, globally unique release identity for each version, and a retained approved beta snapshot matching the stable candidate.",
           "source_ids": [
             "promotion"
+          ],
+          "tests": [
+            "tests/test_release_channels.py"
+          ]
+        },
+        {
+          "id": "promotion-artifact",
+          "statement": "An artifact handoff uses a plan with bundle_verification verified, which binds the retained ZIP, release receipt and package to the pinned catalog.",
+          "source_ids": [
+            "promotion-bundle"
           ],
           "tests": [
             "tests/test_release_channels.py"

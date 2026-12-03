@@ -2070,6 +2070,7 @@
         "stable beta release channels",
         "PWS 渠道晋级",
         "plan-promotion",
+        "release_channels.py",
         "automatic release",
         "release gate",
         "release_plugin.py",
@@ -2138,6 +2139,13 @@
           "path": "scripts/release_channels.py",
           "reason": "Read-only promotion plan from both pinned channel histories",
           "symbol": "plan_promotion"
+        },
+        {
+          "id": "promotion-bundle",
+          "role": "implementation",
+          "path": "scripts/release_channels.py",
+          "reason": "Verifies the retained offline artifact against the pinned catalog before planning",
+          "symbol": "verify_promotion_bundle"
         }
       ],
       "docs": [
@@ -2227,6 +2235,16 @@
           "statement": "A promotion requires complete pinned catalog histories, globally unique release identity for each version, and a retained approved beta snapshot matching the stable candidate.",
           "source_ids": [
             "promotion"
+          ],
+          "tests": [
+            "tests/test_release_channels.py"
+          ]
+        },
+        {
+          "id": "promotion-artifact",
+          "statement": "An artifact handoff uses a plan with bundle_verification verified, which binds the retained ZIP, release receipt and package to the pinned catalog.",
+          "source_ids": [
+            "promotion-bundle"
           ],
           "tests": [
             "tests/test_release_channels.py"
@@ -2346,8 +2364,17 @@
           "path": "scripts/release_channels.py",
           "reason": "Read-only promotion plan from both pinned channel histories",
           "symbol": "plan_promotion",
-          "line": 207,
-          "sha256": "3b5dd19840e9ce52efc62b23b1869e85dc625eeee8c493324377c6058cfbecf9"
+          "line": 214,
+          "sha256": "465d179306b38250427fd6e4194086213cb50a25417ea7205ad085405b11e8c1"
+        },
+        {
+          "id": "promotion-bundle",
+          "role": "implementation",
+          "path": "scripts/release_channels.py",
+          "reason": "Verifies the retained offline artifact against the pinned catalog before planning",
+          "symbol": "verify_promotion_bundle",
+          "line": 94,
+          "sha256": "465d179306b38250427fd6e4194086213cb50a25417ea7205ad085405b11e8c1"
         }
       ]
     },
