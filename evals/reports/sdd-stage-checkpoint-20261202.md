@@ -222,7 +222,19 @@ the exported HTML. The CLI remains the source of captured scope and status.
 | OBS-1C privacy | Tests exercised a path containing markup, rejected relative traversal and mismatched freshness, and kept machine roots and raw page bodies out of both outputs. |
 | OBS-1D compatibility | The page combining a capture with the saved Claude records retained the two observation scopes, 18 first attempts and the separate retry. The aggregate-only regression suite also passed. |
 
-These browser checks used synthetic handoffs and the existing local
-observation records. Independent acceptance on a recurring review task remains
-open for the optional viewer. The server still needs a repeated workflow that
-static export cannot support.
+A guided Claude Code Desktop comparison used two fresh Opus 5.5 Medium
+sessions with the same prompt. One received two sanitized first parts from
+the revised CLI and the other received the corresponding two HTML exports.
+Both read only the two supplied files and correctly reported each captured
+revision, file and owner count, and the need to verify live inputs separately.
+The text reader also treated some page states beyond the bounded part as
+absent. That statement was unsupported by the provided window. The HTML
+reader kept its conclusion within the declared owner scope. This compares
+detached evidence with one bounded CLI part per capture. An interactive CLI
+reader could fetch further parts, and a human browser workflow was untested.
+
+Windows regression ran 597 tests. 591 passed and six platform-dependent tests
+skipped. All 19 fixture tests, 28 routing tasks, Wiki checks and package/doctor
+checks passed. Independent acceptance on a recurring real review task remains
+open. The server still needs a repeated workflow that static export cannot
+support.
