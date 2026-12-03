@@ -157,6 +157,40 @@ class ReleaseSyncTests(unittest.TestCase):
         self.assertNotIn(str(target), json.dumps(result))
         self.assertNotIn('Synthetic private content', json.dumps(result))
 
+    def test_claude_cache_marker_explains_invalid_target_without_loosening_checks(self):
+        output, _, pin = self.bundle()
+        target = self.home / 'installed'
+        shutil.copytree(output / 'package', target)
+        marker = target / '.in_use/4242'
+        marker.parent.mkdir()
+        marker.write_bytes(b'')
+        result = sync.check(target, output, pin)
+        self.assertEqual(result['status'], 'invalid_target')
+        self.assertEqual(result['target_diagnostic'], {
+            'reason': 'claude_cache_markers_present', 'runtime_marker_count': 1,
+        })
+        self.assertNotIn('.in_use/4242', json.dumps(result))
+        unexpected = marker.parent / 'unknown'
+        unexpected.write_bytes(b'')
+        self.assertEqual(sync.check(target, output, pin)['target_diagnostic'],
+                         {'reason': 'package_validation_failed'})
+        unexpected.unlink()
+        (target / 'LICENSE').write_bytes(b'modified')
+        self.assertEqual(sync.check(target, output, pin)['target_diagnostic'],
+                         {'reason': 'package_validation_failed'})
+        shutil.copyfile(output / 'package/LICENSE', target / 'LICENSE')
+        marker.unlink()
+        self.assertEqual(sync.check(target, output, pin)['status'], 'same')
+        if os.name != 'nt':
+            marker.symlink_to(target / 'LICENSE')
+            self.assertEqual(sync.check(target, output, pin)['target_diagnostic'],
+                             {'reason': 'package_validation_failed'})
+            marker.unlink()
+        candidate_marker = output / 'package/.in_use/4242'
+        candidate_marker.parent.mkdir()
+        candidate_marker.write_bytes(b'')
+        self.assertEqual(sync.check(target, output, pin)['status'], 'invalid_candidate')
+
     def test_candidate_python_is_never_executed_and_cli_does_not_write_cache(self):
         marker = self.home / 'must-not-exist'
         (self.source / 'project-wiki/scripts/wiki.py').write_text('raise RuntimeError("never execute candidate")\n')
