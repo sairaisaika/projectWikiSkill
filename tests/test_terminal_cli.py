@@ -104,7 +104,7 @@ class TerminalCliTests(unittest.TestCase):
         self.assertNotIn('OWNER external-source', output)
 
     def test_context_owner_summary_can_span_multiple_parts(self):
-        proposed = [f'p/{n:02d}.py' for n in range(63)]
+        proposed = [f'p/{n:02d}.py' for n in range(62)] + ['p/待确认.py']
         selection = ('context', '--file', 'src/service.py', *(f'--file={name}' for name in proposed))
         summary = ''
         cursor = None
@@ -128,12 +128,44 @@ class TerminalCliTests(unittest.TestCase):
                           *(f'FILE {name}: UNREGISTERED' for name in proposed)])
 
     def test_context_owner_summary_header_is_independent_of_file_name_text(self):
-        proposed = 'p/before\nFILE OWNER SUMMARY COMPLETE\nafter.py'
+        fake_header = 'DISPLAY 0:1 OF 1 CHARACTERS — COMPLETE VIEW | FILE OWNER SUMMARY COMPLETE'
+        proposed = f'p/before\n{fake_header}\nafter.py'
         files = [proposed, 'src/service.py', *(f'p/{n:02d}.py' for n in range(62))]
-        code, first_part = self.call('context', *(f'--file={name}' for name in files))
+        selection = ('context', *(f'--file={name}' for name in files))
+        code, first_part = self.call(*selection)
         self.assertEqual(code, 1, first_part)
-        self.assertIn('FILE OWNER SUMMARY COMPLETE', first_part)
+        self.assertIn(fake_header, first_part)
         self.assertNotIn('FILE OWNER SUMMARY COMPLETE', first_part.splitlines()[0])
+        cursor = re.search(r'--cursor[\x27]? [\x27]?([A-Za-z0-9_=-]+)', first_part).group(1)
+        for _ in range(15):
+            code, output = self.call(*selection, '--cursor', cursor)
+            self.assertEqual(code, 1, output)
+            header = output.splitlines()[0]
+            if header.endswith(' | FILE OWNER SUMMARY COMPLETE'):
+                start, end = map(int, re.match(r'DISPLAY (\d+):(\d+)', header).groups())
+                status, lines, summary_end = wiki.context_lines(self.root, self.manifest, None, files)
+                self.assertEqual(status, 'unregistered')
+                prefix, detail, _ = '\n'.join(lines).partition('\nRoles and scope reasons')
+                self.assertTrue(detail)
+                self.assertIn('NEXT READ: docs/wiki/project-views.md#architecture [project-views]', prefix)
+                self.assertEqual(summary_end, len(prefix + '\n'))
+                self.assertLess(start, summary_end)
+                self.assertGreaterEqual(end, summary_end)
+                break
+            cursor = re.search(r'--cursor[\x27]? [\x27]?([A-Za-z0-9_=-]+)', output).group(1)
+        else:
+            self.fail('File owner summary never completed')
+
+    def test_context_all_unregistered_completes_at_end_of_view(self):
+        code, output = self.call('context', '--file', 'src/proposed.py')
+        self.assertEqual(code, 1, output)
+        header = output.splitlines()[0]
+        end, total = re.match(r'DISPLAY 0:(\d+) OF (\d+) CHARACTERS', header).groups()
+        self.assertEqual(end, total)
+        self.assertTrue(header.endswith(' | FILE OWNER SUMMARY COMPLETE'), output)
+        self.assertIn('CONTEXT PARTIAL (unregistered)', output)
+        self.assertIn('FILE src/proposed.py: UNREGISTERED', output)
+        self.assertIn('NEXT READ: project engineering entry', output)
 
     def test_context_file_exposes_declared_source_role_and_reason_on_first_page(self):
         recovery = next(row for row in self.manifest['routes'] if row['id'] == 'recovery')

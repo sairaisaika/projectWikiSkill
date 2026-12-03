@@ -20,8 +20,9 @@ python "<skill-dir>/scripts/wiki.py" context --file src/service.py
 python "<skill-dir>/scripts/wiki.py" context "What governs the article source failure contract?"
 ```
 
-For file requests, follow continuations until the first `DISPLAY` line of a
-part says `FILE OWNER SUMMARY COMPLETE`. By the end of that part, the output
+For file requests, follow continuations until line one of the command's
+output is a `DISPLAY` header ending with `FILE OWNER SUMMARY COMPLETE`.
+By the end of that part, the output
 includes every requested file, its owner IDs or unregistered status, review
 warnings, and Wiki pointers. Read further parts when the task needs their
 rule or source details. Run the helper in its own shell call when you also
