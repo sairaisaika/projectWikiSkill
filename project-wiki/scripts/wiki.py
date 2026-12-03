@@ -736,9 +736,28 @@ def diagram_review(root, manifest, changed_files, offset=0, limit=20):
             break
         rows.append(item); size += length
     end = offset + len(rows)
+    unmapped = sorted(changed - mapped)
+    unmapped_files = []
+    for path in unmapped[:20]:
+        visible = [*unmapped_files, path]
+        if len(json.dumps(visible, ensure_ascii=False, indent=2).encode('utf-8', 'backslashreplace')) > 8192:
+            break
+        unmapped_files.append(path)
+    unmapped_omitted = len(unmapped) - len(unmapped_files)
+    unmapped_next = None
+    if unmapped:
+        unmapped_next = ('Check the project Wiki routing for these paths. '
+                         'If a path has no Wiki owner, register it or record why it is outside Wiki scope.')
+        if unavailable or inventory['state'] in {'partial', 'unavailable'}:
+            unmapped_next = ('Resolve the reported route or inventory gaps and rerun the audit first. '
+                             + unmapped_next)
+        if unmapped_omitted:
+            unmapped_next += ' Rerun the audit on smaller groups of changed files to inspect omitted paths.'
     return {'scope': 'Declared references and literal file names inside undeclared Mermaid blocks; '
                      'not semantic diff, coverage, rendering or review completion',
-            'changed_file_count': len(changed), 'unmapped_file_count': len(changed - mapped),
+            'changed_file_count': len(changed), 'unmapped_file_count': len(unmapped),
+            'unmapped_files': unmapped_files, 'unmapped_files_omitted': unmapped_omitted,
+            'unmapped_next_step': unmapped_next,
             'candidate_count': len(candidates), 'unavailable_route_count': unavailable,
             'undeclared_pages_skipped': inventory['pages_skipped'],
             'native_diagram_inventory': inventory,
@@ -1999,7 +2018,7 @@ def print_context(root, manifest, args):
 
 
 if __name__ == '__main__':
-    # Redirected Windows stdout may default to cp1252; reports include CJK queries.
+    # Keep Unicode output on Windows and escape undecodable filesystem bytes in JSON.
     if hasattr(sys.stdout, 'reconfigure'):
-        sys.stdout.reconfigure(encoding='utf-8')
+        sys.stdout.reconfigure(encoding='utf-8', errors='backslashreplace')
     raise SystemExit(main())
