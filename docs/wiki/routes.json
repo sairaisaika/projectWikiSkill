@@ -1704,6 +1704,7 @@
         "诊断",
         "pws-sync --check",
         "offline package comparison",
+        "claude_cache_markers_present",
         "只读同步检查"
       ],
       "sources": [
@@ -1815,6 +1816,17 @@
           "tests": [
             "tests/test_plugin_package.py",
             "tests/test_package_integrity.py"
+          ]
+        },
+        {
+          "id": "claude-cache-markers",
+          "statement": "pws-sync identifies PID-shaped Claude cache markers when they are the only inspection issue and retains the invalid target status.",
+          "source_ids": [
+            "sync-check",
+            "inspect"
+          ],
+          "tests": [
+            "tests/test_release_sync.py"
           ]
         }
       ],
