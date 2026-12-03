@@ -999,14 +999,24 @@ def index_paths(root):
     return local(root, 'docs/wiki/route-index.json'), local(root, 'docs/wiki/route-index.md')
 
 
-def is_stale(root, current):
+def index_staleness(root, current):
     machine, human = index_paths(root)
     if not machine.is_file() or not human.is_file():
-        return True
+        return True, None
     try:
-        return read_json(machine) != current or human.read_text(encoding='utf-8-sig') != markdown_index(current)
+        recorded = read_json(machine)
     except (ValueError, OSError):
-        return True
+        return True, None
+    if recorded != current:
+        return True, recorded
+    try:
+        return human.read_text(encoding='utf-8-sig') != markdown_index(current), recorded
+    except (ValueError, OSError):
+        return True, recorded
+
+
+def is_stale(root, current):
+    return index_staleness(root, current)[0]
 
 
 def ratio(numerator, denominator):
@@ -1409,7 +1419,7 @@ def invalid_wiki_gate(report):
 STALE_INDEX_GATE = {'reason': 'stale_index',
                     'detail': 'docs/wiki/route-index.* does not match current sources; rerun build after review'}
 
-def current_index(root, manifest, *, distinguish_source=False):
+def current_index(root, manifest, *, distinguish_source=False, stale_files=()):
     """Return the verified live projection or the existing find refusal."""
     report = audit(root, manifest)
     if not report['ready']:
@@ -1418,8 +1428,10 @@ def current_index(root, manifest, *, distinguish_source=False):
             return None, {'reason': 'unresolved_source', 'detail': 'Cannot verify source for: ' + ', '.join(unavailable) + '; see audit'}
         return None, invalid_wiki_gate(report)
     current = snapshot(root, manifest)
-    if is_stale(root, current):
-        return None, STALE_INDEX_GATE
+    stale, recorded = index_staleness(root, current)
+    if stale:
+        changes = stale_file_changes(root, recorded, current, stale_files)
+        return None, {**STALE_INDEX_GATE, 'changes': changes} if changes else STALE_INDEX_GATE
     return current, None
 
 
@@ -1905,10 +1917,64 @@ def route_file_references(row):
     return sources | {reference.partition('#')[0] for reference in references}
 
 
+def indexed_source_hashes(index, paths):
+    """Collect the whole-file hashes assigned by resolve_source, regardless of selector."""
+    hashes = {}
+    if not isinstance(index, dict) or index.get('schema_version') != 2:
+        return hashes
+    routes = index.get('routes')
+    if not isinstance(routes, list):
+        return hashes
+    for route in routes:
+        locations = route.get('locations') if isinstance(route, dict) else None
+        if not isinstance(locations, list):
+            return {}
+        for location in locations:
+            path = location.get('path') if isinstance(location, dict) else None
+            if not isinstance(path, str):
+                return {}
+            if path not in paths:
+                continue
+            digest = location.get('sha256')
+            valid = isinstance(digest, str) and re.fullmatch(r'[0-9a-f]{64}', digest)
+            hashes.setdefault(path, set()).add(digest if valid else None)
+    return {path: next(iter(values)) for path, values in hashes.items()
+            if len(values) == 1 and None not in values}
+
+
+def stale_file_changes(root, recorded, current, files):
+    if not files:
+        return []
+    try:
+        paths = dict.fromkeys(context_file(root, name) for name in files)
+    except (ValueError, OSError):
+        return []
+    live = indexed_source_hashes(current, paths)
+    old = indexed_source_hashes(recorded, live)
+    lines = []
+    remaining_bytes = 2400
+    hidden = 0
+    for path in paths:
+        if path not in old or old[path] == live[path]:
+            continue
+        label = repr(path)[1:-1]
+        line = f'INPUT FINGERPRINT DIFFERS {label}: indexed sha256 {old[path]}; current sha256 {live[path]}'
+        size = len(line.encode('utf-8')) + 1
+        if size > remaining_bytes:
+            hidden += 1
+            continue
+        lines.append(line)
+        remaining_bytes -= size
+    if hidden:
+        lines.append(f'{hidden} changed requested files omitted to fit the display budget.')
+    return lines
+
+
 def context_lines(root, manifest, question, files):
-    index, gate = current_index(root, manifest, distinguish_source=True)
+    index, gate = current_index(root, manifest, distinguish_source=True, stale_files=files)
     if gate:
         return gate['reason'], [f'CONTEXT UNAVAILABLE ({gate["reason"]}): {gate["detail"]}',
+                   *gate.get('changes', []),
                    'NEXT READ: project engineering entry and current source; review the Wiki index before using its routes.']
     routes = index['routes']
     if files:
