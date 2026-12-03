@@ -249,9 +249,18 @@ authoritative refs before publishing.
   **Watch → Custom → Releases**.
 
 Record exact version, receipt and selected cache after every operation.
+Claude Code uses the resolved version to decide whether to replace a
+Git marketplace cache entry. A catalog can point to new bytes while an
+unchanged version keeps the old installed copy. Advance the version for
+each released successor and verify the result against its receipt.
+[Claude Code version resolution](https://code.claude.com/docs/en/plugins/loading#versions-and-updates)
+
 Use ref `stable` and selector `pws-stable` when testing the stable catalog.
 For rollback in a test catalog, make a new synthetic catalog commit containing
 the previous pinned snapshot and repeat the native operation and verification.
+Restore the complete snapshot, including removal of paths added later.
+If a same-version development rehearsal still selects the old Claude cache,
+reinstall in the disposable profile and verify the selected receipt again.
 An offline rollback uses that pinned snapshot directly. Published channel
 versions advance monotonically. A future recovery release can carry the previous
 verified Skill payload under a new unique version. Only one channel should

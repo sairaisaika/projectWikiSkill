@@ -2320,7 +2320,7 @@
           "reason": "Canonical plugin version selected by the packager",
           "needle": "\"version\":",
           "line": 4,
-          "sha256": "01759759df70115b29af876dd2d5c47ec47f10ec5cf9a5c4eb11c20b2213bd76"
+          "sha256": "77064f5b61e1cfff8a157fa844c54b6a75b9aea8296683e8d6a4976a8bb4df5e"
         },
         {
           "id": "development-marketplace-version",
@@ -2329,7 +2329,7 @@
           "reason": "Version of the plugin exposed by the development marketplace",
           "needle": "\"version\":",
           "line": 12,
-          "sha256": "fca2b939eeaa4c57dd2fb784cc35ad1e4b9440ddb383cda1aaa5741cbb7aa9b8"
+          "sha256": "6dba315d7bef80614954b3e93d9ed412c7694599f53e0a361ef64614475e6e45"
         },
         {
           "id": "distribution-identity",
