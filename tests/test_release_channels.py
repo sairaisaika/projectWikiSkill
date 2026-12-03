@@ -107,6 +107,9 @@ class ReleaseChannelTests(unittest.TestCase):
         a = self.build('a')
         stable_a, beta_a = [self.verified(a, name) for name in channels.CHANNELS]
         self.assertEqual(channels.transition(stable_a, approved_beta=beta_a), 'promotion_ready')
+        changed_receipt = {**stable_a, 'release_receipt_sha256': '0' * 64, 'archive_sha256': '1' * 64}
+        with self.assertRaisesRegex(ValueError, 'Same plugin version'):
+            channels.transition(changed_receipt, approved_beta=beta_a)
         source_skill = self.source / 'project-wiki/SKILL.md'
         original = source_skill.read_bytes()
         # Existing version cannot name a second Git source or set of package bytes.
@@ -152,12 +155,16 @@ class ReleaseChannelTests(unittest.TestCase):
         # A dirty local file must not change the evidence from the pinned tree.
         (repo / channels.CHANNEL_RECEIPT).write_text('{}')
         before = {p.relative_to(repo): p.read_bytes() for p in repo.rglob('*') if p.is_file()}
-        result = subprocess.run([sys.executable, str(fixture.ROOT / 'scripts/release_channels.py'),
-                                 'plan-promotion', '--history-repo', str(repo), '--stable-head', stable_a,
-                                 '--beta-head', beta_b, '--approved-beta-commit', beta_b,
-                                 '--candidate', str(root), pin], capture_output=True, text=True, check=True)
+        args = [sys.executable, str(fixture.ROOT / 'scripts/release_channels.py'),
+                'plan-promotion', '--history-repo', str(repo), '--stable-head', stable_a,
+                '--beta-head', beta_b, '--approved-beta-commit', beta_b, '--candidate', str(root), pin]
+        result = subprocess.run(args, capture_output=True, text=True, check=True)
         plan = json.loads(result.stdout)
         self.assertEqual(plan['status'], 'promotion_ready')
+        self.assertEqual(plan['bundle_verification'], 'not_supplied')
+        with_bundle = subprocess.run([*args, '--bundle', str(b[0] / 'bundle')],
+                                     capture_output=True, text=True, check=True)
+        self.assertEqual(json.loads(with_bundle.stdout), {**plan, 'bundle_verification': 'verified'})
         self.assertEqual(plan['history_counts'], {'stable': 1, 'beta': 2})
         self.assertEqual(plan['expected_heads'], {'stable': stable_a, 'beta': beta_b})
         self.assertEqual(plan['approved_beta_commit'], beta_b)
@@ -181,6 +188,47 @@ class ReleaseChannelTests(unittest.TestCase):
         bare = self.home / 'bare.git'
         fixture.release.git(repo, 'clone', '-q', '--bare', str(repo), str(bare))
         self.assertEqual(channels.plan_promotion(plan['candidate'], bare, stable_b, beta_b)['status'], 'unchanged')
+
+    def test_plan_with_bundle_refuses_missing_damaged_or_receipt_only_input(self):
+        output = self.build('candidate')
+        root, pin = self.catalog(output, 'beta')
+        bundle = output[0] / 'bundle'
+        repo = self.history_repo()
+        args = [sys.executable, str(fixture.ROOT / 'scripts/release_channels.py'),
+                'plan-promotion', '--history-repo', str(repo), '--stable-head', 'absent',
+                '--beta-head', 'absent', '--candidate', str(root), pin]
+        valid = subprocess.run([*args, '--bundle', str(bundle)], capture_output=True, text=True)
+        self.assertEqual(valid.returncode, 0, valid.stderr)
+        plan = json.loads(valid.stdout)
+        self.assertEqual(plan['status'], 'beta_ready')
+        self.assertEqual(plan['bundle_verification'], 'verified')
+        self.assertFalse(plan['ref_written'])
+        archive = bundle / 'package.zip'
+        original = archive.read_bytes()
+        receipt = bundle / 'release-receipt.json'
+        self.assertTrue(receipt.is_file())
+        skill = self.source / 'project-wiki/SKILL.md'
+        skill.write_bytes(skill.read_bytes() + b'\nDifferent synthetic artifact.\n')
+        self.commit()
+        alternate = self.build('same-version')
+        self.assertEqual(alternate[1]['version'], output[1]['version'])
+        self.assertNotEqual(alternate[1]['archive_sha256'], output[1]['archive_sha256'])
+        for condition in ('receipt_only', 'other_bundle', 'damaged_zip', 'missing_zip'):
+            with self.subTest(condition=condition):
+                candidate = bundle
+                if condition == 'receipt_only':
+                    candidate = receipt
+                elif condition == 'other_bundle':
+                    candidate = alternate[0] / 'bundle'
+                elif condition == 'damaged_zip':
+                    archive.write_bytes(original + b'damaged')
+                else:
+                    archive.unlink()
+                rejected = subprocess.run([*args, '--bundle', str(candidate)],
+                                          capture_output=True, text=True)
+                self.assertEqual(rejected.returncode, 1, rejected.stderr)
+                self.assertIn('Offline bundle', json.loads(rejected.stdout)['error'])
+        self.assertEqual(channels.ref_heads(repo), {'stable': None, 'beta': None})
 
     def test_plan_refuses_historical_collisions_and_backward_or_incomplete_history(self):
         a = self.build('a')
