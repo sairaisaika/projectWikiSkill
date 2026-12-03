@@ -163,7 +163,11 @@ def check(target: Path, candidate: Path | None, trusted_digest: str | None,
             receipt_path.lstat()
         except FileNotFoundError:
             return {**result, **target_problem('package_receipt_missing')}
-        if not plugin_doctor.inspect(target)['package_valid']:
+        inspection = plugin_doctor.inspect(target)
+        if not inspection['package_valid']:
+            issues = inspection['issues']
+            if issues and all(re.fullmatch(r'unexpected_file:\.in_use/[1-9][0-9]*', issue) for issue in issues):
+                return {**result, **target_problem('claude_cache_markers_present', runtime_marker_count=len(issues))}
             return {**result, **target_problem('package_validation_failed')}
         actual = json.loads(receipt_path.read_text(encoding='utf-8'))
     except OSError:

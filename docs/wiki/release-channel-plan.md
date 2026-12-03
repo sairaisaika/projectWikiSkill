@@ -68,6 +68,14 @@ separately. Compare installed Skill and bundled CLI against the same receipt. An
 authenticated reference to the exact catalog or release supplies provenance
 for its hashes.
 
+Claude Code can add process markers under `.in_use/` in a selected
+package cache during a live session. If they are the only inspection issue,
+`pws-sync --check` reports `claude_cache_markers_present` with an
+`invalid_target` status. Recheck the installed package after the host
+releases the cache. Leave the markers to the host. The checker still
+requires the candidate and the installed package to pass strict validation
+for a complete match.
+
 Release builds order the canonical skill inventory and ZIP members by
 case-sensitive relative path components. The ZIP uses stored entries and
 fixed timestamps and permissions. The archive digest binds the exact
