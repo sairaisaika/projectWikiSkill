@@ -130,7 +130,9 @@ def summary_text(view: dict, artifact: str) -> str:
         if not view['selected_cards']:cards.append('  none matched')
     # Known-file context must survive the first bounded viewport, even for broad queries.
     # Query-only exploration starts with its actual matches; the complete inventory still follows.
-    lines=[f"SCOPE: {len(view['files'])} files; {len(view['unexpanded_candidates'])} unexpanded candidates (not read)"]
+    lines=[f"SCOPE: {len(view['files'])} files; {len(view['unexpanded_candidates'])} unexpanded candidates (not read)",
+           'Source: '+view['source_revision'],
+           'Freshness: '+view.get('freshness','capture-time data')]
     lines.extend(files+cards if view['files'] else cards+files)
     if view.get('terms'):
         lines.append('TERMS:')
@@ -158,8 +160,7 @@ def summary_text(view: dict, artifact: str) -> str:
     for key in ('task_scope', 'read_only_baseline'):
         if key in view:
             lines.append(key + ' (saved task data):\n' + json.dumps(view[key], ensure_ascii=False, indent=2))
-    lines.extend(['Source: '+view['source_revision'],'Freshness: '+view.get('freshness','capture-time data'),
-                  'Complete artifact: '+artifact,
+    lines.extend(['Complete artifact: '+artifact,
                   'Expand: show --capture <artifact> --view impact --path <file>; --view page|history --path <page> [--section-index lists saved headings with exact open commands]; --view current --path <page> reads only its one saved authored current section',view['reading_state']])
     text='\n'.join(lines)+'\n'
     return text

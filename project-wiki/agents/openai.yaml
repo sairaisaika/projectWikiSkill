@@ -1,4 +1,4 @@
 interface:
   display_name: "Project Wiki"
-  short_description: "Build measurable, source-backed engineering wikis"
-  default_prompt: "Use $project-wiki to improve this project wiki with task routes, measurable acceptance, and sustainable maintenance."
+  short_description: "Find current Wiki rules and source evidence"
+  default_prompt: "Use $project-wiki to find the Wiki owners, rules, and source evidence for this task."
