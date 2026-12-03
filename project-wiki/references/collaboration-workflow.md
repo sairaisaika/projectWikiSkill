@@ -518,13 +518,17 @@ variants belong to its native feature page and task, not to generic hardcoded ru
 
 ## Reconcile the actual return
 
-Once the worker has stopped, collect the real diff from the packet's base across
-all selected checkouts. Query the native router again with **all actual files**,
-including new tests/docs/consumers, and capture that result. Do not reuse a planned
-file list or old ranking output as the final scope.
-For a move, include the removed path and the new path in both root and peer
-checkouts. The native router can then report owners for each path or mark either
-path unregistered.
+Once the worker has stopped, collect net Git changes since each captured base
+and newly untracked paths visible to Git across the root and selected peers.
+Include paths with changed hashes from the capture selection and paths with
+source bytes captured while untracked. Pre-existing untracked files
+outside that selection stay outside the scope while they remain untracked.
+Git-ignored untracked files outside the selection also stay outside the scope.
+For a move, include the removed path and the new path.
+
+Query the native router again with the full resulting scope, including new
+tests, docs and consumers. The router reports owners or an unregistered result
+for each path. `finish` compares that scope against the task allowlist.
 
 The coordinator can use `capture-return` to perform that collection through the
 **same** `repository_changes` predicate used by `finish` and read-only baseline

@@ -798,17 +798,29 @@ class WorkflowTests(unittest.TestCase):
         git(peer, 'commit', '-m', 'peer baseline')
         (peer / 'existing-cache.tmp').write_text('preexisting unselected cache', encoding='utf-8')
         (peer / 'src/recovered.py').write_text('recovered candidate', encoding='utf-8')
+        (self.root / 'existing-cache.tmp').write_text('preexisting unselected cache', encoding='utf-8')
+        (self.root / 'z-staged.py').write_text('preexisting untracked candidate', encoding='utf-8')
+        with (peer / '.git/info/exclude').open('a', encoding='utf-8') as excludes:
+            excludes.write('\nignored-local.tmp\n')
         initial = self.capture(files=['src/editor.py', 'mobile/src/client.py', 'mobile/src/recovered.py'],
                                peers={'mobile': str(peer)})
+        self.assertIn('existing-cache.tmp', initial['baseline_untracked'])
+        self.assertIn('existing-cache.tmp', initial['baseline_peer_untracked']['mobile'])
+        self.assertIn('z-staged.py', initial['baseline_untracked'])
         packet = wf.start(initial, 'actual-return', 'coordinator', 'Inspect every actual consumer',
                           initial['files'], ['inspect all actual impacts'], ['title', 'tags', 'visibility'])
         self.change()
         git(self.root, 'add', 'src/editor.py')
         git(self.root, 'commit', '-m', 'normal source change')
         (peer / 'src/client.py').write_text('new\n', encoding='utf-8')
+        (self.root / 'existing-cache.tmp').write_text('changed outside the plan', encoding='utf-8')
+        (peer / 'existing-cache.tmp').write_text('changed outside the plan', encoding='utf-8')
+        (peer / 'ignored-local.tmp').write_text('ignored by Git', encoding='utf-8')
+        git(self.root, 'add', 'z-staged.py')
         (self.root / 'src/新 reader.py').write_text('unplanned\n', encoding='utf-8')
         after = self.return_capture(packet)
-        expected = ['mobile/src/client.py', 'mobile/src/recovered.py', 'src/editor.py', 'src/新 reader.py']
+        expected = ['mobile/src/client.py', 'mobile/src/recovered.py', 'src/editor.py', 'src/新 reader.py',
+                    'z-staged.py']
         self.assertEqual(after['files'], expected)
         self.assertEqual([row['file'] for row in after['native_report']['impact']], expected)
         self.assertNotEqual(after['base']['head'], packet['base_sha'])

@@ -1260,7 +1260,7 @@
       "rules": [
         {
           "id": "no-allowlist-filter",
-          "statement": "The recapture covers every actual diff file across root and peers; it never intersects with allowed_files.",
+          "statement": "Recapture includes net Git changes, newly untracked paths visible to Git, and planned-source checks across root and peers. Pre-existing untracked paths outside the capture selection stay out of scope while untracked. Finish checks allowed_files separately.",
           "source_ids": [
             "recapture",
             "collector",
