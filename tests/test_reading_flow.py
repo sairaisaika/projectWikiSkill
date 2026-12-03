@@ -103,6 +103,8 @@ class ReadingFlowTests(unittest.TestCase):
         self.assertLessEqual(len(first.encode('utf-8')),1400)
         for value in ['services/mcp/src/tools/registry.ts','18-assistant-mcp/02-tools.md','05-consult-loop/03-reschedule.md']:
             self.assertIn(value,first)
+        self.assertIn('Source: '+v['source_revision'],first)
+        self.assertIn('Freshness: '+v['freshness'],first)
         self.assertEqual(v,before)
         self.collect(read.summary_text(v,'saved.json'))
 
