@@ -38,9 +38,11 @@ points stable at the already verified beta source and payload digest. The
 same version always identifies the same source and payload, across channels.
 Keep the canonical plugin version and the development marketplace entry in
 agreement before building a candidate. The packaging route links both
-source declarations and the builder's alignment check. A version edit
-invalidates the old Wiki index. Use the owning route to review the change,
-rebuild the index, then build and verify the exact source receipt.
+source declarations and the builder's alignment check. The locators point
+to the version fields, and each fingerprint covers its whole manifest.
+An edit to either manifest invalidates the old Wiki index. Use the owning
+route to review the change, rebuild the index, then build and verify the
+exact source receipt.
 Fixture checks can compare individually supplied receipts. The promotion
 planner reads the complete history reachable from both reviewed catalog
 heads. Stable can skip beta versions that were never approved for promotion.
