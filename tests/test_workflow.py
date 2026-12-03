@@ -837,24 +837,44 @@ class WorkflowTests(unittest.TestCase):
         peer = self.home / 'mobile-return'
         (peer / 'src').mkdir(parents=True)
         (peer / 'src/client.py').write_text('old\n', encoding='utf-8')
+        (peer / 'src/prior.py').write_text('committed\n', encoding='utf-8')
         git(peer, 'init')
         git(peer, 'config', 'user.name', 'Fixture')
         git(peer, 'config', 'user.email', 'fixture@example.invalid')
-        git(peer, 'add', 'src/client.py')
+        git(peer, 'add', 'src/client.py', 'src/prior.py')
         git(peer, 'commit', '-m', 'peer baseline')
+        (peer / 'src/prior.py').write_text('modified before capture\n', encoding='utf-8')
         (peer / 'existing-cache.tmp').write_text('preexisting unselected cache', encoding='utf-8')
         (peer / 'src/recovered.py').write_text('recovered candidate', encoding='utf-8')
-        initial = self.capture(files=['src/editor.py', 'mobile/src/client.py', 'mobile/src/recovered.py'],
-                               peers={'mobile': str(peer)})
+        (self.root / 'existing-cache.tmp').write_text('preexisting unselected cache', encoding='utf-8')
+        (self.root / 'z-staged.py').write_text('preexisting untracked candidate', encoding='utf-8')
+        excludes = peer / '.git/info/exclude'
+        with excludes.open('a', encoding='utf-8') as ignore_file:
+            ignore_file.write('\nignored-local.tmp\nplanned-local.tmp\nmade-visible.tmp\n')
+        (peer / 'planned-local.tmp').write_text('planned ignored source', encoding='utf-8')
+        (peer / 'made-visible.tmp').write_text('existing ignored file', encoding='utf-8')
+        initial = self.capture(files=['src/editor.py', 'mobile/src/client.py', 'mobile/src/recovered.py',
+                                      'mobile/planned-local.tmp'], peers={'mobile': str(peer)})
+        self.assertIn('existing-cache.tmp', initial['baseline_untracked'])
+        self.assertIn('existing-cache.tmp', initial['baseline_peer_untracked']['mobile'])
+        self.assertIn('z-staged.py', initial['baseline_untracked'])
         packet = wf.start(initial, 'actual-return', 'coordinator', 'Inspect every actual consumer',
                           initial['files'], ['inspect all actual impacts'], ['title', 'tags', 'visibility'])
         self.change()
         git(self.root, 'add', 'src/editor.py')
         git(self.root, 'commit', '-m', 'normal source change')
         (peer / 'src/client.py').write_text('new\n', encoding='utf-8')
+        (self.root / 'existing-cache.tmp').write_text('changed outside the plan', encoding='utf-8')
+        (peer / 'existing-cache.tmp').write_text('changed outside the plan', encoding='utf-8')
+        (peer / 'ignored-local.tmp').write_text('ignored by Git', encoding='utf-8')
+        (peer / 'planned-local.tmp').write_text('changed planned source', encoding='utf-8')
+        excludes.write_text(excludes.read_text(encoding='utf-8').replace('made-visible.tmp\n', ''),
+                            encoding='utf-8')
+        git(self.root, 'add', 'z-staged.py')
         (self.root / 'src/新 reader.py').write_text('unplanned\n', encoding='utf-8')
         after = self.return_capture(packet)
-        expected = ['mobile/src/client.py', 'mobile/src/recovered.py', 'src/editor.py', 'src/新 reader.py']
+        expected = ['mobile/made-visible.tmp', 'mobile/planned-local.tmp', 'mobile/src/client.py', 'mobile/src/prior.py',
+                    'mobile/src/recovered.py', 'src/editor.py', 'src/新 reader.py', 'z-staged.py']
         self.assertEqual(after['files'], expected)
         self.assertEqual([row['file'] for row in after['native_report']['impact']], expected)
         self.assertNotEqual(after['base']['head'], packet['base_sha'])
@@ -862,7 +882,8 @@ class WorkflowTests(unittest.TestCase):
         result = wf.finish(packet, after, self.review())
         self.assertEqual(result['actual_files'], expected)
         self.assertFalse(result['structural_reconciliation'])
-        self.assertTrue(any('unplanned files: src/新 reader.py' in x for x in result['issues']))
+        self.assertIn('unplanned files: mobile/made-visible.tmp, mobile/src/prior.py, src/新 reader.py, z-staged.py',
+                      result['issues'])
 
     def test_peer_alias_is_the_return_key_prefix_and_a_different_native_prefix_stays_unrouted(self):
         # The native router names a peer's files by its own prefix. The helper's only
@@ -920,6 +941,61 @@ class WorkflowTests(unittest.TestCase):
         after = self.return_capture(packet)
         self.assertEqual(after['files'], ['src/editor.py'])
         self.assertIsNone(after['planned_source_hashes']['src/editor.py'])
+
+    def test_capture_return_keeps_both_paths_of_root_and_peer_renames(self):
+        peer = self.home / 'mobile-return'
+        peer.mkdir()
+        old_root, new_root = 'src/legacy view.py', 'src/新 view.py'
+        old_peer, new_peer = 'old.py', 'new.py'
+        owners = {old_root: 'feature.md', new_root: 'secondary.md', 'mobile/' + old_peer: 'consumer.md'}
+        router = NATIVE.replace(
+            "'pages':pages,'unregistered':False",
+            "'pages':[page for page in pages if page['path'] == owners.get(x)],'unregistered':x not in owners",
+        )
+        (self.root / 'native.py').write_text(f'owners = {owners!r}\n' + router, encoding='utf-8')
+        git(self.root, 'add', '--', 'native.py')
+        git(peer, 'init')
+        git(peer, 'config', 'user.name', 'Fixture')
+        git(peer, 'config', 'user.email', 'fixture@example.invalid')
+        original = ''.join(f'synthetic owner input {line}\n' for line in range(10))
+        for checkout, path in ((self.root, old_root), (peer, old_peer)):
+            (checkout / path).write_text(original, encoding='utf-8')
+            git(checkout, 'add', '--', path)
+            git(checkout, 'commit', '-m', 'Prepare the source move')
+        git(self.root, 'config', 'diff.renames', 'true')
+        git(peer, 'config', 'diff.renames', 'copies')
+
+        initial = self.capture(files=[new_root, 'mobile/' + new_peer], peers={'mobile': str(peer)})
+        packet = wf.start(initial, 'rename-return', 'coordinator', 'Review moved files',
+                          initial['files'], ['check original and destination owners'], ['title'])
+        git(self.root, 'mv', '--', old_root, new_root)
+        git(peer, 'mv', '--', old_peer, new_peer)
+        (peer / new_peer).write_text(original + 'one edit during the move\n', encoding='utf-8')
+        git(peer, 'add', '--', new_peer)
+        self.assertRegex(git(peer, 'diff', '--cached', '--name-status'), r'^R\d+\s+old\.py\s+new\.py$')
+        git(peer, 'commit', '-m', 'Move the peer source')
+
+        after = self.return_capture(packet)
+        expected = sorted([old_root, new_root, 'mobile/' + old_peer, 'mobile/' + new_peer])
+        self.assertEqual(after['files'], expected)
+        impact = {row['file']: [page['path'] for page in row['pages']]
+                  for row in after['native_report']['impact']}
+        self.assertEqual(impact, {name: [owners[name]] if name in owners else [] for name in expected})
+        template = wf.review_template(packet, after)
+        self.assertEqual(set(template['pages']), set(owners.values()))
+        self.assertEqual(list(template['unregistered']), ['mobile/' + new_peer])
+        self.assertIsNone(after['planned_source_hashes'][old_root])
+        self.assertIsNone(after['planned_source_hashes']['mobile/' + old_peer])
+        self.assertIsNotNone(after['planned_source_hashes'][new_root])
+        self.assertIsNotNone(after['planned_source_hashes']['mobile/' + new_peer])
+        result = wf.finish(packet, after, self.review())
+        self.assertEqual(result['actual_files'], expected)
+        self.assertIn('unplanned files: mobile/old.py, src/legacy view.py', result['issues'])
+
+        for checkout, old, new in ((self.root, old_root, new_root), (peer, old_peer, new_peer)):
+            git(checkout, 'mv', '--', new, old)
+        (peer / old_peer).write_text(original, encoding='utf-8')
+        self.assertEqual(self.return_capture(packet)['files'], [])
 
     def test_capture_return_requires_review_of_changed_runtime_but_allows_normal_wiki_edits(self):
         packet = self.packet()

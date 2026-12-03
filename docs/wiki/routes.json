@@ -957,6 +957,13 @@
           "symbol": "repository_changes"
         },
         {
+          "id": "diff-paths",
+          "role": "implementation",
+          "path": "project-wiki/scripts/workflow.py",
+          "reason": "Collects net changed paths from Git for root and peer checkouts",
+          "symbol": "changed_files"
+        },
+        {
           "id": "finish",
           "role": "consumer",
           "path": "project-wiki/scripts/workflow.py",
@@ -996,10 +1003,11 @@
       "rules": [
         {
           "id": "no-allowlist-filter",
-          "statement": "The recapture covers every actual diff file across root and peers; it never intersects with allowed_files.",
+          "statement": "Recapture includes each checkout's net Git diff against its captured base commit, including prior tracked edits, and Git-visible untracked paths absent from the baseline list. It also includes selected sources whose hash changed or whose bytes were captured while untracked, even if those bytes are unchanged. Finish checks allowed_files separately.",
           "source_ids": [
             "recapture",
-            "collector"
+            "collector",
+            "diff-paths"
           ],
           "tests": [
             "tests/test_workflow.py"
