@@ -24,7 +24,7 @@ and a release notification path cover DSH first.
 - [Context7 installation](https://context7.com/docs/installation)
 - [Superpowers installation](https://github.com/obra/superpowers#installation)
 - [Claude Code update behavior](https://code.claude.com/docs/en/plugins/install#keep-plugins-updated)
-- [Codex marketplace operations](https://developers.openai.com/plugins/build/plugins#add-a-marketplace-from-the-cli)
+- [Codex marketplace operations](https://learn.chatgpt.com/docs/developer-commands#codex-plugin-marketplace)
 - [DSH plugin packaging](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/publish.md)
 - [PR #5](https://github.com/sairaisaika/projectWikiSkill/pull/5)
 
@@ -236,7 +236,71 @@ The fixture Wiki files were byte-identical at the end.
 | Codex CLI 0.160.0 | Native Git marketplace A → B → A verified. With beta B removed, stable A was selected and independently verified. | Fresh app-server `skills/list` resolved the selected Skill path after each native operation. The bundled CLI found the expected page. Authenticated model invocation is unverified. | Three fresh app-server observations after the B push still selected A. Explicit marketplace upgrade selected B. |
 | Standalone Skill/CLI for DSH | Independent payload verified through A → B → A. | Bundled CLI found the expected page each time. DSH host registration, loading and model invocation are unverified. | Release notification requires a published release and a user subscription. |
 
-Native host lifecycle tests on macOS and Ubuntu are unverified. The CI matrix
-covers repository tests and fixture checks on all three operating systems.
-The default package omits hooks. Hook trust and use statistics are outside
-this install acceptance.
+## Codex lifecycle on Windows, macOS and Ubuntu
+
+The same synthetic Git catalog supplied A (`0.2.39`, source `0ea3953`)
+and B (`0.2.40`, test-only source `eea7c10`) to a disposable Codex profile
+on each OS. Git's URL rewrite mapped the fixture URL to a local repository.
+After Git resolved the B commit, a running app-server and three
+fresh app-server starts still selected A. Each observation used
+`skills/list` to resolve the namespaced Skill. The observation window
+ended at approximately 12 seconds, immediately before the first refresh
+request. The fixture archive SHA-256 was
+`012645eb0ad6d045979334ccc39419e282975c113f56621952ee1a438242dded`.
+Each process used a disposable `CODEX_HOME` and file-only credential storage.
+The test profiles contained no `auth.json` at the end of the trials.
+
+| OS | Codex CLI | Explicit selection | Result from the selected Skill path |
+|---|---|---|---|
+| Windows | 0.160.0 | A → B → A | Receipts matched. Bundled CLI resolved the expected `public-api` owner. |
+| macOS | 0.154.0 | A → B → A | Receipts matched. Bundled CLI resolved the expected `public-api` owner. |
+| Ubuntu | 0.164.0 | A → B → A | Receipts matched. Bundled CLI resolved the expected `public-api` owner. |
+
+In all three profiles, `codex plugin marketplace upgrade pws-stable`
+selected B. In the synthetic publisher repository the test restored and
+committed A with `git restore --source=<A-catalog-commit> --staged --worktree -- .`
+and checked the resulting tree before running the same native command again.
+The matching A tree was `1c17a28cedd98a921c7b33840cfa6ab43539211f`.
+The B tree was `7147032612106f0e4a008f5122a27808501804c2`.
+Windows recorded catalog commits `001bb22 → 9591fca → b39b9fa`.
+macOS and Ubuntu recorded `0df9c48 → 49b4f15 → aabb38e`.
+These are synthetic commits. For user rollback, select the verified prior
+catalog snapshot or independently verified offline package described above.
+All 21 fixture file hashes matched before and after.
+
+The native cache, app-server discovery and direct execution of the bundled
+CLI supply partial R4 evidence. Authenticated model use and desktop
+background refresh still have separate acceptance. In these profiles the
+`plugin list` source path points to the marketplace snapshot. For
+verification, use the package containing the Skill path
+returned by a fresh app-server. Run the read-only verifier from the
+reviewed PWS source and compare the exact source commit in its response.
+
+```sh
+python scripts/pws_sync.py --check --target "<package-containing-Skill>" --candidate "<release-receipt.json>" --trusted-receipt-sha256 "<digest>"
+```
+
+The tested release receipt pins were
+`e030d943495a6f60d618b8cb040623f7990c8631d31df78fbf545a84c526cddc`
+for A and
+`9e5bb6f17faeb4c787383b8fb461a280c233ad07c6943cfa95e616a10e929069`
+for B.
+[Codex App Server skill discovery](https://learn.chatgpt.com/docs/app-server)
+
+The same three profiles also installed stable A and beta B simultaneously
+as a test. Each cache independently verified its pinned receipt.
+In every profile, app-server listed two Skills with the same invocation
+name, `project-wiki:project-wiki`, pointing inside the disposable profile.
+The count covers those namespaced paths. Use one active PWS channel per
+Codex profile. To return to stable when both are active, verify the stable
+cache with its receipt, run `codex plugin remove project-wiki@pws-beta`,
+then run `codex plugin marketplace remove pws-beta` and verify the stable
+Skill from a fresh process. All three tests
+rediscovered stable A with its matching receipt and expected owner.
+Model selection when both entries are present remains unverified.
+
+The macOS and Ubuntu cases in this section cover Codex. Their other host
+combinations have separate acceptance. The CI matrix covers repository
+tests and fixture checks on all three operating systems. The default
+package omits hooks. Hook trust and use statistics are separate from this
+install acceptance.
