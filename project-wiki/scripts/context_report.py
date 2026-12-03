@@ -8,7 +8,7 @@ from datetime import date, timedelta
 from html import escape
 import json
 import math
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import sys
 
@@ -40,6 +40,11 @@ REASON_LABELS = {
 }
 MAINTENANCE = ('wiki_new', 'wiki_revised', 'generated_index', 'wiki_stale', 'pr_rounds')
 CAP = 1_048_576
+CAPTURE_STATES = {
+    'current for declared inputs; runtime and reading unverified': (True, '导出时有效'),
+    'historical projection; current inputs changed or unavailable': (False, '历史快照 · 当前输入已变更或不可用'),
+    'saved snapshot only; current inputs not checked': (False, '保存快照 · 未检查当前输入'),
+}
 
 
 def count(value):
@@ -56,6 +61,42 @@ def read_input(path):
     if len(data) > CAP:
         raise ValueError('Input exceeds 1 MiB')
     return json.loads(data)
+
+
+def capture_path(value):
+    if not isinstance(value, str):
+        raise ValueError('Expected a relative capture path')
+    path = PurePosixPath(value)
+    if not value or path.is_absolute() or '..' in path.parts or '\\' in value or ':' in value or path.as_posix() != value:
+        raise ValueError('Expected a normalized relative capture path')
+    return value
+
+
+def capture_summary(view):
+    """Project the explicitly supplied show summary without its private fields."""
+    if not isinstance(view, dict):
+        raise ValueError('Expected a capture summary object')
+    revision = view.get('source_revision')
+    state = view.get('freshness')
+    checked = view.get('current_inputs_checked')
+    exit_code = view.get('native_exit_code')
+    files = view.get('files')
+    if (not isinstance(revision, str) or not re.fullmatch(r'[0-9a-f]{40}|[0-9a-f]{64}', revision) or
+            not isinstance(state, str) or state not in CAPTURE_STATES or checked is not CAPTURE_STATES[state][0] or
+            type(exit_code) is not int or not isinstance(files, list) or not isinstance(view.get('path_bases'), dict)):
+        raise ValueError('Invalid capture summary or freshness state')
+    rows = []
+    for row in files:
+        if (not isinstance(row, dict) or not isinstance(row.get('pages'), list) or
+                type(row.get('unregistered')) is not bool or (not row['pages'] and not row['unregistered'])):
+            raise ValueError('Invalid captured file owner record')
+        rows.append({'file': capture_path(row.get('file')),
+                     'pages': [capture_path(page) for page in row['pages']],
+                     'unregistered': row['unregistered']})
+    if len({row['file'] for row in rows}) != len(rows):
+        raise ValueError('Duplicate captured files')
+    return {'source_revision': revision, 'freshness': state, 'current_inputs_checked': checked,
+            'native_exit_code': exit_code, 'wiki_root': capture_path(view['path_bases'].get('wiki_root')), 'files': rows}
 
 
 def validate_run(record):
@@ -262,12 +303,32 @@ def overview_cards(run):
         f'<article><h4>{title}</h4><p>{escape(value)}</p></article>' for title, value in cards) + '</div>'
 
 
+def render_capture(capture):
+    state = CAPTURE_STATES[capture['freshness']][1]
+    rows = []
+    for row in capture['files']:
+        pages = ''.join(f'<li><code>{escape(page)}</code></li>' for page in row['pages'])
+        status = '<p>文件未登记</p>' if row['unregistered'] else ''
+        rows.append(f'<tr><th scope="row"><code>{escape(row["file"])}</code></th>'
+                    f'<td>{status}' + (f'<ul>{pages}</ul>' if pages else '') + '</td></tr>')
+    scope = ('<div class="table"><table><thead><tr><th scope="col">文件</th>'
+             '<th scope="col">声明的 Wiki owner</th></tr></thead><tbody>' + ''.join(rows) +
+             '</tbody></table></div>') if rows else '<p>未选择文件 · 文件归属未查</p>'
+    return (f'<section id="capture"><h2>保存的项目上下文</h2><p><strong>{state}</strong></p>'
+            f'<p>来源提交 <code>{escape(capture["source_revision"])}</code> · '
+            f'原生路由退出码 {capture["native_exit_code"]}</p>'
+            f'<p>Wiki 路径相对 <code>{escape(capture["wiki_root"])}</code>。'
+            '此页保留 CLI 导出时的状态，重新打开时不会检查当前输入。</p>' + scope + '</section>')
+
+
 def render(summary):
     pieces = ['<p>仅显示显式导入的本地记录。未测表示没有可核验的数值，0 表示已观察到零次。</p>']
+    if 'capture' in summary:
+        pieces.append(render_capture(summary['capture']))
     if summary['runs']:
         pieces.append('<section id="overview"><h2>各范围概览</h2>' + ''.join(
             overview_cards(run) for run in sorted(summary['runs'], key=run_title)) + '</section>')
-    else:
+    elif 'capture' not in summary:
         pieces.append('<section><h2>暂无试跑或日常观察</h2><p>导入本地聚合记录后查看使用、对照和待修问题。</p></section>')
     for run in summary['runs']:
         pieces.append(f'<section><h2>{escape(run_title(run))}</h2><p>{run["samples"]} 条样本记录</p>')
@@ -365,6 +426,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--records', type=Path, action='append', default=[])
     parser.add_argument('--eval-result', type=Path)
+    parser.add_argument('--capture-summary', type=Path, help='JSON from workflow.py show --view summary --format json')
     parser.add_argument('--root', type=Path, default=Path.cwd(), help='Project root; report must be outside it')
     parser.add_argument('--output', type=Path, required=True, help='New report directory outside worktrees')
     args = parser.parse_args(argv)
@@ -375,6 +437,8 @@ def main(argv=None):
             raise ValueError('Report output must be outside Git worktrees and the project root')
         result = summarize([read_input(path) for path in args.records],
                            read_input(args.eval_result) if args.eval_result else None)
+        if args.capture_summary is not None:
+            result['capture'] = capture_summary(read_input(args.capture_summary))
         page = render(result)
         output.mkdir()
         (output / 'summary.json').write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')

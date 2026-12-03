@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add an optional saved capture summary to the offline observer. It keeps every declared owner and labels the CLI's recorded freshness for detached review.
+
 - Move the saved capture's revision and freshness to the top of the bounded summary so maintainers can assess the owner list and its currentness together.
 
 - Add opt-in rule/section evidence review receipts that survive rebuilds, with current and immutable locators and an explicit `check --reviews` gate. See [pilot evidence](evals/reports/2026-11-22-section-review.md) and [the field contract](project-wiki/references/route-contract.md#opt-in-section-evidence-review).

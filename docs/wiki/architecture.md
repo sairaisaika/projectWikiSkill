@@ -148,6 +148,21 @@ Claude Code and Codex discover the same Skill entry; dsh can call the same CLI.
 Native `prepare` still requires explicit authorization. See the
 [paired context trial](../../evals/reports/project-context-20261129.md).
 
+#### Offline capture review
+
+For a detached handoff, save stdout from
+`workflow.py show --capture CAPTURE --view summary --format json` to a local
+JSON file. Pass that file to the existing `context_report.py --capture-summary SUMMARY --output NEW`
+command. It adds the saved scope to the local observer. The HTML file can be
+opened on its own. The optional `--records` imports keep their separate scopes.
+
+The report copies the recorded revision, freshness, native exit status,
+relative Wiki base, and every file-to-owner record. It omits machine roots,
+page bodies and raw native payloads. A current result refers to the CLI export.
+A historical result and an unchecked `--snapshot-only` export have their own
+labels. The browser performs no check against the original checkout. Relative
+file and page names still belong to the capture's own project and audience.
+
 ## workflow-capture
 
 `workflow.py capture` turns one native task-context report into a `native-wiki-capture`.

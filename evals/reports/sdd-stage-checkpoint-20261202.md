@@ -207,3 +207,22 @@ cursor from the old layout requires restarting the summary.
 This is a technical replay of real handoff shapes. The temporary HTML provides
 no independent reviewer or repeated browser workflow evidence. Keep the viewer
 and server at proposed. The demonstrated issue belongs to the existing CLI.
+
+## OBS-1 detached handoff pilot
+
+The optional observer can now render a capture summary explicitly exported
+by the existing `show` command. The review task is to recover declared owners
+and decide whether the saved evidence is usable when the reviewer only has
+the exported HTML. The CLI remains the source of captured scope and status.
+
+| Specification | Observed acceptance |
+| --- | --- |
+| OBS-1A scope | The detached Chromium runs showed every owner for the 21-owner and 12-owner synthetic handoff shapes. CLI JSON provided the comparison. Tests distinguish an unregistered file from a run with no file selection. |
+| OBS-1B status | Current at CLI export, historical after a term declaration changed, and unchecked snapshot rendered separately. Each page opened from a new directory containing only its HTML. The saved captures retained their byte hashes. |
+| OBS-1C privacy | Tests exercised a path containing markup, rejected relative traversal and mismatched freshness, and kept machine roots and raw page bodies out of both outputs. |
+| OBS-1D compatibility | The page combining a capture with the saved Claude records retained the two observation scopes, 18 first attempts and the separate retry. The aggregate-only regression suite also passed. |
+
+These browser checks used synthetic handoffs and the existing local
+observation records. Independent acceptance on a recurring review task remains
+open for the optional viewer. The server still needs a repeated workflow that
+static export cannot support.
