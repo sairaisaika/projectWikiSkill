@@ -280,6 +280,11 @@ correctly distinguished a matching recorded target from the live head.
 The capture files retained their hashes. The packaged observer also imported
 the #15 summary and reported the exact two distinct SHAs.
 
+The final code at `ca5f482` passed 592 Windows repository tests with six
+platform-dependent skips. All 19 fixture tests, 28 routing tasks, Wiki checks
+and the package/source identity checks passed. The local main integration
+tree matched the candidate. This branch has local integration evidence.
+
 The optional offline review is ready for maintainer review. The tests do not
 establish recurring production adoption or a timing gain. Both handoffs
 worked as static files, and no live refresh or shared state was required.
