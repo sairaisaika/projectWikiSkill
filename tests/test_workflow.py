@@ -791,19 +791,24 @@ class WorkflowTests(unittest.TestCase):
         peer = self.home / 'mobile-return'
         (peer / 'src').mkdir(parents=True)
         (peer / 'src/client.py').write_text('old\n', encoding='utf-8')
+        (peer / 'src/prior.py').write_text('committed\n', encoding='utf-8')
         git(peer, 'init')
         git(peer, 'config', 'user.name', 'Fixture')
         git(peer, 'config', 'user.email', 'fixture@example.invalid')
-        git(peer, 'add', 'src/client.py')
+        git(peer, 'add', 'src/client.py', 'src/prior.py')
         git(peer, 'commit', '-m', 'peer baseline')
+        (peer / 'src/prior.py').write_text('modified before capture\n', encoding='utf-8')
         (peer / 'existing-cache.tmp').write_text('preexisting unselected cache', encoding='utf-8')
         (peer / 'src/recovered.py').write_text('recovered candidate', encoding='utf-8')
         (self.root / 'existing-cache.tmp').write_text('preexisting unselected cache', encoding='utf-8')
         (self.root / 'z-staged.py').write_text('preexisting untracked candidate', encoding='utf-8')
-        with (peer / '.git/info/exclude').open('a', encoding='utf-8') as excludes:
-            excludes.write('\nignored-local.tmp\n')
-        initial = self.capture(files=['src/editor.py', 'mobile/src/client.py', 'mobile/src/recovered.py'],
-                               peers={'mobile': str(peer)})
+        excludes = peer / '.git/info/exclude'
+        with excludes.open('a', encoding='utf-8') as ignore_file:
+            ignore_file.write('\nignored-local.tmp\nplanned-local.tmp\nmade-visible.tmp\n')
+        (peer / 'planned-local.tmp').write_text('planned ignored source', encoding='utf-8')
+        (peer / 'made-visible.tmp').write_text('existing ignored file', encoding='utf-8')
+        initial = self.capture(files=['src/editor.py', 'mobile/src/client.py', 'mobile/src/recovered.py',
+                                      'mobile/planned-local.tmp'], peers={'mobile': str(peer)})
         self.assertIn('existing-cache.tmp', initial['baseline_untracked'])
         self.assertIn('existing-cache.tmp', initial['baseline_peer_untracked']['mobile'])
         self.assertIn('z-staged.py', initial['baseline_untracked'])
@@ -816,11 +821,14 @@ class WorkflowTests(unittest.TestCase):
         (self.root / 'existing-cache.tmp').write_text('changed outside the plan', encoding='utf-8')
         (peer / 'existing-cache.tmp').write_text('changed outside the plan', encoding='utf-8')
         (peer / 'ignored-local.tmp').write_text('ignored by Git', encoding='utf-8')
+        (peer / 'planned-local.tmp').write_text('changed planned source', encoding='utf-8')
+        excludes.write_text(excludes.read_text(encoding='utf-8').replace('made-visible.tmp\n', ''),
+                            encoding='utf-8')
         git(self.root, 'add', 'z-staged.py')
         (self.root / 'src/新 reader.py').write_text('unplanned\n', encoding='utf-8')
         after = self.return_capture(packet)
-        expected = ['mobile/src/client.py', 'mobile/src/recovered.py', 'src/editor.py', 'src/新 reader.py',
-                    'z-staged.py']
+        expected = ['mobile/made-visible.tmp', 'mobile/planned-local.tmp', 'mobile/src/client.py', 'mobile/src/prior.py',
+                    'mobile/src/recovered.py', 'src/editor.py', 'src/新 reader.py', 'z-staged.py']
         self.assertEqual(after['files'], expected)
         self.assertEqual([row['file'] for row in after['native_report']['impact']], expected)
         self.assertNotEqual(after['base']['head'], packet['base_sha'])
@@ -828,7 +836,8 @@ class WorkflowTests(unittest.TestCase):
         result = wf.finish(packet, after, self.review())
         self.assertEqual(result['actual_files'], expected)
         self.assertFalse(result['structural_reconciliation'])
-        self.assertTrue(any('unplanned files: src/新 reader.py' in x for x in result['issues']))
+        self.assertIn('unplanned files: mobile/made-visible.tmp, mobile/src/prior.py, src/新 reader.py, z-staged.py',
+                      result['issues'])
 
     def test_peer_alias_is_the_return_key_prefix_and_a_different_native_prefix_stays_unrouted(self):
         # The native router names a peer's files by its own prefix. The helper's only

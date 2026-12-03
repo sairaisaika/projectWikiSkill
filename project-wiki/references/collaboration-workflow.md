@@ -518,13 +518,16 @@ variants belong to its native feature page and task, not to generic hardcoded ru
 
 ## Reconcile the actual return
 
-Once the worker has stopped, collect net Git changes since each captured base
-and newly untracked paths visible to Git across the root and selected peers.
-Include paths with changed hashes from the capture selection and paths with
-source bytes captured while untracked. Pre-existing untracked files
-outside that selection stay outside the scope while they remain untracked.
-Git-ignored untracked files outside the selection also stay outside the scope.
-For a move, include the removed path and the new path.
+Once the worker has stopped, compare each checkout's working tree with the
+captured Git base commit. Tracked edits already present at capture are in scope,
+and reverted net changes drop out of this comparison. Include untracked paths
+visible to Git that were absent from that checkout's baseline untracked list.
+This can include an existing file that became visible after an ignore change.
+
+For selected sources, also include hash changes and paths with source bytes
+captured while untracked, even if those bytes stay unchanged. Pre-existing
+untracked paths outside that selection stay out of scope while untracked.
+A move retains the old and new paths when both meet these criteria.
 
 Query the native router again with the full resulting scope, including new
 tests, docs and consumers. The router reports owners or an unregistered result

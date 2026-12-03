@@ -209,7 +209,7 @@ reading views are described above, with legacy packet views retained below.
 
 - **CLI**: `capture-return --packet PATH --native-argv JSON --output NEW [--allow-native-execution]`. Without the flag it refuses to run.
 - **Behavior**. `--native-argv` must equal the saved `native_argv`, and saved runtime inputs, source comparison and artifacts must be unchanged. It uses the same `repository_changes` scope as `finish`, re-runs `capture` for those paths, and rejects any source, peer or head movement during the run. The result is a `native-wiki-capture` with an added `return_scope`.
-- **Scope**. Across the root and selected peers, include net Git changes since each captured base, both paths of a move, and newly untracked files visible to Git. For files selected at capture, also include hash changes and paths with source bytes captured while untracked. Pre-existing untracked files outside that selection stay outside the scope while they remain untracked. Git-ignored untracked files outside the selection also stay outside the scope.
+- **Scope**. Compare the root and each selected peer with their captured Git base commits. Existing tracked edits appear even if they predate capture. Include visible untracked paths absent from the respective baseline lists. For files selected at capture, also include hash changes and paths with source bytes captured while untracked, even if those bytes stay unchanged. A move retains the old and new paths when both meet these criteria.
 - **Never**: filters the list by `allowed_files` or the planned files, retries, or replaces `finish`.
 
 ## finish-reconciliation
