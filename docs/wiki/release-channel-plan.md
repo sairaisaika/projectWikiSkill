@@ -36,6 +36,11 @@ The proposed names are `pws-stable` and `pws-beta`. Both host projections inside
 plugin directory. Its content is pinned by the catalog Git commit. The channel name is catalog metadata. Beta promotion
 points stable at the already verified beta source and payload digest. The
 same version always identifies the same source and payload, across channels.
+Keep the canonical plugin version and the development marketplace entry in
+agreement before building a candidate. The packaging route links both
+source declarations and the builder's alignment check. A version edit
+invalidates the old Wiki index. Use the owning route to review the change,
+rebuild the index, then build and verify the exact source receipt.
 Fixture checks can compare individually supplied receipts. The promotion
 planner reads the complete history reachable from both reviewed catalog
 heads. Stable can skip beta versions that were never approved for promotion.
