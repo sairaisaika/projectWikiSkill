@@ -1,9 +1,13 @@
 # Validation scope
 
+- [Section evidence review pilot](2026-11-22-section-review.md): explicit Git receipts, rebuild persistence and false-positive controls on the public offline fixture.
+
 These reports describe measured runs, not expected scores to copy into a new project.
 
 | Artifact | What it establishes | Limits |
 |---|---|---|
+| [PWS stage checkpoint](sdd-stage-checkpoint-20261202.md) | Audits the distribution, rule review and context drafts, and records the rule review handoff to the context CLI | Windows source and package checks. Combined native adoption remains unverified |
+| [Project context entry](project-context-20261129.md) | Owner selection, synthetic multi-owner controls, and local reporting for the Windows Claude Desktop trial | One host and synthetic tasks. Codex was unscorable. Efficiency remains unverified |
 | [Admission layers and sender-asserted fields](trust-and-admission-20261127.md) | One real feature task where three wiki statements held at one layer only: a page guard and a capacity cap refused an authorized actor, and a self-reported role reached a saved record | One task, one project; no blind-agent trial; documentation change only |
 | [Release gate and check-only comparison](release-sync-20261121.md) | Synthetic release state machine, real temporary Git input comparisons and offline package/CLI checks | Publication disabled; no real release/tag, installed host or automatic update |
 | [Design versus development](design-development-separation-20261121.md) | Separate homes/retention for design records and development resources inside the existing File placement owner; red/green test and directed queries | Curated aliases and author self-test; no blind reader, downstream adoption or migration of this repository's own plan files |

@@ -1,6 +1,6 @@
 # Architecture
 
-> Reviewed: 2026-11-17; saved current-section view in task-views only. 2026-11-16: narrow packet text, capture record text, qualified history boundaries and text_page line-boundary parts in task-views/bounded continuation only; other sections retain their earlier review scope.
+> Reviewed: 2026-11-22 for opt-in section reviews in wiki-helper; 2026-11-17; saved current-section view in task-views only. 2026-11-16: narrow packet text, capture record text, qualified history boundaries and text_page line-boundary parts in task-views/bounded continuation only; other sections retain their earlier review scope.
 
 These are module contracts read from code. All scripts use only the standard library.
 The CLIs primarily print JSON; `wiki.py list`, non-JSON queries and the new
@@ -14,11 +14,13 @@ summaries). Rationale and dated evidence live in
 
 `project-wiki/scripts/wiki.py` validates and navigates a project's route manifest.
 
-- **CLI**: `query|task|list|audit|build|check|evaluate|find|status|eval`. Missing this helper’s manifest returns actionable adoption guidance and exit 2, without invoking a native router or creating a manifest. A malformed existing manifest still fails. Every command takes `--root PATH` (default: cwd). `query QUESTION [--limit {1..5}] [--json]` (limit defaults to 2). `task [TASK_ID]`. `evaluate --tasks PATH`.
-- **Terminal CLI (v0)**: optional `find QUESTION [--json]` returns route owner and evidence only when the audit and on-disk index are current and a unique candidate resolves. `status` reports that source-only gate, not Git provenance, installation or runtime state. `eval --tasks PATH [--ledger PATH.jsonl]` separates deterministic fixture reachability from supplied cold discovery and explicit use. The optional `required_routes` case field names exactly two required top-two routes; legacy `expected_routes` remains alternatives. Vetted synthetic/public ledger inputs are strictly bounded and rejected whole on defects without echoing path or values. Probe validation requires a routing-agreeing cold discovery and both negative controls; it is not semantic proof. Time savings are not measured in v0. No telemetry, hooks, capture or network are involved.
+- **CLI**: `query|task|list|audit|build|check|evaluate|find|status|eval|review|context`. Missing this helper’s manifest returns actionable adoption guidance and exit 2, without invoking a native router or creating a manifest. A malformed existing manifest still fails. Every command takes `--root PATH` (default: cwd). `query QUESTION [--limit {1..5}] [--json]` (limit defaults to 2). `task [TASK_ID]`. `evaluate --tasks PATH`.
+- **Terminal CLI (v0)**: optional `find QUESTION [--json]` returns route owner and evidence only when the audit and on-disk index are current and a unique candidate resolves. `status` reports that source-only gate by default; opted-in rule reviews additionally check their retained Git evidence, never installation or runtime state. `eval --tasks PATH [--ledger PATH.jsonl]` separates deterministic fixture reachability from supplied cold discovery and explicit use. The optional `required_routes` case field names exactly two required top-two routes; legacy `expected_routes` remains alternatives. Vetted synthetic/public ledger inputs are strictly bounded and rejected whole on defects without echoing path or values. Probe validation requires a routing-agreeing cold discovery and both negative controls; it is not semantic proof. Time savings are not measured in v0. No telemetry, hooks, capture or network are involved.
 - **Inputs**: `<root>/docs/wiki/routes.json` (`schema_version` 1 or 2; see [route-contract.md](../../project-wiki/references/route-contract.md)) and the source files and Markdown anchors it references.
 - **Outputs**: `build` writes `docs/wiki/route-index.json` and `route-index.md`. `build` and `check` print the audit report and exit 1 when the audit is not ready (nothing is written). Otherwise `check` reports `snapshot_stale` and exits 1 when the index is stale. `audit` exits 1 when not ready. `query` exits 1 when a hit carries a warning. `evaluate` exits 1 below its thresholds.
-- **Never**: executes recorded commands or project code, or writes any file except through `build`.
+- **Section review (opt-in)**: existing rule `review.section` selects its authored section; `source_ids` and `tests` select evidence. `review ROUTE RULE --revision FULL_COMMIT [--repository-url URL]` records only a baseline receipt in routes.json after checking selected committed bytes/bindings. `find` and `status` expose `needs_review`; `check --reviews` fails until an explicit current review is recorded. `build` cannot clear the baseline. Current locators and immutable Git evidence remain distinct. See the [canonical field and command contract](../../project-wiki/references/route-contract.md#opt-in-section-evidence-review).
+- **Review recovery** uses `navigation_gate` to show whether an opted-in route can navigate and `section_reviews.rules[].diagnostics` to show why a rule needs review and how to recheck it. Follow both diagnostics when both are closed. Use the resolved current and immutable historical locators to recover missing evidence. The CLI reports semantic validation as unverified. See the [public PR replay](../../evals/reports/2026-11-22-section-review.md#public-maintenance-replay).
+- **Never**: executes recorded commands or project code. Only `build` writes generated indexes and explicit `review` updates rule receipts; opt-in review reads use fixed Git object/revision queries, not project-supplied commands.
 
 ## File-first preparation and state reading
 
@@ -119,6 +121,56 @@ check in an owned isolated checkout, not a concurrent-writer lease. No backgroun
 updater, new registry or task gate is introduced. Regression and adoption evidence:
 [reading-flow report](../../evals/reports/reading-flow-20261107.md).
 
+### Read-only project context
+
+`wiki.py context TASK` selects a unique leading route using the same ranking as
+`find`. `context --file PATH` can be repeated and reports every route that
+declares the exact path in its sources, Wiki references, tests, or diagrams.
+File overlaps are declared co-owners. Ranked task ties list all candidates
+without selecting an owner. A mixed registered/unregistered request exits 1
+and retains the known owners. Missing helper manifests retain the native
+adoption guidance and exit 2.
+
+The live projection requires a ready audit and current index. It supplies next
+pages, rule IDs linked to source IDs, resolved lines, and content hashes. Planned
+and proposed rules are labelled. For selected routes with opt-in review
+receipts, a pending review keeps the owner and current locations readable,
+omits the pending statement from the rule list, and exits 1. The early review
+marker names the affected rule. Its review details and `check --reviews` show
+the current and historical evidence separately. Rebuilding does not clear a
+pending review. Verify prose at the cited page and source.
+Text uses the existing 4,000-byte / 40-line continuation. Each part checks
+freshness and the rendered-content identity. The command reads live inputs and
+has no native execution, saved-packet or write path. Opted-in receipts can
+read local Git history through the existing review reader.
+
+Claude Code and Codex discover the same Skill entry; dsh can call the same CLI.
+Native `prepare` still requires explicit authorization. See the
+[paired context trial](../../evals/reports/project-context-20261129.md).
+
+#### Offline capture review
+
+For a detached handoff, save stdout from
+`workflow.py show --capture CAPTURE --view summary --format json` to a local
+JSON file. Pass that file to the existing `context_report.py --capture-summary SUMMARY --output NEW`
+command. It adds the saved scope to the local observer. The HTML file can be
+opened on its own. The optional `--records` imports keep their separate scopes.
+
+The report copies the recorded revision, freshness, native exit status,
+relative Wiki base, and every file-to-owner record. It omits machine roots,
+page bodies and raw native payloads. A current result refers to the CLI export.
+A historical result and an unchecked `--snapshot-only` export have their own
+labels. The browser performs no check against the original checkout. Relative
+file and page names still belong to the capture's own project and audience.
+
+For a file handed off by itself, record a target with
+`prepare --observed-revision LABEL=REV` and pass the same label to
+`context_report.py --review-target LABEL`. The page keeps the selected label
+and its Git-resolved SHA and compares it with the captured SHA. The report
+retains that caller-specified revision after renaming the HTML. Other revision
+observations and the original ref string stay in the capture. Verify the
+current PR head separately before making a merge decision.
+
 ## workflow-capture
 
 `workflow.py capture` turns one native task-context report into a `native-wiki-capture`.
@@ -139,6 +191,9 @@ updater, new registry or task gate is introduced. Regression and adoption eviden
 ## task-views
 
 For `--capture`, explicit `--view index` aliases the compact `summary` projection.
+The bounded summary leads with the captured revision and CLI freshness result,
+then the selected files and declared owners before broader candidates.
+Resume a summary started on an earlier text layout from its first part.
 Its bounded text continuation keeps the requested `index` view and snapshot mode;
 explicit JSON contains the same complete scope as summary. The legacy `--packet`
 index shape/default format and lifecycle delivery remain unchanged.
