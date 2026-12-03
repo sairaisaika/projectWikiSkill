@@ -175,6 +175,12 @@ review. Run the appropriate bound tests and verify behavior separately.
 | `review_history_unavailable` | Restore the recorded commit and its evidence objects locally, then rerun `check --reviews`. |
 | `review_not_recorded` or `review_receipt_invalid` | Inspect the committed inputs and record the chosen revision explicitly, or restore a verifiable receipt. Rebuild and rerun `check --reviews`. |
 
+For `context --file`, a stale refusal can show `INPUT FINGERPRINT DIFFERS`
+for an explicitly requested source file. Both snapshots must supply a
+consistent hash of the entire normalized source text, even when their
+selectors differ. A missing comparison leaves the source state unknown.
+Review the current source and index before using a Wiki rule or rebuilding.
+
 Fingerprint boundaries are deliberately explicit:
 
 - The exact ATX section (including its subsections) ends at the next same/higher
