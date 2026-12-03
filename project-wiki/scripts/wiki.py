@@ -2021,6 +2021,7 @@ def context_lines(root, manifest, question, files):
         lines.extend('NEXT READ: ' + section + f' [{row["id"]}]' for section in row.get('docs', []))
         if not row.get('docs'):
             lines.append(f'NEXT READ: declared source below; {row["id"]} has no registered Wiki page.')
+    # print_context joins these strings verbatim with one newline per entry.
     summary_end = sum(len(line) + 1 for line in lines) if files else None
     if files and chosen:
         requested_paths = set(requested)
