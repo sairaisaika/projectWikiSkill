@@ -26,6 +26,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    outputs:
+      release_receipt_sha256: ${{ steps.build.outputs.release_receipt_sha256 }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,8 +37,17 @@ jobs:
         with:
           python-version: '3.13'
       - name: Build push and PR distribution candidates
+        id: build
         run: |
           python -B scripts/release_channels.py build --commit "$GITHUB_SHA" --output "$RUNNER_TEMP/pws-candidates"
+          python -B - "$RUNNER_TEMP/pws-candidates/bundle/release-receipt.json" >> "$GITHUB_OUTPUT" <<'PY'
+          import hashlib
+          from pathlib import Path
+          import sys
+
+          receipt = Path(sys.argv[1]).read_bytes()
+          print("release_receipt_sha256=" + hashlib.sha256(receipt).hexdigest())
+          PY
           cat "$RUNNER_TEMP/pws-candidates/candidate-summary.md" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
@@ -45,13 +56,14 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
   release:
-    needs: check
+    needs: [check, channel-candidates]
     # Default OFF: a separate reviewed enable change must replace this false.
     # No runner or write token is provisioned for this job while disabled.
     if: >-
       false &&
       github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      github.repository_id == '1466210381' && needs.check.result == 'success'
+      github.repository_id == '1466210381' && needs.check.result == 'success' &&
+      needs.channel-candidates.result == 'success'
     runs-on: ubuntu-latest
     concurrency:
       group: pws-release-1466210381
@@ -75,4 +87,5 @@ jobs:
       - name: Plan or publish the exact verified main revision
         env:
           GH_TOKEN: ${{ github.token }}
+          PWS_CI_RECEIPT_SHA256: ${{ needs.channel-candidates.outputs.release_receipt_sha256 }}
         run: python -B scripts/release_plugin.py --github --publish
