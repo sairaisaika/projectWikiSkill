@@ -354,7 +354,7 @@
           "symbol": "summarize",
           "reason": "Opt-in local aggregation of paired runs, observations and existing eval counts",
           "line": 222,
-          "sha256": "c4e5b7192a7f73d85c5fccf0d7704f97249c0c95db4e481b27fef6543b748291"
+          "sha256": "bcd0c60e9adfef9e941bb7511d1f6e0b73475a14b7b0c0223e663737aa9f6e5d"
         },
         {
           "id": "observer-capture",
@@ -363,7 +363,7 @@
           "symbol": "capture_summary",
           "reason": "Validates the recorded capture freshness, selected revision and complete relative owner scope for detached review",
           "line": 76,
-          "sha256": "c4e5b7192a7f73d85c5fccf0d7704f97249c0c95db4e481b27fef6543b748291"
+          "sha256": "bcd0c60e9adfef9e941bb7511d1f6e0b73475a14b7b0c0223e663737aa9f6e5d"
         }
       ]
     },
