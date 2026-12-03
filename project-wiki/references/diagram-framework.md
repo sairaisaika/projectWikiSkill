@@ -197,9 +197,20 @@ gaps such as an unreadable directory are reported as `discovery_skips`. Treat
 describe authored scope and do not affect readiness, policy coverage,
 rendering or semantic review.
 
-Unmapped paths are counted, not declared safe. Malformed route shapes are skipped
-with `unavailable_route_count`; the normal audit retains their errors, not a clean
-review claim. Results are deterministic, bounded
+`unmapped_file_count` is the number of changed paths without a diagram review
+candidate in the inputs inspected. `unmapped_files` shows the first paths in
+sorted repository-relative order, at most 20 paths and 8 KiB of UTF-8 JSON.
+The byte limit applies to the list serialized on its own.
+`unmapped_files_omitted` counts the remaining paths. For a large diff, audit
+smaller groups of the same changed paths to inspect omissions. Paging diagram
+candidates leaves the unmatched path list unchanged.
+Use the project Wiki routing to check ownership. A path can already have a
+route without a matching diagram. A literal Mermaid match offers a review
+lead even when the path has no authored owner. If routing cannot find an
+owner, register it or record why the path is outside Wiki scope.
+`unavailable_route_count` reports skipped malformed route shapes. Check those
+errors and the inventory state before treating an unmatched path as absence
+of a figure. An unmatched path still needs a review decision. Results are deterministic, bounded
 to 50 candidates and 10,000 candidate JSON bytes per page. Repeat the identical
 file list with `--diagram-offset NEXT_OFFSET` until `next_offset` is null. The rest
 of audit retains its existing full structural report; this is not a new whole-report

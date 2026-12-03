@@ -205,8 +205,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "argparse subcommands query|task|list|audit|build|check|evaluate|find|status|eval and exit codes",
           "symbol": "main",
-          "line": 1316,
-          "sha256": "e4288e56b26d35e8ecd5e268f6b3c74ac3c5402b4202a72a9ca5a9f88a103e03"
+          "line": 1335,
+          "sha256": "bf34498f5379521ad2f530f9f8fd14314575e64940269cfdb706d04434d3cfe7"
         },
         {
           "id": "route",
@@ -215,7 +215,7 @@
           "reason": "Validates one schema 1/2 route record, its sources, docs, rules and evidence",
           "symbol": "resolve_route",
           "line": 475,
-          "sha256": "e4288e56b26d35e8ecd5e268f6b3c74ac3c5402b4202a72a9ca5a9f88a103e03"
+          "sha256": "bf34498f5379521ad2f530f9f8fd14314575e64940269cfdb706d04434d3cfe7"
         },
         {
           "id": "locate",
@@ -224,7 +224,7 @@
           "reason": "Exactly one Python symbol or needle match per source; no first-match fallback",
           "symbol": "resolve_source",
           "line": 164,
-          "sha256": "e4288e56b26d35e8ecd5e268f6b3c74ac3c5402b4202a72a9ca5a9f88a103e03"
+          "sha256": "bf34498f5379521ad2f530f9f8fd14314575e64940269cfdb706d04434d3cfe7"
         },
         {
           "id": "audit",
@@ -233,7 +233,7 @@
           "reason": "Per-route structural score against min_structural_score; readiness",
           "symbol": "audit",
           "line": 612,
-          "sha256": "e4288e56b26d35e8ecd5e268f6b3c74ac3c5402b4202a72a9ca5a9f88a103e03"
+          "sha256": "bf34498f5379521ad2f530f9f8fd14314575e64940269cfdb706d04434d3cfe7"
         },
         {
           "id": "rank",
@@ -241,8 +241,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "Alias/title/id matching that orders query hits",
           "symbol": "rank",
-          "line": 853,
-          "sha256": "e4288e56b26d35e8ecd5e268f6b3c74ac3c5402b4202a72a9ca5a9f88a103e03"
+          "line": 872,
+          "sha256": "bf34498f5379521ad2f530f9f8fd14314575e64940269cfdb706d04434d3cfe7"
         },
         {
           "id": "ci",
@@ -260,7 +260,7 @@
           "symbol": "diagram_review",
           "reason": "Bounded changed-file candidates through existing diagram source IDs",
           "line": 663,
-          "sha256": "e4288e56b26d35e8ecd5e268f6b3c74ac3c5402b4202a72a9ca5a9f88a103e03"
+          "sha256": "bf34498f5379521ad2f530f9f8fd14314575e64940269cfdb706d04434d3cfe7"
         }
       ]
     },
