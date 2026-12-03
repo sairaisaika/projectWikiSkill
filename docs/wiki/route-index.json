@@ -1214,6 +1214,13 @@
           "symbol": "repository_changes"
         },
         {
+          "id": "diff-paths",
+          "role": "implementation",
+          "path": "project-wiki/scripts/workflow.py",
+          "reason": "Collects net changed paths from Git for root and peer checkouts",
+          "symbol": "changed_files"
+        },
+        {
           "id": "finish",
           "role": "consumer",
           "path": "project-wiki/scripts/workflow.py",
@@ -1256,7 +1263,8 @@
           "statement": "The recapture covers every actual diff file across root and peers; it never intersects with allowed_files.",
           "source_ids": [
             "recapture",
-            "collector"
+            "collector",
+            "diff-paths"
           ],
           "tests": [
             "tests/test_workflow.py"
@@ -1328,6 +1336,15 @@
           "reason": "Single actual-diff predicate shared with finish",
           "symbol": "repository_changes",
           "line": 499,
+          "sha256": "fa90012138743c08f98f709700879b9928ceb320561f42e6dc8848d651290ecc"
+        },
+        {
+          "id": "diff-paths",
+          "role": "implementation",
+          "path": "project-wiki/scripts/workflow.py",
+          "reason": "Collects net changed paths from Git for root and peer checkouts",
+          "symbol": "changed_files",
+          "line": 488,
           "sha256": "fa90012138743c08f98f709700879b9928ceb320561f42e6dc8848d651290ecc"
         },
         {
