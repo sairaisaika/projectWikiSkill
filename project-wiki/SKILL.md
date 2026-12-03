@@ -1,12 +1,41 @@
 ---
 name: project-wiki
-description: Build, audit, and maintain source-backed engineering wikis that route project questions to exact interfaces, rules, impacts, checks, and implementation plans. Use for wiki creation, project orientation, engineering knowledge handoffs, documentation drift, project disk growth/resource inventory, or evaluating whether a wiki can replace exploratory code search.
+description: Find project context before broad search or edits. Use when a task asks which Wiki pages, current rules, or source evidence govern a feature, an unfamiliar project change, or proposed files. Also build, audit, and maintain source-backed engineering wikis, handoffs, and resource inventories.
 ---
 
 # Project Wiki
 
 Make the wiki cheaper to use than guessing filenames. Optimize **time to a correct,
 actionable location** for a task, and a correct system model for orientation, not page count, diagram count, or an impressive aggregate score.
+
+## Get project context
+
+For unfamiliar engineering work with a project Wiki, start with the read-only
+`context` command from this skill directory before broad search. Choose one
+input mode per call. For ownership or a proposed change to specific files, use
+`--file` with exact paths. For a rule or task question, pass just the question.
+
+```sh
+python "<skill-dir>/scripts/wiki.py" context --file src/service.py
+python "<skill-dir>/scripts/wiki.py" context "What governs the article source failure contract?"
+```
+
+Follow every continuation for declared owners. Open the cited Wiki section and
+source to confirm what the rule covers. Report the Wiki registration and the
+behavior visible in source as separate facts. A role and its scope reason
+explain the registration. Cite a call site for a direct-call claim. If you
+find none, report the declared relationship and the unverified call, and keep
+the owner in the list.
+
+For `stale_index`, report why the index is stale and name the current files to
+read before trusting it. Leave rebuilding to a separately requested change.
+For `ambiguous`, report all tied candidates and leave the owner unresolved.
+If the output says `RULE REVIEW REQUIRED`, read the current owner and cited
+evidence, then use `check --reviews` for recovery steps. Leave review receipts
+to an explicit maintainer review.
+For `unregistered`, report unknown ownership and read the project entry for
+shared rules and file placement. For a project that provides only a native Wiki
+interface, read its entry and follow its approved workflow.
 
 ## Keep the entry proportional
 
