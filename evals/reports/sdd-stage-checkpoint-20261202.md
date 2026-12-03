@@ -238,3 +238,54 @@ skipped. All 19 fixture tests, 28 routing tasks, Wiki checks and package/doctor
 checks passed. Independent acceptance on a recurring real review task remains
 open. The server still needs a repeated workflow that static export cannot
 support.
+
+## OBS-1 release-readiness checkpoint, 2026-12-03
+
+The current public main was `2fbe0d1239c7c02d731f335eb56773dd686894fd`.
+Two real PWS draft reviews supplied the question and exact selected files.
+An isolated adapter projected the existing public Wiki registrations into
+the existing `prepare` and `show` flow. The two selected files in each case
+are a triage sample of the PR, with the complete declared owner pages for
+that sample. Both formats came from the same captured data.
+
+| Review | Captured revision | Target recorded in the follow-up | CLI export state | Expected decision |
+| --- | --- | --- | --- | --- |
+| [#9 rule review](https://github.com/sairaisaika/projectWikiSkill/pull/9) | `63e8cb1bd7a042a3eef85e4e4c345fb8806a873e` | Same revision | Current at export | Use the scope to start triage and verify the live head separately. |
+| [#15 context observer](https://github.com/sairaisaika/projectWikiSkill/pull/15) | `9fd1d0e69418be8718da1ecc7051a1a80455b9cf` | `feebbe5b9ad6094b88503591a65e16c33af0178e` | Historical after moving the scratch checkout to the later head | Refresh the capture before relying on the owner scope. |
+
+The #9 handoff covered `project-wiki/scripts/wiki.py` and
+`tests/test_section_review.py`. The #15 handoff covered
+`project-wiki/scripts/wiki.py` and `project-wiki/scripts/context_report.py`.
+For each selected file, the capture declared `docs/wiki/architecture.md`,
+`docs/wiki/invariants.md`, and `project-wiki/references/route-contract.md`
+as owner pages. Chromium opened each HTML from the detached folder and
+preserved the six file-to-owner edges for each review.
+
+Two fresh Claude Code Desktop sessions used Opus 5.5 Medium in Plan mode
+with the same read-only question. One read the two CLI exports and the other
+read the two HTML exports. Each read just its two files and passed both
+cases. Both found the exact captured SHA and all owners, classified the
+recorded freshness, and chose the expected next step. Both kept the source diff,
+PR head, approval and CI as separate merge evidence. The HTML reader had to
+infer which PR it was reviewing from each filename.
+
+The OBS-1E red test reproduced that missing identity. The fix selects one
+existing caller-declared revision label from the capture summary, preserving
+only that label and its Git-resolved SHA. The report compares it with the
+captured SHA and retains the CLI freshness result. Unselected observations and
+the original ref string stay out of the detached report. The same handoffs
+were exported again with neutral filenames. Chromium retained both identities,
+and a new Claude session identified both PRs from the page content and
+correctly distinguished a matching recorded target from the live head.
+The capture files retained their hashes. The packaged observer also imported
+the #15 summary and reported the exact two distinct SHAs.
+
+The optional offline review is ready for maintainer review. The tests do not
+establish recurring production adoption or a timing gain. Both handoffs
+worked as static files, and no live refresh or shared state was required.
+Keep the local server at proposed.
+
+Review the opt-in rule evidence contract in #9, then the #15 context and
+observer integration, then the optional capture report. Use one exact
+combined tree against current main for final CI review. The distribution
+drafts have their own review order and publication gate.

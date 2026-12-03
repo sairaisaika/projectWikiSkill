@@ -163,6 +163,14 @@ A historical result and an unchecked `--snapshot-only` export have their own
 labels. The browser performs no check against the original checkout. Relative
 file and page names still belong to the capture's own project and audience.
 
+For a file handed off by itself, record a target with
+`prepare --observed-revision LABEL=REV` and pass the same label to
+`context_report.py --review-target LABEL`. The page keeps the selected label
+and its Git-resolved SHA and compares it with the captured SHA. The report
+retains that caller-specified revision after renaming the HTML. Other revision
+observations and the original ref string stay in the capture. Verify the
+current PR head separately before making a merge decision.
+
 ## workflow-capture
 
 `workflow.py capture` turns one native task-context report into a `native-wiki-capture`.

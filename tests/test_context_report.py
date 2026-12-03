@@ -233,3 +233,24 @@ class ContextReportTests(unittest.TestCase):
         for value in (sample, {**sample, 'files': [], 'current_inputs_checked': True}):
             with self.assertRaises(ValueError):
                 report.capture_summary(value)
+
+    def test_capture_can_display_one_explicitly_selected_review_target(self):
+        view = {'source_revision': 'a' * 40, 'freshness': 'saved snapshot only; current inputs not checked',
+                'current_inputs_checked': False, 'native_exit_code': 0, 'files': [],
+                'path_bases': {'wiki_root': 'docs/wiki'},
+                'observed_revisions': {
+                    'projectWikiSkill-pr-15': {'resolved_sha': 'b' * 40, 'declared_ref': 'private-ref'},
+                    'private-observation': {'resolved_sha': 'c' * 40},
+                }}
+        self.assertNotIn('review_target', report.capture_summary(view))
+        summary = report.summarize([])
+        summary['capture'] = report.capture_summary(view, review_target='projectWikiSkill-pr-15')
+        self.assertEqual(summary['capture']['review_target'],
+                         {'label': 'projectWikiSkill-pr-15', 'revision': 'b' * 40})
+        page = report.render(summary)
+        self.assertIn('projectWikiSkill-pr-15', page)
+        self.assertIn('采集版本与目标版本不同', page)
+        self.assertNotIn('private-ref', json.dumps(summary) + page)
+        self.assertNotIn('private-observation', json.dumps(summary) + page)
+        with self.assertRaises(ValueError):
+            report.capture_summary(view, review_target='missing')

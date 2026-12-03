@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Add an optional saved capture summary to the offline observer. It keeps every declared owner and labels the CLI's recorded freshness for detached review.
+- Let the offline report include one explicitly selected review target from the capture's existing revision observations. Its label and resolved SHA travel with the HTML.
 
 - Move the saved capture's revision and freshness to the top of the bounded summary so maintainers can assess the owner list and its currentness together.
 

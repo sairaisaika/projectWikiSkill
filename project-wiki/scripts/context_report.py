@@ -14,6 +14,7 @@ import sys
 
 
 LABEL = re.compile(r'[A-Za-z0-9][A-Za-z0-9._+-]{0,63}')
+REVISION = re.compile(r'[0-9a-f]{40}|[0-9a-f]{64}')
 HOSTS = {'codex', 'claude-code', 'dsh', 'other'}
 ARMS = {'baseline', 'old', 'new'}
 ARM_LABELS = {'baseline': '未装 PWS', 'old': '旧入口', 'new': '新入口'}
@@ -72,7 +73,7 @@ def capture_path(value):
     return value
 
 
-def capture_summary(view):
+def capture_summary(view, *, review_target=None):
     """Project the explicitly supplied show summary without its private fields."""
     if not isinstance(view, dict):
         raise ValueError('Expected a capture summary object')
@@ -81,7 +82,7 @@ def capture_summary(view):
     checked = view.get('current_inputs_checked')
     exit_code = view.get('native_exit_code')
     files = view.get('files')
-    if (not isinstance(revision, str) or not re.fullmatch(r'[0-9a-f]{40}|[0-9a-f]{64}', revision) or
+    if (not isinstance(revision, str) or not REVISION.fullmatch(revision) or
             not isinstance(state, str) or state not in CAPTURE_STATES or checked is not CAPTURE_STATES[state][0] or
             type(exit_code) is not int or not isinstance(files, list) or not isinstance(view.get('path_bases'), dict)):
         raise ValueError('Invalid capture summary or freshness state')
@@ -95,8 +96,18 @@ def capture_summary(view):
                      'unregistered': row['unregistered']})
     if len({row['file'] for row in rows}) != len(rows):
         raise ValueError('Duplicate captured files')
-    return {'source_revision': revision, 'freshness': state, 'current_inputs_checked': checked,
-            'native_exit_code': exit_code, 'wiki_root': capture_path(view['path_bases'].get('wiki_root')), 'files': rows}
+    result = {'source_revision': revision, 'freshness': state, 'current_inputs_checked': checked,
+              'native_exit_code': exit_code, 'wiki_root': capture_path(view['path_bases'].get('wiki_root')), 'files': rows}
+    if review_target is not None:
+        observations = view.get('observed_revisions')
+        if not safe_label(review_target) or not isinstance(observations, dict):
+            raise ValueError('Expected a recorded review target label')
+        observation = observations.get(review_target)
+        target = observation.get('resolved_sha') if isinstance(observation, dict) else None
+        if not isinstance(target, str) or not REVISION.fullmatch(target):
+            raise ValueError('Review target must name a recorded revision')
+        result['review_target'] = {'label': review_target, 'revision': target}
+    return result
 
 
 def validate_run(record):
@@ -305,6 +316,13 @@ def overview_cards(run):
 
 def render_capture(capture):
     state = CAPTURE_STATES[capture['freshness']][1]
+    target = capture.get('review_target')
+    review = ''
+    if target is not None:
+        relation = '一致' if target['revision'] == capture['source_revision'] else '不同'
+        review = (f'<p>审查目标 <code>{escape(target["label"])}</code> · '
+                  f'<code>{escape(target["revision"])}</code>。'
+                  f'采集版本与目标版本{relation}。目标由调用者指定，并由本地 Git 解析。</p>')
     rows = []
     for row in capture['files']:
         pages = ''.join(f'<li><code>{escape(page)}</code></li>' for page in row['pages'])
@@ -316,7 +334,7 @@ def render_capture(capture):
              '</tbody></table></div>') if rows else '<p>未选择文件 · 文件归属未查</p>'
     return (f'<section id="capture"><h2>保存的项目上下文</h2><p><strong>{state}</strong></p>'
             f'<p>来源提交 <code>{escape(capture["source_revision"])}</code> · '
-            f'原生路由退出码 {capture["native_exit_code"]}</p>'
+            f'原生路由退出码 {capture["native_exit_code"]}</p>' + review +
             f'<p>Wiki 路径相对 <code>{escape(capture["wiki_root"])}</code>。'
             '此页保留 CLI 导出时的状态，重新打开时不会检查当前输入。</p>' + scope + '</section>')
 
@@ -427,6 +445,7 @@ def main(argv=None):
     parser.add_argument('--records', type=Path, action='append', default=[])
     parser.add_argument('--eval-result', type=Path)
     parser.add_argument('--capture-summary', type=Path, help='JSON from workflow.py show --view summary --format json')
+    parser.add_argument('--review-target', help='Select one existing --observed-revision label from the capture summary')
     parser.add_argument('--root', type=Path, default=Path.cwd(), help='Project root; report must be outside it')
     parser.add_argument('--output', type=Path, required=True, help='New report directory outside worktrees')
     args = parser.parse_args(argv)
@@ -437,8 +456,10 @@ def main(argv=None):
             raise ValueError('Report output must be outside Git worktrees and the project root')
         result = summarize([read_input(path) for path in args.records],
                            read_input(args.eval_result) if args.eval_result else None)
+        if args.review_target is not None and args.capture_summary is None:
+            raise ValueError('Review target requires a capture summary')
         if args.capture_summary is not None:
-            result['capture'] = capture_summary(read_input(args.capture_summary))
+            result['capture'] = capture_summary(read_input(args.capture_summary), review_target=args.review_target)
         page = render(result)
         output.mkdir()
         (output / 'summary.json').write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
