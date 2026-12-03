@@ -122,6 +122,20 @@ class ContextReportTests(unittest.TestCase):
         home = page.split('<section id="overview">', 1)[1].split('</section>', 1)[0]
         self.assertNotIn('文件未登记 · 1 次', home)
 
+    def test_rule_review_refusal_is_distinct_from_a_wrong_answer_and_pending_approval(self):
+        rows = [
+            {**task('old'), 'correct': False, 'reason': 'wrong_or_incomplete'},
+            {**task('new'), 'correct': True, 'reason': 'needs_review'},
+            {**task('new'), 'case': 'stale', 'correct': None, 'reason': 'plan_approval_pending'},
+        ]
+        summary = report.summarize([sample(*rows)])
+        run, = summary['runs']
+        self.assertEqual(run['reason_correctness']['needs_review']['yes'], 1)
+        self.assertEqual(run['reason_correctness']['wrong_or_incomplete']['yes'], 0)
+        self.assertEqual(run['reason_correctness']['plan_approval_pending']['missing'], 1)
+        page = report.render(summary)
+        self.assertIn('<td>规则待复核</td><td>1</td><td>1/1</td>', page)
+
     def test_three_arm_home_prioritizes_pending_approval_over_correct_refusal(self):
         rows = [
             {**task('baseline'), 'skill_description_visible': False, 'called': False},

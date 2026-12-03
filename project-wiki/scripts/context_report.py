@@ -27,6 +27,7 @@ REASON_LABELS = {
     'stale_index': '索引过时',
     'ambiguous': '路由歧义',
     'unregistered': '文件未登记',
+    'needs_review': '规则待复核',
     'invalid_wiki': 'Wiki 校验未通过',
     'unresolved_source': '源码证据不可核验',
     'no_result': '没有返回结果',
