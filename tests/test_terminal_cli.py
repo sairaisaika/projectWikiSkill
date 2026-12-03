@@ -1,5 +1,6 @@
 """Terminal CLI v0: find/status/eval fail closed and keep witnessed measurement opt-in and strict."""
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
@@ -146,6 +147,86 @@ class TerminalCliTests(unittest.TestCase):
             self.assertIn('(stale_index)', output)
             self.assertNotIn('OWNER ', output)
             self.assertNotIn('SOURCE ', output)
+
+    def test_context_stale_file_reports_its_fingerprints_without_promoting_old_routes(self):
+        index = self.root / 'docs/wiki/route-index.json'
+        recorded_index = index.read_bytes()
+        service = self.root / 'src/service.py'
+        old_source = service.read_text(encoding='utf-8')
+        new_source = old_source + '\n# changed after the index was built\n'
+        service.write_text(new_source, encoding='utf-8')
+        recorded, current = [hashlib.sha256(source.encode('utf-8')).hexdigest()
+                             for source in (old_source, new_source)]
+        code, output = self.call('context', '--file', 'src/service.py', '--file', 'src/service.py')
+        self.assertEqual(code, 1, output)
+        self.assertIn('(stale_index)', output)
+        self.assertEqual(output.count('INPUT FINGERPRINT DIFFERS src/service.py'), 1)
+        self.assertIn(f'indexed sha256 {recorded}', output)
+        self.assertIn(f'current sha256 {current}', output)
+        for stale_claim in ('OWNER ', 'RULE ', 'SOURCE ', 'NEXT READ: docs/wiki/interfaces.md'):
+            self.assertNotIn(stale_claim, output)
+        self.assertEqual(index.read_bytes(), recorded_index)
+        self.assertEqual(service.read_text(encoding='utf-8'), new_source)
+
+        code, output = self.call('context', '--file', 'src/client.py')
+        self.assertEqual(code, 1, output)
+        self.assertIn('(stale_index)', output)
+        self.assertNotIn('INPUT FINGERPRINT DIFFERS', output)
+        self.assertNotIn('src/service.py', output)
+
+        invalid_indexes = ('{', '{"schema_version": 1, "routes": []}',
+                           '{"schema_version": 2, "routes": [{"locations": null}]}')
+        for invalid_index in invalid_indexes:
+            index.write_text(invalid_index, encoding='utf-8')
+            code, output = self.call('context', '--file', 'src/service.py')
+            self.assertEqual(code, 1, output)
+            self.assertIn('(stale_index)', output)
+            self.assertNotIn('INPUT FINGERPRINT DIFFERS', output)
+
+        inconsistent = json.loads(recorded_index)
+        service_location = next(item for route in inconsistent['routes'] for item in route['locations']
+                                if item['path'] == 'src/service.py')
+        service_location['sha256'] = '0' * 64
+        index.write_text(json.dumps(inconsistent), encoding='utf-8')
+        code, output = self.call('context', '--file', 'src/service.py')
+        self.assertEqual(code, 1, output)
+        self.assertIn('(stale_index)', output)
+        self.assertNotIn('INPUT FINGERPRINT DIFFERS', output)
+
+        index.write_bytes(recorded_index)
+        service.write_text(old_source, encoding='utf-8')
+        code, output = self.call('context', '--file', 'src/service.py')
+        self.assertEqual(code, 0, output)
+        self.assertIn('FILE src/service.py: public-api, project-views', output)
+
+    def test_context_stale_markdown_index_does_not_claim_source_drift(self):
+        display = self.root / 'docs/wiki/route-index.md'
+        display.write_text(display.read_text(encoding='utf-8') + '\n<!-- stale display -->\n', encoding='utf-8')
+        code, output = self.call('context', '--file', 'src/service.py')
+        self.assertEqual(code, 1, output)
+        self.assertIn('(stale_index)', output)
+        self.assertNotIn('INPUT FINGERPRINT DIFFERS', output)
+
+    def test_context_stale_file_fingerprint_is_independent_of_source_selector(self):
+        source = next(item for row in self.manifest['routes'] for item in row['sources']
+                      if item['path'] == 'src/service.py')
+        source.pop('symbol')
+        source['needle'] = 'rows = source.list_articles(query)'
+        (self.root / 'docs/wiki/routes.json').write_text(json.dumps(self.manifest), encoding='utf-8')
+        arguments = ('context', '--file', 'src/service.py')
+        code, output = self.call(*arguments)
+        self.assertEqual(code, 1, output)
+        self.assertIn('(stale_index)', output)
+        self.assertNotIn('INPUT FINGERPRINT DIFFERS', output)
+
+        self.assertEqual(self.call('build')[0], 0)
+        service = self.root / 'src/service.py'
+        service.write_text(service.read_text(encoding='utf-8') + '\n# edit with two distinct selectors\n',
+                           encoding='utf-8')
+        code, output = self.call(*arguments)
+        self.assertEqual(code, 1, output)
+        self.assertIn('(stale_index)', output)
+        self.assertEqual(output.count('INPUT FINGERPRINT DIFFERS src/service.py'), 1)
 
     def test_context_continuation_retains_every_owner_and_rechecks_freshness(self):
         source = self.manifest['routes'][0]
