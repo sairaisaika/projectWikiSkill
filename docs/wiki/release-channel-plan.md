@@ -159,6 +159,7 @@ python scripts/release_channels.py plan-promotion \
   --stable-head <reviewed-stable-sha-or-absent> \
   --beta-head <reviewed-beta-sha> \
   --approved-beta-commit <approved-beta-catalog-sha> \
+  --bundle <output>/bundle \
   --candidate <output>/catalogs/stable <trusted-stable-receipt-sha256>
 ```
 
@@ -167,6 +168,18 @@ The first beta can start with both heads `absent` in a new disposable
 repository. Stable checks the exact approval commit on the retained beta
 lineage, including when a newer beta exists. Each snapshot binds its receipt
 and both host projections to one Git tree.
+
+For an artifact handoff, supply `--bundle` with the retained bundle
+directory (`<output>/bundle`) containing `release-receipt.json`,
+`package.zip` and `package/`.
+The pinned catalog receipt supplies the expected release receipt digest.
+The checker verifies the ZIP digest and both package inventories against it.
+Preserve that archive through beta and stable approval. A history-only
+plan reports `bundle_verification: not_supplied`. Use a result with
+`bundle_verification: verified` for a reviewed artifact handoff.
+The result covers the bytes read during the review. A later publication
+must use the preserved archive and recheck its digest and both required
+channel heads before writing.
 
 ```mermaid
 flowchart LR
@@ -178,7 +191,8 @@ flowchart LR
 
 The result reports `beta_ready`, `promotion_ready` or `unchanged`, the source
 and payload identity, both expected heads, the selected approval and the
-numbers of inspected commits. A mismatch exits 1 with an error. For stale
+numbers of inspected commits, and the scope of offline bundle verification.
+A mismatch exits 1 with an error. For stale
 pins, review the actual heads again. For missing or shallow history, supply
 a complete clone. If a version already means different bytes or source,
 reconcile the trusted catalog before using a new unique version. For an

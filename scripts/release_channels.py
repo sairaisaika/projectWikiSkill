@@ -91,6 +91,13 @@ def verify_catalog(root: Path, trusted_digest: str) -> dict:
     return record
 
 
+def verify_promotion_bundle(catalog: Path, record: dict, bundle_path: Path) -> None:
+    # The pinned catalog receipt binds the exact release receipt digest.
+    result = check(catalog / PACKAGE, bundle_path, record['release_receipt_sha256'])
+    if result['status'] != 'same' or result.get('candidate_verification') != 'package bytes':
+        raise ValueError('Offline bundle directory and archive must match the pinned catalog receipt')
+
+
 def build(source: Path, output: Path, commit: str) -> dict:
     source = source.resolve()
     if output.is_symlink() or output.resolve().is_relative_to(source):
@@ -260,6 +267,7 @@ def main() -> int:
     promotion = commands.add_parser('plan-promotion', help='Check a release against both pinned Git channel histories')
     promotion.add_argument('--candidate', nargs=2, metavar=('CATALOG', 'RECEIPT_SHA256'), required=True)
     promotion.add_argument('--history-repo', type=Path, required=True)
+    promotion.add_argument('--bundle', type=Path, help='Also verify the archived offline bundle against the pinned catalog')
     for channel in CHANNELS:
         promotion.add_argument(f'--{channel}-head', metavar='SHA_OR_ABSENT', required=True)
     promotion.add_argument('--approved-beta-commit', metavar='SHA')
@@ -271,10 +279,15 @@ def main() -> int:
             result = verify_catalog(args.catalog, args.receipt_sha256)
         elif args.command == 'plan-promotion':
             catalog, pin = args.candidate
-            result = plan_promotion(verify_catalog(Path(catalog), pin), args.history_repo,
+            catalog = Path(catalog)
+            record = verify_catalog(catalog, pin)
+            if args.bundle is not None:
+                verify_promotion_bundle(catalog, record, args.bundle.absolute())
+            result = plan_promotion(record, args.history_repo,
                                     None if args.stable_head == 'absent' else args.stable_head,
                                     None if args.beta_head == 'absent' else args.beta_head,
                                     args.approved_beta_commit)
+            result['bundle_verification'] = 'verified' if args.bundle is not None else 'not_supplied'
         else:
             def checked(pair):
                 return verify_catalog(Path(pair[0]), pair[1]) if pair else None
