@@ -66,6 +66,13 @@ class ReleaseSyncTests(unittest.TestCase):
                  'forced': False, 'deleted': False, 'repository': {'id': sync.REPOSITORY_ID}}
         return env, event
 
+    def publication_metadata(self, commit):
+        env, event = self.metadata(commit)
+        output = self.home / 'ci-candidate'
+        release.bundle(self.source, output, commit)
+        env['PWS_CI_RECEIPT_SHA256'] = sync.sha256((output / 'release-receipt.json').read_bytes())
+        return env, event
+
     def test_offline_same_different_missing_untrusted_and_no_writes(self):
         output, receipt, pin = self.bundle()
         target = self.home / 'installed'
@@ -293,7 +300,8 @@ class ReleaseSyncTests(unittest.TestCase):
                        {'GITHUB_REPOSITORY_ID': '1420071963'}):
             with self.subTest(update=update), self.assertRaises(ValueError):
                 release.guard(api, self.source, {**env, **update}, event)
-        for mutation in ('stale', 'unmerged', 'failed', 'missing', 'workflow', 'private'):
+        for mutation in ('stale', 'unmerged', 'failed', 'missing', 'workflow', 'private',
+                         'candidate_failed', 'candidate_missing', 'candidate_duplicate'):
             api.mutation = mutation
             with self.subTest(mutation=mutation), self.assertRaises(ValueError):
                 release.guard(api, self.source, env, event)
@@ -320,11 +328,15 @@ class ReleaseSyncTests(unittest.TestCase):
             (data['plugins'][0] if 'plugins' in data else data)['version'] = '0.2.40'
             path.write_text(json.dumps(data))
         commit = self.commit()
-        env, event = self.metadata(commit)
+        env, event = self.publication_metadata(commit)
         api = FakeGitHub(commit)
         api.seed(baseline)
-        self.assertEqual(release.run_github(api, self.source, env, event)['status'], 'ready_dry_run')
-        self.assertEqual(release.run_github(api, self.source, {**env, 'PWS_RELEASE_ENABLED': 'false'}, event, True)['status'], 'publication_disabled')
+        pinless = {key: value for key, value in env.items() if key != 'PWS_CI_RECEIPT_SHA256'}
+        self.assertEqual(release.run_github(api, self.source, pinless, event)['status'], 'ready_dry_run')
+        self.assertEqual(
+            release.run_github(api, self.source, {**pinless, 'PWS_RELEASE_ENABLED': 'false'}, event, True)['status'],
+            'publication_disabled',
+        )
         self.assertEqual(api.writes, [])
         api.tags['v0.2.40'] = commit
         with self.assertRaisesRegex(ValueError, 'tag'):
@@ -352,11 +364,39 @@ class ReleaseSyncTests(unittest.TestCase):
             (data['plugins'][0] if 'plugins' in data else data)['version'] = '0.2.40'
             path.write_text(json.dumps(data))
         commit = self.commit()
-        env, event = self.metadata(commit)
+        env, event = self.publication_metadata(commit)
         api = FakeGitHub(commit)
         api.seed(baseline)
+        for pin in ('', 'not-a-digest', '0' * 64):
+            with self.subTest(pin=pin), self.assertRaisesRegex(ValueError, 'CI.*receipt'):
+                release.run_github(api, self.source, {**env, 'PWS_CI_RECEIPT_SHA256': pin}, event, True)
+            self.assertEqual(api.writes, [])
+        original_bundle = release.bundle
+
+        def altered_archive(source, output, commit):
+            receipt = original_bundle(source, output, commit)
+            archive = output / 'package.zip'
+            archive.write_bytes(archive.read_bytes() + b'changed')
+            return receipt
+
+        with patch.object(release, 'bundle', altered_archive), self.assertRaisesRegex(ValueError, 'archive'):
+            release.run_github(api, self.source, env, event, True)
+        self.assertEqual(api.writes, [])
+
+        def altered_receipt(source, output, commit):
+            receipt = original_bundle(source, output, commit)
+            path = output / 'release-receipt.json'
+            path.write_bytes(path.read_bytes() + b' ')
+            return receipt
+
+        with patch.object(release, 'bundle', altered_receipt), self.assertRaisesRegex(ValueError, 'Serialized'):
+            release.run_github(api, self.source, env, event, True)
+        self.assertEqual(api.writes, [])
         self.assertEqual(release.run_github(api, self.source, env, event, True)['status'], 'released')
         self.assertFalse(api.releases[-1]['draft'])
+        assets = {asset['name']: api.assets[asset['id']] for asset in api.releases[-1]['assets']}
+        self.assertEqual(sync.sha256(assets['release-receipt.json']), env['PWS_CI_RECEIPT_SHA256'])
+        self.assertEqual(sync.sha256(assets['package.zip']), json.loads(assets['release-receipt.json'])['archive_sha256'])
         writes = list(api.writes)
         self.assertEqual(release.run_github(api, self.source, env, event, True)['status'], 'already_released')
         self.assertEqual(api.writes, writes)
@@ -463,7 +503,7 @@ class ReleaseSyncTests(unittest.TestCase):
             (data['plugins'][0] if 'plugins' in data else data)['version'] = '0.2.40'
             path.write_text(json.dumps(data))
         commit = self.commit()
-        env, event = self.metadata(commit)
+        env, event = self.publication_metadata(commit)
         api = FakeGitHub(commit)
         api.seed(baseline)
         original_bundle = release.bundle
@@ -496,7 +536,7 @@ class ReleaseSyncTests(unittest.TestCase):
             (data['plugins'][0] if 'plugins' in data else data)['version'] = '0.2.40'
             path.write_text(json.dumps(data))
         commit = self.commit()
-        env, event = self.metadata(commit)
+        env, event = self.publication_metadata(commit)
         for failure in ('baseline', 'readback'):
             api = FakeGitHub(commit)
             api.seed(baseline)
@@ -516,11 +556,16 @@ class ReleaseSyncTests(unittest.TestCase):
                 release.run_github(api, self.source, env, event, True)
             if failure == 'baseline':
                 self.assertFalse(any(method == 'PATCH' for method, path in api.writes))
+            else:
+                self.assertTrue(any(method == 'PATCH' for method, path in api.writes))
 
     def test_workflow_gates_are_local_main_only_and_disabled(self):
         workflow = (ROOT / '.github/workflows/check.yml').read_text()
-        for required in ('needs: check', "github.event_name == 'push'", "github.ref == 'refs/heads/main'",
+        for required in ('needs: [check, channel-candidates]', "github.event_name == 'push'", "github.ref == 'refs/heads/main'",
                          "github.repository_id == '1466210381'", "needs.check.result == 'success'",
+                         "needs.channel-candidates.result == 'success'",
+                         '${{ steps.build.outputs.release_receipt_sha256 }}',
+                         'PWS_CI_RECEIPT_SHA256: ${{ needs.channel-candidates.outputs.release_receipt_sha256 }}',
                          "if: >-\n      false &&", 'cancel-in-progress: false', 'persist-credentials: false'):
             self.assertIn(required, workflow)
         self.assertNotIn('workflow_run:', workflow)
@@ -577,7 +622,15 @@ class FakeGitHub:
                     'repository': {'id': sync.REPOSITORY_ID}}
         if path.startswith('/actions/runs/42/jobs'):
             jobs = [{'name': n, 'conclusion': 'failure' if self.mutation == 'failed' else 'success'} for n in release.EXPECTED_JOBS]
-            return {'total_count': len(jobs), 'jobs': jobs[:-1] if self.mutation == 'missing' else jobs}
+            if self.mutation == 'missing':
+                jobs.pop()
+            if self.mutation != 'candidate_missing':
+                job = {'name': 'channel-candidates',
+                       'conclusion': 'failure' if self.mutation == 'candidate_failed' else 'success'}
+                jobs.append(job)
+                if self.mutation == 'candidate_duplicate':
+                    jobs.append(job)
+            return {'total_count': len(jobs), 'jobs': jobs}
         if path == '/releases/3':
             return self.releases[-1]
         if path.startswith('/releases?'):

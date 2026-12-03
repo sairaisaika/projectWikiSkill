@@ -22,7 +22,7 @@ import zipfile
 sys.dont_write_bytecode = True
 import package_plugin as builder
 import plugin_doctor as doctor
-from pws_sync import REPOSITORY, REPOSITORY_ID, SHA, sha256, read_receipt
+from pws_sync import DIGEST, REPOSITORY, REPOSITORY_ID, SHA, sha256, read_receipt
 
 ROOT = Path(__file__).resolve().parents[1]
 API = 'https://api.github.com/repos/' + REPOSITORY
@@ -253,6 +253,9 @@ def guard(api: GitHub, source: Path, env: dict, event: dict) -> str:
     checks = [j for j in jobs['jobs'] if j['name'] in EXPECTED_JOBS]
     if len(checks) != 6 or {j['name'] for j in checks} != EXPECTED_JOBS or any(j['conclusion'] != 'success' for j in checks):
         raise ValueError('All six exact-run matrix jobs must succeed')
+    candidates = [job for job in jobs['jobs'] if job['name'] == 'channel-candidates']
+    if len(candidates) != 1 or candidates[0]['conclusion'] != 'success':
+        raise ValueError('Exact-run channel candidate job must succeed')
     return commit
 
 
@@ -339,19 +342,28 @@ def run_github(api: GitHub, source: Path, env: dict, event: dict, publish: bool 
         raise ValueError('Version already has a tag; manual recovery required')
     if not publish or env.get('PWS_RELEASE_ENABLED') != 'true':
         return {'status': 'ready_dry_run' if not publish else 'publication_disabled', 'source_commit': commit, 'published': False}
+    ci_pin = env.get('PWS_CI_RECEIPT_SHA256', '')
+    if not DIGEST.fullmatch(ci_pin):
+        raise ValueError('Missing or invalid CI release receipt digest')
     with tempfile.TemporaryDirectory() as tmp:
         output = Path(tmp) / 'bundle'
         receipt = bundle(source, output, commit)
         if any(receipt[key] != current[key] for key in ('version', 'inputs_sha256', 'package_receipt')):
             raise ValueError('Bundle differs from approved descriptor')
+        assets = {name: (output / name).read_bytes() for name in ('package.zip', 'release-receipt.json')}
+        if assets['release-receipt.json'] != builder.json_bytes(receipt):
+            raise ValueError('Serialized release receipt differs from the verified bundle')
+        if sha256(assets['release-receipt.json']) != ci_pin:
+            raise ValueError('CI release receipt digest differs from the rebuilt receipt')
+        if sha256(assets['package.zip']) != receipt['archive_sha256']:
+            raise ValueError('Rebuilt archive differs from the verified receipt')
         guard(api, source, env, event)  # recheck live main, permissions boundary and CI before first write
         recheck_baseline(api, releases, formal[0], previous)
         api.request('/git/refs', 'POST', {'ref': 'refs/tags/' + tag, 'sha': commit})
         release = api.request('/releases', 'POST', {'tag_name': tag, 'target_commitish': commit,
                     'name': tag, 'draft': True, 'prerelease': False,
                     'body': 'No-hooks package from ' + commit + '. Verify release-receipt.json before comparing or installing.'})
-        for name in ('package.zip', 'release-receipt.json'):
-            data = (output / name).read_bytes()
+        for name, data in assets.items():
             asset = api.upload(release['id'], name, data)
             if asset.get('state') != 'uploaded' or asset.get('digest') != 'sha256:' + sha256(data):
                 raise ValueError('Upload not verified; draft retained for manual recovery')

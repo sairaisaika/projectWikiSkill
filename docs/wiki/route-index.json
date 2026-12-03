@@ -251,7 +251,7 @@
           "reason": "CI runs check/evaluate on the fixture and check on this repo",
           "needle": "wiki.py check --root evals/fixture-project",
           "line": 21,
-          "sha256": "71db28ba4648e80a43903452a1bcc4f95bb8fe08ddc3df988cb365af529cd408"
+          "sha256": "a44346a9e882648f76cd99d54e96050e25306879060ae1e4110af1659fada033"
         },
         {
           "id": "diagram-review",
@@ -1970,6 +1970,7 @@
         "release_channels.py",
         "automatic release",
         "release gate",
+        "PWS_CI_RECEIPT_SHA256",
         "release_plugin.py",
         "自动发版"
       ],
@@ -2029,6 +2030,20 @@
           "path": "scripts/release_plugin.py",
           "reason": "Exact-main release decisions and no-hooks bundle using the canonical builder/doctor",
           "symbol": "run_github"
+        },
+        {
+          "id": "release-ci",
+          "role": "implementation",
+          "path": "scripts/release_plugin.py",
+          "reason": "Rechecks the exact run's platform matrix and channel candidate job",
+          "symbol": "guard"
+        },
+        {
+          "id": "release-ci-pin",
+          "role": "declaration",
+          "path": ".github/workflows/check.yml",
+          "reason": "Supplies the candidate job's release receipt digest to the default-disabled publisher",
+          "needle": "PWS_CI_RECEIPT_SHA256:"
         },
         {
           "id": "promotion",
@@ -2146,6 +2161,18 @@
           "tests": [
             "tests/test_release_channels.py"
           ]
+        },
+        {
+          "id": "release-ci-evidence",
+          "statement": "Publication requires a successful same-run candidate job and exact receipt and ZIP digests before the first write.",
+          "source_ids": [
+            "release-ci",
+            "release-ci-pin",
+            "release"
+          ],
+          "tests": [
+            "tests/test_release_sync.py"
+          ]
         }
       ],
       "impact": [
@@ -2208,7 +2235,7 @@
           "reason": "Checks manifest agreement before creating the release receipt",
           "symbol": "distribution",
           "line": 49,
-          "sha256": "ae52afc3de42176fd246eea57fa8f422cc1eddb70a3f5b66a0c5d68046aeba92"
+          "sha256": "99f3853118587e7e13a2eb28da3dfacb4fa88cc80634f3d03321ad6c32ba3e67"
         },
         {
           "id": "cli",
@@ -2252,8 +2279,26 @@
           "path": "scripts/release_plugin.py",
           "reason": "Exact-main release decisions and no-hooks bundle using the canonical builder/doctor",
           "symbol": "run_github",
-          "line": 307,
-          "sha256": "ae52afc3de42176fd246eea57fa8f422cc1eddb70a3f5b66a0c5d68046aeba92"
+          "line": 310,
+          "sha256": "99f3853118587e7e13a2eb28da3dfacb4fa88cc80634f3d03321ad6c32ba3e67"
+        },
+        {
+          "id": "release-ci",
+          "role": "implementation",
+          "path": "scripts/release_plugin.py",
+          "reason": "Rechecks the exact run's platform matrix and channel candidate job",
+          "symbol": "guard",
+          "line": 222,
+          "sha256": "99f3853118587e7e13a2eb28da3dfacb4fa88cc80634f3d03321ad6c32ba3e67"
+        },
+        {
+          "id": "release-ci-pin",
+          "role": "declaration",
+          "path": ".github/workflows/check.yml",
+          "reason": "Supplies the candidate job's release receipt digest to the default-disabled publisher",
+          "needle": "PWS_CI_RECEIPT_SHA256:",
+          "line": 90,
+          "sha256": "a44346a9e882648f76cd99d54e96050e25306879060ae1e4110af1659fada033"
         },
         {
           "id": "promotion",

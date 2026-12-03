@@ -272,11 +272,12 @@ increasing `plugin.json` version mirrored in the Claude marketplace, in the
 current push. Version-only edits are rejected. This infrastructure PR changes no
 payload and does not bump either manifest.
 
-The `release` job in [check.yml](../../.github/workflows/check.yml) depends on all six
-OS/Python checks in the **same run**. It accepts only a non-forced canonical
+The `release` job in [check.yml](../../.github/workflows/check.yml) depends on
+the six OS/Python checks and the channel candidate job in the **same run**.
+It accepts only a non-forced canonical
 `push` to `main`, repository ID `1466210381`, an exact commit confirmed as a merged
 PR into that main, and the still-current main SHA. It rechecks the workflow/run
-identity and all six successful jobs through the API. The job-level condition starts with literal `false`, so no runner or write token
+identity and the seven required successful jobs through the API. The job-level condition starts with literal `false`, so no runner or write token
 is provisioned until a separate reviewed enable change. Only this serialized job
 has `contents: write` (plus read access to Actions/PR metadata); no added secret,
 `workflow_run`, PR artifact download or execution of release contents is involved.
@@ -300,7 +301,9 @@ executing historical code. Both description and bundle materialize exact tracked
 Git blobs through `ls-tree`/`cat-file`; ignored checkout files cannot enter them.
 Git archive `export-ignore`/`export-subst` are deliberately not applied. Aliases and
 submodules in the tracked tree fail closed. The bundle descriptor must equal the
-preflight descriptor before any write. Multi-commit pushes compare aggregate inputs both to
+preflight descriptor before any write. The rebuilt receipt must match the SHA-256
+passed by the same run's candidate job, and the ZIP bytes must match the digest
+in that receipt. The writer uploads the verified bytes. Multi-commit pushes compare aggregate inputs both to
 that formal baseline and to the event's `before` commit. Earlier unreleased input
 changes cannot be silently backfilled by a Wiki-only push. The new push must
 contain a real input change and version increase. A complete same-version,
