@@ -42,7 +42,7 @@ REASON_LABELS = {
 MAINTENANCE = ('wiki_new', 'wiki_revised', 'generated_index', 'wiki_stale', 'pr_rounds')
 CAP = 1_048_576
 CAPTURE_STATES = {
-    'current for declared inputs; runtime and reading unverified': (True, '导出时有效'),
+    'current for declared inputs; runtime and reading unverified': (True, '导出时声明的输入与采集记录一致'),
     'historical projection; current inputs changed or unavailable': (False, '历史快照 · 当前输入已变更或不可用'),
     'saved snapshot only; current inputs not checked': (False, '保存快照 · 未检查当前输入'),
 }
@@ -336,7 +336,11 @@ def render_capture(capture):
             f'<p>来源提交 <code>{escape(capture["source_revision"])}</code> · '
             f'原生路由退出码 {capture["native_exit_code"]}</p>' + review +
             f'<p>Wiki 路径相对 <code>{escape(capture["wiki_root"])}</code>。'
-            '此页保留 CLI 导出时的状态，重新打开时不会检查当前输入。</p>' + scope + '</section>')
+            '此页保留 CLI 导出时的状态，重新打开时不会检查当前输入。</p>'
+            '<p><strong>规则复核与图表审计 · 本页未评估</strong>。'
+            '核对检出版本和采集输入后，用 <code>wiki.py check --reviews</code> 核对规则，'
+            '用 <code>wiki.py audit --changed-file PATH</code> 查图表变更线索。</p>'
+            + scope + '</section>')
 
 
 def render(summary):
