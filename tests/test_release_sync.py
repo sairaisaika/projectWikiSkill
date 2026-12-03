@@ -11,6 +11,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 import urllib.error
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
@@ -174,10 +175,40 @@ class ReleaseSyncTests(unittest.TestCase):
         other = self.home / 'second'
         self.assertEqual(release.bundle(self.source, other, self.base), receipt)
         self.assertEqual((other / 'package.zip').read_bytes(), (output / 'package.zip').read_bytes())
+        skill_files = list(receipt['package_receipt']['canonical_skill_files'])
+        self.assertEqual(skill_files, sorted(skill_files, key=lambda name: name.split('/')))
+        with zipfile.ZipFile(output / 'package.zip') as archive:
+            names = archive.namelist()
+            self.assertEqual(names, sorted(names, key=lambda name: name.split('/')))
+            self.assertEqual(
+                {name: sync.sha256(archive.read(name)) for name in names if name != 'PACKAGE-SOURCES.json'},
+                receipt['package_receipt']['files'],
+            )
+            for entry in archive.infolist():
+                self.assertEqual(entry.create_system, 3)
+                self.assertEqual(entry.external_attr, 0o100644 << 16)
+                self.assertEqual(entry.compress_type, zipfile.ZIP_STORED)
+                self.assertEqual(entry.date_time, (1980, 1, 1, 0, 0, 0))
         self.assertFalse(receipt['package_receipt']['lifecycle_hooks'])
         self.assertNotIn('hooks/claude.json', receipt['package_receipt']['files'])
         with self.assertRaises(ValueError):
             release.bundle(self.source, output, self.base)
+
+    def test_compressed_archive_from_an_earlier_builder_is_still_readable(self):
+        output, receipt, _ = self.bundle()
+        archive_path = output / 'package.zip'
+        with zipfile.ZipFile(archive_path) as archive:
+            files = {name: archive.read(name) for name in archive.namelist()}
+        with zipfile.ZipFile(archive_path, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
+            for name, data in files.items():
+                archive.writestr(name, data)
+        receipt['archive_sha256'] = sync.sha256(archive_path.read_bytes())
+        receipt_bytes = release.builder.json_bytes(receipt)
+        (output / 'release-receipt.json').write_bytes(receipt_bytes)
+        pin = sync.sha256(receipt_bytes)
+        package = output / 'package'
+        self.assertEqual(sync.check(package, output, pin)['status'], 'same')
+        self.assertEqual(sync.check(package / 'skills/project-wiki', output, pin, 'standalone-skill')['status'], 'same')
 
     def test_actual_wiki_test_only_inputs_do_not_release_or_bump(self):
         before = release.describe_commit(self.source, self.base)
