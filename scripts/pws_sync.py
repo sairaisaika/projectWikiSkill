@@ -10,6 +10,7 @@ import hashlib
 import json
 from pathlib import Path, PurePosixPath
 import re
+from stat import S_ISDIR, S_ISREG
 import sys
 
 # Checking must not even create Python's import cache beside this trusted tool.
@@ -74,31 +75,40 @@ def standalone_inventory(receipt: dict) -> dict:
     return expected
 
 
-def standalone_check(target: Path, expected: dict) -> str:
-    if (target.is_symlink() or not target.is_dir()
-            or target.resolve() != target.absolute().parent.resolve() / target.name):
-        return 'invalid_target'
-    root = target.resolve()
+def target_problem(reason: str, *, status: str = 'invalid_target', **counts: int) -> dict:
+    return {'status': status, 'target_diagnostic': {'reason': reason, **counts}}
+
+
+def standalone_check(root: Path, expected: dict) -> dict:
     actual = {}
-    for path in root.rglob('*'):
-        # Refuse aliases even within ignored cache directories; never read them.
-        if path.is_symlink() or path.resolve() != path.absolute():
-            return 'invalid_target'
-        relative = path.relative_to(root)
-        # These are the builder's existing non-distribution cache exclusions.
-        # No other extra files are silently accepted, and nothing is deleted.
-        if any(part in ('__pycache__', '.pytest_cache') for part in relative.parts):
-            continue
-        if path.is_dir():
-            continue
-        if not path.is_file():
-            return 'invalid_target'
-        actual[relative.as_posix()] = path
-    if set(actual) != set(expected):
-        return 'invalid_target'
+    directories = [root]
+    while directories:
+        # iterdir propagates permission errors that rglob may silently skip.
+        for path in directories.pop().iterdir():
+            # Refuse aliases even within ignored cache directories.
+            if path.is_symlink() or path.resolve() != path.absolute():
+                return target_problem('aliased_target_entry')
+            relative = path.relative_to(root)
+            mode = path.stat().st_mode
+            if S_ISDIR(mode):
+                directories.append(path)
+                continue
+            if any(part in ('__pycache__', '.pytest_cache') for part in relative.parts):
+                continue
+            if not S_ISREG(mode):
+                return target_problem('unsupported_target_entry')
+            actual[relative.as_posix()] = path
+    missing = expected.keys() - actual.keys()
+    unexpected = actual.keys() - expected.keys()
+    if missing or unexpected:
+        return target_problem('inventory_mismatch', missing_files=len(missing),
+                              unexpected_files=len(unexpected))
     hashes = {name: sha256(plugin_doctor.canonical_source_bytes(path.read_bytes()))
               for name, path in actual.items()}
-    return 'same' if hashes == expected else 'different'
+    changed = sum(digest != expected[name] for name, digest in hashes.items())
+    if changed:
+        return target_problem('file_content_mismatch', status='different', changed_files=changed)
+    return {'status': 'same'}
 
 
 def check(target: Path, candidate: Path | None, trusted_digest: str | None,
@@ -132,22 +142,40 @@ def check(target: Path, candidate: Path | None, trusted_digest: str | None,
                 raise ValueError('Candidate archive differs')
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return {**result, 'status': 'invalid_candidate'}
+    not_installed = {**result, 'status': 'not_installed'}
+    standalone = target_kind == 'standalone-skill'
+    if standalone:
+        result.update(ignored_existing_cache_names=['__pycache__', '.pytest_cache'],
+                      byte_policy=plugin_doctor.SOURCE_BYTE_POLICY)
     try:
-        if not target.exists() and not target.is_symlink():
-            return {**result, 'status': 'not_installed'}
-        if target_kind == 'standalone-skill':
-            return {**result, 'status': standalone_check(target, skill_expected),
-                    'ignored_existing_cache_names': ['__pycache__', '.pytest_cache'],
-                    'byte_policy': plugin_doctor.SOURCE_BYTE_POLICY}
-        if (target.is_symlink() or target.resolve() != target.absolute().parent.resolve() / target.name
-                or not plugin_doctor.inspect(target)['package_valid']):
-            return {**result, 'status': 'invalid_target'}
-        actual = json.loads((target / 'PACKAGE-SOURCES.json').read_text(encoding='utf-8'))
-    except (OSError, ValueError, KeyError, TypeError):
-        return {**result, 'status': 'invalid_target'}
+        try:
+            mode = target.lstat().st_mode
+        except (FileNotFoundError, NotADirectoryError):
+            return not_installed
+        if target.is_symlink() or target.resolve() != target.absolute().parent.resolve() / target.name:
+            return {**result, **target_problem('aliased_target')}
+        if not S_ISDIR(mode):
+            return {**result, **target_problem('target_not_directory')}
+        if standalone:
+            return {**result, **standalone_check(target.resolve(), skill_expected)}
+        receipt_path = target / 'PACKAGE-SOURCES.json'
+        try:
+            receipt_path.lstat()
+        except FileNotFoundError:
+            return {**result, **target_problem('package_receipt_missing')}
+        if not plugin_doctor.inspect(target)['package_valid']:
+            return {**result, **target_problem('package_validation_failed')}
+        actual = json.loads(receipt_path.read_text(encoding='utf-8'))
+    except OSError:
+        return {**result, **target_problem('target_unreadable')}
+    except (ValueError, KeyError, TypeError):
+        reason = 'standalone_validation_failed' if target_kind == 'standalone-skill' else 'package_validation_failed'
+        return {**result, **target_problem(reason)}
     # Full receipt equality includes complete inventories and source provenance;
     # equal version strings alone can never mean equal bytes.
-    return {**result, 'status': 'same' if actual == expected else 'different'}
+    if actual != expected:
+        return {**result, **target_problem('package_receipt_mismatch', status='different')}
+    return {**result, 'status': 'same'}
 
 
 def main() -> int:

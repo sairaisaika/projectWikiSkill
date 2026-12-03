@@ -2404,8 +2404,8 @@
           "path": "scripts/pws_sync.py",
           "reason": "Read-only pinned candidate/target comparison using the trusted doctor",
           "symbol": "check",
-          "line": 104,
-          "sha256": "1d526074150c26bbeac46c09c3fc3de3df65b0932f8cabcff752d7cf6df278ce"
+          "line": 114,
+          "sha256": "eaafbad672ea60877982650f225a058ad499bd675b3f58d1865d93233fc7474b"
         }
       ]
     },
