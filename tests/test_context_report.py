@@ -197,7 +197,7 @@ class ContextReportTests(unittest.TestCase):
             {'file': 'src/new.py', 'pages': [], 'unregistered': True},
         ]
         cases = [
-            ('current for declared inputs; runtime and reading unverified', True, '导出时有效'),
+            ('current for declared inputs; runtime and reading unverified', True, '导出时声明的输入与采集记录一致'),
             ('historical projection; current inputs changed or unavailable', False, '历史快照'),
             ('saved snapshot only; current inputs not checked', False, '保存快照 · 未检查当前输入'),
         ]
@@ -215,8 +215,15 @@ class ContextReportTests(unittest.TestCase):
                     self.assertEqual(report.main(['--capture-summary', str(source), '--output', str(output)]), 0)
                     summary = json.loads((output / 'summary.json').read_text(encoding='utf-8'))
                     self.assertEqual(summary['capture']['files'], files)
+                    self.assertEqual(summary['capture']['freshness'], freshness)
+                    self.assertIs(summary['capture']['current_inputs_checked'], checked)
                     page = (output / 'index.html').read_text(encoding='utf-8')
                     self.assertIn(label, page)
+                    scope_note = '规则复核与图表审计 · 本页未评估'
+                    self.assertIn(scope_note, page)
+                    self.assertLess(page.index(scope_note), page.index('声明的 Wiki owner'))
+                    self.assertIn('<code>wiki.py check --reviews</code>', page)
+                    self.assertIn('<code>wiki.py audit --changed-file PATH</code>', page)
                     self.assertIn('owners/&lt;review&gt;.md', page)
                     self.assertIn('文件未登记', page)
                     self.assertNotIn('private-machine-root', json.dumps(summary) + page)

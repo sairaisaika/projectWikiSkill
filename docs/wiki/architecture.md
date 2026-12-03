@@ -158,9 +158,13 @@ opened on its own. The optional `--records` imports keep their separate scopes.
 
 The report copies the recorded revision, freshness, native exit status,
 relative Wiki base, and every file-to-owner record. It omits machine roots,
-page bodies and raw native payloads. A current result refers to the CLI export.
-A historical result and an unchecked `--snapshot-only` export have their own
-labels. The browser performs no check against the original checkout. Relative
+page bodies and raw native payloads. The current label refers to agreement between
+declared inputs and their captured values at export. A historical result and an
+unchecked `--snapshot-only` export have their own labels. Rule review and diagram
+audit are unassessed in the report. Confirm the checkout and capture inputs,
+then use `wiki.py check --reviews` for rule-review status and
+`wiki.py audit --changed-file PATH` for diagrams that may need review. The
+browser performs no check against the original checkout. Relative
 file and page names still belong to the capture's own project and audience.
 
 For a file handed off by itself, record a target with
