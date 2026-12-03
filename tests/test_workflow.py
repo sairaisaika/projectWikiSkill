@@ -875,6 +875,61 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(after['files'], ['src/editor.py'])
         self.assertIsNone(after['planned_source_hashes']['src/editor.py'])
 
+    def test_capture_return_keeps_both_paths_of_root_and_peer_renames(self):
+        peer = self.home / 'mobile-return'
+        peer.mkdir()
+        old_root, new_root = 'src/legacy view.py', 'src/新 view.py'
+        old_peer, new_peer = 'old.py', 'new.py'
+        owners = {old_root: 'feature.md', new_root: 'secondary.md', 'mobile/' + old_peer: 'consumer.md'}
+        router = NATIVE.replace(
+            "'pages':pages,'unregistered':False",
+            "'pages':[page for page in pages if page['path'] == owners.get(x)],'unregistered':x not in owners",
+        )
+        (self.root / 'native.py').write_text(f'owners = {owners!r}\n' + router, encoding='utf-8')
+        git(self.root, 'add', '--', 'native.py')
+        git(peer, 'init')
+        git(peer, 'config', 'user.name', 'Fixture')
+        git(peer, 'config', 'user.email', 'fixture@example.invalid')
+        original = ''.join(f'synthetic owner input {line}\n' for line in range(10))
+        for checkout, path in ((self.root, old_root), (peer, old_peer)):
+            (checkout / path).write_text(original, encoding='utf-8')
+            git(checkout, 'add', '--', path)
+            git(checkout, 'commit', '-m', 'Prepare the source move')
+        git(self.root, 'config', 'diff.renames', 'true')
+        git(peer, 'config', 'diff.renames', 'copies')
+
+        initial = self.capture(files=[new_root, 'mobile/' + new_peer], peers={'mobile': str(peer)})
+        packet = wf.start(initial, 'rename-return', 'coordinator', 'Review moved files',
+                          initial['files'], ['check original and destination owners'], ['title'])
+        git(self.root, 'mv', '--', old_root, new_root)
+        git(peer, 'mv', '--', old_peer, new_peer)
+        (peer / new_peer).write_text(original + 'one edit during the move\n', encoding='utf-8')
+        git(peer, 'add', '--', new_peer)
+        self.assertRegex(git(peer, 'diff', '--cached', '--name-status'), r'^R\d+\s+old\.py\s+new\.py$')
+        git(peer, 'commit', '-m', 'Move the peer source')
+
+        after = self.return_capture(packet)
+        expected = sorted([old_root, new_root, 'mobile/' + old_peer, 'mobile/' + new_peer])
+        self.assertEqual(after['files'], expected)
+        impact = {row['file']: [page['path'] for page in row['pages']]
+                  for row in after['native_report']['impact']}
+        self.assertEqual(impact, {name: [owners[name]] if name in owners else [] for name in expected})
+        template = wf.review_template(packet, after)
+        self.assertEqual(set(template['pages']), set(owners.values()))
+        self.assertEqual(list(template['unregistered']), ['mobile/' + new_peer])
+        self.assertIsNone(after['planned_source_hashes'][old_root])
+        self.assertIsNone(after['planned_source_hashes']['mobile/' + old_peer])
+        self.assertIsNotNone(after['planned_source_hashes'][new_root])
+        self.assertIsNotNone(after['planned_source_hashes']['mobile/' + new_peer])
+        result = wf.finish(packet, after, self.review())
+        self.assertEqual(result['actual_files'], expected)
+        self.assertIn('unplanned files: mobile/old.py, src/legacy view.py', result['issues'])
+
+        for checkout, old, new in ((self.root, old_root, new_root), (peer, old_peer, new_peer)):
+            git(checkout, 'mv', '--', new, old)
+        (peer / old_peer).write_text(original, encoding='utf-8')
+        self.assertEqual(self.return_capture(packet)['files'], [])
+
     def test_capture_return_requires_review_of_changed_runtime_but_allows_normal_wiki_edits(self):
         packet = self.packet()
         (self.root / 'docs/wiki/consumer.md').write_text('updated original consumer rule', encoding='utf-8')

@@ -522,6 +522,9 @@ Once the worker has stopped, collect the real diff from the packet's base across
 all selected checkouts. Query the native router again with **all actual files**,
 including new tests/docs/consumers, and capture that result. Do not reuse a planned
 file list or old ranking output as the final scope.
+For a move, include the removed path and the new path in both root and peer
+checkouts. The native router can then report owners for each path or mark either
+path unregistered.
 
 The coordinator can use `capture-return` to perform that collection through the
 **same** `repository_changes` predicate used by `finish` and read-only baseline
