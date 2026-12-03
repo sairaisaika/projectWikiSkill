@@ -190,3 +190,67 @@ class ContextReportTests(unittest.TestCase):
             self.assertEqual(report.main(['--root', str(project), '--output', str(output)]), 0)
             self.assertEqual(json.loads((output / 'summary.json').read_text(encoding='utf-8'))['runs'], [])
             self.assertNotIn(str(root), (output / 'index.html').read_text(encoding='utf-8'))
+
+    def test_capture_summary_preserves_owners_and_exported_state_without_private_fields(self):
+        files = [
+            {'file': 'src/service.py', 'pages': ['api.md', 'owners/<review>.md'], 'unregistered': False},
+            {'file': 'src/new.py', 'pages': [], 'unregistered': True},
+        ]
+        cases = [
+            ('current for declared inputs; runtime and reading unverified', True, '导出时有效'),
+            ('historical projection; current inputs changed or unavailable', False, '历史快照'),
+            ('saved snapshot only; current inputs not checked', False, '保存快照 · 未检查当前输入'),
+        ]
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / 'input.json'
+            for index, (freshness, checked, label) in enumerate(cases):
+                with self.subTest(freshness=freshness):
+                    entry = {'source_revision': 'a' * 40, 'freshness': freshness,
+                             'current_inputs_checked': checked, 'native_exit_code': 0,
+                             'path_bases': {'source_root': 'private-machine-root', 'wiki_root': 'docs/wiki'},
+                             'files': files, 'body_markdown': 'private-page-content'}
+                    source.write_text(json.dumps(entry), encoding='utf-8')
+                    output = root / f'report-{index}'
+                    self.assertEqual(report.main(['--capture-summary', str(source), '--output', str(output)]), 0)
+                    summary = json.loads((output / 'summary.json').read_text(encoding='utf-8'))
+                    self.assertEqual(summary['capture']['files'], files)
+                    page = (output / 'index.html').read_text(encoding='utf-8')
+                    self.assertIn(label, page)
+                    self.assertIn('owners/&lt;review&gt;.md', page)
+                    self.assertIn('文件未登记', page)
+                    self.assertNotIn('private-machine-root', json.dumps(summary) + page)
+                    self.assertNotIn('private-page-content', json.dumps(summary) + page)
+            empty = report.summarize([])
+            empty['capture'] = report.capture_summary({**entry, 'files': []})
+            self.assertIn('未选择文件 · 文件归属未查', report.render(empty))
+
+    def test_capture_summary_rejects_unsafe_scope_and_inconsistent_freshness(self):
+        sample = {'source_revision': 'a' * 40, 'freshness': 'saved snapshot only; current inputs not checked',
+                  'current_inputs_checked': False, 'native_exit_code': 0,
+                  'path_bases': {'wiki_root': 'docs/wiki'},
+                  'files': [{'file': 'src/item.py', 'pages': ['../secret.md'], 'unregistered': False}]}
+        for value in (sample, {**sample, 'files': [], 'current_inputs_checked': True}):
+            with self.assertRaises(ValueError):
+                report.capture_summary(value)
+
+    def test_capture_can_display_one_explicitly_selected_review_target(self):
+        view = {'source_revision': 'a' * 40, 'freshness': 'saved snapshot only; current inputs not checked',
+                'current_inputs_checked': False, 'native_exit_code': 0, 'files': [],
+                'path_bases': {'wiki_root': 'docs/wiki'},
+                'observed_revisions': {
+                    'projectWikiSkill-pr-15': {'resolved_sha': 'b' * 40, 'declared_ref': 'private-ref'},
+                    'private-observation': {'resolved_sha': 'c' * 40},
+                }}
+        self.assertNotIn('review_target', report.capture_summary(view))
+        summary = report.summarize([])
+        summary['capture'] = report.capture_summary(view, review_target='projectWikiSkill-pr-15')
+        self.assertEqual(summary['capture']['review_target'],
+                         {'label': 'projectWikiSkill-pr-15', 'revision': 'b' * 40})
+        page = report.render(summary)
+        self.assertIn('projectWikiSkill-pr-15', page)
+        self.assertIn('采集版本与目标版本不同', page)
+        self.assertNotIn('private-ref', json.dumps(summary) + page)
+        self.assertNotIn('private-observation', json.dumps(summary) + page)
+        with self.assertRaises(ValueError):
+            report.capture_summary(view, review_target='missing')
