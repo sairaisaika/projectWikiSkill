@@ -140,7 +140,12 @@ marker names the affected rule. Its review details and `check --reviews` show
 the current and historical evidence separately. Rebuilding does not clear a
 pending review. Verify prose at the cited page and source.
 Text uses the existing 4,000-byte / 40-line continuation. Each part checks
-freshness and the rendered-content identity. The command reads live inputs and
+freshness and the rendered-content identity.
+In file mode, the `DISPLAY` header says `FILE OWNER SUMMARY COMPLETE` on
+the part that completes the file ownership list, pending review warnings,
+and Wiki pointers. That can be a later part. Follow further continuations
+for the specific rule or source details you need.
+The command reads live inputs and
 has no native execution, saved-packet or write path. Opted-in receipts can
 read local Git history through the existing review reader.
 
