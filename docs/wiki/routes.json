@@ -142,11 +142,19 @@
           "path": "project-wiki/scripts/context_report.py",
           "symbol": "summarize",
           "reason": "Opt-in local aggregation of paired runs, observations and existing eval counts"
+        },
+        {
+          "id": "observer-capture",
+          "role": "implementation",
+          "path": "project-wiki/scripts/context_report.py",
+          "symbol": "capture_summary",
+          "reason": "Validates the recorded capture freshness, selected revision and complete relative owner scope for detached review"
         }
       ],
       "docs": [
         "docs/wiki/architecture.md#wiki-helper",
         "docs/wiki/architecture.md#read-only-project-context",
+        "docs/wiki/architecture.md#offline-capture-review",
         "docs/wiki/invariants.md#wiki-helper-wikipy",
         "project-wiki/references/route-contract.md#field-semantics",
         "project-wiki/references/route-contract.md#opt-in-section-evidence-review"
@@ -254,7 +262,8 @@
         "tests/test_context_reading.py",
         "tests/test_diagram_lifecycle.py",
         "tests/test_section_review.py"
-      ],
+,
+        "tests/test_context_report.py"      ],
       "checks": [
         {
           "command": "python -m unittest discover -s tests -v",
