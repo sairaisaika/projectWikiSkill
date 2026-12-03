@@ -1143,7 +1143,7 @@
           "symbol": "page_projection",
           "reason": "Separate authored state, verification notes and explicit history without deployment inference",
           "line": 52,
-          "sha256": "5f3533ebb6f49d224b1de8546d1dc910d4eff05a702cd5734dbcbd975353ae70"
+          "sha256": "1f270800b4821c1d412d444c6c4256fc1d01b94d6b92d7fc1cbf131dca6b35ff"
         },
         {
           "id": "compact",
@@ -1151,8 +1151,8 @@
           "path": "project-wiki/scripts/context_reading.py",
           "symbol": "render_summary",
           "reason": "Complete saved scope index displayed through bounded byte/line continuations",
-          "line": 213,
-          "sha256": "5f3533ebb6f49d224b1de8546d1dc910d4eff05a702cd5734dbcbd975353ae70"
+          "line": 214,
+          "sha256": "1f270800b4821c1d412d444c6c4256fc1d01b94d6b92d7fc1cbf131dca6b35ff"
         },
         {
           "id": "page-collection",
@@ -1161,7 +1161,7 @@
           "symbol": "collect_pages",
           "reason": "Deduplicates native owner/query pages and explicitly selected Wiki pages without inventing owner edges",
           "line": 90,
-          "sha256": "5f3533ebb6f49d224b1de8546d1dc910d4eff05a702cd5734dbcbd975353ae70"
+          "sha256": "1f270800b4821c1d412d444c6c4256fc1d01b94d6b92d7fc1cbf131dca6b35ff"
         },
         {
           "id": "direct-page-selection",
@@ -1178,8 +1178,8 @@
           "path": "project-wiki/scripts/context_reading.py",
           "symbol": "text_page",
           "reason": "Exact bounded text continuation across large Unicode lines and sections",
-          "line": 473,
-          "sha256": "5f3533ebb6f49d224b1de8546d1dc910d4eff05a702cd5734dbcbd975353ae70"
+          "line": 474,
+          "sha256": "1f270800b4821c1d412d444c6c4256fc1d01b94d6b92d7fc1cbf131dca6b35ff"
         },
         {
           "id": "state-preview",
@@ -1205,8 +1205,8 @@
           "path": "project-wiki/scripts/context_reading.py",
           "symbol": "replace_current",
           "reason": "Retain previous current sections and verification notes verbatim in history",
-          "line": 551,
-          "sha256": "5f3533ebb6f49d224b1de8546d1dc910d4eff05a702cd5734dbcbd975353ae70"
+          "line": 552,
+          "sha256": "1f270800b4821c1d412d444c6c4256fc1d01b94d6b92d7fc1cbf131dca6b35ff"
         },
         {
           "id": "context-locator",
@@ -1214,8 +1214,8 @@
           "path": "project-wiki/scripts/context_reading.py",
           "symbol": "locator_summary",
           "reason": "Scope/missing-input counts without repeating complete owner records",
-          "line": 219,
-          "sha256": "5f3533ebb6f49d224b1de8546d1dc910d4eff05a702cd5734dbcbd975353ae70"
+          "line": 220,
+          "sha256": "1f270800b4821c1d412d444c6c4256fc1d01b94d6b92d7fc1cbf131dca6b35ff"
         },
         {
           "id": "locator-display",
@@ -1223,8 +1223,8 @@
           "path": "project-wiki/scripts/context_reading.py",
           "symbol": "render_locator",
           "reason": "Bounded locator and exact full-summary command, with snapshot-only freshness preserved",
-          "line": 229,
-          "sha256": "5f3533ebb6f49d224b1de8546d1dc910d4eff05a702cd5734dbcbd975353ae70"
+          "line": 230,
+          "sha256": "1f270800b4821c1d412d444c6c4256fc1d01b94d6b92d7fc1cbf131dca6b35ff"
         },
         {
           "id": "captured-page-path",
@@ -1241,8 +1241,8 @@
           "path": "project-wiki/scripts/context_reading.py",
           "symbol": "section_outline",
           "reason": "Saved per-view heading outline with exact open argv only for unique titled sections; missing metadata stays unknown",
-          "line": 270,
-          "sha256": "5f3533ebb6f49d224b1de8546d1dc910d4eff05a702cd5734dbcbd975353ae70"
+          "line": 271,
+          "sha256": "1f270800b4821c1d412d444c6c4256fc1d01b94d6b92d7fc1cbf131dca6b35ff"
         },
         {
           "id": "capture-record-text",
@@ -1250,8 +1250,8 @@
           "path": "project-wiki/scripts/context_reading.py",
           "symbol": "capture_record_text",
           "reason": "Capture feature/impact text: whole selected record as exact compact JSON lines, base/peer heads, path bases, freshness, no task access",
-          "line": 188,
-          "sha256": "5f3533ebb6f49d224b1de8546d1dc910d4eff05a702cd5734dbcbd975353ae70"
+          "line": 189,
+          "sha256": "1f270800b4821c1d412d444c6c4256fc1d01b94d6b92d7fc1cbf131dca6b35ff"
         },
         {
           "id": "current-section",
@@ -1259,8 +1259,8 @@
           "path": "project-wiki/scripts/context_reading.py",
           "symbol": "current_section",
           "reason": "Exactly one saved authored nonhistorical CURRENT section outside generated blocks, else explicit unknown/ambiguous; no live reconstruction",
-          "line": 335,
-          "sha256": "5f3533ebb6f49d224b1de8546d1dc910d4eff05a702cd5734dbcbd975353ae70"
+          "line": 336,
+          "sha256": "1f270800b4821c1d412d444c6c4256fc1d01b94d6b92d7fc1cbf131dca6b35ff"
         }
       ]
     },

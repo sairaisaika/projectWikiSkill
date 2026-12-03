@@ -173,3 +173,37 @@ incorporates that release foundation, with publication skipped and #20 stacked
 above it. The two release drafts remain distinct from the context integration.
 The diagram pilots remain separate local evaluations. The optional visualization
 service still requires evidence of a recurring unmet user decision.
+
+## Capture review demand probe
+
+Two published handoff reports document the same practical risk. A wide review
+needed all 21 declared owner edges across four files. A separate single-file
+review had 12 satellites and needed its exact continuation. The underlying
+captures remain private. This probe reproduces their scope with synthetic
+records passed through the current `prepare` and `show` commands.
+See the [wide review](large-routing-delivery-20261109.md) and the
+[single-record review](capture-record-text-20261116.md).
+
+The decision was whether to use a saved capture for review and which declared
+pages to consult. Both the plain text and the temporary offline HTML consumed
+the same existing CLI summary export. The HTML used relative synthetic
+labels, the captured revision, and the explicit CLI check result. Chromium
+loaded the local file and exposed all three states: current at check time,
+historical and snapshot unchecked.
+
+| Replay | Existing CLI first part | Revised CLI first part |
+| --- | --- | --- |
+| Four files, 21 owners, current capture | 21 owners. Freshness on a continuation. | 21 owners, captured revision and freshness. |
+| Same four-file input, snapshot-only | 21 owners. Unchecked status on a continuation. | 21 owners and explicit unchecked status. |
+| One file, 12 owners, declaration changed after capture | 12 owners and historical status in the existing impact view. | Same complete decision evidence on the first part. |
+
+The same-input replay verified identical JSON summary exports and unchanged
+capture hashes. The compact text control met the decision without HTML.
+The bounded summary now shows revision and freshness before the owner list
+and the broader candidates. The first-part regression failed before this
+change and passed afterward. The new ordering changes the text digest, so a
+cursor from the old layout requires restarting the summary.
+
+This is a technical replay of real handoff shapes. The temporary HTML provides
+no independent reviewer or repeated browser workflow evidence. Keep the viewer
+and server at proposed. The demonstrated issue belongs to the existing CLI.

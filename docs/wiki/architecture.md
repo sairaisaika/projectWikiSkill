@@ -168,6 +168,9 @@ Native `prepare` still requires explicit authorization. See the
 ## task-views
 
 For `--capture`, explicit `--view index` aliases the compact `summary` projection.
+The bounded summary leads with the captured revision and CLI freshness result,
+then the selected files and declared owners before broader candidates.
+Resume a summary started on an earlier text layout from its first part.
 Its bounded text continuation keeps the requested `index` view and snapshot mode;
 explicit JSON contains the same complete scope as summary. The legacy `--packet`
 index shape/default format and lifecycle delivery remain unchanged.
