@@ -17,8 +17,8 @@ input mode per call. For ownership or a proposed change to specific files, use
 `--file` with exact paths. For a rule or task question, pass just the question.
 `PYTHON` in these examples is an installed Python 3.10+ command verified
 in the current shell. When the interpreter is unknown, run its
-`--version` probe and read the version before using a helper. On macOS
-and Linux, check `python3` or an installed versioned executable. Also
+`--version` probe by itself. Read the version before starting a helper.
+On macOS and Linux, check `python3` or an installed versioned executable. Also
 check `~/.local/bin` or `/opt/homebrew/bin` on macOS if needed. On
 Windows, check `python` or list installed interpreters with `py -0p`
 and verify the selected executable or versioned `py` command.
