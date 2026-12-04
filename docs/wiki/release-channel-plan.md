@@ -307,7 +307,7 @@ be active in a profile while switching is unverified.
 
 | Host | How to get updates |
 | --- | --- |
-| Claude Code | In `/plugin`, open **Marketplaces**, select the Git catalog you intend to follow, and enable auto-update. An interactive session checks in the background after your first message. After the update notification, use `/reload-plugins` or start a fresh session to load the new copy. Turn off auto-update before holding a prior snapshot. |
+| Claude Code | In `/plugin`, open **Marketplaces**, select the Git catalog you intend to follow, and enable auto-update. An interactive session checks in the background after your first message. Once Claude Code reports an update or the [installed record](#verify-the-selected-package) shows the expected new version, use `/reload-plugins` or start a fresh session to load it. Turn off auto-update before holding a prior snapshot. |
 | Codex | Use the [explicit native marketplace upgrade](#codex-candidate) when the selected catalog advances. Open a fresh session and verify the selected Skill. |
 | DSH or standalone | On GitHub select **Watch → Custom → Releases** for published release notices. Use the [standalone switch procedure](#dsh-and-standalone-candidate) with the new package and its trusted receipt. |
 
@@ -320,7 +320,8 @@ for the version your host is using.
 #### 按宿主接收更新
 
 Claude Code 在 `/plugin` 的 **Marketplaces** 中打开所选 Git 市场并开启自动更新。
-交互式会话发出第一条消息后会在后台检查。收到更新提示后，用
+交互式会话发出第一条消息后会在后台检查。收到更新提示，或从
+[安装记录](#verify-the-selected-package)确认预期的新版本已安装后，用
 `/reload-plugins` 或新会话加载新包。准备保留旧快照时先关闭该市场的自动更新。
 Codex 用[原生市场升级命令](#codex-candidate)，然后开新会话确认所选版本。
 DSH 或独立 Skill 用户可在 GitHub 的 **Watch → Custom → Releases** 接收正式发行通知，
