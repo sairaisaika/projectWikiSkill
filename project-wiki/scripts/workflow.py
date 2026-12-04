@@ -1365,8 +1365,10 @@ def main(argv=None) -> int:
             elif view in ('page','history'):print(reading_module().render_page(shown,str(source),view=='history',args.section,cursor=args.cursor,command=command,**cli_budget()))
             else:
                 if args.capture and view in ('feature','impact'):text=capture_record_text(shown,value,view,args.path,command[:5],args.snapshot_only)
+                elif args.packet and view in ('feature','impact'):
+                    projection = narrow_text_projection(shown, value, view, args.path, command[:5], args.snapshot_only)
+                    text = json.dumps(projection, ensure_ascii=False, indent=1) + '\n'
                 else:
-                    if args.packet and view in ('feature','impact'):shown=narrow_text_projection(shown,value,view,args.path,command[:5],args.snapshot_only)
                     text=json.dumps(shown,ensure_ascii=False,indent=2)+'\n'
                 identity=json.dumps([str(source),view,args.path,args.section],ensure_ascii=False)
                 print(reading_module().text_page(text,identity,command,cursor=args.cursor,**cli_budget())['text'])
