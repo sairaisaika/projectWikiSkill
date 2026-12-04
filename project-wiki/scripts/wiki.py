@@ -198,31 +198,45 @@ def py_symbols(node, prefix=''):
             yield from py_symbols(child, prefix)
 
 
-def resolve_source(root, entry, *, qualify_symbol=False):
-    if not isinstance(entry, dict):
-        raise Invalid('Source record must be an object')
-    path = local(root, entry.get('path'))
+def read_source(path, name):
     if not path.is_file():
-        raise SourceUnavailable(f'Missing source: {entry.get("path")}')
+        raise SourceUnavailable(f'Missing source: {name}')
     try:
         content = path.read_text(encoding='utf-8-sig')  # universal newlines
     except (OSError, UnicodeError) as error:
-        raise SourceUnavailable(f'Cannot read declared UTF-8 source: {entry["path"]}') from error
+        raise SourceUnavailable(f'Cannot read declared UTF-8 source: {name}') from error
+    return {'content': content, 'sha256': hashlib.sha256(content.encode('utf-8')).hexdigest()}
+
+
+def resolve_source(root, entry, *, qualify_symbol=False, source_cache=None):
+    if not isinstance(entry, dict):
+        raise Invalid('Source record must be an object')
+    name = entry.get('path')
+    path = local(root, name)
+    source = source_cache.get(path) if source_cache is not None else None
+    if source is None:
+        source = read_source(path, name)
+        if source_cache is not None:
+            source_cache[path] = source
     if text(entry.get('symbol')) == text(entry.get('needle')):
         raise Invalid(f'Choose exactly one symbol or needle: {entry.get("path")}')
     symbol = entry.get('symbol')
     if text(symbol):
         if path.suffix != '.py':
             raise Invalid(f'AST symbols support Python; use a unique needle for {entry["path"]}')
-        try:
-            syntax = ast.parse(content)
-        except SyntaxError as error:
-            raise SourceUnavailable(f'Cannot parse declared Python source: {entry["path"]}') from error
-        matches = [(name, line) for name, line in py_symbols(syntax)
+        if 'symbols' not in source:
+            try:
+                syntax = ast.parse(source['content'])
+            except SyntaxError as error:
+                raise SourceUnavailable(f'Cannot parse declared Python source: {entry["path"]}') from error
+            source['symbols'] = list(py_symbols(syntax))
+        matches = [(name, line) for name, line in source['symbols']
                    if name == symbol or (qualify_symbol and name.rsplit('.', 1)[-1] == symbol)]
     else:
         needle = entry['needle']
-        matches = [(needle, n) for n, line in enumerate(content.splitlines(), 1) if needle in line]
+        if 'lines' not in source:
+            source['lines'] = source['content'].splitlines()
+        matches = [(needle, n) for n, line in enumerate(source['lines'], 1) if needle in line]
     if len(matches) != 1:
         detail = f'Expected one source match, got {len(matches)}: {entry["path"]}::{symbol or entry.get("needle")}'
         if qualify_symbol and text(symbol) and matches:
@@ -231,7 +245,25 @@ def resolve_source(root, entry, *, qualify_symbol=False):
     name, line = matches[0]
     if qualify_symbol and text(symbol):
         entry = dict(entry, symbol=name)
-    return dict(entry, line=line, sha256=hashlib.sha256(content.encode('utf-8')).hexdigest())
+    return dict(entry, line=line, sha256=source['sha256'])
+
+
+def locate_batch(root, requests):
+    source_cache = {}
+    locations = []
+    for path, selector in requests:
+        kind, _, value = selector.partition(':')
+        try:
+            if kind not in ('symbol', 'needle') or not text(value):
+                raise Invalid('Use a nonempty symbol: or needle: selector')
+            location = resolve_source(root, {'path': path, kind: value},
+                                      qualify_symbol=True, source_cache=source_cache)
+        except (ValueError, OSError, RuntimeError) as error:
+            locations.append({'valid': False, 'path': path, 'selector': selector, 'error': str(error)})
+        else:
+            locations.append({'valid': True, 'location': location, 'reference': f'{path}:{location["line"]}'})
+    return {'valid': all(row['valid'] for row in locations), 'locations': locations,
+            'scope': 'current file locations, shared by resolved path within this call'}
 
 
 def markdown_scan(content):
@@ -1808,14 +1840,25 @@ def main(argv=None):
     terms.add_argument('--rename')
     locate = commands.add_parser('locate', help='Verify a location in a selected current file')
     locate.add_argument('--root', type=Path, default=Path.cwd())
-    locate.add_argument('--file', dest='path', required=True, help='Repository-relative file path')
-    selector = locate.add_mutually_exclusive_group(required=True)
+    paths = locate.add_mutually_exclusive_group(required=True)
+    paths.add_argument('--file', dest='path', help='Repository-relative file path')
+    paths.add_argument('--at', action='append', nargs=2, metavar=('FILE', 'SELECTOR'),
+                       help='Check a file and a symbol:NAME or needle:TEXT; repeat for more locations')
+    selector = locate.add_mutually_exclusive_group()
     selector.add_argument('--symbol', help='Bare Python declaration name or the full dotted name')
     selector.add_argument('--needle', help='Literal text that occurs on exactly one line')
     args = parser.parse_args(argv)
     root = args.root.resolve()
     try:
         if args.command == 'locate':
+            if args.at:
+                if args.symbol is not None or args.needle is not None:
+                    locate.error('--at supplies its own selector')
+                result = locate_batch(root, args.at)
+                emit(result)
+                return 0 if result['valid'] else 1
+            if args.symbol is None and args.needle is None:
+                locate.error('--file requires --symbol or --needle')
             selector = {'symbol': args.symbol} if args.symbol is not None else {'needle': args.needle}
             location = resolve_source(root, {'path': args.path, **selector}, qualify_symbol=True)
             emit({'valid': True, 'location': location, 'scope': 'current file location'})
