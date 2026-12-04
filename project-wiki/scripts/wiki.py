@@ -381,7 +381,7 @@ def verify_diagram_content(root, reference):
     if fragment:
         bounds = diagram_section_bounds(headings, fragment, end)
         if bounds is None:
-            raise Invalid('Required diagram needs an ATX heading anchor; HTML-only anchors require native review')
+            raise Invalid('Required diagram needs a unique ATX heading anchor; HTML-only anchors require native review')
         start, end = bounds
     if not any(start < first < last < end for first, last in diagrams):
         raise Invalid('Required diagram missing closed nonempty Mermaid in selected section: ' + reference)
@@ -832,11 +832,16 @@ def diagram_review(root, manifest, changed_files, offset=0, limit=20):
                                'basis': 'changed route has no declared diagram; assess authoring need',
                                'disposition': 'pending'})
     native, inventory = scan_native_diagrams(root, declared_diagram_paths(manifest), changed)
-    for path, hits in native:
+    for path, hits, parent_scopes in native:
         mapped.update(hits)
+        if parent_scopes == {True, False}:
+            basis = 'Mermaid headings share an anchor inside and outside declared scope; verify the intended section'
+        elif True in parent_scopes:
+            basis = 'Mermaid in a declared parent section names a changed file; check the diagram binding'
+        else:
+            basis = 'undeclared Mermaid names a changed file; review it or declare it'
         candidates.append({'route_id': None, 'path': path, 'kind': None,
-                           'basis': 'undeclared Mermaid names a changed file; review it or declare it',
-                           'disposition': 'pending'})
+                           'basis': basis, 'disposition': 'pending'})
     candidates.sort(key=lambda item: (item['route_id'] is None, item['route_id'] or '', item['path'] or '', item['kind'] or ''))
     rows, size = [], 0
     for item in candidates[offset:offset + limit]:
@@ -864,7 +869,8 @@ def diagram_review(root, manifest, changed_files, offset=0, limit=20):
                              + unmapped_next)
         if unmapped_omitted:
             unmapped_next += ' Rerun the audit on smaller groups of changed files to inspect omitted paths.'
-    return {'scope': 'Declared references and literal file names inside undeclared Mermaid blocks; '
+    return {'scope': 'Declared references and literal file names in undeclared Mermaid sections, '
+                     'including child sections without their own declaration; '
                      'not semantic diff, coverage, rendering or review completion',
             'changed_file_count': len(changed), 'unmapped_file_count': len(unmapped),
             'unmapped_files': unmapped_files, 'unmapped_files_omitted': unmapped_omitted,
@@ -976,26 +982,30 @@ def scan_native_diagrams(root, declared, changed=()):
         inventory['pages_scanned'] += 1
         inventory['closed_mermaid_blocks'] += len(diagrams)
         for first, last in diagrams:
-            if any(begin < first < last < end for begin, end in ranges):
+            containing_sections = {begin for begin, end in ranges if begin < first < last < end}
+            if containing_sections:
                 inventory['in_declared_scope'] += 1
             if not names:
                 continue
             nearest = max((line for _, line, _ in headings if line < first), default=None)
             section = next((name for name, line, _ in headings if line == nearest), None)
             anchor = relative + ('#' + section if section else '')
-            if anchor in declared or relative in declared:
+            if relative in declared or nearest in containing_sections:
                 continue
             body = '\n'.join(lines[first + 1:last])
             hits = {path for path, needles in names.items()
                     if any(re.search(r'(?<![\w/.-])' + re.escape(needle) + r'(?![\w/.-])', body) for needle in needles)}
             if hits:
-                found.setdefault(anchor, set()).update(hits)
+                match = found.setdefault(anchor, {'hits': set(), 'parent_scopes': set()})
+                match['hits'].update(hits)
+                match['parent_scopes'].add(bool(containing_sections))
     inventory['pages_skipped'] = skipped
     inventory['discovery_skips'] = discovery_skips
     inventory['outside_declared_scope'] = inventory['closed_mermaid_blocks'] - inventory['in_declared_scope']
     if skipped or discovery_skips:
         inventory['state'] = 'partial'
-    return sorted(found.items()), inventory
+    return [(path, match['hits'], match['parent_scopes'])
+            for path, match in sorted(found.items())], inventory
 
 
 def words(value):

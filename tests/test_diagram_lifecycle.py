@@ -63,15 +63,14 @@ class DiagramLifecycleTests(unittest.TestCase):
         declared = ['docs/wiki/inventory.md#marked', 'docs/wiki/inventory.md#child']
         matches, inventory = wiki.scan_native_diagrams(self.root, [], ['src/service.py'])
         baseline_declared = inventory['in_declared_scope']
-        self.assertIn(('docs/wiki/inventory.md#child', {'src/service.py'}), matches)
+        self.assertIn(('docs/wiki/inventory.md#child', {'src/service.py'}, {False}), matches)
         matches, updated = wiki.scan_native_diagrams(self.root, declared, ['src/service.py'])
         self.assertEqual(updated['closed_mermaid_blocks'], inventory['closed_mermaid_blocks'])
         self.assertEqual(updated['in_declared_scope'], baseline_declared + 1)
-        self.assertIn(('docs/wiki/inventory.md#sibling', {'src/service.py'}), matches)
-        self.assertNotIn(('docs/wiki/inventory.md#child', {'src/service.py'}), matches)
+        self.assertEqual(matches, [('docs/wiki/inventory.md#sibling', {'src/service.py'}, {False})])
         matches, parent_only = wiki.scan_native_diagrams(self.root, declared[:1], ['src/service.py'])
         self.assertEqual(parent_only, updated)
-        self.assertIn(('docs/wiki/inventory.md#child', {'src/service.py'}), matches)
+        self.assertIn(('docs/wiki/inventory.md#child', {'src/service.py'}, {True}), matches)
         _, whole_page = wiki.scan_native_diagrams(self.root, ['docs/wiki/inventory.md'])
         self.assertEqual(whole_page['in_declared_scope'], baseline_declared + 2)
         _, restored = wiki.scan_native_diagrams(self.root, [])
@@ -342,6 +341,67 @@ class UndeclaredMermaidReviewTests(unittest.TestCase):
                         encoding='utf-8')
         _, rows = self.native('src/service.py')
         self.assertNotIn(declared, [item['path'] for item in rows])
+
+    def test_heading_alias_keeps_the_same_rename_review_as_its_canonical_heading(self):
+        old, new, other = 'src/old/shared.py', 'src/new/shared.py', 'src/unbound.py'
+        content = (
+            '<a id="layout-alias"></a>\n## Layout\n'
+            f'```mermaid\nflowchart LR\nA["{old}"] --> B\n```\n'
+            f'### Detail\n```mermaid\nflowchart LR\nC["{new}"] --> D\n```\n'
+            f'## Other\n```mermaid\nflowchart LR\nE["{other}"] --> F\n```\n')
+        path = self.page.relative_to(self.root).as_posix()
+        declaration = {'kind': 'flow', 'source_ids': ['worker']}
+        manifest = {'routes': [{'id': 'layout', 'sources': [{'id': 'worker', 'path': new}],
+                                'diagrams': [declaration]}]}
+        for anchor in ('layout', 'layout-alias'):
+            with self.subTest(anchor=anchor):
+                newline = '\r\n' if anchor == 'layout-alias' else '\n'
+                self.page.write_bytes(content.replace('\n', newline).encode('utf-8'))
+                declaration['path'] = f'{path}#{anchor}'
+                report = wiki.diagram_review(self.root, manifest, [old, new, other])
+                self.assertEqual(report['unmapped_files'], [old])
+                self.assertEqual(report['native_diagram_inventory']['in_declared_scope'], 2)
+                declared, child, outside = report['candidates']
+                self.assertEqual(declared['path'], declaration['path'])
+                self.assertEqual(child['path'], f'{path}#detail')
+                self.assertIn('declared parent section', child['basis'])
+                self.assertEqual(outside['path'], f'{path}#other')
+                self.assertIn('undeclared Mermaid', outside['basis'])
+
+    def test_inline_html_anchor_does_not_hide_a_literal_lead(self):
+        self.page.write_text('## Layout <a id="inline-layout"></a>\n'
+                             '```mermaid\nflowchart LR\nA["src/service.py"] --> B\n```\n', encoding='utf-8')
+        reference = self.page.relative_to(self.root).as_posix() + '#inline-layout'
+        matches, inventory = wiki.scan_native_diagrams(self.root, [reference], ['src/service.py'])
+        self.assertEqual(inventory['in_declared_scope'], 0)
+        self.assertEqual([(paths, scopes) for _, paths, scopes in matches], [({'src/service.py'}, {False})])
+        with self.assertRaisesRegex(wiki.Invalid, 'ATX heading anchor'):
+            wiki.verify_diagram_content(self.root, reference)
+
+    def test_colliding_heading_slugs_keep_literal_leads_visible(self):
+        inside, outside = 'src/nested.py', 'src/separate.py'
+        self.page.write_text(
+            '## Parent\n### Notes\nText.\n### Notes\n'
+            f'```mermaid\nflowchart LR\nA["{inside}"] --> B\n```\n'
+            '## Separate\n### Notes-1\n'
+            f'```mermaid\nflowchart LR\nC["{outside}"] --> D\n```\n', encoding='utf-8')
+        path = self.page.relative_to(self.root).as_posix()
+        declaration = {'kind': 'flow', 'path': f'{path}#parent'}
+        manifest = {'routes': [{'id': 'layout', 'sources': [], 'diagrams': [declaration]}]}
+        report = wiki.diagram_review(self.root, manifest, [inside, outside])
+        self.assertEqual(report['native_diagram_inventory']['in_declared_scope'], 1)
+        candidate, = report['candidates']
+        self.assertEqual(candidate['path'], f'{path}#notes-1')
+        self.assertIn('inside and outside declared scope', candidate['basis'])
+        self.assertEqual(report['unmapped_files'], [])
+
+        declaration['path'] = candidate['path']
+        report = wiki.diagram_review(self.root, manifest, [inside, outside])
+        self.assertEqual(report['native_diagram_inventory']['in_declared_scope'], 0)
+        self.assertEqual(report['candidate_count'], 1)
+        self.assertEqual(report['unmapped_files'], [])
+        with self.assertRaisesRegex(wiki.Invalid, 'unique ATX heading anchor'):
+            wiki.verify_diagram_content(self.root, declaration['path'])
 
     def test_an_oversized_page_is_skipped_and_counted(self):
         diagram = '# Big\n```mermaid\nflowchart LR\n  A["src/only_here.py"]\n```\n'
