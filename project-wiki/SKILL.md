@@ -24,11 +24,17 @@ Windows, check `python` or list installed interpreters with `py -0p`
 and verify the selected executable or versioned `py` command.
 Reuse the verified command throughout the task. If none is available,
 report the helper as unavailable and follow the project's own docs.
+Use the absolute path to the loaded Skill as `<skill-dir>` and the
+absolute path to the project checkout as `<project-root>`. Pass both
+paths explicitly even when the shell tool has a working directory.
 
 ```sh
-PYTHON "<skill-dir>/scripts/wiki.py" context --file src/service.py
-PYTHON "<skill-dir>/scripts/wiki.py" context "What governs the article source failure contract?"
+PYTHON "<skill-dir>/scripts/wiki.py" context --root "<project-root>" --file src/service.py
+PYTHON "<skill-dir>/scripts/wiki.py" context --root "<project-root>" "What governs the article source failure contract?"
 ```
+
+If the helper fails to start, report the error and read the project's
+Wiki entry and relevant source directly.
 
 For file requests, follow continuations until line one of the command's
 output is a `DISPLAY` header ending with `FILE OWNER SUMMARY COMPLETE`.

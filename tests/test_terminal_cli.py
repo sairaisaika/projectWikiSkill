@@ -6,8 +6,10 @@ import io
 import json
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -89,6 +91,31 @@ class TerminalCliTests(unittest.TestCase):
         self.assertIn('RULE failure-not-empty [service, client]', output)
         self.assertRegex(output, r'SOURCE service: src/service.py:\d+ .*sha256 [0-9a-f]{64}')
         self.assertEqual(before, files())
+
+    def test_skill_context_examples_work_from_outside_the_project(self):
+        directory = Path(self.temporary.name)
+        project = self.root.rename(directory / 'project with spaces')
+        skill = directory / 'skill with spaces'
+        shutil.copytree(REPO / 'project-wiki', skill)
+        shell_directory = directory / 'unrelated shell directory'
+        shell_directory.mkdir()
+        instructions = (skill / 'SKILL.md').read_text(encoding='utf-8')
+        examples = [line for line in instructions.splitlines()
+                    if line.startswith('PYTHON "<skill-dir>/scripts/wiki.py" context ')]
+        self.assertEqual(len(examples), 2)
+
+        for example in examples:
+            with self.subTest(example=example):
+                args = shlex.split(example)[1:]
+                args = [arg.replace('<skill-dir>', str(skill)).replace('<project-root>', str(project))
+                        for arg in args]
+                result = subprocess.run([sys.executable, '-B', *args], cwd=shell_directory,
+                                        capture_output=True, encoding='utf-8')
+                self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
+                self.assertIn('NEXT READ: docs/wiki/interfaces.md#public-api', result.stdout)
+                if '--file' in args:
+                    self.assertIn('FILE OWNER SUMMARY COMPLETE', result.stdout)
+                    self.assertIn('FILE src/service.py: public-api, project-views', result.stdout)
 
     def test_context_reports_existing_sphinx_entries_as_unverified_candidates(self):
         project = Path(self.temporary.name) / 'native-docs'
