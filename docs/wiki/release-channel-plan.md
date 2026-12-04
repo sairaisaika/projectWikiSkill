@@ -450,30 +450,34 @@ Fresh model use has separate evidence.
 #### Roll back a Claude project-local beta
 
 Claude Code can share a marketplace under the same name across projects
-in one profile. On Windows with Claude Code 2.1.280, removing `pws-beta`
-with `--scope local` removed the second project's installation record
-while its local settings still showed the plugin as enabled. Replacing
-that market changed the catalog visible to both projects. The plugin
-list then showed 0.2.39 from the first project in both checkouts, even
-though the second still had no matching installation record.
+in one profile. On Windows with Claude Code 2.1.280,
+`claude plugin marketplace remove pws-beta --scope local` removed the
+second project's installation record while its local settings still
+showed the plugin as enabled. Replacing that market changed the catalog
+visible to both projects. The plugin list then showed 0.2.39 from the
+first project in both checkouts, even though the second still had no
+matching installation record.
 [Claude marketplace management](https://code.claude.com/docs/en/plugins/install#manage-marketplaces)
 
-Keep the rolling registration in the shared profile. To use the previous
-beta, start in a separate checkout. In its shell, set `CLAUDE_CONFIG_DIR`
-and `CLAUDE_CODE_PLUGIN_CACHE_DIR` to dedicated rollback directories.
-Verify the old catalog against its trusted pin, then install it:
+Leave the shared profile's `pws-beta` registration in place. For the
+previous beta, start in a separate checkout. In its shell, set
+`CLAUDE_CONFIG_DIR` and `CLAUDE_CODE_PLUGIN_CACHE_DIR` to dedicated
+rollback directories. Verify the local snapshot against its pinned
+catalog receipt SHA-256, then install from that same local directory:
 
 ```sh
-claude plugin marketplace add "<previous-beta-catalog>" --scope local
+claude plugin marketplace add "<verified-local-beta-catalog-directory>" --scope local
 claude plugin install project-wiki@pws-beta --scope local
 ```
 
-Check the old package's receipt and run a Wiki task. In the Windows
-replay, the isolated checkout selected the verified 0.2.39 package and
-its CLI returned both owners. Two other checkouts in the original
-profile retained verified 0.2.40 and their settings and registry files.
-The rolling test ref stayed on 0.2.40. The replay measured native
-installation and installed CLI use.
+[Match the installation record to the rollback project](#verify-the-selected-package).
+Verify the snapshot's `plugins/project-wiki` against the old package
+receipt, keep the snapshot directory in place, and check a route through
+the verified package's CLI. In the Windows replay, the isolated checkout
+selected verified 0.2.39 and its CLI returned both owners. The two
+checkouts in the original profile retained verified 0.2.40 and their
+settings and registry files. The rolling test ref stayed on 0.2.40.
+Loading the Skill in a fresh model session has separate acceptance.
 
 回退前用旧目录回执 SHA-256 核验完整市场快照。上面的 stable 示例使用隔离配置和
 Claude Code 的 `--scope user`。两个项目共用 Claude beta 时，使用独立检出目录、
