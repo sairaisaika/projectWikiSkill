@@ -300,7 +300,8 @@ def locate_batch(root, requests, permalink_for=None):
 
 
 def markdown_scan(content):
-    result = set(re.findall(r'<a\s+[^>]*id=["\']([^"\']+)["\']', content, re.I))
+    result = set()
+    anchor_text = []
     used = {}
     fence = None
     headings, diagrams, pending_aliases = [], [], []
@@ -309,19 +310,24 @@ def markdown_scan(content):
     for index, line in enumerate(lines):
         opening = re.match(r'^\s{0,3}(`{3,}|~{3,})', line)
         if opening:
-            pending_aliases = []
             token = opening.group(1)
+            suffix = line[opening.end():].strip()
             if fence is None:
-                fence = token
-                opening_line = index
-                mermaid = line[opening.end():].strip().lower() == 'mermaid'
-            elif token[0] == fence[0] and len(token) >= len(fence):
-                if mermaid and not line[opening.end():].strip() and any(part.strip() for part in lines[opening_line + 1:index]):
+                if token[0] == '~' or '`' not in suffix:
+                    pending_aliases = []
+                    anchor_text.append('')
+                    fence = token
+                    opening_line = index
+                    mermaid = suffix.lower() == 'mermaid'
+                    continue
+            elif token[0] == fence[0] and len(token) >= len(fence) and not suffix:
+                if mermaid and any(part.strip() for part in lines[opening_line + 1:index]):
                     diagrams.append((opening_line, index))
                 fence = None
-            continue
+                continue
         if fence is not None:
             continue
+        anchor_text.append(line)
         alias = re.fullmatch(r'''\s*<a\s+id=["']([^"']+)["']\s*>\s*</a>\s*''', line, re.I)
         if alias:
             pending_aliases.append(alias.group(1))
@@ -338,6 +344,12 @@ def markdown_scan(content):
             headings.extend((name, index, level) for name in [anchor, *pending_aliases])
         if line.strip():
             pending_aliases = []
+    # Match single-line code spans first so markup inside them remains literal.
+    code_or_anchor = (
+        r'(?<![\\`])(`+)(?!`)[^\n]*?(?<!`)\1(?!`)'
+        r'|<a\s+[^<>]*id=["\']([^"\']+)["\']'
+    )
+    result.update(anchor for _, anchor in re.findall(code_or_anchor, '\n'.join(anchor_text), re.I) if anchor)
     return result, headings, diagrams
 
 
