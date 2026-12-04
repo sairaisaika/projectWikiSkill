@@ -1048,7 +1048,7 @@ class NativeSourceContextTests(unittest.TestCase):
         with patch.object(wf, 'capture', side_effect=AssertionError('no native execution')):
             with self.assertRaisesRegex(ValueError, 'comparison'):
                 wf.capture_return(damaged, [sys.executable, 'native.py'], allow_execution=True)
-        selector.write_text(json.dumps({'server': self.identity(), 'wrong-default': self.identity()}),
+        selector.write_text(json.dumps({'server': self.identity(), 'selected-client': self.identity()}),
                             encoding='utf-8')
         with self.assertRaisesRegex(ValueError, 'does not match'):
             wf.capture_return(packet, [sys.executable, 'native.py'], allow_execution=True)
