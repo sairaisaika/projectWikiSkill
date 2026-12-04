@@ -2248,6 +2248,8 @@ def print_context(root, manifest, args):
 
 
 if __name__ == '__main__':
+    # Keep ordinary CLI use from adding bytecode to the installed Skill.
+    sys.dont_write_bytecode = True
     # Keep Unicode output on Windows and escape undecodable filesystem bytes in JSON.
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8', errors='backslashreplace')

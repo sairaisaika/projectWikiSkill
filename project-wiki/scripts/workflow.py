@@ -1386,4 +1386,6 @@ def main(argv=None) -> int:
 
 
 if __name__ == '__main__':
+    # Keep ordinary CLI use from adding bytecode to the installed Skill.
+    sys.dont_write_bytecode = True
     sys.exit(main())
