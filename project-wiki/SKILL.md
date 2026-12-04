@@ -51,9 +51,11 @@ the owner in the list.
 
 When a handoff asks for checks, include the exact test paths or named
 checks from the verified owner evidence. Keep suggested checks distinct
-from checks you ran. For a Markdown link to a Wiki or Runbook heading,
-preserve the exact `NEXT READ` destination including `#fragment` in the
-link address. Use source line references for code locations.
+from checks you ran. When a recorded failure later recovers, state the
+original acceptance failure and exactly what the successful recheck
+established. For a Markdown link to a Wiki or Runbook heading, preserve
+the exact `NEXT READ` destination including `#fragment` in the link
+address. Use source line references for code locations.
 
 For `stale_index`, report why the index is stale and name the current files to
 read before trusting it. Leave rebuilding to a separately requested change.
