@@ -92,9 +92,14 @@ The current workflow uses GitHub's default pull-request activity types.
 A base edit alone may leave CI running only on the older preview. If no
 run covers the new SHA, an authorized reopen of the unmerged PR can
 trigger the existing checks. Keep the branch, head and selected base
-intact. Check the new preview after reopening and wait for its test
-matrix and distribution artifact job. Rerunning an older run keeps its
-original event SHA.
+intact. Reopening can generate another preview, and its run may check
+an earlier commit. Compare the run's archived source with the latest
+preview. If no run verifies it, confirm the publication guard is off
+before pushing an authorized verification branch pinned to that
+preview. Re-read the PR preview after the artifact passes. Record the
+result as push-event evidence for that exact SHA and apply any
+PR-event check requirements separately. Reverify when the head or
+preview changes. Rerunning an older run keeps its original event SHA.
 [Pull-request events](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request)
 · [Rerunning workflows](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)
 
