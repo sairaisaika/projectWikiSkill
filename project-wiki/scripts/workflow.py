@@ -708,7 +708,7 @@ def review_template(packet: dict, after: dict, *, review_diagrams: bool = False)
         result['diagram_review'] = diagram_review_record(root, packet, after, actual, missing_peers)
         result['guidance']['diagram_review'] = ('Keep the scope hash and candidates intact. Set each disposition to '
                                                 'updated or reviewed_unchanged, with an inspected reason. '
-                                                'Run finish with --review-diagrams to check them.')
+                                                'Finish checks this section whenever it is present.')
     return result
 
 
@@ -793,7 +793,7 @@ def finish(packet: dict, after: dict, review: dict, *, review_diagrams: bool = F
                     'untracked_file_count': len(untracked(root)),
                     'file_hashes': {f: source_hash(root, f, peer_end) for f in actual},
                     'peers': peer_end}
-    if review_diagrams:
+    if review_diagrams or 'diagram_review' in review:
         expected = diagram_review_record(root, packet, after, actual, missing_peers)
         problems.extend(diagram_review_issues(review.get('diagram_review'), expected, actual, after['base']['inputs']))
     return {'schema_version': 1, 'kind': 'wiki-work-reconciliation', 'task_id': packet['task_id'],

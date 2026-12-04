@@ -749,11 +749,17 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(status, 1, result)
         self.assertFalse(result['structural_reconciliation'])
         self.assertEqual(len(result['issues']), 2, result)
+        status, without_flag = self.task_return_cli('finish', packet, after, review=review, diagrams=False)
+        self.assertEqual(status, 1, without_flag)
+        self.assertEqual(without_flag['issues'], result['issues'])
         for row in rows:
             row.update(disposition='reviewed_unchanged', reason='Only default wording changed')
         status, result = self.task_return_cli('finish', packet, after, review=review)
         self.assertEqual(status, 0, result)
         self.assertTrue(result['structural_reconciliation'])
+        status, without_flag = self.task_return_cli('finish', packet, after, review=review, diagrams=False)
+        self.assertEqual(status, 0, without_flag)
+        self.assertTrue(without_flag['structural_reconciliation'])
         rows[0]['disposition'] = 'updated'
         self.assertFalse(wf.finish(packet, after, review, review_diagrams=True)['structural_reconciliation'])
         (self.root / 'docs/wiki/feature.md').write_text(
