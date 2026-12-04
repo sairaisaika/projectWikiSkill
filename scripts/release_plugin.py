@@ -283,8 +283,9 @@ def released_receipt(api: GitHub, release: dict, *, expected_digest: str | None 
         path.write_bytes(raw)
         receipt = read_receipt(path, raw_digest)  # authenticated API is this trust boundary for unpinned reads
     archive_digest = assets['package.zip'].get('digest')
+    # GitHub uses target_commitish to create a missing tag. The existing ref
+    # is the source identity for a released artifact.
     if (receipt['version'] != version or receipt['source_commit'] != tag['sha']
-            or release['target_commitish'] != tag['sha']
             or archive_digest != 'sha256:' + receipt['archive_sha256']):
         raise ValueError('Release/tag/asset identity mismatch')
     return receipt
