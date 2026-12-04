@@ -1,12 +1,16 @@
 """Terminal CLI v0: find/status/eval fail closed and keep witnessed measurement opt-in and strict."""
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
 from pathlib import Path
+import re
 import shutil
+import subprocess
 import tempfile
 import unittest
+from unittest import mock
 from unittest.mock import patch
 
 REPO = Path(__file__).resolve().parents[1]
@@ -71,6 +75,515 @@ class TerminalCliTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertTrue(text.startswith('OWNER public-api:'))
         self.assertIn('section: docs/wiki/interfaces.md#public-api', text)
+
+    def test_context_reports_current_rule_source_and_next_read_without_writing(self):
+        def files():
+            return {p.relative_to(self.root): p.read_bytes() for p in self.root.rglob('*') if p.is_file()}
+
+        before = files()
+        with patch.object(wiki, 'snapshot', wraps=wiki.snapshot) as snapshot:
+            code, output = self.call('context', KNOWN)
+        self.assertEqual(code, 0, output)
+        self.assertEqual(snapshot.call_count, 1)
+        self.assertIn('NEXT READ: docs/wiki/interfaces.md#public-api', output)
+        self.assertIn('RULE failure-not-empty [service, client]', output)
+        self.assertRegex(output, r'SOURCE service: src/service.py:\d+ .*sha256 [0-9a-f]{64}')
+        self.assertEqual(before, files())
+
+    def test_context_reports_existing_sphinx_entries_as_unverified_candidates(self):
+        project = Path(self.temporary.name) / 'native-docs'
+        expected = ['doc/en/index.rst', 'docs/source/contents.rst']
+        for name in reversed(expected):
+            entry = project / name
+            entry.parent.mkdir(parents=True)
+            entry.write_text('Native documentation\n====================\n', encoding='utf-8')
+            (entry.parent / 'conf.py').write_text(
+                "from pathlib import Path\nPath(__file__).with_name('config-executed').touch()\n", encoding='utf-8')
+        (project / 'docs/source/notes.rst').touch()
+        before = sorted(p.relative_to(project).as_posix() for p in project.rglob('*'))
+
+        for args in ((KNOWN,), ('--file', 'src/proposed.py')):
+            with self.subTest(args=args):
+                code, result = self.call_json('context', *args, root=project)
+                self.assertEqual(code, 2)
+                self.assertEqual(result['error_code'], 'helper_manifest_missing')
+                self.assertEqual(result['reason'], 'native_docs_candidates')
+                self.assertEqual(result['wiki'], 'unverified')
+                self.assertEqual(result['native_doc_candidates'], expected)
+                self.assertFalse(result['determinable'])
+                self.assertEqual(result['find_gate'], 'closed')
+                self.assertEqual(result['native_execution'], 'not performed')
+                self.assertNotIn('owner', result)
+                self.assertIn('unverified', result['next_step'])
+
+        code, result = self.call_json('find', KNOWN, '--json', root=project)
+        self.assertEqual((code, result['reason']), (2, 'no_wiki'))
+        self.assertNotIn('native_doc_candidates', result)
+        self.assertEqual(before, sorted(p.relative_to(project).as_posix() for p in project.rglob('*')))
+
+    def test_context_does_not_treat_unrelated_rst_or_config_alone_as_native_docs(self):
+        project = Path(self.temporary.name) / 'unrelated-rst'
+        (project / 'docs/notes').mkdir(parents=True)
+        (project / 'doc').mkdir()
+        (project / 'docs/notes/index.rst').touch()
+        (project / 'doc/conf.py').touch()
+        code, result = self.call_json('context', KNOWN, root=project)
+        self.assertEqual((code, result['reason']), (2, 'no_wiki'))
+        self.assertNotIn('native_doc_candidates', result)
+
+    def test_locate_verifies_current_qualified_symbol_and_unique_text_without_manifest(self):
+        project = Path(self.temporary.name) / 'location-evidence'
+        project.mkdir()
+        code_file = project / 'test_capture.py'
+        doc_file = project / 'contents.rst'
+        code_file.write_text('raise RuntimeError("import would run project code")\n\n'
+                             'class TestCapture:\n    def test_fd(self): pass\n', encoding='utf-8')
+        doc_file.write_text('Project documentation\n\n   how-to/output\n', encoding='utf-8')
+
+        code, result = self.call_json('locate', '--file', 'test_capture.py', '--symbol', 'test_fd', root=project)
+        self.assertEqual(code, 0)
+        evidence = result['location']
+        self.assertEqual((evidence['symbol'], evidence['line']), ('TestCapture.test_fd', 4))
+        self.assertEqual(evidence['sha256'], hashlib.sha256(code_file.read_text(encoding='utf-8').encode('utf-8')).hexdigest())
+
+        args = ('locate', '--file', 'contents.rst', '--needle', 'how-to/output')
+        code, result = self.call_json(*args, root=project)
+        self.assertEqual((code, result['location']['line']), (0, 3))
+        original = result['location']['sha256']
+        doc_file.write_text('Updated title\n' + doc_file.read_text(encoding='utf-8'), encoding='utf-8')
+        code, result = self.call_json(*args, root=project)
+        self.assertEqual((code, result['location']['line']), (0, 4))
+        self.assertNotEqual(result['location']['sha256'], original)
+        self.assertFalse((project / 'docs/wiki/routes.json').exists())
+
+    def test_locate_batch_resolves_ordered_references_from_one_read_per_file(self):
+        project = self.root / 'batch-evidence'
+        project.mkdir()
+        (project / 'test_retry.py').write_text('class TestRetry:\n    @fixture\n    def test_delay(self): pass\n'
+                                              '    def test_limit(self): pass\n', encoding='utf-8')
+        (project / 'index.rst').write_text('Task: verify retry\nflag --retry\n', encoding='utf-8-sig')
+
+        with mock.patch.object(Path, 'read_text', autospec=True, side_effect=Path.read_text) as reads:
+            with mock.patch.object(wiki.ast, 'parse', wraps=wiki.ast.parse) as parses:
+                code, result = self.call_json(
+                    'locate', '--at', 'test_retry.py', 'symbol:test_delay',
+                    '--at', 'index.rst', 'needle:Task: verify retry',
+                    '--at', './test_retry.py', 'symbol:TestRetry.test_limit',
+                    '--at', 'index.rst', 'needle:--retry', root=project)
+        self.assertEqual(code, 0)
+        self.assertTrue(result['valid'])
+        rows = result['locations']
+        self.assertEqual([row['reference'] for row in rows],
+                         ['test_retry.py:3', 'index.rst:1', './test_retry.py:4', 'index.rst:2'])
+        self.assertEqual(rows[0]['location']['symbol'], 'TestRetry.test_delay')
+        self.assertEqual(rows[0]['location']['sha256'], rows[2]['location']['sha256'])
+        self.assertEqual([call.args[0].name for call in reads.call_args_list], ['test_retry.py', 'index.rst'])
+        self.assertEqual(parses.call_count, 1)
+
+    def test_locate_batch_keeps_valid_rows_and_all_explicit_unresolved_rows(self):
+        (self.root / 'test_pair.py').write_text('class TestA:\n    def test_same(self): pass\n'
+                                               'class TestB:\n    def test_same(self): pass\n', encoding='utf-8')
+        (self.root / 'bad_encoding.rst').write_bytes(b'\xff')
+        code, result = self.call_json(
+            'locate', '--at', 'test_pair.py', 'symbol:test_same',
+            '--at', 'test_pair.py', 'symbol:TestB.test_same',
+            '--at', '../outside.rst', 'needle:private',
+            '--at', 'bad_encoding.rst', 'needle:words',
+            '--at', 'test_pair.py', 'grep:test_same')
+        self.assertEqual(code, 1)
+        self.assertFalse(result['valid'])
+        ambiguous, resolved, escaped, unreadable, bad_selector = result['locations']
+        self.assertIn('TestA.test_same', ambiguous['error'])
+        self.assertIn('TestB.test_same', ambiguous['error'])
+        self.assertNotIn('reference', ambiguous)
+        self.assertEqual(resolved['reference'], 'test_pair.py:4')
+        self.assertIn('escapes project root', escaped['error'])
+        self.assertIn('Cannot read declared UTF-8 source', unreadable['error'])
+        self.assertIn('symbol: or needle:', bad_selector['error'])
+
+    def test_locate_committed_links_keep_live_locations_when_source_changes(self):
+        try:
+            capability = subprocess.run(['git', '--no-lazy-fetch', '--version'],
+                                        capture_output=True, timeout=15)
+        except (OSError, subprocess.TimeoutExpired):
+            self.skipTest('Git is unavailable')
+        if capability.returncode:
+            self.skipTest('Git with no-lazy-fetch support is required')
+
+        repository = Path(self.temporary.name) / 'public-fixture'
+        project = repository / 'nested #'
+        project.mkdir(parents=True)
+        source = project / 'test [retry] #% \u00e9.py'
+        original = 'class Retry:\n    @case\n    def test_delay(self): pass\n'
+        source.write_text(original, encoding='utf-8')
+        (project / 'guide.rst').write_text('Retry API\n', encoding='utf-8')
+
+        def git(*args):
+            return subprocess.run(
+                ['git', '-C', str(repository), '-c', 'user.name=Fixture Tester',
+                 '-c', 'user.email=fixture@example.invalid', *args],
+                capture_output=True, text=True, check=True, timeout=15,
+            ).stdout.strip()
+
+        git('init', '-q')
+        git('add', '--', 'nested #')
+        git('commit', '-qm', 'Baseline')
+        revision = git('rev-parse', 'HEAD')
+        base = 'https://example.invalid/public/fixture'
+        pinned = ('--revision', revision, '--repository-url', base)
+        pair = ('locate', '--at', source.name, 'symbol:test_delay',
+                '--at', './guide.rst', 'needle:Retry API')
+        code, result = self.call_json(*pair, *pinned, root=project)
+        self.assertEqual(code, 0, result)
+        expected = f'{base}/blob/{revision}/nested%20%23/test%20%5Bretry%5D%20%23%25%20%C3%A9.py#L3'
+        self.assertEqual(result['locations'][0]['permalink'], expected)
+        self.assertEqual(result['locations'][0]['location']['symbol'], 'Retry.test_delay')
+
+        for changed, line in ((original.replace('pass', 'return 1'), 3), ('# moved\n' + original, 4)):
+            with self.subTest(line=line):
+                source.write_text(changed, encoding='utf-8')
+                code, result = self.call_json(*pair, *pinned, root=project)
+                self.assertEqual(code, 1, result)
+                outdated, unchanged = result['locations']
+                self.assertFalse(outdated['valid'])
+                self.assertEqual(outdated['reference'], f'{source.name}:{line}')
+                self.assertNotIn('permalink', outdated)
+                self.assertIn('does not match', outdated['error'])
+                self.assertEqual(unchanged['permalink'], f'{base}/blob/{revision}/nested%20%23/guide.rst#L1')
+                self.assertEqual(source.read_text(encoding='utf-8'), changed)
+
+        git('add', '--', 'nested #')
+        git('commit', '-qm', 'Move declaration')
+        updated = git('rev-parse', 'HEAD')
+        code, result = self.call_json(
+            'locate', '--file', source.name, '--symbol', 'test_delay',
+            '--revision', updated, '--repository-url', base, root=project,
+        )
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result['permalink'], f'{base}/blob/{updated}/nested%20%23/test%20%5Bretry%5D%20%23%25%20%C3%A9.py#L4')
+        source.write_bytes(original.replace('\n', '\r\n').encode('utf-8-sig'))
+        code, result = self.call_json(*pair, *pinned, root=project)
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result['locations'][0]['permalink'], expected)
+
+        pointer = project / 'pointer.txt'
+        pointer.write_text('guide.rst', encoding='utf-8')
+        oid = git('hash-object', '-w', str(pointer))
+        git('update-index', '--add', '--cacheinfo', f'120000,{oid},nested #/pointer.txt')
+        git('commit', '-qm', 'Record a symlink object')
+        code, result = self.call_json(
+            'locate', '--file', pointer.name, '--needle', 'guide.rst',
+            '--revision', git('rev-parse', 'HEAD'), '--repository-url', base, root=project,
+        )
+        self.assertEqual(code, 1, result)
+        self.assertEqual(result['reference'], 'pointer.txt:1')
+        self.assertNotIn('permalink', result)
+        self.assertIn('No regular file', result['error'])
+
+    def test_locate_reports_ambiguous_symbols_and_rejects_paths_outside_checkout(self):
+        test_file = self.root / 'test_sample.py'
+        test_file.write_text('class TestA:\n    def test_same(self): pass\n\n'
+                             'class TestB:\n    def test_same(self): pass\n', encoding='utf-8')
+        args = ('locate', '--file', 'test_sample.py', '--symbol')
+        code, result = self.call_json(*args, 'test_same')
+        self.assertEqual(code, 1)
+        self.assertNotIn('location', result)
+        self.assertIn('TestA.test_same', result['error'])
+        self.assertIn('TestB.test_same', result['error'])
+
+        code, result = self.call_json(*args, 'TestB.test_same')
+        self.assertEqual((code, result['location']['line']), (0, 5))
+        with test_file.open('a', encoding='utf-8') as source:
+            source.write('\nclass TestA:\n    def test_same(self): pass\n')
+        code, result = self.call_json(*args, 'TestA.test_same')
+        self.assertEqual(code, 1)
+        self.assertIn('got 2', result['error'])
+
+        code, result = self.call_json('locate', '--file', '../outside.rst', '--needle', 'test')
+        self.assertEqual(code, 1)
+        self.assertIn('escapes project root', result['error'])
+        for path in (str(test_file), r'C:\outside.rst', r'\\example.invalid\share\outside.rst'):
+            with self.subTest(path=path):
+                code, result = self.call_json('locate', '--file', path, '--needle', 'test')
+                self.assertEqual(code, 1)
+                self.assertIn('Expected a repository-relative path', result['error'])
+
+    def test_context_ignores_native_doc_paths_that_resolve_outside_checkout(self):
+        project = Path(self.temporary.name) / 'linked-rst'
+        (project / 'doc').mkdir(parents=True)
+        (project / 'docs').mkdir()
+        (project / 'docs/conf.py').touch()
+        external = Path(self.temporary.name) / 'external-rst'
+        external.mkdir()
+        (external / 'conf.py').touch()
+        (external / 'index.rst').touch()
+        try:
+            (project / 'doc/en').symlink_to(external, target_is_directory=True)
+            (project / 'docs/index.rst').symlink_to(external / 'index.rst')
+        except OSError as error:
+            self.skipTest(f'Symlinks unavailable: {error}')
+        code, result = self.call_json('context', KNOWN, root=project)
+        self.assertEqual((code, result['reason']), (2, 'no_wiki'))
+        self.assertNotIn('native_doc_candidates', result)
+        code, result = self.call_json('locate', '--file', 'docs/index.rst', '--needle', 'test', root=project)
+        self.assertEqual(code, 1)
+        self.assertIn('escapes project root', result['error'])
+
+    def test_context_file_keeps_all_declared_owners_and_reports_unregistered_files(self):
+        code, output = self.call('context', '--file', 'src/service.py', '--file', 'src/proposed.py')
+        self.assertEqual(code, 1, output)
+        self.assertTrue(output.splitlines()[0].endswith(' | FILE OWNER SUMMARY COMPLETE'), output)
+        summary, _, details = output.partition('WIKI REGISTRATION')
+        self.assertIn('CONTEXT PARTIAL (unregistered)', summary)
+        self.assertIn('FILE src/service.py: public-api, project-views', summary)
+        self.assertIn('FILE src/proposed.py: UNREGISTERED', summary)
+        self.assertIn('NEXT READ: project engineering entry for shared rules and file placement', summary)
+        self.assertIn('NEXT READ: docs/wiki/interfaces.md#public-api', summary)
+        self.assertIn('NEXT READ: docs/wiki/project-views.md#architecture', summary)
+        self.assertTrue(details, output)
+        self.assertNotIn('OWNER external-source', output)
+
+    def test_context_owner_summary_can_span_multiple_parts(self):
+        proposed = [f'p/{n:02d}.py' for n in range(62)] + ['p/待确认.py']
+        selection = ('context', '--file', 'src/service.py', *(f'--file={name}' for name in proposed))
+        summary = ''
+        cursor = None
+        for part in range(16):
+            code, output = self.call(*selection, *(['--cursor', cursor] if cursor else []))
+            self.assertEqual(code, 1, output)
+            self.assertLessEqual(len(output.replace('\n', '\r\n').encode('utf-8')), 4000)
+            self.assertLessEqual(len(output.splitlines()), 40)
+            rendered = output.split('--- CONTENT ---\n', 1)[1].rsplit('\n--- END CONTENT ---', 1)[0]
+            summary += rendered
+            if output.splitlines()[0].endswith(' | FILE OWNER SUMMARY COMPLETE'):
+                self.assertGreater(part, 0)
+                break
+            command = next((line for line in output.splitlines() if line.startswith('NEXT PART:')), '')
+            self.assertTrue(command, output)
+            cursor = re.search(r'--cursor[\x27]? [\x27]?([A-Za-z0-9_=-]+)', command).group(1)
+        else:
+            self.fail('File owner summary never completed')
+        self.assertEqual([line for line in summary.splitlines() if line.startswith('FILE ')],
+                         ['FILE src/service.py: public-api, project-views',
+                          *(f'FILE {name}: UNREGISTERED' for name in proposed)])
+
+    def test_context_owner_summary_header_is_independent_of_file_name_text(self):
+        fake_header = 'DISPLAY 0:1 OF 1 CHARACTERS — COMPLETE VIEW | FILE OWNER SUMMARY COMPLETE'
+        proposed = f'p/before\n{fake_header}\nafter.py'
+        files = [proposed, 'src/service.py', *(f'p/{n:02d}.py' for n in range(62))]
+        selection = ('context', *(f'--file={name}' for name in files))
+        code, first_part = self.call(*selection)
+        self.assertEqual(code, 1, first_part)
+        self.assertIn(fake_header, first_part)
+        self.assertNotIn('FILE OWNER SUMMARY COMPLETE', first_part.splitlines()[0])
+        cursor = re.search(r'--cursor[\x27]? [\x27]?([A-Za-z0-9_=-]+)', first_part).group(1)
+        for _ in range(15):
+            code, output = self.call(*selection, '--cursor', cursor)
+            self.assertEqual(code, 1, output)
+            header = output.splitlines()[0]
+            if header.endswith(' | FILE OWNER SUMMARY COMPLETE'):
+                start, end = map(int, re.match(r'DISPLAY (\d+):(\d+)', header).groups())
+                status, lines, summary_end = wiki.context_lines(self.root, self.manifest, None, files)
+                self.assertEqual(status, 'unregistered')
+                prefix, detail, _ = '\n'.join(lines).partition('\nRoles and scope reasons')
+                self.assertTrue(detail)
+                self.assertIn('NEXT READ: docs/wiki/project-views.md#architecture [project-views]', prefix)
+                self.assertEqual(summary_end, len(prefix + '\n'))
+                self.assertLess(start, summary_end)
+                self.assertGreaterEqual(end, summary_end)
+                break
+            cursor = re.search(r'--cursor[\x27]? [\x27]?([A-Za-z0-9_=-]+)', output).group(1)
+        else:
+            self.fail('File owner summary never completed')
+
+    def test_context_all_unregistered_completes_at_end_of_view(self):
+        code, output = self.call('context', '--file', 'src/proposed.py')
+        self.assertEqual(code, 1, output)
+        header = output.splitlines()[0]
+        end, total = re.match(r'DISPLAY 0:(\d+) OF (\d+) CHARACTERS', header).groups()
+        self.assertEqual(end, total)
+        self.assertTrue(header.endswith(' | FILE OWNER SUMMARY COMPLETE'), output)
+        self.assertIn('CONTEXT PARTIAL (unregistered)', output)
+        self.assertIn('FILE src/proposed.py: UNREGISTERED', output)
+        self.assertIn('NEXT READ: project engineering entry', output)
+
+    def test_context_file_exposes_declared_source_role_and_reason_on_first_page(self):
+        recovery = next(row for row in self.manifest['routes'] if row['id'] == 'recovery')
+        recovery['sources'].append({
+            'id': 'service-satellite', 'path': 'src/service.py', 'symbol': 'get_articles',
+            'role': 'caller', 'reason': 'Synthetic compatibility satellite for service detach handling',
+        })
+        (self.root / 'docs/wiki/routes.json').write_text(json.dumps(self.manifest), encoding='utf-8')
+        self.assertEqual(self.call('build')[0], 0)
+        code, output = self.call('context', '--file', 'src/service.py')
+        self.assertEqual(code, 0, output)
+        self.assertIn('FILE src/service.py: public-api, recovery, project-views', output)
+        self.assertIn('NEXT READ: docs/wiki/engineering-contracts.md#recovery', output)
+        self.assertIn('WIKI REGISTRATION recovery / service-satellite: src/service.py:4 '
+                      '[declared role: caller]', output)
+        self.assertIn('SCOPE REASON recovery / service-satellite: '
+                      'Synthetic compatibility satellite for service detach handling', output)
+        self.assertIn('A direct call requires a call site in source.', output)
+
+    def test_context_refuses_missing_source_without_promoting_old_evidence(self):
+        (self.root / 'src/service.py').unlink()
+        code, output = self.call('context', '--file', 'src/service.py')
+        self.assertEqual(code, 1, output)
+        self.assertIn('(unresolved_source)', output)
+        self.assertNotIn('OWNER ', output)
+        self.assertNotIn('FILE OWNER SUMMARY COMPLETE', output)
+        self.assertEqual(self.call_json('find', KNOWN, '--json')[1]['reason'], 'invalid_wiki')
+
+    def test_context_does_not_select_a_task_owner_when_ambiguous_or_stale(self):
+        (self.root / 'docs/conf.py').touch()
+        (self.root / 'docs/index.rst').touch()
+        question = 'synthetictier'
+        for row in self.manifest['routes'][:3]:
+            row['aliases'].append(question)
+        manifest_path = self.root / 'docs/wiki/routes.json'
+        manifest_path.write_text(json.dumps(self.manifest), encoding='utf-8')
+        self.assertEqual(self.call('build')[0], 0)
+        code, output = self.call('context', question)
+        self.assertEqual(code, 1, output)
+        self.assertIn('(ambiguous): 3 routes tie', output)
+        for row in self.manifest['routes'][:3]:
+            self.assertIn('CANDIDATE ' + row['id'], output)
+        self.assertNotIn('RULE ', output)
+        self.assertNotIn('FILE OWNER SUMMARY COMPLETE', output)
+        service = self.root / 'src/service.py'
+        service.write_text(service.read_text(encoding='utf-8') + '\n# edit after index\n', encoding='utf-8')
+        for selection in ([question], ['--file', 'src/service.py']):
+            code, output = self.call('context', *selection)
+            self.assertEqual(code, 1, output)
+            self.assertIn('(stale_index)', output)
+            self.assertNotIn('OWNER ', output)
+            self.assertNotIn('SOURCE ', output)
+            self.assertNotIn('FILE OWNER SUMMARY COMPLETE', output)
+
+    def test_context_stale_file_reports_its_fingerprints_without_promoting_old_routes(self):
+        index = self.root / 'docs/wiki/route-index.json'
+        recorded_index = index.read_bytes()
+        service = self.root / 'src/service.py'
+        old_source = service.read_text(encoding='utf-8')
+        new_source = old_source + '\n# changed after the index was built\n'
+        service.write_text(new_source, encoding='utf-8')
+        recorded, current = [hashlib.sha256(source.encode('utf-8')).hexdigest()
+                             for source in (old_source, new_source)]
+        code, output = self.call('context', '--file', 'src/service.py', '--file', 'src/service.py')
+        self.assertEqual(code, 1, output)
+        self.assertIn('(stale_index)', output)
+        self.assertEqual(output.count('INPUT FINGERPRINT DIFFERS src/service.py'), 1)
+        self.assertIn(f'indexed sha256 {recorded}', output)
+        self.assertIn(f'current sha256 {current}', output)
+        for stale_claim in ('OWNER ', 'RULE ', 'SOURCE ', 'NEXT READ: docs/wiki/interfaces.md'):
+            self.assertNotIn(stale_claim, output)
+        self.assertEqual(index.read_bytes(), recorded_index)
+        self.assertEqual(service.read_text(encoding='utf-8'), new_source)
+
+        code, output = self.call('context', '--file', 'src/client.py')
+        self.assertEqual(code, 1, output)
+        self.assertIn('(stale_index)', output)
+        self.assertNotIn('INPUT FINGERPRINT DIFFERS', output)
+        self.assertNotIn('src/service.py', output)
+
+        invalid_indexes = ('{', '{"schema_version": 1, "routes": []}',
+                           '{"schema_version": 2, "routes": [{"locations": null}]}')
+        for invalid_index in invalid_indexes:
+            index.write_text(invalid_index, encoding='utf-8')
+            code, output = self.call('context', '--file', 'src/service.py')
+            self.assertEqual(code, 1, output)
+            self.assertIn('(stale_index)', output)
+            self.assertNotIn('INPUT FINGERPRINT DIFFERS', output)
+
+        inconsistent = json.loads(recorded_index)
+        service_location = next(item for route in inconsistent['routes'] for item in route['locations']
+                                if item['path'] == 'src/service.py')
+        service_location['sha256'] = '0' * 64
+        index.write_text(json.dumps(inconsistent), encoding='utf-8')
+        code, output = self.call('context', '--file', 'src/service.py')
+        self.assertEqual(code, 1, output)
+        self.assertIn('(stale_index)', output)
+        self.assertNotIn('INPUT FINGERPRINT DIFFERS', output)
+
+        index.write_bytes(recorded_index)
+        service.write_text(old_source, encoding='utf-8')
+        code, output = self.call('context', '--file', 'src/service.py')
+        self.assertEqual(code, 0, output)
+        self.assertIn('FILE src/service.py: public-api, project-views', output)
+
+    def test_context_stale_markdown_index_does_not_claim_source_drift(self):
+        display = self.root / 'docs/wiki/route-index.md'
+        display.write_text(display.read_text(encoding='utf-8') + '\n<!-- stale display -->\n', encoding='utf-8')
+        code, output = self.call('context', '--file', 'src/service.py')
+        self.assertEqual(code, 1, output)
+        self.assertIn('(stale_index)', output)
+        self.assertNotIn('INPUT FINGERPRINT DIFFERS', output)
+
+    def test_context_stale_file_fingerprint_is_independent_of_source_selector(self):
+        source = next(item for row in self.manifest['routes'] for item in row['sources']
+                      if item['path'] == 'src/service.py')
+        source.pop('symbol')
+        source['needle'] = 'rows = source.list_articles(query)'
+        (self.root / 'docs/wiki/routes.json').write_text(json.dumps(self.manifest), encoding='utf-8')
+        arguments = ('context', '--file', 'src/service.py')
+        code, output = self.call(*arguments)
+        self.assertEqual(code, 1, output)
+        self.assertIn('(stale_index)', output)
+        self.assertNotIn('INPUT FINGERPRINT DIFFERS', output)
+
+        self.assertEqual(self.call('build')[0], 0)
+        service = self.root / 'src/service.py'
+        service.write_text(service.read_text(encoding='utf-8') + '\n# edit with two distinct selectors\n',
+                           encoding='utf-8')
+        code, output = self.call(*arguments)
+        self.assertEqual(code, 1, output)
+        self.assertIn('(stale_index)', output)
+        self.assertEqual(output.count('INPUT FINGERPRINT DIFFERS src/service.py'), 1)
+
+    def test_context_continuation_retains_every_owner_and_rechecks_freshness(self):
+        source = self.manifest['routes'][0]
+        for number in range(18):
+            row = {**source, 'id': f'shared-owner-{number}', 'title': '共享工作面 ' + str(number)}
+            self.manifest['routes'].append(row)
+        path = self.root / 'docs/wiki/routes.json'
+        path.write_text(json.dumps(self.manifest, ensure_ascii=False), encoding='utf-8')
+        self.assertEqual(self.call('build')[0], 0)
+        selection = ('context', '--file', 'src/service.py')
+        _, contents, summary_end = wiki.context_lines(self.root, wiki.load(self.root), None, ['src/service.py'])
+        combined = ''
+        cursor = None
+        first_cursor = None
+        completions = 0
+        for _ in range(40):
+            code, output = self.call(*selection, *(['--cursor', cursor] if cursor else []))
+            self.assertEqual(code, 0, output)
+            self.assertLessEqual(len(output.replace('\n', '\r\n').encode('utf-8')), 4000)
+            self.assertLessEqual(len(output.splitlines()), 40)
+            combined += output.split('--- CONTENT ---\n', 1)[1].rsplit('\n--- END CONTENT ---', 1)[0]
+            completions += output.splitlines()[0].endswith(' | FILE OWNER SUMMARY COMPLETE')
+            command = next((line for line in output.splitlines() if line.startswith('NEXT PART:')), '')
+            if not command:
+                break
+            cursor = re.search(r'--cursor[\x27]? [\x27]?([A-Za-z0-9_=-]+)', command).group(1)
+            first_cursor = first_cursor or cursor
+        else:
+            self.fail('Context never completed')
+        self.assertIsNotNone(first_cursor)
+        self.assertEqual(combined, '\n'.join(contents) + '\n')
+        self.assertEqual(completions, 1)
+        summary = combined[:summary_end]
+        owner_line = next(line for line in summary.splitlines() if line.startswith('FILE src/service.py: '))
+        self.assertEqual(owner_line.split(': ', 1)[1].split(', '),
+                         ['public-api', 'project-views', *(f'shared-owner-{n}' for n in range(18))])
+        code, output = self.call('context', '--file', 'src/client.py', '--cursor', first_cursor)
+        self.assertEqual(code, 1)
+        self.assertIn('changed cursor', output)
+        source_file = self.root / 'src/service.py'
+        source_file.write_text(source_file.read_text(encoding='utf-8') + '\n# cursor drift\n', encoding='utf-8')
+        code, output = self.call(*selection, '--cursor', first_cursor)
+        self.assertEqual(code, 1)
+        self.assertIn('(stale_index)', output)
+        self.assertNotIn('OWNER ', output)
 
     def test_find_accepts_adjacent_han_and_exact_ascii_alias(self):
         question = 'ArticleSource挂了会返回空列表吗？'
@@ -300,13 +813,17 @@ class TerminalCliTests(unittest.TestCase):
         self.assertNotIn('DO_NOT_ECHO', output)
         self.assertFalse(json.loads(output)['tiers']['witnessed']['probe_validated'])
 
-    def test_existing_commands_and_import_surface_are_unchanged(self):
+    def test_non_opted_in_commands_never_start_subprocesses(self):
         code, output = self.call('evaluate', '--tasks', str(REPO / 'evals/tasks.json'))
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(output), wiki.evaluate(self.root, self.manifest, wiki.read_json(REPO / 'evals/tasks.json')))
         source = HELPER.read_text(encoding='utf-8')
         self.assertNotIn('import os', source)
-        self.assertNotIn('subprocess', source)
+        with mock.patch.object(wiki.subprocess, 'run', side_effect=AssertionError('No Git/project process without opt-in')):
+            for args in [('evaluate', '--tasks', str(REPO / 'evals/tasks.json')), ('find', KNOWN),
+                         ('status',), ('check',), ('build',), ('query', KNOWN), ('audit',), ('list',), ('task',)]:
+                with self.subTest(command=args[0]):
+                    self.assertEqual(self.call(*args)[0], 0)
 
 
 if __name__ == '__main__':
