@@ -14,8 +14,12 @@ For unfamiliar engineering work with a project Wiki, start with the read-only
 `context` command from this skill directory before broad search. Choose one
 input mode per call. For ownership or a proposed change to specific files, use
 `--file` with exact paths. For a rule or task question, pass just the question.
-Use `python3` on macOS and Linux. On Windows use the available Python 3
-launcher, such as `python` or `py -3`.
+Check the interpreter in the same shell that will run the helper. Use
+`python3 --version` on macOS and Linux. If it reports less than 3.10, look
+for an installed versioned interpreter such as `python3.12`, including
+`~/.local/bin` or `/opt/homebrew/bin` on macOS when they are outside `PATH`.
+On Windows, check `python --version` or list installed interpreters with
+`py -0p`. Use the verified Python 3.10+ command for the rest of the task.
 
 ```sh
 python3 "<skill-dir>/scripts/wiki.py" context --file src/service.py
@@ -47,6 +51,21 @@ shared rules and file placement. For `helper_manifest_missing`, read the
 Those paths are unverified entry candidates. Follow the project's documented
 links to the guide, API reference, source and tests while keeping PWS ownership
 unresolved. Use the project's reviewed workflow if it provides one.
+
+Before citing a test or a specific documentation line, confirm the complete
+declaration name or a unique literal from the current file. The bundled
+`locate` command checks a selected file directly, including in a project with
+native docs and no PWS manifest:
+
+```sh
+python3 "<skill-dir>/scripts/wiki.py" locate --file tests/test_retry.py --symbol test_delay
+python3 "<skill-dir>/scripts/wiki.py" locate --file docs/index.rst --needle 'how-to/retry'
+```
+
+A Python method yields its enclosing class and current line. If several
+symbols share a name, use the fully qualified symbol to resolve the selection.
+Report the class and method together when citing a method test, and inspect
+the assertion to establish what it covers.
 
 ## Keep the entry proportional
 
@@ -326,9 +345,8 @@ it is reported or used as a baseline; see
 [the quality model](references/quality-model.md#validate-the-probe-before-trusting-or-ratcheting-its-numbers).
 
 The bundled dependency-free Python 3.10+ helper works without installing this skill
-inside the target repository. `<skill>` means this skill's actual directory. Check
-`python3 --version` first: macOS's `/usr/bin/python3` may be 3.9, so use a newer
-interpreter (for example `python3.12`) when it is older than 3.10:
+inside the target repository. `<skill>` means this skill's actual directory.
+Use the verified interpreter from [Get project context](#get-project-context).
 
 ```sh
 python3 <skill>/scripts/wiki.py query --root <project> "external source"

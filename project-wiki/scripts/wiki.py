@@ -198,7 +198,7 @@ def py_symbols(node, prefix=''):
             yield from py_symbols(child, prefix)
 
 
-def resolve_source(root, entry):
+def resolve_source(root, entry, *, qualify_symbol=False):
     if not isinstance(entry, dict):
         raise Invalid('Source record must be an object')
     path = local(root, entry.get('path'))
@@ -210,19 +210,28 @@ def resolve_source(root, entry):
         raise SourceUnavailable(f'Cannot read declared UTF-8 source: {entry["path"]}') from error
     if text(entry.get('symbol')) == text(entry.get('needle')):
         raise Invalid(f'Choose exactly one symbol or needle: {entry.get("path")}')
-    if text(entry.get('symbol')):
+    symbol = entry.get('symbol')
+    if text(symbol):
         if path.suffix != '.py':
             raise Invalid(f'AST symbols support Python; use a unique needle for {entry["path"]}')
         try:
             syntax = ast.parse(content)
         except SyntaxError as error:
             raise SourceUnavailable(f'Cannot parse declared Python source: {entry["path"]}') from error
-        matches = [line for name, line in py_symbols(syntax) if name == entry['symbol']]
+        matches = [(name, line) for name, line in py_symbols(syntax)
+                   if name == symbol or (qualify_symbol and name.rsplit('.', 1)[-1] == symbol)]
     else:
-        matches = [n for n, line in enumerate(content.splitlines(), 1) if entry['needle'] in line]
+        needle = entry['needle']
+        matches = [(needle, n) for n, line in enumerate(content.splitlines(), 1) if needle in line]
     if len(matches) != 1:
-        raise SourceUnavailable(f'Expected one source match, got {len(matches)}: {entry["path"]}::{entry.get("symbol") or entry.get("needle")}')
-    return dict(entry, line=matches[0], sha256=hashlib.sha256(content.encode('utf-8')).hexdigest())
+        detail = f'Expected one source match, got {len(matches)}: {entry["path"]}::{symbol or entry.get("needle")}'
+        if qualify_symbol and text(symbol) and matches:
+            detail += '; candidates: ' + ', '.join(f'{name} (line {line})' for name, line in matches)
+        raise SourceUnavailable(detail)
+    name, line = matches[0]
+    if qualify_symbol and text(symbol):
+        entry = dict(entry, symbol=name)
+    return dict(entry, line=line, sha256=hashlib.sha256(content.encode('utf-8')).hexdigest())
 
 
 def markdown_scan(content):
@@ -1797,9 +1806,20 @@ def main(argv=None):
     terms.add_argument('--key')
     terms.add_argument('--check', action='store_true')
     terms.add_argument('--rename')
+    locate = commands.add_parser('locate', help='Verify a location in a selected current file')
+    locate.add_argument('--root', type=Path, default=Path.cwd())
+    locate.add_argument('--file', dest='path', required=True, help='Repository-relative file path')
+    selector = locate.add_mutually_exclusive_group(required=True)
+    selector.add_argument('--symbol', help='Bare Python declaration name or the full dotted name')
+    selector.add_argument('--needle', help='Literal text that occurs on exactly one line')
     args = parser.parse_args(argv)
     root = args.root.resolve()
     try:
+        if args.command == 'locate':
+            selector = {'symbol': args.symbol} if args.symbol is not None else {'needle': args.needle}
+            location = resolve_source(root, {'path': args.path, **selector}, qualify_symbol=True)
+            emit({'valid': True, 'location': location, 'scope': 'current file location'})
+            return 0
         if args.command == 'terms':
             import term_bindings
             if sum((bool(args.term), bool(args.path), args.check)) != 1 or (args.key and not args.path) or (args.rename and not args.term):
