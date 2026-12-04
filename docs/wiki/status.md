@@ -13,6 +13,9 @@
 
 ## Current state
 
+To check a selected plugin's files and installation source, see
+[Verify the selected package](release-channel-plan.md#verify-the-selected-package).
+
 | Version / surface | Verified state | Evidence |
 |---|---|---|
 | Declared native router source candidate | `prepare`/`capture` read a committed `.project-wiki/native-router.json` when `--native-argv` is omitted; 4 new synthetic controls (short prepare + reuse + stale-on-edit, no execution without opt-in, explicit argv wins / absence names both ways in, 7 malformed declarations refused); 526 unit tests (one platform skip), fixture tests, both Wiki checks and evaluation pass locally. One pilot-project prepare run (real native router) returned file owners on line 3 in 1.6 s. Not measured: unprompted worker adoption; no install, release or CI result yet | CHANGELOG Unreleased; tests/test_native_router_declaration.py |
