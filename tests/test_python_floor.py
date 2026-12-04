@@ -27,6 +27,7 @@ class PythonFloorTests(unittest.TestCase):
                 module.main(['--help'])
             self.assertEqual(raised.exception.code, 2)
             self.assertIn('needs Python 3.10+', err.getvalue())
+            self.assertIn('installed Python 3.10+ interpreter', err.getvalue())
             self.assertIn('3.9.6', err.getvalue())
 
     def test_supported_interpreter_passes_the_guard(self):

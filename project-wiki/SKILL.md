@@ -1,12 +1,80 @@
 ---
 name: project-wiki
-description: Build, audit, and maintain source-backed engineering wikis that route project questions to exact interfaces, rules, impacts, checks, and implementation plans. Use for wiki creation, project orientation, engineering knowledge handoffs, documentation drift, project disk growth/resource inventory, or evaluating whether a wiki can replace exploratory code search.
+description: Find project context before broad search or edits. Use when a task asks which project documentation, current rules, or source evidence govern a feature, an unfamiliar project change, or proposed files. Also build, audit, and maintain source-backed engineering wikis, handoffs, and resource inventories.
 ---
 
 # Project Wiki
 
 Make the wiki cheaper to use than guessing filenames. Optimize **time to a correct,
 actionable location** for a task, and a correct system model for orientation, not page count, diagram count, or an impressive aggregate score.
+
+## Get project context
+
+For unfamiliar engineering work that asks for project documentation, current
+rules, or source evidence, start with the read-only `context` command from
+this skill directory before broad search. Choose one
+input mode per call. For ownership or a proposed change to specific files, use
+`--file` with exact paths. For a rule or task question, pass just the question.
+`PYTHON` in these examples is an installed Python 3.10+ command verified
+in the current shell. When the interpreter is unknown, run its
+`--version` probe by itself. Read the version before starting a helper.
+On macOS and Linux, check `python3` or an installed versioned executable. Also
+check `~/.local/bin` or `/opt/homebrew/bin` on macOS if needed. On
+Windows, check `python` or list installed interpreters with `py -0p`
+and verify the selected executable or versioned `py` command.
+Reuse the verified command throughout the task. If none is available,
+report the helper as unavailable and follow the project's own docs.
+
+```sh
+PYTHON "<skill-dir>/scripts/wiki.py" context --file src/service.py
+PYTHON "<skill-dir>/scripts/wiki.py" context "What governs the article source failure contract?"
+```
+
+For file requests, follow continuations until line one of the command's
+output is a `DISPLAY` header ending with `FILE OWNER SUMMARY COMPLETE`.
+By the end of that part, the output
+includes every requested file, its owner IDs or unregistered status, review
+warnings, and Wiki pointers. Read further parts when the task needs their
+rule or source details. Run the helper in its own shell call when you also
+need other checks. Open the cited Wiki section and source to confirm what the
+rule covers. Report the Wiki registration and the
+behavior visible in source as separate facts. A role and its scope reason
+explain the registration. Cite a call site for a direct-call claim. If you
+find none, report the declared relationship and the unverified call, and keep
+the owner in the list.
+
+For `stale_index`, report why the index is stale and name the current files to
+read before trusting it. Leave rebuilding to a separately requested change.
+For `ambiguous`, report all tied candidates and leave the owner unresolved.
+If the output says `RULE REVIEW REQUIRED`, read the current owner and cited
+evidence, then use `check --reviews` for recovery steps. Leave review receipts
+to an explicit maintainer review.
+For `unregistered`, report unknown ownership and read the project entry for
+shared rules and file placement. For `helper_manifest_missing`, read the
+`native_doc_candidates` when present, or the project's own documentation entry.
+Those paths are unverified entry candidates. Follow the project's documented
+links to the guide, API reference, source and tests while keeping PWS ownership
+unresolved. Use the project's reviewed workflow if it provides one.
+
+With native documentation, reuse the exact locations you have already read.
+Gather the remaining references you plan to cite and verify them in one
+`locate` call with repeated `--at` options:
+
+```sh
+PYTHON "<skill-dir>/scripts/wiki.py" locate --at tests/test_retry.py symbol:test_delay --at docs/index.rst needle:how-to/retry
+```
+
+Use the returned `reference` as the declaration or anchor in your answer,
+and quote the returned qualified symbol for a method test. Read the
+assertions separately for behavior. A batch lists each requested result,
+including unresolved locations that need a more specific selector. The
+single-file `--file` with `--symbol` or `--needle` form remains available.
+
+When the task calls for a permanent source link, pass `locate` both
+`--revision FULL_COMMIT` and `--repository-url HTTPS_REPOSITORY`. Use the
+returned `permalink` for that commit. Keep a local `reference` if the
+selected file differs from its committed text. The link assumes the
+supplied repository serves that commit.
 
 ## Keep the entry proportional
 
@@ -286,22 +354,21 @@ it is reported or used as a baseline; see
 [the quality model](references/quality-model.md#validate-the-probe-before-trusting-or-ratcheting-its-numbers).
 
 The bundled dependency-free Python 3.10+ helper works without installing this skill
-inside the target repository. `<skill>` means this skill's actual directory. Check
-`python3 --version` first: macOS's `/usr/bin/python3` may be 3.9, so use a newer
-interpreter (for example `python3.12`) when it is older than 3.10:
+inside the target repository. `<skill>` means this skill's actual directory.
+Use the verified interpreter selected before your first call.
 
 ```sh
-python3 <skill>/scripts/wiki.py query --root <project> "external source"
-python3 <skill>/scripts/wiki.py list --root <project>
-python3 <skill>/scripts/wiki.py task --root <project>
-python3 <skill>/scripts/wiki.py task <task-id> --root <project>
-python3 <skill>/scripts/wiki.py audit --root <project>
-python3 <skill>/scripts/wiki.py build --root <project>
-python3 <skill>/scripts/wiki.py check --root <project>
-python3 <skill>/scripts/wiki.py evaluate --root <project> --tasks <tasks.json>
-python3 <skill>/scripts/wiki.py find --root <project> "external source"
-python3 <skill>/scripts/wiki.py status --root <project>
-python3 <skill>/scripts/wiki.py eval --root <project> --tasks <tasks.json> [--ledger <vetted.jsonl>]
+PYTHON <skill>/scripts/wiki.py query --root <project> "external source"
+PYTHON <skill>/scripts/wiki.py list --root <project>
+PYTHON <skill>/scripts/wiki.py task --root <project>
+PYTHON <skill>/scripts/wiki.py task <task-id> --root <project>
+PYTHON <skill>/scripts/wiki.py audit --root <project>
+PYTHON <skill>/scripts/wiki.py build --root <project>
+PYTHON <skill>/scripts/wiki.py check --root <project>
+PYTHON <skill>/scripts/wiki.py evaluate --root <project> --tasks <tasks.json>
+PYTHON <skill>/scripts/wiki.py find --root <project> "external source"
+PYTHON <skill>/scripts/wiki.py status --root <project>
+PYTHON <skill>/scripts/wiki.py eval --root <project> --tasks <tasks.json> [--ledger <vetted.jsonl>]
 ```
 
 `find` returns the authoritative owner route, its sections and hashed source

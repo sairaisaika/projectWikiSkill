@@ -60,14 +60,17 @@
         "evaluate tasks",
         "路由清单",
         "路由索引",
-        "wiki 检查"
+        "wiki 检查",
+        "规则待复核",
+        "索引过时与规则待复核",
+        "section evidence review"
       ],
       "sources": [
         {
           "id": "cli",
           "role": "declaration",
           "path": "project-wiki/scripts/wiki.py",
-          "reason": "argparse subcommands query|task|list|audit|build|check|evaluate|find|status|eval and exit codes",
+          "reason": "argparse subcommands query|task|list|audit|build|check|evaluate|find|status|eval|context and exit codes; opt-in review receipts",
           "symbol": "main"
         },
         {
@@ -111,27 +114,68 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "diagram_review",
           "reason": "Bounded changed-file candidates through existing diagram source IDs"
+        },
+        {
+          "id": "section-review",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "section_reviews",
+          "reason": "Existing rule evidence drift and retained explicit Git review baseline"
+        },
+        {
+          "id": "record-review",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "record_review",
+          "reason": "Explicit committed evidence review receipt; never an automatic rebuild acknowledgement"
+        },
+        {
+          "id": "context",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "context_lines",
+          "reason": "Fresh project context with file co-owners, task tie refusal, rule sources and next pages"
+        },
+        {
+          "id": "observer",
+          "role": "implementation",
+          "path": "project-wiki/scripts/context_report.py",
+          "symbol": "summarize",
+          "reason": "Opt-in local aggregation of paired runs, observations and existing eval counts"
+        },
+        {
+          "id": "observer-capture",
+          "role": "implementation",
+          "path": "project-wiki/scripts/context_report.py",
+          "symbol": "capture_summary",
+          "reason": "Validates the recorded capture freshness, selected revision and complete relative owner scope for detached review"
         }
       ],
       "docs": [
         "docs/wiki/architecture.md#wiki-helper",
+        "docs/wiki/architecture.md#read-only-project-context",
+        "docs/wiki/architecture.md#offline-capture-review",
         "docs/wiki/invariants.md#wiki-helper-wikipy",
-        "project-wiki/references/route-contract.md#field-semantics"
+        "project-wiki/references/route-contract.md#field-semantics",
+        "project-wiki/references/route-contract.md#opt-in-section-evidence-review"
       ],
       "interface": {
         "inputs": [
           "--root PATH (default cwd)",
           "<root>/docs/wiki/routes.json plus the sources and Markdown anchors it names",
-          "query QUESTION [--limit 1..5] [--json]; task [TASK_ID]; evaluate --tasks PATH; find QUESTION [--json]; status; eval --tasks PATH [--ledger PATH.jsonl]"
+          "query QUESTION [--limit 1..5] [--json]; task [TASK_ID]; evaluate --tasks PATH; find QUESTION [--json]; status; eval --tasks PATH [--ledger PATH.jsonl]; context TASK or context --file PATH",
+          "Optional rule review.section; review ROUTE RULE --revision FULL_COMMIT [--repository-url URL]; check --reviews"
         ],
         "outputs": [
           "JSON reports (plain text for list and non-JSON query)",
-          "build writes only docs/wiki/route-index.json and route-index.md"
+          "build writes only docs/wiki/route-index.json and route-index.md",
+          "Explicit review writes only baseline receipts on existing rules. Opted-in find, status and check --reviews expose navigation, review diagnostics and verified locators."
         ],
         "errors": [
           "{\"valid\": false, \"error\": ...} with exit 1",
           "check exits 1 when audit is not ready or the index is stale",
-          "find/status exit 1 with reason invalid_wiki|stale_index|unknown|ambiguous|unresolved_source and 2 with reason no_wiki; eval exits 1 when the self-test fails or the opt-in ledger has any defect"
+          "find/status exit 1 with reason invalid_wiki|stale_index|unknown|ambiguous|unresolved_source and 2 with reason no_wiki; eval exits 1 when the self-test fails or the opt-in ledger has any defect",
+          "Opted-in missing/ambiguous/changed evidence or unavailable reviewed Git commit fails closed; build never clears review"
         ],
         "compatibility": "Schema 1 stays query/audit-only legacy gap analysis; build and check require schema 2. Field additions must keep existing manifests valid.",
         "failure_modes": {
@@ -192,6 +236,18 @@
             "tests/test_wiki.py",
             "tests/test_skill_package.py"
           ]
+        },
+        {
+          "id": "review-survives-rebuild",
+          "statement": "A generated index is not a section evidence review; only explicit committed review replaces the baseline.",
+          "source_ids": [
+            "section-review",
+            "record-review",
+            "cli"
+          ],
+          "tests": [
+            "tests/test_section_review.py"
+          ]
         }
       ],
       "impact": [
@@ -204,7 +260,9 @@
         "tests/test_engineering_depth.py",
         "tests/test_skill_package.py",
         "tests/test_context_reading.py",
-        "tests/test_diagram_lifecycle.py"
+        "tests/test_diagram_lifecycle.py",
+        "tests/test_section_review.py",
+        "tests/test_context_report.py"
       ],
       "checks": [
         {
@@ -224,7 +282,7 @@
           "scope": "Structure and drift of this maintainer wiki; not semantic truth."
         }
       ],
-      "boundary": "Structural scoring and source-position drift only; semantic accuracy and independent adoption are not measured.",
+      "boundary": "Structural/index checks plus optional selected evidence drift; no semantic, signature, executed-test or runtime proof.",
       "unknowns": [
         "Whether the structural score correlates with editing success in a consumer project."
       ],
@@ -391,7 +449,7 @@
         },
         {
           "id": "stable-inputs",
-          "statement": "A capture is rejected when wiki/runtime inputs, peers or preserved artifacts change during the native run.",
+          "statement": "Capture rejects changes observed across native execution to Wiki or runtime inputs, peer revisions, selected source files or preserved artifacts.",
           "source_ids": [
             "capture"
           ],
@@ -899,6 +957,13 @@
           "symbol": "repository_changes"
         },
         {
+          "id": "diff-paths",
+          "role": "implementation",
+          "path": "project-wiki/scripts/workflow.py",
+          "reason": "Collects net changed paths from Git for root and peer checkouts",
+          "symbol": "changed_files"
+        },
+        {
           "id": "finish",
           "role": "consumer",
           "path": "project-wiki/scripts/workflow.py",
@@ -938,10 +1003,11 @@
       "rules": [
         {
           "id": "no-allowlist-filter",
-          "statement": "The recapture covers every actual diff file across root and peers; it never intersects with allowed_files.",
+          "statement": "Recapture includes each checkout's net Git diff against its captured base commit, including prior tracked edits, and Git-visible untracked paths absent from the baseline list. It also includes selected sources whose hash changed or whose bytes were captured while untracked, even if those bytes are unchanged. Finish checks allowed_files separately.",
           "source_ids": [
             "recapture",
-            "collector"
+            "collector",
+            "diff-paths"
           ],
           "tests": [
             "tests/test_workflow.py"
@@ -1468,9 +1534,40 @@
         "with-lifecycle-hooks",
         "receipt",
         "打包",
-        "插件包"
+        "插件包",
+        "PWS 更新路线",
+        "stable beta release channels",
+        "PWS 渠道晋级",
+        "plan-promotion",
+        "release_channels.py",
+        "automatic release",
+        "release gate",
+        "PWS_CI_RECEIPT_SHA256",
+        "release_plugin.py",
+        "自动发版"
       ],
       "sources": [
+        {
+          "id": "canonical-version",
+          "role": "declaration",
+          "path": "plugin.json",
+          "reason": "Canonical plugin version selected by the packager",
+          "needle": "\"version\":"
+        },
+        {
+          "id": "development-marketplace-version",
+          "role": "declaration",
+          "path": ".claude-plugin/marketplace.json",
+          "reason": "Version of the plugin exposed by the development marketplace",
+          "needle": "\"version\":"
+        },
+        {
+          "id": "distribution-identity",
+          "role": "implementation",
+          "path": "scripts/release_plugin.py",
+          "reason": "Checks manifest agreement before creating the release receipt",
+          "symbol": "distribution"
+        },
         {
           "id": "cli",
           "role": "declaration",
@@ -1498,12 +1595,50 @@
           "path": "scripts/plugin_doctor.py",
           "reason": "Re-derives and verifies the receipt",
           "symbol": "inspect"
+        },
+        {
+          "id": "release",
+          "role": "implementation",
+          "path": "scripts/release_plugin.py",
+          "reason": "Exact-main release decisions and no-hooks bundle using the canonical builder/doctor",
+          "symbol": "run_github"
+        },
+        {
+          "id": "release-ci",
+          "role": "implementation",
+          "path": "scripts/release_plugin.py",
+          "reason": "Rechecks the exact run's platform matrix and channel candidate job",
+          "symbol": "guard"
+        },
+        {
+          "id": "release-ci-pin",
+          "role": "declaration",
+          "path": ".github/workflows/check.yml",
+          "reason": "Supplies the candidate job's release receipt digest to the default-disabled publisher",
+          "needle": "PWS_CI_RECEIPT_SHA256:"
+        },
+        {
+          "id": "promotion",
+          "role": "implementation",
+          "path": "scripts/release_channels.py",
+          "reason": "Read-only promotion plan from both pinned channel histories",
+          "symbol": "plan_promotion"
+        },
+        {
+          "id": "promotion-bundle",
+          "role": "implementation",
+          "path": "scripts/release_channels.py",
+          "reason": "Verifies the retained offline artifact against the pinned catalog before planning",
+          "symbol": "verify_promotion_bundle"
         }
       ],
       "docs": [
         "docs/wiki/architecture.md#packaging",
         "docs/wiki/architecture.md#host-manifests",
-        "docs/wiki/invariants.md#packaging-and-doctor-package_pluginpy-plugin_doctorpy"
+        "docs/wiki/invariants.md#packaging-and-doctor-package_pluginpy-plugin_doctorpy",
+        "docs/wiki/architecture.md#release-gate-and-offline-comparison",
+        "docs/wiki/release-channel-plan.md#distribution-contract",
+        "docs/wiki/release-channel-plan.md#review-a-promotion-against-retained-history"
       ],
       "interface": {
         "inputs": [
@@ -1532,6 +1667,18 @@
         }
       },
       "rules": [
+        {
+          "id": "distribution-version-agreement",
+          "statement": "The canonical plugin version and development marketplace plugin version must change together for a release candidate.",
+          "source_ids": [
+            "canonical-version",
+            "development-marketplace-version",
+            "distribution-identity"
+          ],
+          "tests": [
+            "tests/test_release_sync.py"
+          ]
+        },
         {
           "id": "closed-payload",
           "statement": "Only listed suffixes under project-wiki/ are packaged; hidden, unlisted or symlinked inputs fail the build.",
@@ -1566,6 +1713,38 @@
           "tests": [
             "tests/test_package_newlines.py"
           ]
+        },
+        {
+          "id": "channel-history",
+          "statement": "A promotion requires complete pinned catalog histories, globally unique release identity for each version, and a retained approved beta snapshot matching the stable candidate.",
+          "source_ids": [
+            "promotion"
+          ],
+          "tests": [
+            "tests/test_release_channels.py"
+          ]
+        },
+        {
+          "id": "promotion-artifact",
+          "statement": "An artifact handoff uses a plan with bundle_verification verified, which binds the retained ZIP, release receipt and package to the pinned catalog.",
+          "source_ids": [
+            "promotion-bundle"
+          ],
+          "tests": [
+            "tests/test_release_channels.py"
+          ]
+        },
+        {
+          "id": "release-ci-evidence",
+          "statement": "Publication requires a successful same-run candidate job and exact receipt and ZIP digests before the first write.",
+          "source_ids": [
+            "release-ci",
+            "release-ci-pin",
+            "release"
+          ],
+          "tests": [
+            "tests/test_release_sync.py"
+          ]
         }
       ],
       "impact": [
@@ -1576,7 +1755,9 @@
         "tests/test_legacy_hooks.py",
         "tests/test_portable_hooks.py",
         "tests/test_package_newlines.py",
-        "tests/test_package_integrity.py"
+        "tests/test_package_integrity.py",
+        "tests/test_release_sync.py",
+        "tests/test_release_channels.py"
       ],
       "checks": [
         {
@@ -1599,7 +1780,7 @@
         ]
       },
       "kind": "interface",
-      "reviewed_at": "2026-11-03"
+      "reviewed_at": "2026-11-21"
     },
     {
       "id": "doctor",
@@ -1613,7 +1794,11 @@
         "package_valid",
         "host evidence",
         "体检",
-        "诊断"
+        "诊断",
+        "pws-sync --check",
+        "offline package comparison",
+        "claude_cache_markers_present",
+        "只读同步检查"
       ],
       "sources": [
         {
@@ -1650,11 +1835,20 @@
           "path": "scripts/package_plugin.py",
           "reason": "Every package ships the doctor, so doctor edits change package bytes",
           "needle": "payload['scripts/plugin_doctor.py']"
+        },
+        {
+          "id": "sync-check",
+          "role": "consumer",
+          "path": "scripts/pws_sync.py",
+          "reason": "Read-only pinned candidate/target comparison using the trusted doctor",
+          "symbol": "check"
         }
       ],
       "docs": [
         "docs/wiki/architecture.md#doctor",
-        "docs/wiki/invariants.md#packaging-and-doctor-package_pluginpy-plugin_doctorpy"
+        "docs/wiki/invariants.md#packaging-and-doctor-package_pluginpy-plugin_doctorpy",
+        "docs/wiki/architecture.md#release-gate-and-offline-comparison",
+        "docs/wiki/release-channel-plan.md#distribution-contract"
       ],
       "interface": {
         "inputs": [
@@ -1716,6 +1910,17 @@
             "tests/test_plugin_package.py",
             "tests/test_package_integrity.py"
           ]
+        },
+        {
+          "id": "claude-cache-markers",
+          "statement": "pws-sync identifies PID-shaped Claude cache markers when they are the only inspection issue and retains the invalid target status.",
+          "source_ids": [
+            "sync-check",
+            "inspect"
+          ],
+          "tests": [
+            "tests/test_release_sync.py"
+          ]
         }
       ],
       "impact": [
@@ -1726,7 +1931,8 @@
         "tests/test_codex_inventory.py",
         "tests/test_codex_hooks.py",
         "tests/test_package_integrity.py",
-        "tests/test_lifecycle.py"
+        "tests/test_lifecycle.py",
+        "tests/test_release_sync.py"
       ],
       "checks": [
         {
@@ -1751,7 +1957,7 @@
         ]
       },
       "kind": "interface",
-      "reviewed_at": "2026-11-03"
+      "reviewed_at": "2026-11-21"
     },
     {
       "id": "repository-hygiene",
