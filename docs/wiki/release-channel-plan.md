@@ -333,11 +333,19 @@ python scripts/pws-sync --check --target "<selected-package>" --candidate "<veri
 ```
 
 For a standalone copy, add `--target-kind standalone-skill` and use its Skill
-directory as `--target`. Continue on exit 0 with `same` and the expected
-`source_commit` and `version`. If the check disagrees, inspect the selected
-source and path before continuing. In a fresh session, ask a Wiki question to
-check behavior. Where the host exposes a loaded Skill path, confirm it matches
-the verified copy.
+directory as `--target`. Exit 0 with `same` confirms matching files. The
+reported `source_commit` and `version` are read from the supplied candidate
+receipt.
+
+For a Git-backed marketplace, record the verified catalog's Git commit and
+compare it with the installation record when the host exposes that commit.
+In an isolated Claude Code 2.1.332 profile, a marketplace refresh followed
+by an explicit plugin update kept the older `gitCommitSha` in
+`plugins/installed_plugins.json` even though the package files matched.
+Reinstalling from the verified catalog aligned the installation record
+with that catalog. In a fresh session, ask a Wiki question to check behavior.
+Where the host exposes a loaded Skill path, confirm it matches the verified
+copy.
 
 ### Roll back from a verified local snapshot
 
