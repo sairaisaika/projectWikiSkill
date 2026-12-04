@@ -18,8 +18,10 @@ input mode per call. For ownership or a proposed change to specific files, use
 
 For a request that asks only for a Wiki section link, read the project's
 navigation first. Use its exact destination when it matches the topic.
-If routing is needed, use `context` and verify the selected heading.
-Stop reading once you have the requested link.
+Before returning it, confirm the fragment exists in the destination
+page. If the link is absent, stale or unclear, use `context` to find
+and verify the current section. Stop reading after this destination
+check. Report the unresolved section if a current link cannot be verified.
 
 `PYTHON` in these examples is an installed Python 3.10+ command verified
 in the current shell. When the interpreter is unknown, run its
