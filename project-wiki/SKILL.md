@@ -15,16 +15,19 @@ rules, or source evidence, start with the read-only `context` command from
 this skill directory before broad search. Choose one
 input mode per call. For ownership or a proposed change to specific files, use
 `--file` with exact paths. For a rule or task question, pass just the question.
-Check the interpreter in the same shell that will run the helper. Use
-`python3 --version` on macOS and Linux. If it reports less than 3.10, look
-for an installed versioned interpreter such as `python3.12`, including
-`~/.local/bin` or `/opt/homebrew/bin` on macOS when they are outside `PATH`.
-On Windows, check `python --version` or list installed interpreters with
-`py -0p`. Use the verified Python 3.10+ command for the rest of the task.
+`PYTHON` in these examples is an installed Python 3.10+ command verified
+in the current shell. When the interpreter is unknown, run its
+`--version` probe and read the version before using a helper. On macOS
+and Linux, check `python3` or an installed versioned executable. Also
+check `~/.local/bin` or `/opt/homebrew/bin` on macOS if needed. On
+Windows, check `python` or list installed interpreters with `py -0p`
+and verify the selected executable or versioned `py` command.
+Reuse the verified command throughout the task. If none is available,
+report the helper as unavailable and follow the project's own docs.
 
 ```sh
-python3 "<skill-dir>/scripts/wiki.py" context --file src/service.py
-python3 "<skill-dir>/scripts/wiki.py" context "What governs the article source failure contract?"
+PYTHON "<skill-dir>/scripts/wiki.py" context --file src/service.py
+PYTHON "<skill-dir>/scripts/wiki.py" context "What governs the article source failure contract?"
 ```
 
 For file requests, follow continuations until line one of the command's
@@ -58,7 +61,7 @@ Gather the remaining references you plan to cite and verify them in one
 `locate` call with repeated `--at` options:
 
 ```sh
-python3 "<skill-dir>/scripts/wiki.py" locate --at tests/test_retry.py symbol:test_delay --at docs/index.rst needle:how-to/retry
+PYTHON "<skill-dir>/scripts/wiki.py" locate --at tests/test_retry.py symbol:test_delay --at docs/index.rst needle:how-to/retry
 ```
 
 Use the returned `reference` as the declaration or anchor in your answer,
@@ -349,17 +352,17 @@ inside the target repository. `<skill>` means this skill's actual directory.
 Use the verified interpreter selected before your first call.
 
 ```sh
-python3 <skill>/scripts/wiki.py query --root <project> "external source"
-python3 <skill>/scripts/wiki.py list --root <project>
-python3 <skill>/scripts/wiki.py task --root <project>
-python3 <skill>/scripts/wiki.py task <task-id> --root <project>
-python3 <skill>/scripts/wiki.py audit --root <project>
-python3 <skill>/scripts/wiki.py build --root <project>
-python3 <skill>/scripts/wiki.py check --root <project>
-python3 <skill>/scripts/wiki.py evaluate --root <project> --tasks <tasks.json>
-python3 <skill>/scripts/wiki.py find --root <project> "external source"
-python3 <skill>/scripts/wiki.py status --root <project>
-python3 <skill>/scripts/wiki.py eval --root <project> --tasks <tasks.json> [--ledger <vetted.jsonl>]
+PYTHON <skill>/scripts/wiki.py query --root <project> "external source"
+PYTHON <skill>/scripts/wiki.py list --root <project>
+PYTHON <skill>/scripts/wiki.py task --root <project>
+PYTHON <skill>/scripts/wiki.py task <task-id> --root <project>
+PYTHON <skill>/scripts/wiki.py audit --root <project>
+PYTHON <skill>/scripts/wiki.py build --root <project>
+PYTHON <skill>/scripts/wiki.py check --root <project>
+PYTHON <skill>/scripts/wiki.py evaluate --root <project> --tasks <tasks.json>
+PYTHON <skill>/scripts/wiki.py find --root <project> "external source"
+PYTHON <skill>/scripts/wiki.py status --root <project>
+PYTHON <skill>/scripts/wiki.py eval --root <project> --tasks <tasks.json> [--ledger <vetted.jsonl>]
 ```
 
 `find` returns the authoritative owner route, its sections and hashed source

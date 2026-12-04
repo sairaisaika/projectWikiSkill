@@ -1790,8 +1790,7 @@ def require_supported_python() -> None:
         found = '.'.join(map(str, sys.version_info[:3]))
         sys.stderr.write(
             f'project-wiki needs Python 3.10+; {sys.executable} is {found}. '
-            'Rerun with a newer interpreter, for example python3.12 or '
-            '`uv run --python 3.12 python <script> ...`.\n')
+            'Rerun with an installed Python 3.10+ interpreter.\n')
         raise SystemExit(2)
 
 
