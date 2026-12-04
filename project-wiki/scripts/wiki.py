@@ -70,6 +70,31 @@ def local(root, name):
     return result
 
 
+def project_file_exists(root, name):
+    try:
+        return local(root, name).is_file()
+    except (Invalid, OSError, RuntimeError):
+        return False
+
+
+def sphinx_doc_candidates(root):
+    """Find common Sphinx entry paths with filesystem checks only."""
+    candidates = []
+    for base in ('doc', 'docs'):
+        try:
+            folders = [base, *(f'{base}/{p.name}' for p in local(root, base).iterdir())]
+        except (Invalid, OSError, RuntimeError):
+            continue
+        for folder in folders:
+            if not project_file_exists(root, f'{folder}/conf.py'):
+                continue
+            for filename in ('index.rst', 'contents.rst'):
+                entry = f'{folder}/{filename}'
+                if project_file_exists(root, entry):
+                    candidates.append(entry)
+    return sorted(candidates)
+
+
 def read_json(path):
     return json.loads(path.read_text(encoding='utf-8-sig'))
 
@@ -1883,15 +1908,27 @@ def main(argv=None):
               'scope': 'structure and drift, not semantic truth or runtime acceptance'})
         return 0 if ready else 1
     except MissingManifest as error:
-        markers=[]
-        for name in ('docs/wiki/INDEX.md','docs/wiki/MAP.md','scripts/wiki-task.ts','scripts/wiki-task.py'):
-            try:
-                if local(root,name).is_file():markers.append(name)
-            except Invalid:pass
-        emit({'valid':False,'error_code':'helper_manifest_missing','error':str(error),'native_markers':markers,
-              **({'determinable':False,'reason':'no_wiki','wiki':'absent','find_gate':'closed'} if args.command in ('find','status','context') else {}),
-              'next_step':'Read the project entry/native-wiki-adoption guide. For native JSON routes use workflow.py prepare with explicit --files, reviewed --native-argv prefix and --runtime-input plus execution opt-in. Do not create a second manifest merely to satisfy this helper.',
-              'reference':'references/native-wiki-adoption.md','native_execution':'not performed'})
+        marker_paths = ('docs/wiki/INDEX.md', 'docs/wiki/MAP.md', 'scripts/wiki-task.ts', 'scripts/wiki-task.py')
+        result = {
+            'valid': False, 'error_code': 'helper_manifest_missing', 'error': str(error),
+            'native_markers': [name for name in marker_paths if project_file_exists(root, name)],
+            'next_step': ('Read the project entry/native-wiki-adoption guide. For native JSON routes use workflow.py '
+                          'prepare with explicit --files, reviewed --native-argv prefix and --runtime-input plus '
+                          'execution opt-in. Do not create a second manifest merely to satisfy this helper.'),
+            'reference': 'references/native-wiki-adoption.md', 'native_execution': 'not performed',
+        }
+        if args.command in ('find', 'status', 'context'):
+            result.update(determinable=False, reason='no_wiki', wiki='absent', find_gate='closed')
+        if args.command == 'context':
+            candidates = sphinx_doc_candidates(root)
+            if candidates:
+                result.update(
+                    reason='native_docs_candidates', wiki='unverified', native_doc_candidates=candidates,
+                    next_step=('Read the unverified native documentation entry candidates. Follow their contents '
+                               'to the relevant guide, API reference, source and tests. Owner remains unresolved. '
+                               'Native router execution requires a reviewed command and explicit opt-in.'),
+                )
+        emit(result)
         return 2
     except (ValueError, OSError, SyntaxError, TypeError, KeyError) as error:
         if args.command == 'context':

@@ -89,6 +89,65 @@ class TerminalCliTests(unittest.TestCase):
         self.assertRegex(output, r'SOURCE service: src/service.py:\d+ .*sha256 [0-9a-f]{64}')
         self.assertEqual(before, files())
 
+    def test_context_reports_existing_sphinx_entries_as_unverified_candidates(self):
+        project = Path(self.temporary.name) / 'native-docs'
+        expected = ['doc/en/index.rst', 'docs/source/contents.rst']
+        for name in reversed(expected):
+            entry = project / name
+            entry.parent.mkdir(parents=True)
+            entry.write_text('Native documentation\n====================\n', encoding='utf-8')
+            (entry.parent / 'conf.py').write_text(
+                "from pathlib import Path\nPath(__file__).with_name('config-executed').touch()\n", encoding='utf-8')
+        (project / 'docs/source/notes.rst').touch()
+        before = sorted(p.relative_to(project).as_posix() for p in project.rglob('*'))
+
+        for args in ((KNOWN,), ('--file', 'src/proposed.py')):
+            with self.subTest(args=args):
+                code, result = self.call_json('context', *args, root=project)
+                self.assertEqual(code, 2)
+                self.assertEqual(result['error_code'], 'helper_manifest_missing')
+                self.assertEqual(result['reason'], 'native_docs_candidates')
+                self.assertEqual(result['wiki'], 'unverified')
+                self.assertEqual(result['native_doc_candidates'], expected)
+                self.assertFalse(result['determinable'])
+                self.assertEqual(result['find_gate'], 'closed')
+                self.assertEqual(result['native_execution'], 'not performed')
+                self.assertNotIn('owner', result)
+                self.assertIn('unverified', result['next_step'])
+
+        code, result = self.call_json('find', KNOWN, '--json', root=project)
+        self.assertEqual((code, result['reason']), (2, 'no_wiki'))
+        self.assertNotIn('native_doc_candidates', result)
+        self.assertEqual(before, sorted(p.relative_to(project).as_posix() for p in project.rglob('*')))
+
+    def test_context_does_not_treat_unrelated_rst_or_config_alone_as_native_docs(self):
+        project = Path(self.temporary.name) / 'unrelated-rst'
+        (project / 'docs/notes').mkdir(parents=True)
+        (project / 'doc').mkdir()
+        (project / 'docs/notes/index.rst').touch()
+        (project / 'doc/conf.py').touch()
+        code, result = self.call_json('context', KNOWN, root=project)
+        self.assertEqual((code, result['reason']), (2, 'no_wiki'))
+        self.assertNotIn('native_doc_candidates', result)
+
+    def test_context_ignores_native_doc_paths_that_resolve_outside_checkout(self):
+        project = Path(self.temporary.name) / 'linked-rst'
+        (project / 'doc').mkdir(parents=True)
+        (project / 'docs').mkdir()
+        (project / 'docs/conf.py').touch()
+        external = Path(self.temporary.name) / 'external-rst'
+        external.mkdir()
+        (external / 'conf.py').touch()
+        (external / 'index.rst').touch()
+        try:
+            (project / 'doc/en').symlink_to(external, target_is_directory=True)
+            (project / 'docs/index.rst').symlink_to(external / 'index.rst')
+        except OSError as error:
+            self.skipTest(f'Symlinks unavailable: {error}')
+        code, result = self.call_json('context', KNOWN, root=project)
+        self.assertEqual((code, result['reason']), (2, 'no_wiki'))
+        self.assertNotIn('native_doc_candidates', result)
+
     def test_context_file_keeps_all_declared_owners_and_reports_unregistered_files(self):
         code, output = self.call('context', '--file', 'src/service.py', '--file', 'src/proposed.py')
         self.assertEqual(code, 1, output)
@@ -195,6 +254,8 @@ class TerminalCliTests(unittest.TestCase):
         self.assertEqual(self.call_json('find', KNOWN, '--json')[1]['reason'], 'invalid_wiki')
 
     def test_context_does_not_select_a_task_owner_when_ambiguous_or_stale(self):
+        (self.root / 'docs/conf.py').touch()
+        (self.root / 'docs/index.rst').touch()
         question = 'synthetictier'
         for row in self.manifest['routes'][:3]:
             row['aliases'].append(question)
