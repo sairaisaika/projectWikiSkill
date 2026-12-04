@@ -8,7 +8,22 @@ PWS is a portable Skill that connects that question to the project's Wiki, imple
 
 **English** · [简体中文](README.zh-CN.md)
 
-**[Try it without a plugin ↓](README.md#quick-start)** · [Use with your agent](README.md#install) · [PWS's own Wiki](docs/wiki/engineering-entry.md)
+<a name="stable--beta-渠道与更新--release-channels-and-updates"></a>
+## Choose your host
+
+| Host | Install and verify |
+|---|---|
+| Claude Code | [Development marketplace](README.md#claude-code-marketplace-plugin) · [Candidate rehearsal (unpublished)](docs/wiki/release-channel-plan.md#claude-code-candidate) |
+| Codex | [Standalone Skill](README.md#a-host-with-a-skill-loader) · [Candidate rehearsal (unpublished)](docs/wiki/release-channel-plan.md#codex-candidate) |
+| DSH or any agent | [Standalone Skill and CLI](README.md#install) · [Verify and switch versions in DSH](docs/wiki/release-channel-plan.md#dsh-and-standalone-candidate) |
+
+The root Claude Code marketplace follows development `main`. Stable and beta
+are candidate catalogs awaiting publication. For a verified candidate bundle or
+standalone copy, follow the [version check](docs/wiki/release-channel-plan.md#verify-the-selected-package),
+[rollback steps](docs/wiki/release-channel-plan.md#roll-back-from-a-verified-local-snapshot),
+and [host coverage](docs/wiki/release-channel-plan.md#host-coverage-for-the-rehearsed-candidate) for the tested host combinations.
+
+**[Try the offline example](README.md#quick-start)** · [Maintainer Wiki](docs/wiki/engineering-entry.md)
 
 <a name="one-question-a-useful-starting-point"></a>
 ## From a guess to a change you can explain
@@ -56,17 +71,15 @@ Adjust that entry path to its actual location. This is **explicit use** of proje
 Place the same whole directory in the host's **documented Skill discovery path**, then use its documented invocation. Discovery and compatibility depend on the host; no universal installer is assumed.
 
 <a name="codex-standalone-skill"></a>
-<a name="在-claude-code-安装插件"></a>
-<a name="claude-code-marketplace-plugin"></a>
-<details>
-<summary><strong>Optional host setup: Codex, Claude Code, Marketplace and hooks</strong></summary>
 
 - **[Codex](https://developers.openai.com/codex/skills):** project-local `.agents/skills/project-wiki/`; invoke `$project-wiki`.
 - **[Claude Code](https://code.claude.com/docs/en/skills):** project-local `.claude/skills/project-wiki/`; invoke `/project-wiki`.
 
 Follow each host's documentation for user-wide paths and discovery. These examples do not establish support for other hosts or their hooks.
 
-**Claude Code Marketplace** is another optional entry:
+<a name="在-claude-code-安装插件"></a>
+<a name="claude-code-marketplace-plugin"></a>
+### Claude Code development marketplace
 
 ```sh
 claude plugin marketplace add sairaisaika/projectWikiSkill
@@ -77,13 +90,29 @@ In a new session, invoke `/project-wiki:project-wiki`. This marketplace entry ex
 
 Optional `SessionStart` integration and the Claude-only `PreToolUse` gate are documented in [lifecycle delivery](project-wiki/references/collaboration-workflow.md#optional-lifecycle-delivery). They are separate from explicit use and the Python demo; packaging does not install or grant trust to hooks.
 
-</details>
-
 ## Use it on your project
 
 **Ask → locate → verify → return.** Start at the [task menu](project-wiki/SKILL.md#choose-the-work). Your native Wiki stays the authority: [reuse its navigation and checks](project-wiki/references/native-wiki-adoption.md), and leave a small edit in a known file on the project's lightweight path.
 
 The runnable example uses PWS's route format. For an existing project, choose helpers through the adoption guide; a missing `routes.json` is not a reason to replace the project's own navigation.
+
+<a name="先拿项目上下文--get-project-context"></a>
+### Get project context
+
+From your project root, use the script inside the Skill that your host selected.
+
+```sh
+python "<skill-dir>/scripts/wiki.py" context "Change the ArticleSource failure contract"
+python "<skill-dir>/scripts/wiki.py" context --file src/service.py
+```
+
+Repeat `--file` for multiple paths. Read the page under `NEXT READ` and follow
+`NEXT PART` when the output continues. Stale, ambiguous, and unregistered
+inputs are reported explicitly. Use the project's own entry on a native
+Wiki-only project. [Context contract](docs/wiki/architecture.md#read-only-project-context)
+
+The [local observation report](evals/reports/project-context-20261129.md#local-report)
+renders explicitly supplied trial records to offline HTML and JSON.
 
 <a name="cli-reference"></a>
 ## Guides

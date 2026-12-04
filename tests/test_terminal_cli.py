@@ -1,0 +1,588 @@
+"""Terminal CLI v0: find/status/eval fail closed and keep witnessed measurement opt-in and strict."""
+import contextlib
+import hashlib
+import importlib.util
+import io
+import json
+from pathlib import Path
+import re
+import shutil
+import tempfile
+import unittest
+from unittest import mock
+from unittest.mock import patch
+
+REPO = Path(__file__).resolve().parents[1]
+HELPER = REPO / 'project-wiki/scripts/wiki.py'
+spec = importlib.util.spec_from_file_location('wiki_terminal', HELPER)
+wiki = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(wiki)
+
+KNOWN = 'Change the ArticleSource failure contract'
+
+
+def header(project='Synthetic interface fixture', **extra):
+    return {'record': 'ledger', 'schema_version': 1, 'project': project, 'data_class': 'synthetic', 'predicate_version': 'p1', **extra}
+
+
+def baseline(id, query, seconds=40):
+    return {'record': 'baseline', 'id': id, 'query': query, 'method': 'repo-wide grep', 'elapsed_seconds': seconds}
+
+
+def trial(id, query, route='public-api', condition='wiki', witness='independent', eligible=True, seconds=10, baseline_id=None, **extra):
+    found = route is not None
+    return {'record': 'trial', 'id': id, 'query': query, 'condition': condition, 'witness': witness, 'eligible': eligible,
+            'route_id': route, 'found': found, 'cold': True, 'used': condition == 'wiki' and eligible and found, 'elapsed_seconds': seconds, 'baseline_id': baseline_id, **extra}
+
+
+class TerminalCliTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name) / 'project'
+        shutil.copytree(REPO / 'evals/fixture-project', self.root, ignore=shutil.ignore_patterns('__pycache__'))
+        self.root = self.root.resolve()
+        self.manifest = wiki.load(self.root)
+
+    def call(self, *args, root=None):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            code = wiki.main([*args, '--root', str(root or self.root)])
+        return code, output.getvalue()
+
+    def call_json(self, *args, root=None):
+        code, output = self.call(*args, root=root)
+        return code, json.loads(output)
+
+    def ledger(self, *records):
+        path = self.root / 'ledger.jsonl'
+        path.write_text(''.join(json.dumps(item) + '\n' for item in records), encoding='utf-8')
+        return path
+
+    # find
+
+    def test_find_returns_owner_sections_and_hashed_evidence(self):
+        code, result = self.call_json('find', KNOWN, '--json')
+        self.assertEqual(code, 0)
+        self.assertTrue(result['determinable'])
+        self.assertEqual(result['owner']['route_id'], 'public-api')
+        self.assertIn('docs/wiki/interfaces.md#public-api', result['sections'])
+        self.assertEqual({item['role'] for item in result['evidence']['locations']}, {'declaration', 'implementation', 'consumer'})
+        self.assertTrue(all(len(item['sha256']) == 64 and item['line'] > 0 for item in result['evidence']['locations']))
+        self.assertEqual(result['match']['candidate_count'], 1)
+        code, text = self.call('find', KNOWN)
+        self.assertEqual(code, 0)
+        self.assertTrue(text.startswith('OWNER public-api:'))
+        self.assertIn('section: docs/wiki/interfaces.md#public-api', text)
+
+    def test_context_reports_current_rule_source_and_next_read_without_writing(self):
+        def files():
+            return {p.relative_to(self.root): p.read_bytes() for p in self.root.rglob('*') if p.is_file()}
+
+        before = files()
+        with patch.object(wiki, 'snapshot', wraps=wiki.snapshot) as snapshot:
+            code, output = self.call('context', KNOWN)
+        self.assertEqual(code, 0, output)
+        self.assertEqual(snapshot.call_count, 1)
+        self.assertIn('NEXT READ: docs/wiki/interfaces.md#public-api', output)
+        self.assertIn('RULE failure-not-empty [service, client]', output)
+        self.assertRegex(output, r'SOURCE service: src/service.py:\d+ .*sha256 [0-9a-f]{64}')
+        self.assertEqual(before, files())
+
+    def test_context_file_keeps_all_declared_owners_and_reports_unregistered_files(self):
+        code, output = self.call('context', '--file', 'src/service.py', '--file', 'src/proposed.py')
+        self.assertEqual(code, 1, output)
+        self.assertTrue(output.splitlines()[0].endswith(' | FILE OWNER SUMMARY COMPLETE'), output)
+        summary, _, details = output.partition('WIKI REGISTRATION')
+        self.assertIn('CONTEXT PARTIAL (unregistered)', summary)
+        self.assertIn('FILE src/service.py: public-api, project-views', summary)
+        self.assertIn('FILE src/proposed.py: UNREGISTERED', summary)
+        self.assertIn('NEXT READ: project engineering entry for shared rules and file placement', summary)
+        self.assertIn('NEXT READ: docs/wiki/interfaces.md#public-api', summary)
+        self.assertIn('NEXT READ: docs/wiki/project-views.md#architecture', summary)
+        self.assertTrue(details, output)
+        self.assertNotIn('OWNER external-source', output)
+
+    def test_context_owner_summary_can_span_multiple_parts(self):
+        proposed = [f'p/{n:02d}.py' for n in range(62)] + ['p/待确认.py']
+        selection = ('context', '--file', 'src/service.py', *(f'--file={name}' for name in proposed))
+        summary = ''
+        cursor = None
+        for part in range(16):
+            code, output = self.call(*selection, *(['--cursor', cursor] if cursor else []))
+            self.assertEqual(code, 1, output)
+            self.assertLessEqual(len(output.replace('\n', '\r\n').encode('utf-8')), 4000)
+            self.assertLessEqual(len(output.splitlines()), 40)
+            rendered = output.split('--- CONTENT ---\n', 1)[1].rsplit('\n--- END CONTENT ---', 1)[0]
+            summary += rendered
+            if output.splitlines()[0].endswith(' | FILE OWNER SUMMARY COMPLETE'):
+                self.assertGreater(part, 0)
+                break
+            command = next((line for line in output.splitlines() if line.startswith('NEXT PART:')), '')
+            self.assertTrue(command, output)
+            cursor = re.search(r'--cursor[\x27]? [\x27]?([A-Za-z0-9_=-]+)', command).group(1)
+        else:
+            self.fail('File owner summary never completed')
+        self.assertEqual([line for line in summary.splitlines() if line.startswith('FILE ')],
+                         ['FILE src/service.py: public-api, project-views',
+                          *(f'FILE {name}: UNREGISTERED' for name in proposed)])
+
+    def test_context_owner_summary_header_is_independent_of_file_name_text(self):
+        fake_header = 'DISPLAY 0:1 OF 1 CHARACTERS — COMPLETE VIEW | FILE OWNER SUMMARY COMPLETE'
+        proposed = f'p/before\n{fake_header}\nafter.py'
+        files = [proposed, 'src/service.py', *(f'p/{n:02d}.py' for n in range(62))]
+        selection = ('context', *(f'--file={name}' for name in files))
+        code, first_part = self.call(*selection)
+        self.assertEqual(code, 1, first_part)
+        self.assertIn(fake_header, first_part)
+        self.assertNotIn('FILE OWNER SUMMARY COMPLETE', first_part.splitlines()[0])
+        cursor = re.search(r'--cursor[\x27]? [\x27]?([A-Za-z0-9_=-]+)', first_part).group(1)
+        for _ in range(15):
+            code, output = self.call(*selection, '--cursor', cursor)
+            self.assertEqual(code, 1, output)
+            header = output.splitlines()[0]
+            if header.endswith(' | FILE OWNER SUMMARY COMPLETE'):
+                start, end = map(int, re.match(r'DISPLAY (\d+):(\d+)', header).groups())
+                status, lines, summary_end = wiki.context_lines(self.root, self.manifest, None, files)
+                self.assertEqual(status, 'unregistered')
+                prefix, detail, _ = '\n'.join(lines).partition('\nRoles and scope reasons')
+                self.assertTrue(detail)
+                self.assertIn('NEXT READ: docs/wiki/project-views.md#architecture [project-views]', prefix)
+                self.assertEqual(summary_end, len(prefix + '\n'))
+                self.assertLess(start, summary_end)
+                self.assertGreaterEqual(end, summary_end)
+                break
+            cursor = re.search(r'--cursor[\x27]? [\x27]?([A-Za-z0-9_=-]+)', output).group(1)
+        else:
+            self.fail('File owner summary never completed')
+
+    def test_context_all_unregistered_completes_at_end_of_view(self):
+        code, output = self.call('context', '--file', 'src/proposed.py')
+        self.assertEqual(code, 1, output)
+        header = output.splitlines()[0]
+        end, total = re.match(r'DISPLAY 0:(\d+) OF (\d+) CHARACTERS', header).groups()
+        self.assertEqual(end, total)
+        self.assertTrue(header.endswith(' | FILE OWNER SUMMARY COMPLETE'), output)
+        self.assertIn('CONTEXT PARTIAL (unregistered)', output)
+        self.assertIn('FILE src/proposed.py: UNREGISTERED', output)
+        self.assertIn('NEXT READ: project engineering entry', output)
+
+    def test_context_file_exposes_declared_source_role_and_reason_on_first_page(self):
+        recovery = next(row for row in self.manifest['routes'] if row['id'] == 'recovery')
+        recovery['sources'].append({
+            'id': 'service-satellite', 'path': 'src/service.py', 'symbol': 'get_articles',
+            'role': 'caller', 'reason': 'Synthetic compatibility satellite for service detach handling',
+        })
+        (self.root / 'docs/wiki/routes.json').write_text(json.dumps(self.manifest), encoding='utf-8')
+        self.assertEqual(self.call('build')[0], 0)
+        code, output = self.call('context', '--file', 'src/service.py')
+        self.assertEqual(code, 0, output)
+        self.assertIn('FILE src/service.py: public-api, recovery, project-views', output)
+        self.assertIn('NEXT READ: docs/wiki/engineering-contracts.md#recovery', output)
+        self.assertIn('WIKI REGISTRATION recovery / service-satellite: src/service.py:4 '
+                      '[declared role: caller]', output)
+        self.assertIn('SCOPE REASON recovery / service-satellite: '
+                      'Synthetic compatibility satellite for service detach handling', output)
+        self.assertIn('A direct call requires a call site in source.', output)
+
+    def test_context_refuses_missing_source_without_promoting_old_evidence(self):
+        (self.root / 'src/service.py').unlink()
+        code, output = self.call('context', '--file', 'src/service.py')
+        self.assertEqual(code, 1, output)
+        self.assertIn('(unresolved_source)', output)
+        self.assertNotIn('OWNER ', output)
+        self.assertNotIn('FILE OWNER SUMMARY COMPLETE', output)
+        self.assertEqual(self.call_json('find', KNOWN, '--json')[1]['reason'], 'invalid_wiki')
+
+    def test_context_does_not_select_a_task_owner_when_ambiguous_or_stale(self):
+        question = 'synthetictier'
+        for row in self.manifest['routes'][:3]:
+            row['aliases'].append(question)
+        manifest_path = self.root / 'docs/wiki/routes.json'
+        manifest_path.write_text(json.dumps(self.manifest), encoding='utf-8')
+        self.assertEqual(self.call('build')[0], 0)
+        code, output = self.call('context', question)
+        self.assertEqual(code, 1, output)
+        self.assertIn('(ambiguous): 3 routes tie', output)
+        for row in self.manifest['routes'][:3]:
+            self.assertIn('CANDIDATE ' + row['id'], output)
+        self.assertNotIn('RULE ', output)
+        self.assertNotIn('FILE OWNER SUMMARY COMPLETE', output)
+        service = self.root / 'src/service.py'
+        service.write_text(service.read_text(encoding='utf-8') + '\n# edit after index\n', encoding='utf-8')
+        for selection in ([question], ['--file', 'src/service.py']):
+            code, output = self.call('context', *selection)
+            self.assertEqual(code, 1, output)
+            self.assertIn('(stale_index)', output)
+            self.assertNotIn('OWNER ', output)
+            self.assertNotIn('SOURCE ', output)
+            self.assertNotIn('FILE OWNER SUMMARY COMPLETE', output)
+
+    def test_context_stale_file_reports_its_fingerprints_without_promoting_old_routes(self):
+        index = self.root / 'docs/wiki/route-index.json'
+        recorded_index = index.read_bytes()
+        service = self.root / 'src/service.py'
+        old_source = service.read_text(encoding='utf-8')
+        new_source = old_source + '\n# changed after the index was built\n'
+        service.write_text(new_source, encoding='utf-8')
+        recorded, current = [hashlib.sha256(source.encode('utf-8')).hexdigest()
+                             for source in (old_source, new_source)]
+        code, output = self.call('context', '--file', 'src/service.py', '--file', 'src/service.py')
+        self.assertEqual(code, 1, output)
+        self.assertIn('(stale_index)', output)
+        self.assertEqual(output.count('INPUT FINGERPRINT DIFFERS src/service.py'), 1)
+        self.assertIn(f'indexed sha256 {recorded}', output)
+        self.assertIn(f'current sha256 {current}', output)
+        for stale_claim in ('OWNER ', 'RULE ', 'SOURCE ', 'NEXT READ: docs/wiki/interfaces.md'):
+            self.assertNotIn(stale_claim, output)
+        self.assertEqual(index.read_bytes(), recorded_index)
+        self.assertEqual(service.read_text(encoding='utf-8'), new_source)
+
+        code, output = self.call('context', '--file', 'src/client.py')
+        self.assertEqual(code, 1, output)
+        self.assertIn('(stale_index)', output)
+        self.assertNotIn('INPUT FINGERPRINT DIFFERS', output)
+        self.assertNotIn('src/service.py', output)
+
+        invalid_indexes = ('{', '{"schema_version": 1, "routes": []}',
+                           '{"schema_version": 2, "routes": [{"locations": null}]}')
+        for invalid_index in invalid_indexes:
+            index.write_text(invalid_index, encoding='utf-8')
+            code, output = self.call('context', '--file', 'src/service.py')
+            self.assertEqual(code, 1, output)
+            self.assertIn('(stale_index)', output)
+            self.assertNotIn('INPUT FINGERPRINT DIFFERS', output)
+
+        inconsistent = json.loads(recorded_index)
+        service_location = next(item for route in inconsistent['routes'] for item in route['locations']
+                                if item['path'] == 'src/service.py')
+        service_location['sha256'] = '0' * 64
+        index.write_text(json.dumps(inconsistent), encoding='utf-8')
+        code, output = self.call('context', '--file', 'src/service.py')
+        self.assertEqual(code, 1, output)
+        self.assertIn('(stale_index)', output)
+        self.assertNotIn('INPUT FINGERPRINT DIFFERS', output)
+
+        index.write_bytes(recorded_index)
+        service.write_text(old_source, encoding='utf-8')
+        code, output = self.call('context', '--file', 'src/service.py')
+        self.assertEqual(code, 0, output)
+        self.assertIn('FILE src/service.py: public-api, project-views', output)
+
+    def test_context_stale_markdown_index_does_not_claim_source_drift(self):
+        display = self.root / 'docs/wiki/route-index.md'
+        display.write_text(display.read_text(encoding='utf-8') + '\n<!-- stale display -->\n', encoding='utf-8')
+        code, output = self.call('context', '--file', 'src/service.py')
+        self.assertEqual(code, 1, output)
+        self.assertIn('(stale_index)', output)
+        self.assertNotIn('INPUT FINGERPRINT DIFFERS', output)
+
+    def test_context_stale_file_fingerprint_is_independent_of_source_selector(self):
+        source = next(item for row in self.manifest['routes'] for item in row['sources']
+                      if item['path'] == 'src/service.py')
+        source.pop('symbol')
+        source['needle'] = 'rows = source.list_articles(query)'
+        (self.root / 'docs/wiki/routes.json').write_text(json.dumps(self.manifest), encoding='utf-8')
+        arguments = ('context', '--file', 'src/service.py')
+        code, output = self.call(*arguments)
+        self.assertEqual(code, 1, output)
+        self.assertIn('(stale_index)', output)
+        self.assertNotIn('INPUT FINGERPRINT DIFFERS', output)
+
+        self.assertEqual(self.call('build')[0], 0)
+        service = self.root / 'src/service.py'
+        service.write_text(service.read_text(encoding='utf-8') + '\n# edit with two distinct selectors\n',
+                           encoding='utf-8')
+        code, output = self.call(*arguments)
+        self.assertEqual(code, 1, output)
+        self.assertIn('(stale_index)', output)
+        self.assertEqual(output.count('INPUT FINGERPRINT DIFFERS src/service.py'), 1)
+
+    def test_context_continuation_retains_every_owner_and_rechecks_freshness(self):
+        source = self.manifest['routes'][0]
+        for number in range(18):
+            row = {**source, 'id': f'shared-owner-{number}', 'title': '共享工作面 ' + str(number)}
+            self.manifest['routes'].append(row)
+        path = self.root / 'docs/wiki/routes.json'
+        path.write_text(json.dumps(self.manifest, ensure_ascii=False), encoding='utf-8')
+        self.assertEqual(self.call('build')[0], 0)
+        selection = ('context', '--file', 'src/service.py')
+        _, contents, summary_end = wiki.context_lines(self.root, wiki.load(self.root), None, ['src/service.py'])
+        combined = ''
+        cursor = None
+        first_cursor = None
+        completions = 0
+        for _ in range(40):
+            code, output = self.call(*selection, *(['--cursor', cursor] if cursor else []))
+            self.assertEqual(code, 0, output)
+            self.assertLessEqual(len(output.replace('\n', '\r\n').encode('utf-8')), 4000)
+            self.assertLessEqual(len(output.splitlines()), 40)
+            combined += output.split('--- CONTENT ---\n', 1)[1].rsplit('\n--- END CONTENT ---', 1)[0]
+            completions += output.splitlines()[0].endswith(' | FILE OWNER SUMMARY COMPLETE')
+            command = next((line for line in output.splitlines() if line.startswith('NEXT PART:')), '')
+            if not command:
+                break
+            cursor = re.search(r'--cursor[\x27]? [\x27]?([A-Za-z0-9_=-]+)', command).group(1)
+            first_cursor = first_cursor or cursor
+        else:
+            self.fail('Context never completed')
+        self.assertIsNotNone(first_cursor)
+        self.assertEqual(combined, '\n'.join(contents) + '\n')
+        self.assertEqual(completions, 1)
+        summary = combined[:summary_end]
+        owner_line = next(line for line in summary.splitlines() if line.startswith('FILE src/service.py: '))
+        self.assertEqual(owner_line.split(': ', 1)[1].split(', '),
+                         ['public-api', 'project-views', *(f'shared-owner-{n}' for n in range(18))])
+        code, output = self.call('context', '--file', 'src/client.py', '--cursor', first_cursor)
+        self.assertEqual(code, 1)
+        self.assertIn('changed cursor', output)
+        source_file = self.root / 'src/service.py'
+        source_file.write_text(source_file.read_text(encoding='utf-8') + '\n# cursor drift\n', encoding='utf-8')
+        code, output = self.call(*selection, '--cursor', first_cursor)
+        self.assertEqual(code, 1)
+        self.assertIn('(stale_index)', output)
+        self.assertNotIn('OWNER ', output)
+
+    def test_find_accepts_adjacent_han_and_exact_ascii_alias(self):
+        question = 'ArticleSource挂了会返回空列表吗？'
+        code, result = self.call_json('find', question, '--json')
+        self.assertEqual((code, result['owner']['route_id']), (0, 'public-api'))
+        self.assertIn('Unavailable must not become an empty article list.', result['evidence']['rules'])
+        for spelling in ('ArticleSource 挂了会返回空列表吗？', '如果ArticleSource挂了？'):
+            with self.subTest(spelling=spelling):
+                other_code, other = self.call_json('find', spelling, '--json')
+                self.assertEqual((other_code, other), (0, result))
+        for spelling in ('FakeArticleSource挂了？', 'ArticleSource2挂了？', 'ArticleSource_other挂了？',
+                         'КArticleSource挂了？'):
+            with self.subTest(spelling=spelling):
+                other_code, other = self.call_json('find', spelling, '--json')
+                self.assertEqual((other_code, other['reason']), (1, 'unknown'))
+        control_code, control = self.call_json('find', '外部接口挂了会返回空列表吗？', '--json')
+        self.assertEqual((control_code, control['owner']['route_id']), (0, 'public-api'))
+
+    def test_find_preserves_curated_mixed_script_alias(self):
+        self.manifest['routes'][0]['aliases'].append('文献API')
+        (self.root / 'docs/wiki/routes.json').write_text(json.dumps(self.manifest), encoding='utf-8')
+        self.assertEqual(self.call('build')[0], 0)
+        code, result = self.call_json('find', '文献API挂了怎么办？', '--json')
+        self.assertEqual((code, result['owner']['route_id']), (0, 'public-api'))
+
+    def test_eval_witness_agreement_handles_adjacent_han_and_ascii(self):
+        question = 'ArticleSource挂了会返回空列表吗？'
+        path = self.ledger(header(), trial('mixed', question))
+        code, result = self.call_json('eval', '--tasks', str(REPO / 'evals/tasks.json'), '--ledger', str(path))
+        agreement = result['tiers']['witnessed']['routing_agreement']
+        self.assertEqual((code, agreement), (0, {'numerator': 1, 'denominator': 1, 'rate': 1.0}))
+
+    def test_find_unknown_question_fails_closed_without_guessing(self):
+        code, result = self.call_json('find', 'deploy the helm chart to kubernetes', '--json')
+        self.assertEqual(code, 1)
+        self.assertEqual(result, {'determinable': False, 'reason': 'unknown', 'detail': result['detail'], 'candidate_count': 0})
+        self.assertNotIn('owner', result)
+
+    def test_find_fails_closed_on_stale_index_until_build(self):
+        source = self.root / self.manifest['routes'][0]['sources'][1]['path']
+        source.write_text('# moved\n' + source.read_text(encoding='utf-8'), encoding='utf-8')
+        code, result = self.call_json('find', KNOWN, '--json')
+        self.assertEqual((code, result['determinable'], result['reason']), (1, False, 'stale_index'))
+        self.assertNotIn('owner', result)
+        self.assertEqual(self.call('build')[0], 0)
+        code, result = self.call_json('find', KNOWN, '--json')
+        self.assertEqual((code, result['owner']['route_id']), (0, 'public-api'))
+
+    def test_find_fails_closed_on_invalid_wiki(self):
+        self.manifest['routes'][0]['sources'][1]['symbol'] = 'does_not_exist'
+        (self.root / 'docs/wiki/routes.json').write_text(json.dumps(self.manifest), encoding='utf-8')
+        code, result = self.call_json('find', KNOWN, '--json')
+        self.assertEqual((code, result['reason']), (1, 'invalid_wiki'))
+        self.assertIn('public-api', result['detail'])
+
+    def test_find_without_wiki_reports_no_wiki_and_exit_2(self):
+        empty = Path(self.temporary.name) / 'empty'
+        empty.mkdir()
+        code, result = self.call_json('find', KNOWN, '--json', root=empty)
+        self.assertEqual((code, result['determinable'], result['reason'], result['error_code']), (2, False, 'no_wiki', 'helper_manifest_missing'))
+
+    def test_find_tie_is_ambiguous_not_first_match(self):
+        twin = dict(self.manifest['routes'][0], id='public-api-twin', title='Twin of public API')
+        self.manifest['routes'].append(twin)
+        (self.root / 'docs/wiki/routes.json').write_text(json.dumps(self.manifest), encoding='utf-8')
+        self.assertEqual(self.call('build')[0], 0)
+        code, result = self.call_json('find', 'ArticleSource', '--json')
+        self.assertEqual((code, result['reason']), (1, 'ambiguous'))
+        self.assertEqual(set(result['candidates']), {'public-api', 'public-api-twin'})
+
+    # status
+
+    def test_status_gate_follows_index_freshness(self):
+        code, result = self.call_json('status')
+        self.assertEqual((code, result['find_gate'], result['route_count']), (0, 'open', 9))
+        self.assertTrue(result['measurement'].startswith('not measured'))
+        source = self.root / self.manifest['routes'][0]['sources'][1]['path']
+        source.write_text(source.read_text(encoding='utf-8') + '\n# touched\n', encoding='utf-8')
+        code, result = self.call_json('status')
+        self.assertEqual((code, result['find_gate'], result['closed_reason']), (1, 'closed', 'stale_index'))
+
+    # eval
+
+    def test_eval_without_ledger_marks_witnessed_tiers_not_measured(self):
+        code, result = self.call_json('eval', '--tasks', str(REPO / 'evals/tasks.json'))
+        self.assertEqual(code, 0)
+        self.assertTrue(result['passed'])
+        self.assertTrue(result['tiers']['fixture_reachability']['passed'])
+        self.assertEqual(result['tiers']['fixture_reachability']['top1'], {'numerator': 24, 'denominator': 24, 'rate': 1.0})
+        for tier in ('cold_discovery', 'eligible_use', 'time_savings', 'negative_controls'):
+            self.assertEqual(result['tiers'][tier], 'not measured')
+        self.assertFalse(result['ledger_supplied'])
+
+    def test_compound_eval_does_not_treat_overlap_as_complete(self):
+        report = {'passed': True, 'tasks': [
+            {'id': 'compound', 'expected': ['A', 'B'], 'actual': ['A', 'C'],
+             'top2': True, 'locations_ok': True}
+        ]}
+        with patch.object(wiki, 'evaluate', return_value=report):
+            alternative = wiki.tiered_eval(self.root, self.manifest, {})
+            result = wiki.tiered_eval(self.root, {'routes': [{'id': 'A'}, {'id': 'B'}, {'id': 'C'}]},
+                                      {'tasks': [{'id': 'compound', 'required_routes': ['A', 'B']}]})
+        self.assertTrue(alternative['passed'])
+        self.assertEqual(alternative['tiers']['fixture_reachability']['compound_cases'], [])
+        fixture = result['tiers']['fixture_reachability']
+        self.assertFalse(result['passed'])
+        self.assertTrue(fixture['tasks'][0]['top2'])
+        self.assertTrue(fixture['tasks'][0]['locations_ok'])
+        self.assertEqual(fixture['compound_cases'], [
+            {'id': 'compound', 'missing_routes': ['B'], 'unexpected_routes': ['C'], 'passed': False}
+        ])
+        self.assertEqual(fixture['compound_exact'], {'numerator': 0, 'denominator': 1, 'rate': 0.0})
+
+    def test_eval_with_vetted_ledger_reports_each_tier_with_denominators(self):
+        other = 'What if an external source has no counts capability?'
+        path = self.ledger(header(), baseline('b1', KNOWN, 45), baseline('b2', other, 30),
+                           trial('t1', KNOWN, seconds=12, baseline_id='b1'),
+                           trial('t2', other, route='external-source', seconds=20, baseline_id='b2', witness='self'),
+                           trial('t3', 'rotate the archive key', route=None, eligible=False),
+                           trial('t4', KNOWN, route=None, condition='stale'),
+                           trial('t5', KNOWN, route=None, condition='no-wiki'))
+        code, result = self.call_json('eval', '--tasks', str(REPO / 'evals/tasks.json'), '--ledger', str(path))
+        self.assertEqual(code, 0)
+        tiers = result['tiers']
+        self.assertEqual(tiers['cold_discovery'], {'numerator': 1, 'denominator': 1, 'rate': 1.0})
+        self.assertEqual(tiers['eligible_use'], {'numerator': 2, 'denominator': 2, 'rate': 1.0})
+        self.assertEqual(tiers['time_savings'], 'not measured')
+        self.assertEqual(tiers['negative_controls'], {'stale': {'numerator': 1, 'denominator': 1, 'rate': 1.0},
+                                                      'no-wiki': {'numerator': 1, 'denominator': 1, 'rate': 1.0}})
+        witnessed = tiers['witnessed']
+        self.assertEqual(witnessed['self_witnessed_discovery'], {'numerator': 1, 'denominator': 1, 'rate': 1.0})
+        self.assertEqual(witnessed['unknown_under_wiki'], {'count': 1})
+        self.assertEqual(witnessed['routing_agreement'], {'numerator': 2, 'denominator': 2, 'rate': 1.0})
+        self.assertTrue(witnessed['probe_validated'])
+        self.assertEqual(witnessed['control_anomalies'], [])
+        self.assertTrue(result['ledger_supplied'])
+        self.assertNotIn(path.as_posix(), json.dumps(result))
+
+    def test_eval_ledger_without_pairs_or_controls_makes_no_savings_claim(self):
+        path = self.ledger(header(), trial('t1', KNOWN, witness='self'))
+        code, result = self.call_json('eval', '--tasks', str(REPO / 'evals/tasks.json'), '--ledger', str(path))
+        self.assertEqual(code, 0)
+        tiers = result['tiers']
+        self.assertEqual(tiers['cold_discovery'], 'not measured')
+        self.assertEqual(tiers['time_savings'], 'not measured')
+        self.assertEqual(tiers['negative_controls'], {'stale': 'not measured', 'no-wiki': 'not measured'})
+        self.assertFalse(tiers['witnessed']['probe_validated'])
+
+    def test_discovery_is_not_use_and_one_clean_control_is_not_validation(self):
+        path = self.ledger(header(), trial('t1', KNOWN, used=False),
+                           trial('t2', KNOWN, route=None, condition='stale'))
+        code, result = self.call_json('eval', '--tasks', str(REPO / 'evals/tasks.json'), '--ledger', str(path))
+        self.assertEqual(code, 0)
+        self.assertEqual(result['tiers']['cold_discovery']['numerator'], 1)
+        self.assertEqual(result['tiers']['eligible_use']['numerator'], 0)
+        self.assertFalse(result['tiers']['witnessed']['probe_validated'])
+
+    def test_eval_control_that_finds_a_route_is_an_anomaly_not_validation(self):
+        path = self.ledger(header(), trial('t1', KNOWN), trial('t2', KNOWN, condition='no-wiki'))
+        code, result = self.call_json('eval', '--tasks', str(REPO / 'evals/tasks.json'), '--ledger', str(path))
+        self.assertEqual(code, 0)
+        witnessed = result['tiers']['witnessed']
+        self.assertEqual(witnessed['control_anomalies'], ['no-wiki'])
+        self.assertFalse(witnessed['probe_validated'])
+        self.assertEqual(result['tiers']['negative_controls']['no-wiki'], {'numerator': 0, 'denominator': 1, 'rate': 0.0})
+
+    def test_eval_rejects_defective_ledgers_without_partial_results(self):
+        cases = {
+            'empty': [],
+            'missing_header': [trial('t1', KNOWN)],
+            'second_header': [header(), header()],
+            'project_mismatch': [header(project='Another project'), trial('t1', KNOWN)],
+            'private_data_class': [header(data_class='private'), trial('t1', KNOWN)],
+            'unexpected_field': [header(), trial('t1', KNOWN, transcript='raw')],
+            'missing_field': [header(), {key: value for key, value in trial('t1', KNOWN).items() if key != 'witness'}],
+            'duplicate_id': [header(), trial('t1', KNOWN), trial('t1', KNOWN)],
+            'id_shared_with_baseline': [header(), baseline('x', KNOWN), trial('x', KNOWN)],
+            'unknown_route': [header(), trial('t1', KNOWN, route='no-such-route')],
+            'found_without_route': [header(), dict(trial('t1', KNOWN, route=None), found=True)],
+            'route_without_found': [header(), dict(trial('t1', KNOWN), found=False)],
+            'reused_baseline': [header(), baseline('b1', KNOWN), trial('t1', KNOWN, baseline_id='b1'), trial('t2', KNOWN, baseline_id='b1')],
+            'contradictory_use': [header(), trial('t1', KNOWN, route=None, used=True)],
+            'huge_seconds': [header(), trial('t1', KNOWN, seconds=10**400)],
+            'nonscalar_condition': [header(), dict(trial('t1', KNOWN), condition=['wiki'])],
+            'dangling_baseline': [header(), trial('t1', KNOWN, baseline_id='b9')],
+            'baseline_query_mismatch': [header(), baseline('b1', 'another question'), trial('t1', KNOWN, baseline_id='b1')],
+            'unknown_record': [header(), {'record': 'session', 'id': 's1'}],
+            'bad_condition': [header(), trial('t1', KNOWN, condition='prod')],
+            'negative_seconds': [header(), trial('t1', KNOWN, seconds=-1)],
+            'boolean_seconds': [header(), trial('t1', KNOWN, seconds=True)],
+        }
+        for name, records in cases.items():
+            with self.subTest(name):
+                path = self.ledger(*records)
+                code, result = self.call_json('eval', '--tasks', str(REPO / 'evals/tasks.json'), '--ledger', str(path))
+                self.assertEqual(code, 1)
+                self.assertEqual(set(result), {'valid', 'error'})
+                self.assertFalse(result['valid'])
+                self.assertIn('ledger', result['error'])
+        path = self.root / 'ledger.jsonl'
+        path.write_text(json.dumps(header()) + '\n\n' + json.dumps(trial('t1', KNOWN)) + '\n', encoding='utf-8')
+        code, result = self.call_json('eval', '--tasks', str(REPO / 'evals/tasks.json'), '--ledger', str(path))
+        self.assertEqual((code, result['valid']), (1, False))
+        self.assertIn('line 2: blank line', result['error'])
+        path.write_text('{not json\n', encoding='utf-8')
+        code, result = self.call_json('eval', '--tasks', str(REPO / 'evals/tasks.json'), '--ledger', str(path))
+        self.assertEqual((code, result['valid']), (1, False))
+        self.assertIn('line 1: invalid JSON', result['error'])
+
+    def test_ledger_rejects_without_echoing_values_and_wrong_owner_does_not_validate(self):
+        path = self.ledger(header(project='DO_NOT_ECHO'), trial('t1', KNOWN))
+        args = ('eval', '--tasks', str(REPO / 'evals/tasks.json'), '--ledger', str(path))
+        code, output = self.call(*args)
+        self.assertEqual(code, 1)
+        self.assertNotIn('DO_NOT_ECHO', output)
+        self.assertNotIn(str(path), output)
+        path.write_text('{"record":"ledger","record":"ledger"}', encoding='utf-8')
+        code, output = self.call(*args)
+        self.assertEqual(code, 1)
+        self.assertIn('duplicate field', output)
+        path = self.ledger(header(predicate_version='DO_NOT_ECHO'),
+                           trial('DO_NOT_ECHO', KNOWN, route='external-source'),
+                           trial('t2', KNOWN, route=None, condition='stale'),
+                           trial('t3', KNOWN, route=None, condition='no-wiki'))
+        code, output = self.call(*args)
+        self.assertEqual(code, 0)
+        self.assertNotIn('DO_NOT_ECHO', output)
+        self.assertFalse(json.loads(output)['tiers']['witnessed']['probe_validated'])
+
+    def test_non_opted_in_commands_never_start_subprocesses(self):
+        code, output = self.call('evaluate', '--tasks', str(REPO / 'evals/tasks.json'))
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(output), wiki.evaluate(self.root, self.manifest, wiki.read_json(REPO / 'evals/tasks.json')))
+        source = HELPER.read_text(encoding='utf-8')
+        self.assertNotIn('import os', source)
+        with mock.patch.object(wiki.subprocess, 'run', side_effect=AssertionError('No Git/project process without opt-in')):
+            for args in [('evaluate', '--tasks', str(REPO / 'evals/tasks.json')), ('find', KNOWN),
+                         ('status',), ('check',), ('build',), ('query', KNOWN), ('audit',), ('list',), ('task',)]:
+                with self.subTest(command=args[0]):
+                    self.assertEqual(self.call(*args)[0], 0)
+
+
+if __name__ == '__main__':
+    unittest.main()
