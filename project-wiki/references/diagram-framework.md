@@ -176,19 +176,43 @@ python <skill>/scripts/wiki.py audit --root <project> --changed-file src/service
 The `diagram_review` field follows `diagram.source_ids` through the route's sources
 and matches diagram page paths. Missing source IDs use an explicitly labelled
 conservative route fallback; routes with no diagrams request an authoring decision.
-The review also reads the closed Mermaid blocks under `docs/wiki/` that no route
-declares, and suggests the section of any block whose text names a changed file by
-its repository-relative path or file name. A Wiki that draws architecture directly in
-Markdown would otherwise receive only "no declared diagram" for a change to a file its
-own figure names. These rows carry `route_id: null` and the basis `undeclared Mermaid
-names a changed file; review it or declare it`. The match is literal and bounded (2,000
+The review also reads closed Mermaid blocks under `docs/wiki/` and suggests matching
+sections without their own declaration when the text names a changed file by its
+repository-relative path or file name. A standalone HTML anchor immediately above an
+ATX heading shares its declaration with the heading's generated anchor. A matching
+child section within a declared parent remains a separate review lead, with its
+parent scope shown in the basis. If an anchor matches headings inside and outside
+declared scope, the lead asks the reviewer to verify the intended section.
+Literal leads carry `route_id: null`. The match is literal and bounded (2,000
 pages of at most 1 MiB; larger or further pages are counted in
 `undeclared_pages_skipped`): it does not parse Mermaid, follow renamed symbols or see a
 drawing that names a module only by a label, so an empty result is not a clean review.
 Declaring the diagram with `source_ids` remains the precise form.
-Unmapped paths are counted, not declared safe. Malformed route shapes are skipped
-with `unavailable_route_count`; the normal audit retains their errors, not a clean
-review claim. Results are deterministic, bounded
+`audit` also returns `native_diagram_inventory` without changed paths, including
+on legacy manifests. It counts closed nonempty Mermaid blocks in Markdown
+under `docs/wiki/`. A block inside an authored page or ATX section declaration
+counts once, even if declarations overlap. The scan reports pages read and
+skipped under its 2,000-page, 1 MiB per page and 16 MiB total limits.
+Unreadable or aliased Markdown pages count as skipped pages. Traversal
+gaps such as an unreadable directory are reported as `discovery_skips`. Treat
+`partial` and `unavailable` as incomplete observations. These counts
+describe authored scope and do not affect readiness, policy coverage,
+rendering or semantic review.
+
+`unmapped_file_count` is the number of changed paths without a diagram review
+candidate in the inputs inspected. `unmapped_files` shows the first paths in
+sorted repository-relative order, at most 20 paths and 8 KiB of UTF-8 JSON.
+The byte limit applies to the list serialized on its own.
+`unmapped_files_omitted` counts the remaining paths. For a large diff, audit
+smaller groups of the same changed paths to inspect omissions. Paging diagram
+candidates leaves the unmatched path list unchanged.
+Use the project Wiki routing to check ownership. A path can already have a
+route without a matching diagram. A literal Mermaid match offers a review
+lead even when the path has no authored owner. If routing cannot find an
+owner, register it or record why the path is outside Wiki scope.
+`unavailable_route_count` reports skipped malformed route shapes. Check those
+errors and the inventory state before treating an unmatched path as absence
+of a figure. An unmatched path still needs a review decision. Results are deterministic, bounded
 to 50 candidates and 10,000 candidate JSON bytes per page. Repeat the identical
 file list with `--diagram-offset NEXT_OFFSET` until `next_offset` is null. The rest
 of audit retains its existing full structural report; this is not a new whole-report
@@ -206,10 +230,11 @@ task return, bound to the reviewed base/head and any working-tree changes:
 - **pending**: name missing information, unavailable render check or unresolved design.
 
 All suggestions start pending; a previous task's completion is not carried forward.
-The helper does not save or enforce these prose dispositions, rewrite diagrams,
-mark a task finished or override the existing workflow.py finish protocol. There is
-no section/page generator here: create and finish are authoring/review steps, not
-new commands. Return these outcomes with the existing task's checks and evidence.
+The audit remains advisory. To require a disposition, use
+[the optional diagram check in the existing task return](collaboration-workflow.md#optional-diagram-dispositions).
+Review the existing drawings and record outcomes with the task's checks and evidence.
+A recorded disposition is a reviewer statement. Rendering, source truth and diagram
+behavior still require their own checks.
 
 Run existing reference/structural checks, then the project's usable renderer and
 inspect clipping/labels when available. A renderer failure can block that project's

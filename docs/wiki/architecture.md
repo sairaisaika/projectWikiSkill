@@ -1,6 +1,6 @@
 # Architecture
 
-> Reviewed: 2026-11-17; saved current-section view in task-views only. 2026-11-16: narrow packet text, capture record text, qualified history boundaries and text_page line-boundary parts in task-views/bounded continuation only; other sections retain their earlier review scope.
+> Reviewed: 2026-11-22 for opt-in section reviews in wiki-helper; 2026-11-17; saved current-section view in task-views only. 2026-11-16: narrow packet text, capture record text, qualified history boundaries and text_page line-boundary parts in task-views/bounded continuation only; other sections retain their earlier review scope.
 
 These are module contracts read from code. All scripts use only the standard library.
 The CLIs primarily print JSON; `wiki.py list`, non-JSON queries and the new
@@ -14,11 +14,13 @@ summaries). Rationale and dated evidence live in
 
 `project-wiki/scripts/wiki.py` validates and navigates a project's route manifest.
 
-- **CLI**: `query|task|list|audit|build|check|evaluate|find|status|eval`. Missing this helper’s manifest returns actionable adoption guidance and exit 2, without invoking a native router or creating a manifest. A malformed existing manifest still fails. Every command takes `--root PATH` (default: cwd). `query QUESTION [--limit {1..5}] [--json]` (limit defaults to 2). `task [TASK_ID]`. `evaluate --tasks PATH`.
-- **Terminal CLI (v0)**: optional `find QUESTION [--json]` returns route owner and evidence only when the audit and on-disk index are current and a unique candidate resolves. `status` reports that source-only gate, not Git provenance, installation or runtime state. `eval --tasks PATH [--ledger PATH.jsonl]` separates deterministic fixture reachability from supplied cold discovery and explicit use. The optional `required_routes` case field names exactly two required top-two routes; legacy `expected_routes` remains alternatives. Vetted synthetic/public ledger inputs are strictly bounded and rejected whole on defects without echoing path or values. Probe validation requires a routing-agreeing cold discovery and both negative controls; it is not semantic proof. Time savings are not measured in v0. No telemetry, hooks, capture or network are involved.
+- **CLI**: `query|task|list|audit|build|check|evaluate|find|status|eval|review|context`. Missing this helper’s manifest returns actionable adoption guidance and exit 2, without invoking a native router or creating a manifest. A malformed existing manifest still fails. Every command takes `--root PATH` (default: cwd). `query QUESTION [--limit {1..5}] [--json]` (limit defaults to 2). `task [TASK_ID]`. `evaluate --tasks PATH`.
+- **Terminal CLI (v0)**: optional `find QUESTION [--json]` returns route owner and evidence only when the audit and on-disk index are current and a unique candidate resolves. `status` reports that source-only gate by default; opted-in rule reviews additionally check their retained Git evidence, never installation or runtime state. `eval --tasks PATH [--ledger PATH.jsonl]` separates deterministic fixture reachability from supplied cold discovery and explicit use. The optional `required_routes` case field names exactly two required top-two routes; legacy `expected_routes` remains alternatives. Vetted synthetic/public ledger inputs are strictly bounded and rejected whole on defects without echoing path or values. Probe validation requires a routing-agreeing cold discovery and both negative controls; it is not semantic proof. Time savings are not measured in v0. No telemetry, hooks, capture or network are involved.
 - **Inputs**: `<root>/docs/wiki/routes.json` (`schema_version` 1 or 2; see [route-contract.md](../../project-wiki/references/route-contract.md)) and the source files and Markdown anchors it references.
 - **Outputs**: `build` writes `docs/wiki/route-index.json` and `route-index.md`. `build` and `check` print the audit report and exit 1 when the audit is not ready (nothing is written). Otherwise `check` reports `snapshot_stale` and exits 1 when the index is stale. `audit` exits 1 when not ready. `query` exits 1 when a hit carries a warning. `evaluate` exits 1 below its thresholds.
-- **Never**: executes recorded commands or project code, or writes any file except through `build`.
+- **Section review (opt-in)**: existing rule `review.section` selects its authored section; `source_ids` and `tests` select evidence. `review ROUTE RULE --revision FULL_COMMIT [--repository-url URL]` records only a baseline receipt in routes.json after checking selected committed bytes/bindings. `find` and `status` expose `needs_review`; `check --reviews` fails until an explicit current review is recorded. `build` cannot clear the baseline. Current locators and immutable Git evidence remain distinct. See the [canonical field and command contract](../../project-wiki/references/route-contract.md#opt-in-section-evidence-review).
+- **Review recovery** uses `navigation_gate` to show whether an opted-in route can navigate and `section_reviews.rules[].diagnostics` to show why a rule needs review and how to recheck it. Follow both diagnostics when both are closed. Use the resolved current and immutable historical locators to recover missing evidence. The CLI reports semantic validation as unverified. See the [public PR replay](../../evals/reports/2026-11-22-section-review.md#public-maintenance-replay).
+- **Never**: executes recorded commands or project code. Only `build` writes generated indexes and explicit `review` updates rule receipts; opt-in review reads use fixed Git object/revision queries, not project-supplied commands.
 
 ## File-first preparation and state reading
 
@@ -119,12 +121,82 @@ check in an owned isolated checkout, not a concurrent-writer lease. No backgroun
 updater, new registry or task gate is introduced. Regression and adoption evidence:
 [reading-flow report](../../evals/reports/reading-flow-20261107.md).
 
+### Read-only project context
+
+`wiki.py context TASK` selects a unique leading route using the same ranking as
+`find`. `context --file PATH` can be repeated and reports every route that
+declares the exact path in its sources, Wiki references, tests, or diagrams.
+File overlaps are declared co-owners. Ranked task ties list all candidates
+without selecting an owner. A mixed registered/unregistered request exits 1
+and retains the known owners. Missing helper manifests retain the native
+adoption guidance and exit 2.
+
+The live projection requires a ready audit and current index. It supplies next
+pages, rule IDs linked to source IDs, resolved lines, and content hashes. Planned
+and proposed rules are labelled. For selected routes with opt-in review
+receipts, a pending review keeps the owner and current locations readable,
+omits the pending statement from the rule list, and exits 1. The early review
+marker names the affected rule. Its review details and `check --reviews` show
+the current and historical evidence separately. Rebuilding does not clear a
+pending review. Verify prose at the cited page and source.
+Text uses the existing 4,000-byte / 40-line continuation. Each part checks
+freshness and the rendered-content identity.
+In file mode, the `DISPLAY` header says `FILE OWNER SUMMARY COMPLETE` on
+the part that completes the file ownership list, pending review warnings,
+and Wiki pointers. That can be a later part. Follow further continuations
+for the specific rule or source details you need.
+The command reads live inputs and
+has no native execution, saved-packet or write path. Opted-in receipts can
+read local Git history through the existing review reader.
+
+Claude Code and Codex discover the same Skill entry; dsh can call the same CLI.
+Native `prepare` still requires explicit authorization. See the
+[paired context trial](../../evals/reports/project-context-20261129.md).
+
+#### Offline capture review
+
+For a detached handoff, save stdout from
+`workflow.py show --capture CAPTURE --view summary --format json` to a local
+JSON file. Pass that file to the existing `context_report.py --capture-summary SUMMARY --output NEW`
+command. It adds the saved scope to the local observer. The HTML file can be
+opened on its own. The optional `--records` imports keep their separate scopes.
+
+The observer compares `baseline` with `new` for install trials and `old`
+with `new` for entry trials. A record can contain both comparisons. Pairing
+uses the host and task inside each imported record. Read the comparison
+heading before interpreting a cost difference. The overview counts only
+tasks with both arms of the stated comparison. Unpaired rows stay visible
+in the details without contributing to the overview counts. When there is
+only one reference, the detail table marks an unpaired row's costs as
+`待配对` (awaiting a pair). Cost deltas require two correct answers and
+both measured values. An observed delta of zero remains visible, and a
+missing measurement displays as unmeasured.
+
+The report copies the recorded revision, freshness, native exit status,
+relative Wiki base, and every file-to-owner record. It omits machine roots,
+page bodies and raw native payloads. The current label refers to agreement between
+declared inputs and their captured values at export. A historical result and an
+unchecked `--snapshot-only` export have their own labels. Rule review and diagram
+audit are unassessed in the report. Confirm the checkout and capture inputs,
+then use `wiki.py check --reviews` for rule-review status and
+`wiki.py audit --changed-file PATH` for diagrams that may need review. The
+browser performs no check against the original checkout. Relative
+file and page names still belong to the capture's own project and audience.
+
+For a file handed off by itself, record a target with
+`prepare --observed-revision LABEL=REV` and pass the same label to
+`context_report.py --review-target LABEL`. The page keeps the selected label
+and its Git-resolved SHA and compares it with the captured SHA. The report
+retains that caller-specified revision after renaming the HTML. Other revision
+observations and the original ref string stay in the capture. Verify the
+current PR head separately before making a merge decision.
+
 ## workflow-capture
 
 `workflow.py capture` turns one native task-context report into a `native-wiki-capture`.
 
 - **CLI**: `capture --root PATH --query TEXT --native-argv JSON --output NEW [--wiki-root PATH] [--files PATH ...]... [--runtime-input PATH]... [--allow-native-execution] [--peer ALIAS=CHECKOUT]... [--native-source-context JSON_POINTER] [--preserve-artifact ABS_PATH]...`. `--wiki-root` defaults to `docs/wiki`. Repeated `--files` groups accumulate.
-- **Behavior**: refuses to run without `--allow-native-execution` and at least one `--runtime-input`. It records the root HEAD, hashes the wiki `*.md` files and runtime inputs, records each peer's resolved root/availability/HEAD, and hashes selected artifacts, then runs `[*argv, query, '--json', '--files', *files]` with `cwd=root` and no shell (60 s timeout, 4 MiB budget). It rejects the capture if any input changed during the run. It validates the report shape (see [#ownership-boundary](#ownership-boundary)) and, when a pointer is given, compares native `{root, revision}` observations with every selected checkout.
+- **Behavior**: refuses to run without `--allow-native-execution` and at least one `--runtime-input`. It records the root HEAD, hashes the wiki `*.md` files and runtime inputs, records each peer's resolved root/availability/HEAD, and hashes selected artifacts and source files, then runs `[*argv, query, '--json', '--files', *files]` with `cwd=root` and no shell (60 s timeout, 4 MiB budget). The capture is refused if those observations differ after the run, including a selected missing file that appeared. A transient edit restored between observations can go undetected. It validates the report shape (see [#ownership-boundary](#ownership-boundary)) and, when a pointer is given, compares native `{root, revision}` observations with every selected checkout.
 - **Declared prefix**: `capture` and `prepare` may omit `--native-argv` when the checkout commits `.project-wiki/native-router.json` (`argv`, `runtime_inputs`, optional `note`; `declared_native_router`). The declaration is appended to the runtime inputs, so editing it makes saved captures stale; extra `--runtime-input` values are added, an explicit `--native-argv` wins, and `--allow-native-execution` is still required. `prepare` prints `NATIVE PREFIX: …` when it used the declaration. `capture-return` still takes argv explicitly.
 - **Never**: takes argv from wiki text, copies native stderr (only its byte count), truncates, or overwrites `--output` (exclusive create).
 
@@ -139,6 +211,9 @@ updater, new registry or task gate is introduced. Regression and adoption eviden
 ## task-views
 
 For `--capture`, explicit `--view index` aliases the compact `summary` projection.
+The bounded summary leads with the captured revision and CLI freshness result,
+then the selected files and declared owners before broader candidates.
+Resume a summary started on an earlier text layout from its first part.
 Its bounded text continuation keeps the requested `index` view and snapshot mode;
 explicit JSON contains the same complete scope as summary. The legacy `--packet`
 index shape/default format and lifecycle delivery remain unchanged.
@@ -208,7 +283,8 @@ reading views are described above, with legacy packet views retained below.
 `workflow.py capture-return` recaptures the complete actual return for the coordinator.
 
 - **CLI**: `capture-return --packet PATH --native-argv JSON --output NEW [--allow-native-execution]`. Without the flag it refuses to run.
-- **Behavior**: `--native-argv` must equal the saved `native_argv`, and saved runtime inputs, source comparison and artifacts must be unchanged. It collects every actual diff file across the root and peers with `repository_changes` (the predicate `finish` also uses), re-runs `capture` over that list, and rejects any source, peer or head movement during the run. The result is a `native-wiki-capture` with an added `return_scope`.
+- **Behavior**. `--native-argv` must equal the saved `native_argv`, and saved runtime inputs, source comparison and artifacts must be unchanged. It uses the same `repository_changes` scope as `finish`, re-runs `capture` for those paths, and rejects any source, peer or head movement during the run. The result is a `native-wiki-capture` with an added `return_scope`.
+- **Scope**. Compare the root and each selected peer with their captured Git base commits. Existing tracked edits appear even if they predate capture. Include visible untracked paths absent from the respective baseline lists. For files selected at capture, also include hash changes and paths with source bytes captured while untracked, even if those bytes stay unchanged. A move retains the old and new paths when both meet these criteria.
 - **Never**: filters the list by `allowed_files` or the planned files, retries, or replaces `finish`.
 
 ## finish-reconciliation
@@ -237,6 +313,8 @@ context stamp or a design-first wiki change, and passes on its own defects. Full
 
 ## packaging
 
+> Release/check extension reviewed: 2026-11-21 against the candidate based on `68f6a6c`; other sections retain their prior scope.
+
 `scripts/package_plugin.py` builds a plugin directory from the canonical skill.
 
 Claude Code can also install from the GitHub checkout. [The marketplace catalog](../../.claude-plugin/marketplace.json)
@@ -248,6 +326,150 @@ exposes the skill. The separately built package provides provenance receipts and
 - **Outputs**: `skills/project-wiki/**` (only `.md/.py/.yaml/.yml/.json`; `__pycache__` and `.pytest_cache` are skipped; any other suffix or a hidden path fails the build), `LICENSE`, `scripts/plugin_doctor.py`, `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`, plus `hooks/{codex,claude}.json` when hooks are included, and the receipt `PACKAGE-SOURCES.json` (`schema_version` 2, `source_byte_policy` `utf8-crlf-to-lf-v1`). `root_manifest_projection` is `canonical-identity-v1` without hooks, `legacy-host-hooks-v1` for the legacy layout (no root `plugin.json`), or `portable-openai-hooks-v1` (root `plugin.json` whose `extensions["com.openai"].hooks` is `./hooks/codex.json`).
 - **Never**: installs, enables or trusts anything, writes inside the source checkout, overwrites an existing output, follows symlinks or junction aliases, or packages hidden or unlisted files.
 
+### Release channels
+
+[Release channels and acceptance](release-channel-plan.md) defines stable,
+beta, candidate verification and separate host-use evidence. The
+[projection tool](../../scripts/release_channels.py) derives both native
+catalogs from the existing verified bundle. Push and pull-request CI produces
+read-only review artifacts. Publication requires a separately reviewed enable
+change.
+
+### Release gate and offline comparison
+
+[`release_plugin.py`](../../scripts/release_plugin.py) orchestrates the existing
+builder/doctor; it does not define another payload inventory. The no-hooks default
+is the only automatic-release profile. Maintainer Wiki/tests and release/check
+orchestration are not package inputs; changes under the **shipped** `project-wiki/`
+method are inputs. The release comparison derives canonical input hashes from the
+builder receipt, adds its projection implementation and marketplace catalog, and
+removes only version fields. Actual distribution changes require a numeric,
+increasing `plugin.json` version mirrored in the Claude marketplace, in the
+current push. Version-only edits are rejected. This infrastructure PR changes no
+payload and does not bump either manifest.
+
+The `release` job in [check.yml](../../.github/workflows/check.yml) depends on
+the six OS/Python checks and the channel candidate job in the **same run**.
+It accepts only a non-forced canonical
+`push` to `main`, repository ID `1466210381`, an exact commit confirmed as a merged
+PR into that main, and the still-current main SHA. It rechecks the workflow/run
+identity and the seven required successful jobs through the API. The job-level condition starts with literal `false`, so no runner or write token
+is provisioned until a separate reviewed enable change. Only this serialized job
+has `contents: write` (plus read access to Actions/PR metadata); no added secret,
+`workflow_run`, PR artifact download or execution of release contents is involved.
+The normal project review must approve each payload/version change; this does not
+claim a server-enforced review or branch-protection policy.
+
+**Default off:** the leading `false &&` in the job's `if` is the reviewed enable
+switch. Inside the enabled-only job, `PWS_RELEASE_ENABLED` also gates the script.
+Dry-run planning remains an explicit read-only script path, not a writable CI job.
+Even when enabled in a future reviewed change, absence of a formal release returns
+`bootstrap_required`. There is no automatic first release, baseline inference from
+`0.2.39`, or bootstrap flag. A separately authorized bootstrap must establish an
+exact main tag and complete receipt/assets accepted by this gate; it is outside
+this PR. A missing or incompatible baseline, ambiguous inventory, ancestry gap,
+changed audience, stale main or failed matrix blocks publication.
+
+After bootstrap, compare against the highest numeric formal release, not the
+previous commit alone. Verify its exact lightweight tag, commit, version and asset
+digests and reproduce its package using the **current trusted builder**, without
+executing historical code. Resolve the existing Git tag to the commit in the
+receipt. GitHub uses `target_commitish` to select a commit when creating a
+missing tag. Release metadata changes still count as changes to the inventory
+during publication. [GitHub release metadata](https://docs.github.com/en/rest/releases/releases#create-a-release)
+
+Both description and bundle materialize exact tracked
+Git blobs through `ls-tree`/`cat-file`; ignored checkout files cannot enter them.
+Git archive `export-ignore`/`export-subst` are deliberately not applied. Aliases and
+submodules in the tracked tree fail closed. The bundle descriptor must equal the
+preflight descriptor before any write. The rebuilt receipt must match the SHA-256
+passed by the same run's candidate job, and the ZIP bytes must match the digest
+in that receipt. The writer uploads the verified bytes. Multi-commit pushes compare aggregate inputs both to
+that formal baseline and to the event's `before` commit. Earlier unreleased input
+changes cannot be silently backfilled by a Wiki-only push. The new push must
+contain a real input change and version increase. A complete same-version,
+same-commit release is a no-op; other existing versions/tags/drafts block rather
+than overwrite. API inventories are bounded at 100 and fail closed at the bound.
+
+Before writing and again before publishing, recheck live main, CI and the release
+inventory/formal baseline; external publication changes stop this attempt. Create a new
+exact tag and draft, upload `package.zip` and `release-receipt.json`, verify both
+asset digests plus the complete draft receipt, then publish. Report success only
+after reading back the published release, tag and receipt. Both readbacks verify
+the original receipt bytes and GitHub's receipt asset digest against the CI pin.
+Failures can leave a
+tag/draft: automatic retry will not overwrite, delete or resume it; an owner must
+inspect it under separate recovery authorization. A failed write response can be
+uncertain (including publication); inspect remote state before retrying. Serialization is not a promise
+of transactional publication or immunity to concurrent administrator changes;
+GitHub provides no compare-and-swap transaction across these API writes. This
+script refuses overwrites but does not assert or enable GitHub Immutable Releases.
+The receipt binds repository ID/name, source commit, version, SHA256 archive and
+the existing complete package receipt. GitHub metadata/access and independent
+receipt authentication are the trust boundary; hashes alone are not signatures.
+
+[`pws-sync`](../../scripts/pws-sync) is a repository-local **check-only** CLI. Run
+it from a reviewed checkout with Python 3.10+, never from candidate package code:
+
+```sh
+python3 -B scripts/release_plugin.py --bundle /approved/scratch/new-bundle
+python3 -B scripts/pws-sync --check --target /explicit/local/package \
+  --candidate /approved/scratch/new-bundle \
+  --trusted-receipt-sha256 DIGEST_FROM_INDEPENDENTLY_TRUSTED_RECEIPT
+```
+
+These paths are illustrative handles, not required directories. `--bundle` requires
+a clean exact checkout, writes a new scratch bundle only and prints its digest.
+For a local experiment, independently review that checkout and its output before
+trusting that digest. A published candidate's receipt digest must come from the
+verified canonical release or another approved channel, not from an untrusted
+file merely accompanying the download. No network fetch is performed by `--check`.
+
+`--candidate` accepts the complete bundle directory or just a pinned
+`release-receipt.json`. Directory mode requires the archive and actual package to
+validate. Receipt-only mode compares the complete pinned receipt against the
+explicit target validated by the trusted doctor; it does **not** claim to have
+inspected absent candidate bytes. No argument is inferred from host caches or
+configuration. The default target kind is a package produced by the existing builder.
+For an independently installed skill directory, explicitly select
+`--target-kind standalone-skill --target APPROVED_SKILL_DIRECTORY`. It projects
+`canonical_skill_files` from the same authenticated receipt and uses the existing
+`utf8-crlf-to-lf-v1` byte policy. Coverage must match exactly: missing/extra files,
+symlinks/junction aliases or escapes fail. Only the builder's existing
+`__pycache__` and `.pytest_cache` noise is excluded (reported, never removed), and
+aliases even inside those caches are refused. Unexpected files are not read.
+A complete differing skill reports `different`; `same` means these files match,
+not that a particular host installed, selected or loaded them. No host discovery
+or client connection is performed.
+
+| Report | Meaning / exit |
+|---|---|
+| `same` | Valid target and complete candidate receipt match, exit 0; no session-load claim |
+| `different` | Valid target differs, including equal-version/different-byte cases, exit 1; not necessarily a newer version |
+| `not_installed` | Explicit target path is absent, exit 1; no global installation claim |
+| `no_trusted_input` | Candidate or independently authenticated receipt pin missing, exit 2 |
+| `invalid_candidate` / `invalid_target` | Corrupt/incomplete/aliased input, exit 2; never equal or updated |
+
+Target diagnostics retain the existing statuses and exit codes. Directory
+and read failures use `target_not_directory`, `aliased_target`, or
+`target_unreadable`. Native package results distinguish
+`package_receipt_missing`, `package_validation_failed`, and
+`package_receipt_mismatch`. The first two indicate a check failure.
+A receipt mismatch means the valid package differs from the pinned one.
+Use the local doctor to see native validation details.
+
+Standalone checks distinguish `aliased_target_entry`,
+`unsupported_target_entry`, and `standalone_validation_failed`.
+An `inventory_mismatch` reports missing and unexpected counts.
+A `file_content_mismatch` reports the changed count and preserves
+status `different`. Unreadable entries fail verification. Target names
+and local contents stay out of the diagnostic.
+
+Checking does not install, replace, cache, enable hooks, change configuration,
+execute/download candidate content or report a successful update. Host loading,
+trust, active sessions and adoption remain unverified. Linux handoff commands and
+measured limits are in the [offline release/check evidence](../../evals/reports/release-sync-20261121.md).
+
 ## doctor
 
 `scripts/plugin_doctor.py` inspects a built package and, optionally, evidence the caller supplies.
@@ -255,6 +477,15 @@ exposes the skill. The separately built package provides provenance receipts and
 - **CLI**: `--package PATH [--source PATH] [--claude-transcript PATH] [--codex-inventory PATH --codex-marketplace NAME [--codex-version-file PATH] [--codex-hooks PATH --codex-hooks-cwd PATH_STRING]]`. The pairings are enforced by `parser.error`.
 - **Outputs**: one report (`schema_version` 1) with `package_valid`, `issues`, source/support/identity match flags, and `codex_observation`, `codex_hooks_observation` and `cli_observation` with kinds `provided-codex-plugin-inventory`, `provided-codex-hooks-list` and `provided-local-cli-transcript`. Install, trust, execution, delivery and use stay `unverified` or `not established`. It exits 0 only when the package and any source comparison are valid.
 - **Never**: runs host commands, grants trust, or stats or resolves host path strings (they are compared lexically).
+
+For a Claude transcript, a matching init record establishes that the
+package appears in the supplied evidence. For `--package`, inspect the
+local package at `plugins[].path` from `system/init`. The registry path
+can differ from this reported path. A generic Skill launch needs one
+initialization and a unique origin in the host's reported plugin list.
+`cli_observation.skill_attribution_issue` reports `same_name_plugins` or
+`multiple_initializations` when the launch cannot be attributed to the
+inspected package. Package integrity and terminal success stay separate.
 
 ## host-manifests
 
