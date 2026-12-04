@@ -15,6 +15,12 @@ rules, or source evidence, start with the read-only `context` command from
 this skill directory before broad search. Choose one
 input mode per call. For ownership or a proposed change to specific files, use
 `--file` with exact paths. For a rule or task question, pass just the question.
+
+For a request that asks only for a Wiki section link, read the project's
+navigation first. Use its exact destination when it matches the topic.
+If routing is needed, use `context` and verify the selected heading.
+Stop reading once you have the requested link.
+
 `PYTHON` in these examples is an installed Python 3.10+ command verified
 in the current shell. When the interpreter is unknown, run its
 `--version` probe by itself. Read the version before starting a helper.
@@ -42,8 +48,8 @@ By the end of that part, the output
 includes every requested file, its owner IDs or unregistered status, review
 warnings, and Wiki pointers. Read further parts when the task needs their
 rule or source details. Run the helper in its own shell call when you also
-need other checks. Open the cited Wiki section and source to confirm what the
-rule covers. Report the Wiki registration and the
+need other checks. For claims about a rule, implementation, or validation,
+open the cited Wiki section and verify the relevant source. Report the Wiki registration and the
 behavior visible in source as separate facts. A role and its scope reason
 explain the registration. Cite a call site for a direct-call claim. If you
 find none, report the declared relationship and the unverified call, and keep
