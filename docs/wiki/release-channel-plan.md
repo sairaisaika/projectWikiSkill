@@ -214,6 +214,30 @@ must come from a trusted review. The output records the expected predecessors
 for a future approved publishing operation, which must recheck both
 authoritative refs before publishing.
 
+#### Reconcile an uncertain first beta push
+
+Record the intended beta catalog commit and both expected channel heads in the
+approved handoff, together with the catalog and release receipt pins. If a push
+fails or disconnects, read both refs from the same authoritative repository
+before deciding whether to retry.
+
+```sh
+git ls-remote --refs "<catalog-git-url>" refs/heads/beta refs/heads/stable
+```
+
+A successful query with no row for a requested ref shows that ref is absent.
+If the read fails, repeat the read before classifying the write.
+
+| Observed refs | Next step |
+|---|---|
+| Beta points to the exact intended commit and stable is at its expected head. | Read the committed catalog in a fresh full clone. Verify it with the original pins and archived bundle. Record the completed write when the planner returns `unchanged` with the bundle verified. |
+| Both heads match their pre-write values. | Check the reported rejection or transport error. Recheck the original approval and inputs, then replan against these heads. An approved retry when beta is absent uses `--force-with-lease=refs/heads/beta:` to require that it is still absent. |
+| Either head differs from those cases. | Reconcile the live heads with the handoff. A different beta commit falls outside this first-write approval, even when the catalog tree and payload match. Obtain fresh approval of the exact live state before writing again. |
+
+The planner's `unchanged` status compares candidate identity with channel
+history. The exact beta commit is a separate check for the handoff and future
+stable promotion. [Git push status](https://git-scm.com/docs/git-push#_output)
+
 ### Install, update and roll back in a disposable profile
 
 #### Claude Code candidate
