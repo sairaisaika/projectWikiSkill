@@ -10,6 +10,13 @@ wiki. Without that manifest, report the native audit results; do not call the wi
 invalid merely because `wiki.py` cannot ingest it. An adapter is a separate design
 choice and must reuse native metadata rather than introduce hand-maintained copies.
 
+When `context` returns `helper_manifest_missing`, it can list unverified
+`native_doc_candidates` for a common Sphinx layout. It checks for `index.rst`
+and `contents.rst` beside `conf.py` in `doc/`, `docs/`, or one directory below
+either. The paths are sorted, the routing gate stays closed, and ownership
+remains unresolved. Read the relevant entry through the project's own
+navigation and confirm the rule in current source and tests.
+
 For repository hygiene, add missing boundary/configuration fields to the existing
 entry in place using [the Wiki boundary](repository-hygiene.md#wiki-boundary-and-configuration-index).
 Preserve native owners and private storage; don't invent a second canonical Wiki.

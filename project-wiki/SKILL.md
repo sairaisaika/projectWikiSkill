@@ -14,10 +14,12 @@ For unfamiliar engineering work with a project Wiki, start with the read-only
 `context` command from this skill directory before broad search. Choose one
 input mode per call. For ownership or a proposed change to specific files, use
 `--file` with exact paths. For a rule or task question, pass just the question.
+Use `python3` on macOS and Linux. On Windows use the available Python 3
+launcher, such as `python` or `py -3`.
 
 ```sh
-python "<skill-dir>/scripts/wiki.py" context --file src/service.py
-python "<skill-dir>/scripts/wiki.py" context "What governs the article source failure contract?"
+python3 "<skill-dir>/scripts/wiki.py" context --file src/service.py
+python3 "<skill-dir>/scripts/wiki.py" context "What governs the article source failure contract?"
 ```
 
 For file requests, follow continuations until line one of the command's
@@ -40,8 +42,11 @@ If the output says `RULE REVIEW REQUIRED`, read the current owner and cited
 evidence, then use `check --reviews` for recovery steps. Leave review receipts
 to an explicit maintainer review.
 For `unregistered`, report unknown ownership and read the project entry for
-shared rules and file placement. For a project that provides only a native Wiki
-interface, read its entry and follow its approved workflow.
+shared rules and file placement. For `helper_manifest_missing`, read the
+`native_doc_candidates` when present, or the project's own documentation entry.
+Those paths are unverified entry candidates. Follow the project's documented
+links to the guide, API reference, source and tests while keeping PWS ownership
+unresolved. Use the project's reviewed workflow if it provides one.
 
 ## Keep the entry proportional
 
