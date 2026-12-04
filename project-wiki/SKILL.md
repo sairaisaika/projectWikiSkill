@@ -53,18 +53,19 @@ Those paths are unverified entry candidates. Follow the project's documented
 links to the guide, API reference, source and tests while keeping PWS ownership
 unresolved. Use the project's reviewed workflow if it provides one.
 
-With native documentation, use `locate` to confirm an exact test declaration
-or an uncertain documentation anchor in a selected current file:
+With native documentation, reuse the exact locations you have already read.
+Gather the remaining references you plan to cite and verify them in one
+`locate` call with repeated `--at` options:
 
 ```sh
-python3 "<skill-dir>/scripts/wiki.py" locate --file tests/test_retry.py --symbol test_delay
-python3 "<skill-dir>/scripts/wiki.py" locate --file docs/index.rst --needle 'how-to/retry'
+python3 "<skill-dir>/scripts/wiki.py" locate --at tests/test_retry.py symbol:test_delay --at docs/index.rst needle:how-to/retry
 ```
 
-A Python method yields its enclosing class and current line. If several
-symbols share a name, use the fully qualified symbol to resolve the selection.
-Report the class and method together when citing a method test, and inspect
-the assertion to establish what it covers.
+Use the returned `reference` as the declaration or anchor in your answer,
+and quote the returned qualified symbol for a method test. Read the
+assertions separately for behavior. A batch lists each requested result,
+including unresolved locations that need a more specific selector. The
+single-file `--file` with `--symbol` or `--needle` form remains available.
 
 ## Keep the entry proportional
 

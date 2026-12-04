@@ -155,6 +155,51 @@ class TerminalCliTests(unittest.TestCase):
         self.assertNotEqual(result['location']['sha256'], original)
         self.assertFalse((project / 'docs/wiki/routes.json').exists())
 
+    def test_locate_batch_resolves_ordered_references_from_one_read_per_file(self):
+        project = self.root / 'batch-evidence'
+        project.mkdir()
+        (project / 'test_retry.py').write_text('class TestRetry:\n    @fixture\n    def test_delay(self): pass\n'
+                                              '    def test_limit(self): pass\n', encoding='utf-8')
+        (project / 'index.rst').write_text('Task: verify retry\nflag --retry\n', encoding='utf-8-sig')
+
+        with mock.patch.object(Path, 'read_text', autospec=True, side_effect=Path.read_text) as reads:
+            with mock.patch.object(wiki.ast, 'parse', wraps=wiki.ast.parse) as parses:
+                code, result = self.call_json(
+                    'locate', '--at', 'test_retry.py', 'symbol:test_delay',
+                    '--at', 'index.rst', 'needle:Task: verify retry',
+                    '--at', './test_retry.py', 'symbol:TestRetry.test_limit',
+                    '--at', 'index.rst', 'needle:--retry', root=project)
+        self.assertEqual(code, 0)
+        self.assertTrue(result['valid'])
+        rows = result['locations']
+        self.assertEqual([row['reference'] for row in rows],
+                         ['test_retry.py:3', 'index.rst:1', './test_retry.py:4', 'index.rst:2'])
+        self.assertEqual(rows[0]['location']['symbol'], 'TestRetry.test_delay')
+        self.assertEqual(rows[0]['location']['sha256'], rows[2]['location']['sha256'])
+        self.assertEqual([call.args[0].name for call in reads.call_args_list], ['test_retry.py', 'index.rst'])
+        self.assertEqual(parses.call_count, 1)
+
+    def test_locate_batch_keeps_valid_rows_and_all_explicit_unresolved_rows(self):
+        (self.root / 'test_pair.py').write_text('class TestA:\n    def test_same(self): pass\n'
+                                               'class TestB:\n    def test_same(self): pass\n', encoding='utf-8')
+        (self.root / 'bad_encoding.rst').write_bytes(b'\xff')
+        code, result = self.call_json(
+            'locate', '--at', 'test_pair.py', 'symbol:test_same',
+            '--at', 'test_pair.py', 'symbol:TestB.test_same',
+            '--at', '../outside.rst', 'needle:private',
+            '--at', 'bad_encoding.rst', 'needle:words',
+            '--at', 'test_pair.py', 'grep:test_same')
+        self.assertEqual(code, 1)
+        self.assertFalse(result['valid'])
+        ambiguous, resolved, escaped, unreadable, bad_selector = result['locations']
+        self.assertIn('TestA.test_same', ambiguous['error'])
+        self.assertIn('TestB.test_same', ambiguous['error'])
+        self.assertNotIn('reference', ambiguous)
+        self.assertEqual(resolved['reference'], 'test_pair.py:4')
+        self.assertIn('escapes project root', escaped['error'])
+        self.assertIn('Cannot read declared UTF-8 source', unreadable['error'])
+        self.assertIn('symbol: or needle:', bad_selector['error'])
+
     def test_locate_reports_ambiguous_symbols_and_rejects_paths_outside_checkout(self):
         test_file = self.root / 'test_sample.py'
         test_file.write_text('class TestA:\n    def test_same(self): pass\n\n'
