@@ -115,7 +115,7 @@ class ReleaseSyncTests(unittest.TestCase):
         target.write_text('Synthetic input', encoding='utf-8')
         result = sync.check(target, receipt, pin, 'standalone-skill')
         self.assertEqual(result.get('target_diagnostic'), {'reason': 'target_not_directory'})
-        self.assertEqual(result.get('ignored_existing_cache_names'), ['__pycache__', '.pytest_cache'])
+        self.assertEqual(result.get('ignored_existing_cache_names'), ['.pytest_cache'])
         self.assertEqual(result.get('byte_policy'), sync.plugin_doctor.SOURCE_BYTE_POLICY)
         native = sync.check(target, receipt, pin)
         self.assertNotIn('byte_policy', native)
@@ -443,9 +443,10 @@ class ReleaseSyncTests(unittest.TestCase):
             shutil.copytree(output / 'package/skills/project-wiki', target)
         path = first / 'SKILL.md'
         path.write_bytes(path.read_bytes().replace(b'\n', b'\r\n'))
-        cache = first / '__pycache__'
+        (first / '__pycache__').mkdir()
+        cache = first / '.pytest_cache'
         cache.mkdir()
-        (cache / 'synthetic.pyc').write_bytes(b'non-distribution fixture cache')
+        (cache / 'README.md').write_bytes(b'ordinary test cache metadata')
         (second / 'SKILL.md').write_text('Synthetic divergent skill')
         before = {p: p.read_bytes() for p in first.rglob('*') if p.is_file()}
         for candidate in (output, output / 'release-receipt.json'):
@@ -458,6 +459,48 @@ class ReleaseSyncTests(unittest.TestCase):
                                  '--trusted-receipt-sha256', pin], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(json.loads(result.stdout)['session_loading'], 'unverified')
+
+    def test_standalone_bytecode_is_reported_without_executing_or_removing_it(self):
+        output, _, pin = self.bundle()
+        target = self.home / 'skill'
+        shutil.copytree(output / 'package/skills/project-wiki', target)
+        paths = (
+            target / 'scripts/__pycache__/fixture.cpython-313.pyc',
+            target / '.pytest_cache/fixture.PYC',
+            target / 'scripts/standalone.pyc',
+        )
+        for path in paths[:2]:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b'inert test data')
+        before = {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in paths[:2]}
+        code = subprocess.run([sys.executable, '-B', str(ROOT / 'scripts/pws-sync'), '--check',
+                               '--target-kind', 'standalone-skill', '--target', str(target),
+                               '--candidate', str(output / 'release-receipt.json'),
+                               '--trusted-receipt-sha256', pin], capture_output=True, text=True)
+        self.assertEqual(code.returncode, 2, code.stdout + code.stderr)
+        result = json.loads(code.stdout)
+        self.assertEqual(result['status'], 'invalid_target')
+        self.assertEqual(result['target_diagnostic'], {
+            'reason': 'python_bytecode_present', 'bytecode_file_count': 2,
+        })
+        self.assertEqual(result['session_loading'], 'unverified')
+        for path in before:
+            self.assertNotIn(path.name, code.stdout)
+        self.assertEqual(before, {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in before})
+        paths[2].write_bytes(b'inert test data')
+        self.assertEqual(sync.check(target, output, pin, 'standalone-skill')['target_diagnostic'],
+                         {'reason': 'python_bytecode_present', 'bytecode_file_count': 3})
+
+        # Source mismatch is still actionable when runtime cache files coexist.
+        skill = target / 'SKILL.md'
+        original = skill.read_bytes()
+        skill.write_bytes(original + b'\nchanged\n')
+        self.assertEqual(sync.check(target, output, pin, 'standalone-skill')['target_diagnostic'],
+                         {'reason': 'file_content_mismatch', 'changed_files': 1})
+        skill.write_bytes(original)
+        for path in paths:
+            path.unlink()
+        self.assertEqual(sync.check(target, output, pin, 'standalone-skill')['status'], 'same')
 
     def test_standalone_exact_coverage_missing_extra_and_bad_receipt(self):
         output, receipt, pin = self.bundle()
@@ -506,7 +549,7 @@ class ReleaseSyncTests(unittest.TestCase):
         self.assertEqual(result['status'], 'invalid_target')
         self.assertEqual(result.get('target_diagnostic'), {'reason': 'aliased_target'})
         self.assertEqual(result.get('byte_policy'), sync.plugin_doctor.SOURCE_BYTE_POLICY)
-        self.assertEqual(result.get('ignored_existing_cache_names'), ['__pycache__', '.pytest_cache'])
+        self.assertEqual(result.get('ignored_existing_cache_names'), ['.pytest_cache'])
 
     def test_exact_git_blobs_exclude_ignored_checkout_and_ignore_export_attributes(self):
         (self.source / '.gitattributes').write_text('/project-wiki/SKILL.md export-ignore\n')
