@@ -481,11 +481,14 @@ measured limits are in the [offline release/check evidence](../../evals/reports/
 For a Claude transcript, a matching init record establishes that the
 package appears in the supplied evidence. For `--package`, inspect the
 local package at `plugins[].path` from `system/init`. The registry path
-can differ from this reported path. A generic Skill launch needs one
+can differ from this reported path. The doctor compares the reported
+string with both the caller's absolute `--package` spelling and the
+resolved path of the inspected package. A generic Skill launch needs one
 initialization and a unique origin in the host's reported plugin list.
 `cli_observation.skill_attribution_issue` reports `same_name_plugins` or
 `multiple_initializations` when the launch cannot be attributed to the
-inspected package. Package integrity and terminal success stay separate.
+inspected package. The transcript identifies the load by path and version.
+The integrity check reads the selected package's current bytes.
 
 ## host-manifests
 

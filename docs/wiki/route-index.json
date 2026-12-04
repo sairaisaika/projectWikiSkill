@@ -2391,7 +2391,7 @@
           "reason": "Re-derives and verifies the receipt",
           "symbol": "inspect",
           "line": 244,
-          "sha256": "c13b9ea98778615bce755ddfec7d33c7642243f9b7480fa3a1411d83a6951f40"
+          "sha256": "4391390943417be2b40b33e575ad9b1514abebd22c5b2bd8d43140d87e08c16c"
         },
         {
           "id": "release",
@@ -2641,7 +2641,7 @@
           "reason": "Options and parser.error pairings for host evidence",
           "symbol": "main",
           "line": 433,
-          "sha256": "c13b9ea98778615bce755ddfec7d33c7642243f9b7480fa3a1411d83a6951f40"
+          "sha256": "4391390943417be2b40b33e575ad9b1514abebd22c5b2bd8d43140d87e08c16c"
         },
         {
           "id": "inspect",
@@ -2650,7 +2650,7 @@
           "reason": "Package integrity and source comparison; fixed unverified adoption layers",
           "symbol": "inspect",
           "line": 244,
-          "sha256": "c13b9ea98778615bce755ddfec7d33c7642243f9b7480fa3a1411d83a6951f40"
+          "sha256": "4391390943417be2b40b33e575ad9b1514abebd22c5b2bd8d43140d87e08c16c"
         },
         {
           "id": "hooks",
@@ -2659,7 +2659,7 @@
           "reason": "Supplied hooks/list snapshot matched lexically; grants no trust",
           "symbol": "inspect_codex_hooks",
           "line": 98,
-          "sha256": "c13b9ea98778615bce755ddfec7d33c7642243f9b7480fa3a1411d83a6951f40"
+          "sha256": "4391390943417be2b40b33e575ad9b1514abebd22c5b2bd8d43140d87e08c16c"
         },
         {
           "id": "inventory",
@@ -2668,7 +2668,7 @@
           "reason": "Supplied plugin inventory matched to name, version and marketplace",
           "symbol": "inspect_codex_inventory",
           "line": 17,
-          "sha256": "c13b9ea98778615bce755ddfec7d33c7642243f9b7480fa3a1411d83a6951f40"
+          "sha256": "4391390943417be2b40b33e575ad9b1514abebd22c5b2bd8d43140d87e08c16c"
         },
         {
           "id": "claude-transcript",
@@ -2677,7 +2677,7 @@
           "reason": "Supplied Skill launch evidence is attributed only to a uniquely identified Claude plugin",
           "symbol": "inspect_claude_transcript",
           "line": 174,
-          "sha256": "c13b9ea98778615bce755ddfec7d33c7642243f9b7480fa3a1411d83a6951f40"
+          "sha256": "4391390943417be2b40b33e575ad9b1514abebd22c5b2bd8d43140d87e08c16c"
         },
         {
           "id": "ship",
