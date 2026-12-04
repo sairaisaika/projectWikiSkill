@@ -89,6 +89,21 @@ class ContextReportTests(unittest.TestCase):
             self.assertIsNone(paired['pending']['new_minus_baseline']['seconds'])
         self.assertEqual(*homes)
 
+    def test_incomplete_pair_stays_visible_without_expanding_overview_coverage(self):
+        for reference in ('baseline', 'old'):
+            with self.subTest(reference=reference):
+                page = report.render(report.summarize([sample(
+                    task(reference),
+                    task('new'),
+                    task('new', case='unpaired', correct=False),
+                )]))
+                home = page.split('<section id="overview">', 1)[1].split('</section>', 1)[0]
+                self.assertIn('双方都答对 1/1 · 1/1 组可判定', home)
+                self.assertIn(
+                    '<td>unpaired</td><td>—</td><td>失败</td><td>—</td><td>待配对</td>',
+                    page,
+                )
+
     def test_candidate_only_result_keeps_owner_and_skill_evidence_visible(self):
         run = sample(dict(task('new'), owners_complete=True, skill_opened=True, seconds=1))
         page = report.render(report.summarize([run]))
