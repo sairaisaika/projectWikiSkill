@@ -1,12 +1,47 @@
 ---
 name: project-wiki
-description: Build, audit, and maintain source-backed engineering wikis that route project questions to exact interfaces, rules, impacts, checks, and implementation plans. Use for wiki creation, project orientation, engineering knowledge handoffs, documentation drift, project disk growth/resource inventory, or evaluating whether a wiki can replace exploratory code search.
+description: Find project context before broad search or edits. Use when a task asks which Wiki pages, current rules, or source evidence govern a feature, an unfamiliar project change, or proposed files. Also build, audit, and maintain source-backed engineering wikis, handoffs, and resource inventories.
 ---
 
 # Project Wiki
 
 Make the wiki cheaper to use than guessing filenames. Optimize **time to a correct,
 actionable location** for a task, and a correct system model for orientation, not page count, diagram count, or an impressive aggregate score.
+
+## Get project context
+
+For unfamiliar engineering work with a project Wiki, start with the read-only
+`context` command from this skill directory before broad search. Choose one
+input mode per call. For ownership or a proposed change to specific files, use
+`--file` with exact paths. For a rule or task question, pass just the question.
+
+```sh
+python "<skill-dir>/scripts/wiki.py" context --file src/service.py
+python "<skill-dir>/scripts/wiki.py" context "What governs the article source failure contract?"
+```
+
+For file requests, follow continuations until line one of the command's
+output is a `DISPLAY` header ending with `FILE OWNER SUMMARY COMPLETE`.
+By the end of that part, the output
+includes every requested file, its owner IDs or unregistered status, review
+warnings, and Wiki pointers. Read further parts when the task needs their
+rule or source details. Run the helper in its own shell call when you also
+need other checks. Open the cited Wiki section and source to confirm what the
+rule covers. Report the Wiki registration and the
+behavior visible in source as separate facts. A role and its scope reason
+explain the registration. Cite a call site for a direct-call claim. If you
+find none, report the declared relationship and the unverified call, and keep
+the owner in the list.
+
+For `stale_index`, report why the index is stale and name the current files to
+read before trusting it. Leave rebuilding to a separately requested change.
+For `ambiguous`, report all tied candidates and leave the owner unresolved.
+If the output says `RULE REVIEW REQUIRED`, read the current owner and cited
+evidence, then use `check --reviews` for recovery steps. Leave review receipts
+to an explicit maintainer review.
+For `unregistered`, report unknown ownership and read the project entry for
+shared rules and file placement. For a project that provides only a native Wiki
+interface, read its entry and follow its approved workflow.
 
 ## Keep the entry proportional
 
@@ -26,7 +61,10 @@ feature cards; file owners remain unknown until paths are supplied. If paths are
 unknown, query first, then prepare the known files into a new capture. Every owner
 and unexpanded candidate remains available through exact continuation, without a
 work packet, owner registry or hook installation. The native program prefix and
-runtime inputs stay explicit and reviewed; execution needs opt-in.
+runtime inputs stay explicit and reviewed; execution needs opt-in. A project that
+mandates its own router can commit that reviewed prefix once as
+`.project-wiki/native-router.json`, so the short `prepare --files` form is not
+costlier than the native command.
 See [the concrete command](references/collaboration-workflow.md#file-first-preparation).
 
 Read a selected file's complete impact record, then the relevant page sections
@@ -194,6 +232,18 @@ for the shared-ID ledger, source discovery, local projections, research rational
 and a reproducible evaluation. A summary workflow diagram is not a complete impact
 inventory. Record unreviewed scope; do not report migration as source completeness.
 
+## Show status, plans and what must be retired
+
+When a page should tell its reader how complete the feature is, what is planned and
+which old implementation is waiting to go, use
+[page status, plans and retirement](references/page-status.md). The status line is
+derived from the page's own completion record, debt ledger, plan rows and retirement
+rows, with counts beside any percentage; nobody types a score, and "not assessed" is a
+valid value. Planned work lives on the owning page; a plan row that replaces something
+names the retirement row it releases, so removal follows delivery. The task entrance
+should surface these rows before an edit. A satisfied condition makes a row removable,
+never removed: removal stays an ordinary reviewed change.
+
 ## Review design as well as facts
 
 For framework audits and consequential feature design, use
@@ -284,7 +334,22 @@ python3 <skill>/scripts/wiki.py audit --root <project>
 python3 <skill>/scripts/wiki.py build --root <project>
 python3 <skill>/scripts/wiki.py check --root <project>
 python3 <skill>/scripts/wiki.py evaluate --root <project> --tasks <tasks.json>
+python3 <skill>/scripts/wiki.py find --root <project> "external source"
+python3 <skill>/scripts/wiki.py status --root <project>
+python3 <skill>/scripts/wiki.py eval --root <project> --tasks <tasks.json> [--ledger <vetted.jsonl>]
 ```
+
+`find` returns the authoritative owner route, its sections and hashed source
+evidence only when the manifest exists, the audit is ready, the on-disk index is
+not stale and one candidate leads; otherwise it fails closed with an explicit
+reason (`no_wiki`, `invalid_wiki`, `stale_index`, `unknown`, `ambiguous`,
+`unresolved_source`) and never guesses. `status` shows that gate. `eval` reports
+deterministic fixture reachability separately from witnessed cold discovery,
+and explicit eligible use. Those rates require a vetted local synthetic/public
+JSONL ledger, which is rejected whole on defects and never echoed. Time savings
+are not measured by v0. An opt-in `required_routes` task field tests exact
+top-two compound coverage without redefining legacy alternative routes. These
+commands are optional; use the project's existing entry path for ordinary work.
 
 Queries resolve only the selected curated files; they read source but do not scan
 the repository or execute the application. Python supports qualified AST symbols;

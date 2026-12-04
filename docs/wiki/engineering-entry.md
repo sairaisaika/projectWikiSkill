@@ -30,11 +30,14 @@ table when you already know the area.
 | When the optional pre-edit gate blocks an edit | `edit-gate` | [hooks-and-gates.md#edit-gate](hooks-and-gates.md#edit-gate) |
 | What a package contains, and what the hook layouts are | `packaging` | [architecture.md#packaging](architecture.md#packaging) |
 | What the doctor verifies, and which host evidence it reads | `doctor` | [architecture.md#doctor](architecture.md#doctor) |
+| How stable and beta are prepared, upgraded and verified | `packaging` / `doctor` | [Release channels](release-channel-plan.md) |
+| How main releases are gated, or how to compare a local package without installing | `packaging` / `doctor` | [Release gate and offline comparison](architecture.md#release-gate-and-offline-comparison) |
 | Which JSON kind each command reads or writes | — | [architecture.md#packet-kinds](architecture.md#packet-kinds) |
 | Which path basis a field uses | — | [architecture.md#path-kinds](architecture.md#path-kinds) |
 | What the skill owns and what the consumer project owns | — | [architecture.md#ownership-boundary](architecture.md#ownership-boundary) |
 | What each host hook file declares | — | [architecture.md#host-manifests](architecture.md#host-manifests) |
-| What is verified for each version | — | [status.md](status.md) |
+| Where design records and development files belong | `repository-hygiene` | [File placement](#file-placement) |
+| What source, CI and actual installed versions are verified | `version-status` | [status.md#current-state](status.md#current-state) |
 | Which test guards a behavior, and which gaps are untested | — | [invariants.md](invariants.md) |
 | Which failure classes recur and who fixed them | — | [known-failures.md](known-failures.md) |
 | The generated route index (do not edit by hand) | — | [route-index.md](route-index.md) |
@@ -73,6 +76,18 @@ Record execution evidence in [reports](../../evals/reports/README.md), open work
 [the task record](../../PROJECT.md) or [known failures](known-failures.md), and use
 the [existing checks](#per-change-surface-convention). Optional packet finish only
 applies to packet work.
+
+### File placement
+
+| Purpose | Existing location or disposition | Owner | Retention and boundary |
+|---|---|---|---|
+| Design record to preserve | [`docs/wiki/`](#where-knowledge-lives), in its existing fact/contract section | Native module or contract owner | Version in place; move superseded facts into dated history. Return durable conclusions by distillation, not by importing drafts or logs. |
+| Open development work and next action | [`PROJECT.md`](../../PROJECT.md), sanitized task status only | Task owner | Pending work and follow-up, not current design authority. Existing dated plans outside `docs/wiki/` are not moved by this rule. |
+| Retained publishable development evidence | [`evals/reports/`](../../evals/reports/README.md), sanitized and approved for public visibility | Task/evidence owner | Bind to exact revision, method and limits. Independent audit, rollback/restore, compliance/retention holds and other approved evidence are protected even when not cited. |
+| Raw evidence, working drafts, disposable output and personal scratch | No approved universal in-clone location. Use an approved scoped private location if one exists; otherwise stop and resolve with the owner. | Task and data owner | Retention applies before any cleanup. Ignored, old, duplicate or unreferenced is not permission to publish, move or delete. Do not publish raw logs, private paths or credentials. |
+
+Use existing source/config/fixture ownership for required inputs; this table does
+not create a storage location, update ignore rules or grant cleanup authority.
 
 ## Where knowledge lives
 
@@ -123,6 +138,7 @@ Do not add a version paragraph to `README.md`, `docs/PLUGIN_PLAN.md` or the top 
 | `project-wiki/scripts/lifecycle.py` | `test_lifecycle.py` | `hooks/claude.json`, `hooks/codex.json`, [hooks-and-gates.md](hooks-and-gates.md) |
 | `project-wiki/scripts/edit_gate.py` | `test_edit_gate.py` | `hooks/claude.json`, [maintenance.md#pre-edit-gate-host-delivery-of-wiki-first](../../project-wiki/references/maintenance.md#pre-edit-gate-host-delivery-of-wiki-first) |
 | `scripts/package_plugin.py` | `test_plugin_package.py`, `test_legacy_hooks.py`, `test_portable_hooks.py`, `test_package_newlines.py`, `test_package_integrity.py` | `scripts/plugin_doctor.py` (it re-derives the receipt) |
+| `scripts/release_plugin.py`, `scripts/pws_sync.py`, `scripts/pws-sync`, release job | `test_release_sync.py` (synthetic API only) | [Release/check boundary](architecture.md#release-gate-and-offline-comparison); no real publication in tests |
 | `scripts/plugin_doctor.py` | `test_plugin_package.py`, `test_package_integrity.py`, `test_package_newlines.py`, `test_codex_inventory.py`, `test_codex_hooks.py`, `test_lifecycle.py` | Receipt fields in `package_plugin.py` |
 | `hooks/*.json` | `test_lifecycle.py`, `test_legacy_hooks.py`, `test_edit_gate.py`, `test_portable_hooks.py`, `test_codex_hooks.py` | Packaging profile, [hooks-and-gates.md](hooks-and-gates.md) |
 | `project-wiki/references/repository-hygiene.md` | `test_repository_hygiene.py`, `test_repository_visibility.py`, `test_file_placement.py` (real temporary Git repositories, synthetic metadata and native routes) | Existing Maintenance entries, fixture routes/evaluation and retention protections |

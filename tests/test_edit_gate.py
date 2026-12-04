@@ -48,7 +48,9 @@ class EditGateTests(unittest.TestCase):
                        'base_ref': 'origin/main', 'skip_file': '.project-wiki/design.skip'}
 
     def git(self, *args):
-        cp = subprocess.run(['git', '-C', str(self.repo), *args], capture_output=True, text=True, env=self.env)
+        # A fixture commit can leave background maintenance running during the gate snapshot.
+        cp = subprocess.run(['git', '-c', 'maintenance.auto=false', '-C', str(self.repo), *args],
+                            capture_output=True, text=True, env=self.env)
         self.assertEqual(cp.returncode, 0, cp.stderr)
         return cp.stdout
 

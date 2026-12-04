@@ -8,7 +8,21 @@ PWS 是一个可独立使用的工程 Skill，把这些问题连到项目自己�
 
 [English](README.md) · **简体中文**
 
-**[不装插件，先试一次 ↓](README.zh-CN.md#快速开始)** · [交给编程 Agent](README.zh-CN.md#安装) · [PWS 自用 Wiki](docs/wiki/engineering-entry.md)
+<a name="stable--beta-渠道与更新--release-channels-and-updates"></a>
+## 按宿主选择入口
+
+| 宿主 | 安装与验证 |
+|---|---|
+| Claude Code | [开发市场](README.zh-CN.md#claude-code-marketplace-plugin) · [候选演练，未发布（英文）](docs/wiki/release-channel-plan.md#claude-code-candidate) |
+| Codex | [独立 Skill](README.zh-CN.md#a-host-with-a-skill-loader) · [候选演练，未发布（英文）](docs/wiki/release-channel-plan.md#codex-candidate) |
+| DSH 或其他 Agent | [独立 Skill 与 CLI](README.zh-CN.md#install) · [DSH 验版本与切换（英文）](docs/wiki/release-channel-plan.md#dsh-and-standalone-candidate) |
+
+仓库根目录的 Claude Code 市场跟随开发 `main`。Stable 和 beta 候选市场待发布。
+有经过核验的候选包或独立副本时，按[验版本（英文）](docs/wiki/release-channel-plan.md#verify-the-selected-package)和
+[回退（含中文说明）](docs/wiki/release-channel-plan.md#roll-back-from-a-verified-local-snapshot)操作。
+实际支持范围见[宿主验收](docs/wiki/release-channel-plan.md#host-coverage-for-the-rehearsed-candidate)和[状态页](docs/wiki/status.md#current-state)。
+
+**[先试离线样例](README.zh-CN.md#quick-start)** · [维护者 Wiki](docs/wiki/engineering-entry.md)
 
 <a name="问一句找到从哪里开始"></a>
 ## 从「应该没事」到说得清楚
@@ -52,23 +66,22 @@ python project-wiki/scripts/wiki.py query --root evals/fixture-project "How are 
 
 入口路径以实际放置位置为准。这是对项目文件的**显式使用**，不会注册 Skill，也不承诺自动发现。
 
+<a name="a-host-with-a-skill-loader"></a>
 <a name="带有-skill-loader-的宿主"></a>
 ### 让 Skill loader 发现它
 
 将同一个完整目录放进宿主**文档规定的 Skill 发现路径**，按其说明调用。发现机制和兼容范围由宿主决定，不假设存在通用安装器。
 
 <a name="codex作为独立-skill-安装"></a>
-<a name="在-claude-code-安装插件"></a>
-<a name="claude-code通过插件市场安装"></a>
-<details>
-<summary><strong>可选宿主设置：Codex、Claude Code、Marketplace 与 hooks</strong></summary>
-
 - **[Codex](https://developers.openai.com/codex/skills)：** 项目内放到 `.agents/skills/project-wiki/`，用 `$project-wiki` 调用。
 - **[Claude Code](https://code.claude.com/docs/en/skills)：** 项目内放到 `.claude/skills/project-wiki/`，用 `/project-wiki` 调用。
 
 用户级路径和发现方式以各宿主文档为准。这些示例不代表其他宿主或其 hooks 已获支持。
 
-**Claude Code Marketplace** 是另一个可选入口：
+<a name="在-claude-code-安装插件"></a>
+<a name="claude-code通过插件市场安装"></a>
+<a name="claude-code-marketplace-plugin"></a>
+### Claude Code 开发市场
 
 ```sh
 claude plugin marketplace add sairaisaika/projectWikiSkill
@@ -79,13 +92,29 @@ claude plugin install project-wiki@project-wiki
 
 可选的 `SessionStart` 集成和仅适用于 Claude 的 `PreToolUse` 编辑闸见[生命周期投递](project-wiki/references/collaboration-workflow.md#optional-lifecycle-delivery)。它们与显式使用、Python demo 分开；打包不等于安装或授予 hooks 信任。
 
-</details>
-
 ## 用到自己的项目
 
 **提问 → 定位 → 核对 → 回写。** 从[任务菜单](project-wiki/SKILL.md#choose-the-work)开始。项目原有 Wiki 仍是事实来源：[沿用它的导航和检查](project-wiki/references/native-wiki-adoption.md)，已知文件里的小改动继续走项目原有的轻量路径。
 
 可运行样例使用 PWS 的路由格式。接入已有项目时，按接入指南选择工具；缺少 `routes.json` 不意味着应该替换项目自己的导航。
+
+<a name="get-project-context"></a>
+<a name="先拿项目上下文--get-project-context"></a>
+### 先拿项目上下文
+
+在项目根目录调用宿主选中的 Skill 里的脚本。
+
+```sh
+python "<skill-dir>/scripts/wiki.py" context "Change the ArticleSource failure contract"
+python "<skill-dir>/scripts/wiki.py" context --file src/service.py
+```
+
+可重复传入 `--file`。打开 `NEXT READ` 指向的页面，按 `NEXT PART` 读完后续责任页
+与证据。过时、歧义和未登记会明确返回。只有原生 Wiki 的项目继续沿用自己的入口。
+[上下文契约](docs/wiki/architecture.md#read-only-project-context)
+
+[本地观察台](evals/reports/project-context-20261129.md#local-report)可将显式提供
+的试跑记录生成离线 HTML 和 JSON。
 
 <a name="cli-reference"></a>
 <a name="命令行工具"></a>
