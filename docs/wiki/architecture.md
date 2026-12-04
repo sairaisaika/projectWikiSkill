@@ -362,7 +362,12 @@ changed audience, stale main or failed matrix blocks publication.
 After bootstrap, compare against the highest numeric formal release, not the
 previous commit alone. Verify its exact lightweight tag, commit, version and asset
 digests and reproduce its package using the **current trusted builder**, without
-executing historical code. Both description and bundle materialize exact tracked
+executing historical code. Resolve the existing Git tag to the commit in the
+receipt. GitHub uses `target_commitish` to select a commit when creating a
+missing tag. Release metadata changes still count as changes to the inventory
+during publication. [GitHub release metadata](https://docs.github.com/en/rest/releases/releases#create-a-release)
+
+Both description and bundle materialize exact tracked
 Git blobs through `ls-tree`/`cat-file`; ignored checkout files cannot enter them.
 Git archive `export-ignore`/`export-subst` are deliberately not applied. Aliases and
 submodules in the tracked tree fail closed. The bundle descriptor must equal the
