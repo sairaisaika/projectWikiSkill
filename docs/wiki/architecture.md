@@ -164,9 +164,13 @@ opened on its own. The optional `--records` imports keep their separate scopes.
 The observer compares `baseline` with `new` for install trials and `old`
 with `new` for entry trials. A record can contain both comparisons. Pairing
 uses the host and task inside each imported record. Read the comparison
-heading before interpreting a cost difference. Costs are shown only for
-pairs where both answers were scored as correct. Unmeasured values and
-unpaired observations remain visible in the report.
+heading before interpreting a cost difference. The overview counts only
+tasks with both arms of the stated comparison. Unpaired rows stay visible
+in the details without contributing to the overview counts. When there is
+only one reference, the detail table marks an unpaired row's costs as
+`待配对` (awaiting a pair). Cost deltas require two correct answers and
+both measured values. An observed delta of zero remains visible, and a
+missing measurement displays as unmeasured.
 
 The report copies the recorded revision, freshness, native exit status,
 relative Wiki base, and every file-to-owner record. It omits machine roots,
