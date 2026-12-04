@@ -2390,8 +2390,8 @@
           "path": "scripts/plugin_doctor.py",
           "reason": "Re-derives and verifies the receipt",
           "symbol": "inspect",
-          "line": 225,
-          "sha256": "5eb5f038158b467616e9779bad61b5be98a1598f7f64518702ced7ab1ec34f67"
+          "line": 244,
+          "sha256": "c13b9ea98778615bce755ddfec7d33c7642243f9b7480fa3a1411d83a6951f40"
         },
         {
           "id": "release",
@@ -2488,6 +2488,13 @@
           "symbol": "inspect_codex_inventory"
         },
         {
+          "id": "claude-transcript",
+          "role": "implementation",
+          "path": "scripts/plugin_doctor.py",
+          "reason": "Supplied Skill launch evidence is attributed only to a uniquely identified Claude plugin",
+          "symbol": "inspect_claude_transcript"
+        },
+        {
           "id": "ship",
           "role": "consumer",
           "path": "scripts/package_plugin.py",
@@ -2544,6 +2551,16 @@
           "tests": [
             "tests/test_codex_hooks.py",
             "tests/test_codex_inventory.py"
+          ]
+        },
+        {
+          "id": "claude-launch-attribution",
+          "statement": "The doctor attributes a Claude Skill launch from a single initialization and a unique same-name origin.",
+          "source_ids": [
+            "claude-transcript"
+          ],
+          "tests": [
+            "tests/test_plugin_package.py"
           ]
         },
         {
@@ -2623,8 +2640,8 @@
           "path": "scripts/plugin_doctor.py",
           "reason": "Options and parser.error pairings for host evidence",
           "symbol": "main",
-          "line": 414,
-          "sha256": "5eb5f038158b467616e9779bad61b5be98a1598f7f64518702ced7ab1ec34f67"
+          "line": 433,
+          "sha256": "c13b9ea98778615bce755ddfec7d33c7642243f9b7480fa3a1411d83a6951f40"
         },
         {
           "id": "inspect",
@@ -2632,8 +2649,8 @@
           "path": "scripts/plugin_doctor.py",
           "reason": "Package integrity and source comparison; fixed unverified adoption layers",
           "symbol": "inspect",
-          "line": 225,
-          "sha256": "5eb5f038158b467616e9779bad61b5be98a1598f7f64518702ced7ab1ec34f67"
+          "line": 244,
+          "sha256": "c13b9ea98778615bce755ddfec7d33c7642243f9b7480fa3a1411d83a6951f40"
         },
         {
           "id": "hooks",
@@ -2642,7 +2659,7 @@
           "reason": "Supplied hooks/list snapshot matched lexically; grants no trust",
           "symbol": "inspect_codex_hooks",
           "line": 98,
-          "sha256": "5eb5f038158b467616e9779bad61b5be98a1598f7f64518702ced7ab1ec34f67"
+          "sha256": "c13b9ea98778615bce755ddfec7d33c7642243f9b7480fa3a1411d83a6951f40"
         },
         {
           "id": "inventory",
@@ -2651,7 +2668,16 @@
           "reason": "Supplied plugin inventory matched to name, version and marketplace",
           "symbol": "inspect_codex_inventory",
           "line": 17,
-          "sha256": "5eb5f038158b467616e9779bad61b5be98a1598f7f64518702ced7ab1ec34f67"
+          "sha256": "c13b9ea98778615bce755ddfec7d33c7642243f9b7480fa3a1411d83a6951f40"
+        },
+        {
+          "id": "claude-transcript",
+          "role": "implementation",
+          "path": "scripts/plugin_doctor.py",
+          "reason": "Supplied Skill launch evidence is attributed only to a uniquely identified Claude plugin",
+          "symbol": "inspect_claude_transcript",
+          "line": 174,
+          "sha256": "c13b9ea98778615bce755ddfec7d33c7642243f9b7480fa3a1411d83a6951f40"
         },
         {
           "id": "ship",
