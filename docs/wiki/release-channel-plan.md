@@ -345,6 +345,14 @@ directory as `--target`. Exit 0 with `same` confirms matching files. The
 reported `source_commit` and `version` are read from the supplied candidate
 receipt.
 
+If the standalone copy contains Python bytecode outside the receipt,
+`python_bytecode_present` reports the number of observed cache files and
+returns exit 2. Compare a fresh copy of the pinned Skill for a clean
+check. Use `python -B` when running the helper from that fresh copy to
+avoid generating bytecode beside the verified sources. It stops new
+cache writes during the invocation. The checker leaves existing files
+in place.
+
 For a Git-backed marketplace, record the verified catalog's Git commit and
 compare it with the installation record when the host exposes that commit.
 In an isolated Claude Code 2.1.332 profile, a marketplace refresh followed

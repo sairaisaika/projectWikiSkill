@@ -81,6 +81,7 @@ def target_problem(reason: str, *, status: str = 'invalid_target', **counts: int
 
 def standalone_check(root: Path, expected: dict) -> dict:
     actual = {}
+    bytecode_count = 0
     directories = [root]
     while directories:
         # iterdir propagates permission errors that rglob may silently skip.
@@ -93,10 +94,15 @@ def standalone_check(root: Path, expected: dict) -> dict:
             if S_ISDIR(mode):
                 directories.append(path)
                 continue
-            if any(part in ('__pycache__', '.pytest_cache') for part in relative.parts):
-                continue
             if not S_ISREG(mode):
                 return target_problem('unsupported_target_entry')
+            # The receipt covers source files. Python's bytecode caches are
+            # outside that receipt, even inside an ignored test-cache directory.
+            if path.suffix.casefold() == '.pyc':
+                bytecode_count += 1
+                continue
+            if '.pytest_cache' in relative.parts[:-1]:
+                continue
             actual[relative.as_posix()] = path
     missing = expected.keys() - actual.keys()
     unexpected = actual.keys() - expected.keys()
@@ -108,6 +114,8 @@ def standalone_check(root: Path, expected: dict) -> dict:
     changed = sum(digest != expected[name] for name, digest in hashes.items())
     if changed:
         return target_problem('file_content_mismatch', status='different', changed_files=changed)
+    if bytecode_count:
+        return target_problem('python_bytecode_present', bytecode_file_count=bytecode_count)
     return {'status': 'same'}
 
 
@@ -145,7 +153,7 @@ def check(target: Path, candidate: Path | None, trusted_digest: str | None,
     not_installed = {**result, 'status': 'not_installed'}
     standalone = target_kind == 'standalone-skill'
     if standalone:
-        result.update(ignored_existing_cache_names=['__pycache__', '.pytest_cache'],
+        result.update(ignored_existing_cache_names=['.pytest_cache'],
                       byte_policy=plugin_doctor.SOURCE_BYTE_POLICY)
     try:
         try:
