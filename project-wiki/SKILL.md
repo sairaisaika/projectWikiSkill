@@ -80,10 +80,11 @@ unresolved. Use the project's reviewed workflow if it provides one.
 
 With native documentation, reuse the exact locations you have already read.
 Gather the remaining references you plan to cite and verify them in one
-`locate` call with repeated `--at` options:
+`locate` call. Each `--at FILE SELECTOR` takes two separate arguments.
+Quote the file and selector separately when either contains spaces.
 
 ```sh
-PYTHON "<skill-dir>/scripts/wiki.py" locate --at tests/test_retry.py symbol:test_delay --at docs/index.rst needle:how-to/retry
+PYTHON "<skill-dir>/scripts/wiki.py" locate --root "<project-root>" --at "tests/test_retry.py" "symbol:test_delay" --at "docs/index.rst" "needle:Retry behavior"
 ```
 
 Use the returned `reference` as the declaration or anchor in your answer,
