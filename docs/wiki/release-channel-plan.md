@@ -348,9 +348,9 @@ receipt.
 If the standalone copy contains Python bytecode outside the receipt,
 `python_bytecode_present` reports the number of observed cache files and
 returns exit 2. Compare a fresh copy of the pinned Skill for a clean
-check. Use `python -B` when running the helper from that fresh copy to
-avoid generating bytecode beside the verified sources. It stops new
-cache writes during the invocation. The checker leaves existing files
+check. The packaged `wiki.py` and `workflow.py` now suppress their own
+bytecode writes on direct invocation. Use `python -B` with older
+copies to get the same behavior. The verifier leaves existing files
 in place.
 
 For a Git-backed marketplace, record the verified catalog's Git commit and

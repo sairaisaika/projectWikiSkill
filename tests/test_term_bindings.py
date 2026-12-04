@@ -1,6 +1,8 @@
 """Optional term binding routing, drift and preview."""
 import json
+import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import unittest
@@ -61,6 +63,34 @@ class TermBindingTests(unittest.TestCase):
         (self.root / '.project-wiki/terms.json').write_text('{"bindings": []}', encoding='utf-8')
         after = reading.summary_text(reading.summary(self.prepare()), 'context.json').encode()
         self.assertEqual(before, after)
+
+    def test_installed_cli_reads_do_not_leave_bytecode(self):
+        self.declare()
+        capture = Path(self.tmp.name) / 'prepared.json'
+        env = os.environ.copy()
+        env.pop('PYTHONDONTWRITEBYTECODE', None)
+        env.pop('PYTHONPYCACHEPREFIX', None)
+        calls = (
+            ('workflow.py', ['prepare', '--root', str(self.root), '--query', 'editor',
+                             '--files', 'src/editor.py', '--native-argv',
+                             json.dumps([sys.executable, '-B', 'native.py']),
+                             '--runtime-input', 'native.py', '--allow-native-execution', '--output', str(capture)],
+             ['feature.md', 'consumer.md']),
+            ('workflow.py', ['show', '--capture', str(capture), '--view', 'page', '--path', 'feature.md'],
+             ['One writer serves the reader.']),
+            ('wiki.py', ['terms', '--root', str(self.root), '--check'], ['No declared term drift found.']),
+        )
+        for script, args, expected in calls:
+            with self.subTest(command=args[0]):
+                install = Path(self.tmp.name) / (args[0] + '-skill')
+                shutil.copytree(WIKI.parent.parent, install, ignore=shutil.ignore_patterns('__pycache__'))
+                launcher = install / 'scripts' / script
+                result = subprocess.run([sys.executable, str(launcher), *args], cwd=self.root, env=env,
+                                        text=True, capture_output=True, encoding='utf-8', timeout=30)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                for text in expected:
+                    self.assertIn(text, result.stdout)
+                self.assertEqual(list(install.rglob('*.pyc')), [])
 
     def test_lookup_check_drift_and_preview(self):
         self.declare()
