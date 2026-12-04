@@ -211,6 +211,27 @@ The opt-in pilot runs on isolated copies of the public offline fixture in
 `tests/test_section_review.py`; the shipped fixture's normal route behavior remains
 unchanged. Projects choose their own small set of rules and PR check invocation.
 
+## Authored Markdown links
+
+When a section moves or a handoff includes exact references, inspect the
+destinations in the affected Markdown page. Pass each repository-relative
+page explicitly. The diagnostic reports source lines and destination
+paths for missing targets and fragments. A page-only destination also
+reports a dropped fragment when its exact link text names a section in
+the same file.
+
+```sh
+python "<skill-dir>/scripts/wiki.py" check --root "<project-root>" --authored-page docs/wiki/engineering-entry.md
+```
+
+Repeat `--authored-page` for additional pages. Read `authored_links.issues`
+alongside the usual structural result. Link issues keep the existing
+`ready` status and exit code. The scan covers single-line inline links
+to local `.md` pages in ordinary prose. Reference-style links, external
+URLs, and links in code, quoted or indented blocks are outside this
+check. Encoded path separators are reported without a destination path.
+Open the rendered link to verify navigation when handing it to someone else.
+
 ## Existing schema 1 wikis
 
 `audit` reads schema 1 as a **legacy gap analysis** and lists missing precision

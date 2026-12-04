@@ -4,10 +4,13 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -89,6 +92,121 @@ class TerminalCliTests(unittest.TestCase):
         self.assertIn('RULE failure-not-empty [service, client]', output)
         self.assertRegex(output, r'SOURCE service: src/service.py:\d+ .*sha256 [0-9a-f]{64}')
         self.assertEqual(before, files())
+
+    def test_skill_context_examples_work_from_outside_the_project(self):
+        directory = Path(self.temporary.name)
+        project = self.root.rename(directory / 'project with spaces')
+        skill = directory / 'skill with spaces'
+        shutil.copytree(REPO / 'project-wiki', skill)
+        shell_directory = directory / 'unrelated shell directory'
+        shell_directory.mkdir()
+        instructions = (skill / 'SKILL.md').read_text(encoding='utf-8')
+        examples = [line for line in instructions.splitlines()
+                    if line.startswith('PYTHON "<skill-dir>/scripts/wiki.py" context ')]
+        self.assertEqual(len(examples), 2)
+
+        for example in examples:
+            with self.subTest(example=example):
+                args = shlex.split(example)[1:]
+                args = [arg.replace('<skill-dir>', str(skill)).replace('<project-root>', str(project))
+                        for arg in args]
+                result = subprocess.run([sys.executable, '-B', *args], cwd=shell_directory,
+                                        capture_output=True, encoding='utf-8')
+                self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
+                self.assertIn('NEXT READ: docs/wiki/interfaces.md#public-api', result.stdout)
+                if '--file' in args:
+                    self.assertIn('FILE OWNER SUMMARY COMPLETE', result.stdout)
+                    self.assertIn('FILE src/service.py: public-api, project-views', result.stdout)
+
+    def test_check_reports_authored_anchor_defects_without_changing_readiness(self):
+        page = 'docs/wiki/handoff.md'
+        target = 'ops/restore runbook.md'
+        (self.root / target).parent.mkdir()
+        (self.root / target).write_text('# Read a known row\n', encoding='utf-8')
+        content = (
+            '# Handoff\n'
+            '[Old heading](../../ops/restore%20runbook.md#verify-reader)\n'
+            '[`../../ops/restore%20runbook.md#read-a-known-row`](<../../ops/restore runbook.md>)\n'
+            '[Live heading](<../../ops/restore runbook.md#read-a-known-row> "description")\n'
+            '[Local heading](#handoff)\n'
+            '[Outside](../../../private.md#secret)\n'
+            '[External](https://example.invalid/outside.md#unknown)\n'
+            '`[Inline code](#no-such-heading)`\n'
+            '```md\n[Code sample](#not-a-link)\n```\n'
+            '<!--\n[Comment](#not-a-link)\n-->\n'
+            '[Restore runbook](<../../ops/restore runbook.md>)\n'
+            '[Encoded absolute separator](/%2Foutside-private.md#secret)\n'
+            '[Encoded backslash](ops%5C..%5C..%5Csecret.md)\n'
+            '``[Double-delimited code](#not-a-link)``\n'
+        )
+        source = self.root / page
+        source.write_text(content, encoding='utf-8')
+        before = source.read_bytes()
+        code, readiness = self.call_json('check')
+        self.assertEqual(code, 0, readiness)
+        self.assertNotIn('authored_links', readiness)
+
+        code, checked = self.call_json('check', '--authored-page', page, '--authored-page', target)
+        self.assertEqual(code, 0, checked)
+        links = checked.pop('authored_links')
+        self.assertEqual(checked, readiness)
+        self.assertEqual(links['pages'], [page, target])
+        self.assertEqual(links['checked'], 8)
+        self.assertEqual(links['issues'], [
+            {'source': page, 'line': 2, 'target': target + '#verify-reader', 'code': 'unresolved'},
+            {'source': page, 'line': 3, 'target': target + '#read-a-known-row', 'code': 'fragment_omitted'},
+            {'source': page, 'line': 6, 'target': None, 'code': 'outside_project'},
+            {'source': page, 'line': 16, 'target': None, 'code': 'outside_project'},
+            {'source': page, 'line': 17, 'target': None, 'code': 'outside_project'},
+        ])
+        self.assertEqual(source.read_bytes(), before)
+
+        source.write_text(content.replace('#verify-reader', '#read-a-known-row')
+                          .replace('runbook.md>)', 'runbook.md#read-a-known-row>)')
+                          .replace('[Outside](../../../private.md#secret)\n', '')
+                          .replace('[Encoded absolute separator](/%2Foutside-private.md#secret)\n', '')
+                          .replace('[Encoded backslash](ops%5C..%5C..%5Csecret.md)\n', ''), encoding='utf-8')
+        code, repaired = self.call_json('check', '--authored-page', page)
+        self.assertEqual(code, 0, repaired)
+        self.assertTrue(repaired['ready'])
+        self.assertEqual(repaired['authored_links']['issues'], [])
+
+    def test_check_rejects_a_missing_explicit_authored_page(self):
+        code, report = self.call_json('check', '--authored-page', 'docs/wiki/unknown.md')
+        self.assertEqual(code, 1)
+        self.assertFalse(report['valid'])
+
+    def test_check_keeps_the_url_base_when_the_source_directory_has_an_alias(self):
+        physical = self.root / 'docs/physical'
+        physical.mkdir()
+        (physical / 'source.md').write_text('[Target](../target.md#open)\n', encoding='utf-8')
+        (self.root / 'docs/target.md').write_text('# Wrong heading\n', encoding='utf-8')
+        (self.root / 'docs/wiki/target.md').write_text('# Open\n', encoding='utf-8')
+        alias = self.root / 'docs/wiki/delegated'
+        try:
+            if os.name == 'nt':
+                import _winapi
+                _winapi.CreateJunction(str(physical), str(alias))
+            else:
+                alias.symlink_to(physical, target_is_directory=True)
+        except OSError as error:
+            self.skipTest(f'Directory aliases unavailable: {error}')
+
+        page = 'docs/wiki/delegated/source.md'
+        code, report = self.call_json('check', '--authored-page', page)
+        self.assertEqual(code, 0, report)
+        self.assertEqual(report['authored_links']['pages'], [page])
+        self.assertEqual(report['authored_links']['checked'], 1)
+        self.assertEqual(report['authored_links']['issues'], [])
+
+    def test_check_does_not_treat_an_encoded_slash_as_a_repo_root(self):
+        source = 'docs/wiki/edge.md'
+        (self.root / source).write_text('[Target](%2Fdocs/wiki/interfaces.md#public-api)\n', encoding='utf-8')
+        code, report = self.call_json('check', '--authored-page', source)
+        self.assertEqual(code, 0, report)
+        self.assertEqual(report['authored_links']['issues'], [
+            {'source': source, 'line': 1, 'target': None, 'code': 'outside_project'},
+        ])
 
     def test_context_reports_existing_sphinx_entries_as_unverified_candidates(self):
         project = Path(self.temporary.name) / 'native-docs'
