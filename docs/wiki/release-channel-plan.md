@@ -216,37 +216,45 @@ authoritative refs before publishing.
 
 ### Install, update and roll back in a disposable profile
 
-- **Claude Code** — in a disposable project, add the selected Git catalog
-  with `claude plugin marketplace add <git-url>#beta --scope local`, then run
-  `claude plugin install project-wiki@pws-beta --scope local`. After the reviewed
-  snapshot advances, run `claude plugin marketplace update pws-beta` followed by
-  `claude plugin update project-wiki@pws-beta --scope local`. Read the selected
-  version and install path with `claude plugin list --json`. For a local
-  candidate, use its catalog directory in place of the Git URL with ref.
-- **Codex** — in a disposable Codex profile, run
-  `codex plugin marketplace add <git-url> --ref beta` and
-  `codex plugin add project-wiki@pws-beta`. Use
-  `codex plugin marketplace upgrade pws-beta` after the reviewed snapshot advances.
-  Check `codex plugin list --json --marketplace pws-beta` and verify the selected
-  cache with the receipt. To test a local-path catalog, omit `--ref` and explicitly
-  reinstall after changing the local snapshot.
-- **DSH or standalone** — select the candidate's
-  `bundle/package/skills/project-wiki` and its bundled Python CLI. For DSH,
-  close the project's sessions before switching. Verify the new folder against
-  its authenticated receipt in staging outside the discovery directories. Move
-  any existing `.agents/skills/project-wiki` to a backup outside those directories
-  before copying the staged folder to that vacant project path. Check the copy
-  with `pws-sync --check --target-kind standalone-skill` against the same bundle
-  and receipt pin. Start a fresh session from the project when the check returns
-  exit 0 and `same`. If the check fails, move the copy aside and restore the backup
-  if there is one. For rollback, select the previous verified folder and repeat
-  the same procedure with its own receipt.
-  From the synthetic project root, the example CLI command is
-  `python -B .agents/skills/project-wiki/scripts/wiki.py find "client failures" --json --root .`.
-  Check for a higher-priority project-local `.dsh/skills/project-wiki` if DSH shows
-  unexpected content.
-  A published GitHub release provides an optional notification through
-  **Watch → Custom → Releases**.
+#### Claude Code candidate
+
+In a disposable project, add the selected Git catalog
+with `claude plugin marketplace add <git-url>#beta --scope local`, then run
+`claude plugin install project-wiki@pws-beta --scope local`. After the reviewed
+snapshot advances, run `claude plugin marketplace update pws-beta` followed by
+`claude plugin update project-wiki@pws-beta --scope local`. Read the selected
+version and install path with `claude plugin list --json`. For a local
+candidate, use its catalog directory in place of the Git URL with ref.
+
+#### Codex candidate
+
+In a disposable Codex profile, run
+`codex plugin marketplace add <git-url> --ref beta` and
+`codex plugin add project-wiki@pws-beta`. Use
+`codex plugin marketplace upgrade pws-beta` after the reviewed snapshot advances.
+Check `codex plugin list --json --marketplace pws-beta` and verify the selected
+cache with the receipt. To test a local-path catalog, omit `--ref` and explicitly
+reinstall after changing the local snapshot.
+
+#### DSH and standalone candidate
+
+Select the candidate's
+`bundle/package/skills/project-wiki` and its bundled Python CLI. For DSH,
+close the project's sessions before switching. Verify the new folder against
+its authenticated receipt in staging outside the discovery directories. Move
+any existing `.agents/skills/project-wiki` to a backup outside those directories
+before copying the staged folder to that vacant project path. Check the copy
+with `pws-sync --check --target-kind standalone-skill` against the same bundle
+and receipt pin. Start a fresh session from the project when the check returns
+exit 0 and `same`. If the check fails, move the copy aside and restore the backup
+if there is one. For rollback, select the previous verified folder and repeat
+the same procedure with its own receipt.
+From the synthetic project root, the example CLI command is
+`python -B .agents/skills/project-wiki/scripts/wiki.py find "client failures" --json --root .`.
+Check for a higher-priority project-local `.dsh/skills/project-wiki` if DSH shows
+unexpected content.
+A published GitHub release provides an optional notification through
+**Watch → Custom → Releases**.
 
 Record exact version, receipt and selected cache after every operation.
 Claude Code uses the resolved version to decide whether to replace a
@@ -270,6 +278,117 @@ be active in a profile while switching is unverified.
 候选市场，在临时配置中安装。更新、回退后用宿主清单和 `pws-sync --check`
 核对实际选中的包，再用新会话确认使用。只有在未发刷新或更新命令的情况下观察到
 相应版本才记为自动更新。用户需要的实际支持范围以本页证据矩阵为准。
+
+### Verify the selected package
+
+Run `claude plugin list --json` or `codex plugin list --json --marketplace
+pws-stable` to identify the registered source. Claude Code's inventory includes
+the selected `installPath`. For Codex, use the Skill path resolved by the active
+profile, such as the `skills/list` result in a fresh App Server session, and
+locate its enclosing plugin package. The marketplace listing alone can describe
+a different revision. For standalone, select the installed Skill folder.
+
+For Claude Code registered from a local PWS catalog, verify
+`<catalog>/plugins/project-wiki` as the target. Claude Code can load that
+relative plugin in place even when `installPath` reports a cache copy.
+Keep the verified catalog directory in place for as long as it is registered.
+A cache check can still return `same` after the catalog changes. If the catalog
+target returns `invalid_target`, reverify the snapshot and restore the
+verified bytes before starting a session.
+[Claude Code loading reference](https://code.claude.com/docs/en/plugins/loading#in-place-and-copied-plugins)
+
+From a trusted PWS checkout, compare the selected files to a retained bundle
+and a release receipt SHA-256 obtained from your trusted review or publisher.
+The catalog receipt pin authenticates the catalog. The release receipt pin
+below authenticates the package comparison. Keep both from a trusted review
+or publication record. A candidate workflow artifact with a reviewed source
+commit retains both the catalog and the bundle.
+
+```sh
+python scripts/pws-sync --check --target "<selected-package>" --candidate "<verified-bundle>" --trusted-receipt-sha256 "<release-receipt-sha256>"
+```
+
+For a standalone copy, add `--target-kind standalone-skill` and use its Skill
+directory as `--target`. Continue on exit 0 with `same` and the expected
+`source_commit` and `version`. If the check disagrees, inspect the selected
+source and path before continuing. In a fresh session, ask a Wiki question to
+check behavior. Where the host exposes a loaded Skill path, confirm it matches
+the verified copy.
+
+### Roll back from a verified local snapshot
+
+Keep the previous complete catalog and bundle with their trusted receipt
+pins before updating. Verify the previous catalog first. Close open sessions.
+In the disposable profile, replace the rolling marketplace with the verified
+local snapshot. The rolling channel stays on its current version.
+
+```sh
+python scripts/release_channels.py verify --catalog "<previous-catalog>" --receipt-sha256 "<previous-catalog-receipt-sha256>"
+```
+
+Run the commands for your host and marketplace. The stable examples below
+assume a user-scope Claude Code install in the disposable profile. To adapt
+for a local-scope install, run from its original project and replace
+`--scope user` with `--scope local` on all four commands. To adapt for beta, use
+`pws-beta` throughout. The replay below covered the stable-named user-scope
+example. The local, project and mixed-scope paths and the beta variant were
+outside that replay.
+
+**Claude Code**
+
+```sh
+claude plugin uninstall project-wiki@pws-stable --scope user --keep-data
+claude plugin marketplace remove pws-stable --scope user
+claude plugin marketplace add "<previous-catalog>" --scope user
+claude plugin install project-wiki@pws-stable --scope user
+```
+
+**Codex**
+
+```sh
+codex plugin remove project-wiki@pws-stable
+codex plugin marketplace remove pws-stable
+codex plugin marketplace add "<previous-catalog>"
+codex plugin add project-wiki@pws-stable
+```
+
+To roll back DSH or a standalone copy, select your verified previous Skill
+with the [standalone switching steps](release-channel-plan.md#dsh-and-standalone-candidate). Use the
+previous version's bundle and release receipt pin to verify the final
+selection. Check the Wiki route in a fresh session as described above. The
+profile will stay on the retained snapshot until you register the rolling
+marketplace again.
+
+The Windows local-snapshot replay used the stable-named catalog. It verified
+native CLI selection, package bytes and the bundled helper's Wiki result.
+Fresh model use has separate evidence.
+
+回退前先用旧的目录回执 SHA-256 核验完整市场快照。上述命令以 stable 候选和隔离
+配置为例。Claude Code 的四条命令使用 `--scope user`。如需适配原来的 local 安装，
+从原项目目录执行并将四处都换成 `--scope local`。Beta 使用 `pws-beta`。
+关闭宿主会话，切回本地市场或独立 Skill，再用旧包的发布回执 SHA-256 核对实际选中
+的路径、版本和源码提交。Claude Code 从本地市场加载时，核验快照里的
+`plugins/project-wiki`，并保留该目录。新会话可用真实问题验 Wiki 路线，并在宿主提供加载路径时
+核对实际副本。Windows 复验使用 stable 命名候选和 Claude Code 的 user scope。
+Claude Code 与 Codex 都核验了 CLI 选择、包字节和包内 CLI 的路由结果。Beta、
+其他 scope 和回退后的模型新会话各有独立的验收范围。
+
+## Host coverage for the rehearsed candidate
+
+The isolated rehearsals compared development `0.2.39` with `0.2.40`.
+Use the [evidence for the exact composition](https://github.com/sairaisaika/projectWikiSkill/pull/37)
+to identify the earlier tested source commit and receipts. The
+[Windows local-snapshot replay](https://github.com/sairaisaika/projectWikiSkill/pull/6)
+uses the same A and B package bytes.
+
+| Entry | Explicit install, update and return | Observed automatic behavior |
+|---|---|---|
+| Claude Code CLI | Windows, macOS and Ubuntu verified with a temporary Git catalog. The local-snapshot rollback was verified on Windows and Ubuntu; a fresh Ubuntu model session was observed using the restored Skill in place. | Ubuntu CLI updated in one enabled trial and stayed on the old copy in its disabled control. Other environments remain unverified for that trial. |
+| Codex CLI | Windows, macOS and Ubuntu verified with native marketplace commands. The additional local-snapshot rollback above was verified on Windows. | App Server still selected the old copy through the 90-second sample. The explicit upgrade selected the new copy. |
+| DSH standalone | Earlier Windows headless trials verified a scripted switch and rollback. Live baseline, A and B tasks also succeeded. | Use the documented manual switch. |
+
+Package identity, fresh agent use and passive refresh have separate evidence.
+The default work profiles and public-channel delivery have separate acceptance.
 
 ## Acceptance observed on Windows
 
