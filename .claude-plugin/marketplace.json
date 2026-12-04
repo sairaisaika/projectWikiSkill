@@ -9,7 +9,7 @@
       "name": "project-wiki",
       "source": "./",
       "description": "Source-backed Wiki structure, task routing, change review and agent handoffs.",
-      "version": "0.2.39",
+      "version": "0.2.40",
       "skills": ["./project-wiki/"]
     }
   ]

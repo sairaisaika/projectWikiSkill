@@ -355,6 +355,7 @@ def capture(root: Path, query: str, files: list[str], program: list[str], runtim
     peer_before = peer_snapshot(peers or {})
     check_peer_namespace(root, peer_before)
     artifact_before = artifact_snapshot(preserve_artifacts)
+    source_before = {name: source_hash(root, name, peer_before) for name in files}
     if (reviewed_runtime_inputs is not None
             and any(file_hash(within(root, name)) != old for name, old in reviewed_runtime_inputs.items())):
         raise ValueError('Declared native runtime inputs changed before native execution')
@@ -372,6 +373,8 @@ def capture(root: Path, query: str, files: list[str], program: list[str], runtim
         raise ValueError('Preserved artifact changed during native capture')
     if before != after or peer_before != peer_snapshot(peers or {}):
         raise ValueError('Wiki/runtime inputs changed during native capture; retry from a stable snapshot')
+    if any(source_hash(root, name, peer_before) != digest for name, digest in source_before.items()):
+        raise ValueError('Selected source files changed during native capture; retry from a stable snapshot')
     report = json.loads(raw.decode('utf-8-sig'))
     if not isinstance(report, dict):
         raise ValueError('Native report must be an object')
@@ -389,7 +392,7 @@ def capture(root: Path, query: str, files: list[str], program: list[str], runtim
             'native_report': report, 'baseline_untracked': untracked(root),
             'native_source_context': native_source_context, 'native_source_comparison': native_sources,
             'preserve_artifacts': list(artifact_before), 'preserved_artifact_hashes': artifact_before,
-            'planned_source_hashes': {f: source_hash(root, f, peer_before) for f in files},
+            'planned_source_hashes': source_before,
             'evidence': {'context_generated': True, 'context_delivered': 'unverified',
                          'agent_use': 'unverified', 'semantic_accuracy': 'unverified',
                          'runtime_acceptance': 'unverified'},
@@ -490,8 +493,10 @@ def changed_files(root: Path, base: str, baseline_untracked: list[str]) -> list[
     if not base or base.startswith('-'):
         raise ValueError('Invalid base revision')
     commit = git(root, 'rev-parse', '--verify', base + '^{commit}').decode().strip()
-    names = [x.decode('utf-8') for x in git(root, 'diff', '--no-ext-diff', '--name-only', '-z', commit, '--').split(b'\0') if x]
-    return sorted(set(names) | (set(untracked(root)) - set(baseline_untracked)))
+    # Treat a move as a deletion and an addition so both paths reach Wiki review.
+    paths = git(root, 'diff', '--no-ext-diff', '--no-renames', '--name-only', '-z', commit, '--')
+    names = {path.decode('utf-8') for path in paths.split(b'\0') if path}
+    return sorted(names | (set(untracked(root)) - set(baseline_untracked)))
 
 
 def repository_changes(packet: dict, after: dict) -> tuple[list[str], list[str]]:
@@ -1185,8 +1190,7 @@ def require_supported_python() -> None:
         found = '.'.join(map(str, sys.version_info[:3]))
         sys.stderr.write(
             f'project-wiki needs Python 3.10+; {sys.executable} is {found}. '
-            'Rerun with a newer interpreter, for example python3.12 or '
-            '`uv run --python 3.12 python <script> ...`.\n')
+            'Rerun with an installed Python 3.10+ interpreter.\n')
         raise SystemExit(2)
 
 

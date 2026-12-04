@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- Prepare stable and beta candidate catalogs from one verified commit. Push and
+  PR CI produces read-only candidate artifacts and checksums. Offline checks
+  enforce matching catalogs, explicit beta approval before stable promotion,
+  and immutable version identity. The read-only promotion planner uses both
+  pinned catalog histories to find past version collisions and validate the
+  exact beta approval for stable.
+  [Operations and evidence](docs/wiki/release-channel-plan.md).
+
+- Add an optional saved capture summary to the offline observer. It keeps every declared owner and labels the CLI's recorded freshness for detached review.
+- Let the offline report include one explicitly selected review target from the capture's existing revision observations. Its label and resolved SHA travel with the HTML.
+
+- Move the saved capture's revision and freshness to the top of the bounded summary so maintainers can assess the owner list and its currentness together.
+
+- Add opt-in rule/section evidence review receipts that survive rebuilds, with current and immutable locators and an explicit `check --reviews` gate. See [pilot evidence](evals/reports/2026-11-22-section-review.md) and [the field contract](project-wiki/references/route-contract.md#opt-in-section-evidence-review).
+
 - Optional `.project-wiki/terms.json` binds a glossary term to its implementation symbol, the surfaces that display it (JSON key path, object-literal key path in code dictionaries, or a unique line anchor; per-locale forms) and its owning wiki section. `prepare --files` lists file owners first, followed by bound terms and their other surfaces; `wiki.py terms` looks a term up by name or by file/key, `--check` reports structural drift (surface text no longer carries the declared form, missing symbol, file or Wiki owner anchor), and `--rename` previews everything that must change together. Observed cause (pilot project, 2026-11-29, #16): a plain-language copy pass needed to know which dictionary keys carried governed terms; file-first preparation listed a dozen owner pages but no terms, glossary bindings existed only as prose, and one sign-in feature had drifted to three names across 15 strings unnoticed. Read-only and optional: no declaration ⇒ unchanged output; malformed ⇒ fail closed. Structural only; not a forbidden-word scanner or a semantic proof. Not measured: whether workers consult it before renaming.
 
 - Add [page status, plans and retirement](project-wiki/references/page-status.md): a derived per-page status line (completion, debt recovery, plan and retirement counts from the page's own records, never a typed score; "not assessed" is valid), a plan section kept on the owning page, and a retirement ledger for old implementations with checkable exit conditions. Plan rows name the retirement rows they release; the task entrance surfaces both before an edit. Removal remains an ordinary reviewed change.
@@ -10,9 +25,13 @@
 
 - `wiki.py audit --changed-file` now also suggests Wiki sections whose undeclared Mermaid names a changed file (literal path or file name, bounded, read-only), so drawings kept directly in native or legacy pages are reachable from a change review instead of answering only "no declared diagram". New field `diagram_review.undeclared_pages_skipped`; such rows have `route_id: null`. Declared `source_ids` stay the precise form; suggestions remain pending and unenforced.
 
+- Add a read-only `wiki.py context` entry for tasks and proposed files, with current owner pages, declared rules, source hashes and lossless continuation. The local observation report consumes only explicit aggregate inputs and existing fixture evaluation counts, and distinguishes a rule awaiting review from an incorrect answer or a host approval pause. [Evidence](evals/reports/project-context-20261129.md)
+
 - Feature completeness: reachability is a chain of gates. Name the page guard, the interface authorization and any people/session/seat limit on an actor's path, give each an outcome, and search every layer when an actor class is added later. Engineering depth: record whether an identity or role field is asserted by the sender or attested by the transport, name the enforcement point and the protected asset, follow the unprotected path, and state whether multi-writer state depends on cross-sender arrival order. Documentation only. See [one real task](evals/reports/trust-and-admission-20261127.md).
 
 - Add a terminal CLI v0 to `wiki.py` without changing existing commands: `find` returns the authoritative owner route, sections and hashed source evidence only behind four gates (manifest, ready audit, non-stale committed index, one leading resolvable candidate) and otherwise fails closed with `no_wiki|invalid_wiki|stale_index|unknown|ambiguous|unresolved_source`; `status` exposes that gate; `eval` separates deterministic fixture reachability from witnessed cold discovery, eligible use, paired time savings and stale/no-wiki negative controls, which remain `not measured` unless an explicit local JSONL ledger of synthetic/public trials is supplied and validates whole (any missing, duplicate, mismatched or unexpected record/field rejects it with a line number). No telemetry, hooks, capture, server or network. See [synthetic evidence](evals/reports/terminal-cli-v0-20261122.md).
+
+- Add a default-off, exact-main post-matrix release gate and offline `pws-sync --check`, reusing the canonical builder and doctor. No bootstrap, backfill, installation or automatic update. See [evidence and limits](evals/reports/release-sync-20261121.md).
 
 - Separate design records to preserve (requirements, architecture, contracts, accepted decisions, canonical diagrams/design assets) from development resources (task plans, captures, drafts, prototypes, runs, handoffs, agent logs) inside the existing File placement owner: separate homes and retention, no task scratch as design authority, promotion only by distillation at closeout. Retention also protects uncited audit, recovery and held evidence; lifecycle guidance grants no deletion authority. See [synthetic evidence](evals/reports/design-development-separation-20261121.md).
 
