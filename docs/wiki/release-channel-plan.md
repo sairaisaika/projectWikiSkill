@@ -214,6 +214,30 @@ must come from a trusted review. The output records the expected predecessors
 for a future approved publishing operation, which must recheck both
 authoritative refs before publishing.
 
+#### Reconcile an uncertain first beta push
+
+Record the intended beta catalog commit and both expected channel heads in the
+approved handoff, together with the catalog and release receipt pins. If a push
+fails or disconnects, read both refs from the same authoritative repository
+before deciding whether to retry.
+
+```sh
+git ls-remote --refs "<catalog-git-url>" refs/heads/beta refs/heads/stable
+```
+
+A successful query with no row for a requested ref shows that ref is absent.
+If the read fails, repeat the read before classifying the write.
+
+| Observed refs | Next step |
+|---|---|
+| Beta points to the exact intended commit and stable is at its expected head. | Read the committed catalog in a fresh full clone. Verify it with the original pins and archived bundle. Record the completed write when the planner returns `unchanged` with the bundle verified. |
+| Both heads match their pre-write values. | Check the reported rejection or transport error. Recheck the original approval and inputs, then replan against these heads. An approved retry when beta is absent uses `--force-with-lease=refs/heads/beta:` to require that it is still absent. |
+| Either head differs from those cases. | Reconcile the live heads with the handoff. A different beta commit falls outside this first-write approval, even when the catalog tree and payload match. Obtain fresh approval of the exact live state before writing again. |
+
+The planner's `unchanged` status compares candidate identity with channel
+history. The exact beta commit is a separate check for the handoff and future
+stable promotion. [Git push status](https://git-scm.com/docs/git-push#_output)
+
 ### Install, update and roll back in a disposable profile
 
 #### Claude Code candidate
@@ -281,12 +305,20 @@ be active in a profile while switching is unverified.
 
 ### Verify the selected package
 
-Run `claude plugin list --json` or `codex plugin list --json --marketplace
-pws-stable` to identify the registered source. Claude Code's inventory includes
-the selected `installPath`. For Codex, use the Skill path resolved by the active
-profile, such as the `skills/list` result in a fresh App Server session, and
-locate its enclosing plugin package. The marketplace listing alone can describe
-a different revision. For standalone, select the installed Skill folder.
+For Claude Code, use `claude plugin list --json` to find the selected
+`installPath`. To check the recorded Git commit, look for `gitCommitSha` in
+`plugins/installed_plugins.json` under the configuration
+directory. Use `CLAUDE_CONFIG_DIR` if set, or `~/.claude` by default. Match
+the plugin ID, active scope and, for project-scoped records, the project.
+If you cannot identify one matching record with a commit, leave the installed
+Git commit unverified.
+[Claude Code configuration directory](https://code.claude.com/docs/en/env-vars)
+
+For Codex, `codex plugin list --json --marketplace pws-stable` shows the
+marketplace inventory. To find the selected package, use the Skill path
+resolved by the active profile, such as the `skills/list` result in a fresh
+App Server session, and locate its enclosing plugin package. For standalone,
+select the installed Skill folder.
 
 For Claude Code registered from a local PWS catalog, verify
 `<catalog>/plugins/project-wiki` as the target. Claude Code can load that
@@ -309,11 +341,19 @@ python scripts/pws-sync --check --target "<selected-package>" --candidate "<veri
 ```
 
 For a standalone copy, add `--target-kind standalone-skill` and use its Skill
-directory as `--target`. Continue on exit 0 with `same` and the expected
-`source_commit` and `version`. If the check disagrees, inspect the selected
-source and path before continuing. In a fresh session, ask a Wiki question to
-check behavior. Where the host exposes a loaded Skill path, confirm it matches
-the verified copy.
+directory as `--target`. Exit 0 with `same` confirms matching files. The
+reported `source_commit` and `version` are read from the supplied candidate
+receipt.
+
+For a Git-backed marketplace, record the verified catalog's Git commit and
+compare it with the installation record when the host exposes that commit.
+In an isolated Claude Code 2.1.332 profile, a marketplace refresh followed
+by an explicit plugin update kept the older `gitCommitSha` in
+`plugins/installed_plugins.json` even though the package files matched.
+Reinstalling from the verified catalog aligned the installation record
+with that catalog. In a fresh session, ask a Wiki question to check behavior.
+Where the host exposes a loaded Skill path, confirm it matches the verified
+copy.
 
 ### Roll back from a verified local snapshot
 
