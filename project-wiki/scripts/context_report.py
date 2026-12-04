@@ -193,9 +193,13 @@ def funnel(run):
 
 
 def cost_delta(reference, new):
-    comparable = reference.get('correct') is True and new.get('correct') is True
-    return {key: round(new[key] - reference[key], 2) if comparable and
-            reference[key] is not None and new[key] is not None else None for key in COSTS}
+    result = dict.fromkeys(COSTS)
+    if reference.get('correct') is True and new.get('correct') is True:
+        for key in COSTS:
+            before, after = reference.get(key), new.get(key)
+            if before is not None and after is not None:
+                result[key] = round(after - before, 2) or 0
+    return result
 
 
 def comparison(run):
@@ -391,6 +395,17 @@ def skill_outcome(row):
     return f'{description} / {opened_label}'
 
 
+def cost_values(reference, new, cost):
+    if not reference or not new:
+        return ['待配对'] * len(COSTS)
+    scores = (reference['correct'], new['correct'])
+    if False in scores:
+        return ['不比较'] * len(COSTS)
+    if None in scores:
+        return ['待判定'] * len(COSTS)
+    return [cost[key] if cost.get(key) is not None else '未测' for key in COSTS]
+
+
 def render_comparison(reference, pairs):
     left, right = comparison_labels(reference)
     values, skill_values = [], []
@@ -405,7 +420,7 @@ def render_comparison(reference, pairs):
         cost = pair.get(f'new_minus_{reference}', {})
         values.append((pair['host'], pair['case'], outcome(old, 'correct'), outcome(new, 'correct'),
                        outcome(new, 'owners_complete'),
-                       *(cost[key] if cost.get(key) is not None else '未测' for key in COSTS)))
+                       *cost_values(old, new, cost)))
         skill_values.append((pair['host'], pair['case'], skill_outcome(old), skill_outcome(new)))
         show_skills |= any(row.get(key) is not None for row in (old, new)
                            for key in ('skill_description_visible', 'skill_opened'))
