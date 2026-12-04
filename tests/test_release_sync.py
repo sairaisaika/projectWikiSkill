@@ -311,13 +311,38 @@ class ReleaseSyncTests(unittest.TestCase):
         env, event = self.metadata(self.base)
         api = FakeGitHub(self.base)
         self.assertEqual(release.run_github(api, self.source, env, event, True)['status'], 'bootstrap_required')
-        output, receipt, pin = self.bundle()
+        _, receipt, _ = self.bundle()
+        tag = 'v' + receipt['version']
+        api.tags[tag] = self.base
+        self.assertEqual(release.run_github(api, self.source, env, event, True)['status'], 'bootstrap_required')
+        api.releases = [{'tag_name': tag, 'draft': True, 'prerelease': False,
+                         'assets': [{'name': 'package.zip'}]}]
+        self.assertEqual(release.run_github(api, self.source, env, event, True)['status'], 'bootstrap_required')
+
         api.seed(receipt)
         self.assertEqual(release.run_github(api, self.source, env, event, True)['status'], 'already_released')
         self.assertEqual(api.writes, [])
         api.assets[2] = b'corrupt'
         with self.assertRaises(ValueError):
             release.run_github(api, self.source, env, event, True)
+
+    def test_release_identity_uses_tag_even_with_a_branch_target_commitish(self):
+        _, receipt, pin = self.bundle()
+        api = FakeGitHub(self.base)
+        api.seed(receipt)
+        record = api.releases[0]
+        record['target_commitish'] = 'main'
+        record['assets'][1]['digest'] = 'sha256:' + pin
+
+        self.assertEqual(release.released_receipt(api, record, expected_digest=pin), receipt)
+        env, event = self.metadata(self.base)
+        self.assertEqual(release.run_github(api, self.source, env, event, True)['status'], 'already_released')
+
+        record['target_commitish'] = self.base
+        api.tags[record['tag_name']] = '0' * 40
+        with self.assertRaisesRegex(ValueError, 'Release/tag/asset identity mismatch'):
+            release.released_receipt(api, record, expected_digest=pin)
+        self.assertEqual(api.writes, [])
 
     def test_disabled_dry_run_dangling_tag_draft_and_failed_upload(self):
         output, baseline, pin = self.bundle()

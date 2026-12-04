@@ -2355,7 +2355,7 @@
           "reason": "Checks manifest agreement before creating the release receipt",
           "symbol": "distribution",
           "line": 49,
-          "sha256": "bc6e9a8d4b8da5dc3cd52c456012a2da5f2fb8e5dcd409da60a2c8512bdda265"
+          "sha256": "8be9720e6ac4c2b40280d2f7c54567c14ffaa6ee36ea25a86e62ef98a51efe3a"
         },
         {
           "id": "cli",
@@ -2399,8 +2399,8 @@
           "path": "scripts/release_plugin.py",
           "reason": "Exact-main release decisions and no-hooks bundle using the canonical builder/doctor",
           "symbol": "run_github",
-          "line": 315,
-          "sha256": "bc6e9a8d4b8da5dc3cd52c456012a2da5f2fb8e5dcd409da60a2c8512bdda265"
+          "line": 316,
+          "sha256": "8be9720e6ac4c2b40280d2f7c54567c14ffaa6ee36ea25a86e62ef98a51efe3a"
         },
         {
           "id": "release-ci",
@@ -2409,7 +2409,7 @@
           "reason": "Rechecks the exact run's platform matrix and channel candidate job",
           "symbol": "guard",
           "line": 222,
-          "sha256": "bc6e9a8d4b8da5dc3cd52c456012a2da5f2fb8e5dcd409da60a2c8512bdda265"
+          "sha256": "8be9720e6ac4c2b40280d2f7c54567c14ffaa6ee36ea25a86e62ef98a51efe3a"
         },
         {
           "id": "release-ci-pin",
