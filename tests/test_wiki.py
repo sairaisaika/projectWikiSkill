@@ -88,6 +88,39 @@ class WikiTests(unittest.TestCase):
         content = '<a id="explicit"></a>\n# Heading\n# Heading\n```md\n# Fake\n```\n# 中文说明\n'
         self.assertEqual(wiki.anchors(content), {'explicit', 'heading', 'heading-1', '中文说明'})
 
+    def test_literal_html_anchors_cannot_satisfy_declared_route(self):
+        page = self.root / 'docs/wiki/engineering-contracts.md'
+        original = page.read_text(encoding='utf-8')
+        alias = '<a id="recovery"></a>'
+        self.assertEqual(original.count(alias), 1)
+        variants = (
+            '````html\n````still code\n' + alias + '\n````',
+            'Example ``' + alias + '`` with a single `tick` afterward.',
+        )
+        question = 'Can a late reply repeat a commit after recovery is terminal?'
+        self.assertEqual(self.call('build')[0], 0)
+        for example in variants:
+            with self.subTest(example=example):
+                page.write_text(original.replace(alias, example, 1), encoding='utf-8')
+                code, output = self.call('build')
+                self.assertEqual(code, 1, output)
+                code, output = self.call('find', '--json', question)
+                self.assertEqual(code, 1, output)
+                result = json.loads(output)
+                self.assertFalse(result['determinable'])
+                self.assertEqual(result['reason'], 'invalid_wiki')
+        for restored in (original, original.replace(alias, '```py `literal`\n\n' + alias, 1)):
+            page.write_text(restored, encoding='utf-8')
+            self.assertEqual(self.call('build')[0], 0)
+            code, output = self.call('find', '--json', question)
+            self.assertEqual(code, 0, output)
+            self.assertEqual(json.loads(output)['owner']['route_id'], 'recovery')
+
+    def test_real_html_anchors_can_appear_inline_or_span_lines(self):
+        content = ('Text <a class="reference" id="inline"></a>.\n'
+                   '<a\n id="multiline"></a>\n')
+        self.assertEqual(wiki.anchors(content), {'inline', 'multiline'})
+
     def test_missing_anchor_and_reference_fail(self):
         for reference in ['docs/wiki/interfaces.md#absent', 'tests/missing.py']:
             with self.subTest(reference=reference), self.assertRaises(wiki.Invalid):
