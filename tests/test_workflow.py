@@ -374,6 +374,18 @@ class WorkflowTests(unittest.TestCase):
             self.assertNotIn('gate-0.ts', content)
             self.assertLess(sum(len(p.encode('utf-8')) for p in parts), len(exported.stdout.encode('utf-8')))
             self.assertIn('"native_context"', parts[0])
+            if value is reviewer:
+                # Simulate a tool-cache path without installing a second interpreter.
+                long_executable = str(self.home / ('python-runner-' + 'x' * 150) / 'python')
+                wrapper = ('import runpy, sys; '
+                           'sys.executable = sys.argv.pop(1); sys.argv.pop(0); '
+                           'runpy.run_path(sys.argv[0], run_name="__main__")')
+                long_argv = [sys.executable, '-c', wrapper, long_executable, *argv[1:]]
+                long_parts, long_content = self.read_text_parts(long_argv + ['--format', 'text'])
+                self.assertLess(sum(len(p.encode('utf-8')) for p in long_parts), len(exported.stdout.encode('utf-8')))
+                long_shown = json.loads(long_content)
+                self.assertEqual(long_shown['native_context'], full['native_context'])
+                self.assertIn(long_executable, long_shown['not_repeated']['read']['envelope'])
             # A cursor from the earlier full-envelope text is still explicitly rejected.
             old = wf.reading_module().text_page(json.dumps(full, ensure_ascii=False, indent=2) + '\n',
                                                json.dumps([source, view, selected, None], ensure_ascii=False),
