@@ -160,6 +160,39 @@ class PluginPackageTests(unittest.TestCase):
                 self.assertEqual(result['skill_attribution_issue'], 'same_name_plugins')
                 self.assertNotIn('load_source', result)
 
+    def test_claude_accepts_only_the_caller_selected_and_resolved_path_spellings(self):
+        out = self.package()
+        version = json.loads((out / 'plugin.json').read_text())['version']
+        selected_parent = out.parent / 'selected-parent'
+        other_parent = out.parent / 'other-parent'
+        selected_parent.mkdir()
+        other_parent.mkdir()
+        selected = selected_parent / '..' / out.name
+        other = other_parent / '..' / out.name
+        self.assertEqual(selected.resolve(), out.resolve())
+        self.assertEqual(other.resolve(), out.resolve())
+        log = self.home / 'selected-path.jsonl'
+        launch = [
+            {'type': 'assistant', 'message': {'content': [
+                {'type': 'tool_use', 'id': 's1', 'name': 'Skill', 'input': {'skill': 'project-wiki:project-wiki'}}]}},
+            {'type': 'user', 'message': {'content': [
+                {'type': 'tool_result', 'tool_use_id': 's1', 'content': 'Launching skill: project-wiki:project-wiki'}]}},
+        ]
+        for paths, matched, launched, issue in (
+            ([selected], True, True, None),
+            ([out.resolve()], True, True, None),
+            ([other], False, False, None),
+            ([selected, out.resolve()], True, False, 'same_name_plugins'),
+        ):
+            with self.subTest(paths=paths):
+                plugins = [{'name': 'project-wiki', 'version': version, 'path': str(path)} for path in paths]
+                events = [{'type': 'system', 'subtype': 'init', 'plugins': plugins}, *launch]
+                log.write_text('\n'.join(json.dumps(event) for event in events), encoding='utf-8')
+                result = doctor.inspect_claude_transcript(log, selected, 'project-wiki', version)
+                self.assertEqual(result['package_identity_matched'], matched)
+                self.assertEqual(result['skill_launch_result_observed'], launched)
+                self.assertEqual(result.get('skill_attribution_issue'), issue)
+
     def test_two_claude_initializations_cannot_share_launch_evidence(self):
         out = self.package()
         version = json.loads((out / 'plugin.json').read_text())['version']

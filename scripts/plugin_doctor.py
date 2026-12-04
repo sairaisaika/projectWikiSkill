@@ -180,7 +180,7 @@ def inspect_claude_transcript(path: Path, package: Path, name: str, version: str
         raise ValueError('Scoped transcript exceeds inspection budget')
     data = path.read_bytes()
     observation['transcript_sha256'] = hashlib.sha256(data).hexdigest()
-    package_path = str(package.resolve())
+    package_paths = {str(package.absolute()), str(package.resolve())}
     initializations = 0
     competing_plugins = False
     calls = set()
@@ -197,7 +197,7 @@ def inspect_claude_transcript(path: Path, package: Path, name: str, version: str
                 for plugin in row.get('plugins', []) if plugin.get('name') == name
             }
             for plugin_path, plugin_version, source in origins:
-                if (plugin_path, plugin_version) == (package_path, version):
+                if plugin_path in package_paths and plugin_version == version:
                     observation['package_identity_matched'] = True
                     if len(origins) == 1:
                         observation['load_source'] = source
