@@ -1,6 +1,6 @@
 ---
 name: project-wiki
-description: Find project context before broad search or edits. Use when a task asks which Wiki pages, current rules, or source evidence govern a feature, an unfamiliar project change, or proposed files. Also build, audit, and maintain source-backed engineering wikis, handoffs, and resource inventories.
+description: Find project context before broad search or edits. Use when a task asks which project documentation, current rules, or source evidence govern a feature, an unfamiliar project change, or proposed files. Also build, audit, and maintain source-backed engineering wikis, handoffs, and resource inventories.
 ---
 
 # Project Wiki
@@ -10,8 +10,9 @@ actionable location** for a task, and a correct system model for orientation, no
 
 ## Get project context
 
-For unfamiliar engineering work with a project Wiki, start with the read-only
-`context` command from this skill directory before broad search. Choose one
+For unfamiliar engineering work that asks for project documentation, current
+rules, or source evidence, start with the read-only `context` command from
+this skill directory before broad search. Choose one
 input mode per call. For ownership or a proposed change to specific files, use
 `--file` with exact paths. For a rule or task question, pass just the question.
 Check the interpreter in the same shell that will run the helper. Use
@@ -52,10 +53,8 @@ Those paths are unverified entry candidates. Follow the project's documented
 links to the guide, API reference, source and tests while keeping PWS ownership
 unresolved. Use the project's reviewed workflow if it provides one.
 
-Before citing a test or a specific documentation line, confirm the complete
-declaration name or a unique literal from the current file. The bundled
-`locate` command checks a selected file directly, including in a project with
-native docs and no PWS manifest:
+With native documentation, use `locate` to confirm an exact test declaration
+or an uncertain documentation anchor in a selected current file:
 
 ```sh
 python3 "<skill-dir>/scripts/wiki.py" locate --file tests/test_retry.py --symbol test_delay
@@ -346,7 +345,7 @@ it is reported or used as a baseline; see
 
 The bundled dependency-free Python 3.10+ helper works without installing this skill
 inside the target repository. `<skill>` means this skill's actual directory.
-Use the verified interpreter from [Get project context](#get-project-context).
+Use the verified interpreter selected before your first call.
 
 ```sh
 python3 <skill>/scripts/wiki.py query --root <project> "external source"
