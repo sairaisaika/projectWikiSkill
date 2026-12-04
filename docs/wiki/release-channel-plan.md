@@ -305,12 +305,17 @@ be active in a profile while switching is unverified.
 
 ### Verify the selected package
 
-Run `claude plugin list --json` or `codex plugin list --json --marketplace
-pws-stable` to identify the registered source. Claude Code's inventory includes
-the selected `installPath`. For Codex, use the Skill path resolved by the active
-profile, such as the `skills/list` result in a fresh App Server session, and
-locate its enclosing plugin package. The marketplace listing alone can describe
-a different revision. For standalone, select the installed Skill folder.
+For Claude Code, use `claude plugin list --json` to find the selected
+`installPath`. For a Git-backed marketplace, read `gitCommitSha` from
+`plugins/installed_plugins.json` in the active Claude Code configuration.
+Use the record for the selected plugin and scope. If that record or its
+commit is missing, leave the installed Git commit unverified.
+
+For Codex, `codex plugin list --json --marketplace pws-stable` shows the
+marketplace inventory. To find the selected package, use the Skill path
+resolved by the active profile, such as the `skills/list` result in a fresh
+App Server session, and locate its enclosing plugin package. For standalone,
+select the installed Skill folder.
 
 For Claude Code registered from a local PWS catalog, verify
 `<catalog>/plugins/project-wiki` as the target. Claude Code can load that
