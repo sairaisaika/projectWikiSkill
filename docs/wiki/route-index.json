@@ -353,8 +353,8 @@
           "path": "project-wiki/scripts/context_report.py",
           "symbol": "summarize",
           "reason": "Opt-in local aggregation of paired runs, observations and existing eval counts",
-          "line": 222,
-          "sha256": "bcd0c60e9adfef9e941bb7511d1f6e0b73475a14b7b0c0223e663737aa9f6e5d"
+          "line": 249,
+          "sha256": "10b162258be4156b4b3aca319c5319da6a3c210206a7dce34be9f043d1e2ee78"
         },
         {
           "id": "observer-capture",
@@ -363,7 +363,7 @@
           "symbol": "capture_summary",
           "reason": "Validates the recorded capture freshness, selected revision and complete relative owner scope for detached review",
           "line": 76,
-          "sha256": "bcd0c60e9adfef9e941bb7511d1f6e0b73475a14b7b0c0223e663737aa9f6e5d"
+          "sha256": "10b162258be4156b4b3aca319c5319da6a3c210206a7dce34be9f043d1e2ee78"
         }
       ]
     },

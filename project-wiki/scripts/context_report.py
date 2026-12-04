@@ -192,18 +192,45 @@ def funnel(run):
     return result
 
 
+def cost_delta(reference, new):
+    result = dict.fromkeys(COSTS)
+    if reference.get('correct') is True and new.get('correct') is True:
+        for key in COSTS:
+            before, after = reference.get(key), new.get(key)
+            if before is not None and after is not None:
+                result[key] = round(after - before, 2) or 0
+    return result
+
+
 def comparison(run):
     groups = {}
     for row in run['rows']:
         groups.setdefault((row['host'], row['case']), {})[row['arm']] = row
     pairs = []
     for (host, case), arms in sorted(groups.items()):
-        old, new = arms.get('old'), arms.get('new')
-        comparable = old and new and old['correct'] is True and new['correct'] is True
-        delta = {key: round(new[key] - old[key], 2) if comparable and
-                 old[key] is not None and new[key] is not None else None for key in COSTS}
-        pairs.append({'host': host, 'case': case, 'arms': arms, 'new_minus_old': delta})
+        new = arms.get('new', {})
+        pair = {'host': host, 'case': case, 'arms': arms,
+                'new_minus_old': cost_delta(arms.get('old', {}), new)}
+        if 'baseline' in arms:
+            pair['new_minus_baseline'] = cost_delta(arms['baseline'], new)
+        pairs.append(pair)
     return pairs
+
+
+def comparison_groups(pairs):
+    groups = {}
+    for reference in ('old', 'baseline'):
+        matching = [pair for pair in pairs if reference in pair['arms']]
+        if matching:
+            groups[reference] = matching
+    if len(groups) == 1:
+        # With one reference, show its incomplete cases in the same detail table.
+        groups[next(iter(groups))] = pairs
+    return groups
+
+
+def comparison_labels(reference):
+    return ARM_LABELS[reference], '装了 PWS' if reference == 'baseline' else ARM_LABELS['new']
 
 
 def fixture_metrics(evaluation):
@@ -279,6 +306,25 @@ def run_title(run):
     return ' · '.join(filter(None, (kind, data, run.get('condition'), hosts)))
 
 
+def comparison_headline(reference, pairs):
+    complete = [pair['arms'] for pair in pairs if {reference, 'new'} <= pair['arms'].keys()]
+    if not complete:
+        return None
+    scored = [arms for arms in complete if all(arms[arm]['correct'] is not None for arm in (reference, 'new'))]
+    if not scored:
+        label = '新旧效果未测' if reference == 'old' else '安装效果未测'
+        return f'{label} · 0/{len(complete)} 组可判定'
+    count = len(scored)
+    left, right = comparison_labels(reference)
+    left_correct = sum(arms[reference]['correct'] for arms in scored)
+    right_correct = sum(arms['new']['correct'] for arms in scored)
+    both = sum(arms[reference]['correct'] and arms['new']['correct'] for arms in scored)
+    separator = ' ' if reference == 'baseline' else ''
+    return (f'可判定同题 · {left}{separator}答对 {left_correct}/{count} · '
+            f'{right}{separator}答对 {right_correct}/{count} · '
+            f'双方都答对 {both}/{count} · {count}/{len(complete)} 组可判定')
+
+
 def overview_cards(run):
     observed_calls = [row for row in run['funnel'] if row['called']['state'] != 'unmeasured']
     usage = ' · 调用未测'
@@ -287,17 +333,8 @@ def overview_cards(run):
             f'{ARM_LABELS.get(row["arm"], row["host"])} {show_metric(row["called"])}' for row in observed_calls)
     elif observed_calls:
         usage = ' · 查看各版本调用'
-    pairs = [pair['arms'] for pair in run['pairs'] if {'old', 'new'} <= pair['arms'].keys()]
-    evaluated = [pair for pair in pairs if all(pair[arm]['correct'] is not None for arm in ('old', 'new'))]
-    if evaluated:
-        observed = len(evaluated)
-        matched = sum(pair['old']['correct'] and pair['new']['correct'] for pair in evaluated)
-        old_correct = sum(pair['old']['correct'] for pair in evaluated)
-        new_correct = sum(pair['new']['correct'] for pair in evaluated)
-        benefit = (f'可判定同题 · 旧入口答对 {old_correct}/{observed} · 新入口答对 {new_correct}/{observed} · '
-                   f'双方都答对 {matched}/{observed} · {observed}/{len(pairs)} 组可判定')
-    else:
-        benefit = f'新旧效果未测 · 0/{len(pairs)} 组可判定' if pairs else '未提供完整同题对照'
+    benefits = [result for reference, pairs in comparison_groups(run['pairs']).items()
+                if (result := comparison_headline(reference, pairs)) is not None]
     issues = {key: occurrences - run['reason_correctness'][key]['yes']
               for key, occurrences in run['reasons'].items()}
     problem = max(sorted(issues), key=issues.get, default=None)
@@ -307,11 +344,12 @@ def overview_cards(run):
         headline = f'{REASON_LABELS[problem]} · {issues[problem]} 次'
     else:
         headline = '未观察到待处理的原因' if issues else '未提供原因'
-    cards = [('有没有用起来？', f'{run["samples"]} 条记录' + usage),
-             ('有没有帮上忙？', benefit),
-             ('现在该修哪儿？', headline)]
+    cards = [('有没有用起来？', [f'{run["samples"]} 条记录' + usage]),
+             ('有没有帮上忙？', benefits or ['未提供完整同题对照']),
+             ('现在该修哪儿？', [headline])]
     return f'<h3>{escape(run_title(run))}</h3><div class="cards">' + ''.join(
-        f'<article><h4>{title}</h4><p>{escape(value)}</p></article>' for title, value in cards) + '</div>'
+        f'<article><h4>{title}</h4>' + ''.join(f'<p>{escape(value)}</p>' for value in values) + '</article>'
+        for title, values in cards) + '</div>'
 
 
 def render_capture(capture):
@@ -343,6 +381,60 @@ def render_capture(capture):
             + scope + '</section>')
 
 
+def outcome(row, key):
+    value = row.get(key)
+    if key == 'correct' and row.get('reason') == 'plan_approval_pending':
+        return REASON_LABELS['plan_approval_pending']
+    return '—' if value is None else '通过' if value else '失败'
+
+
+def skill_outcome(row):
+    visible, opened = row.get('skill_description_visible'), row.get('skill_opened')
+    description = '描述可见' if visible is True else '描述缺失' if visible is False else '描述未测'
+    opened_label = '已打开 Skill' if opened is True else '未打开 Skill' if opened is False else '打开未测'
+    return f'{description} / {opened_label}'
+
+
+def cost_values(reference, new, cost):
+    if not reference or not new:
+        return ['待配对'] * len(COSTS)
+    scores = (reference['correct'], new['correct'])
+    if False in scores:
+        return ['不比较'] * len(COSTS)
+    if None in scores:
+        return ['待判定'] * len(COSTS)
+    return [cost[key] if cost.get(key) is not None else '未测' for key in COSTS]
+
+
+def render_comparison(reference, pairs):
+    left, right = comparison_labels(reference)
+    values, skill_values = [], []
+    left_rows, right_rows = [], []
+    show_skills = False
+    for pair in pairs:
+        old, new = (pair['arms'].get(arm, {}) for arm in (reference, 'new'))
+        if old:
+            left_rows.append(old)
+        if new:
+            right_rows.append(new)
+        cost = pair.get(f'new_minus_{reference}', {})
+        values.append((pair['host'], pair['case'], outcome(old, 'correct'), outcome(new, 'correct'),
+                       outcome(new, 'owners_complete'),
+                       *cost_values(old, new, cost)))
+        skill_values.append((pair['host'], pair['case'], skill_outcome(old), skill_outcome(new)))
+        show_skills |= any(row.get(key) is not None for row in (old, new)
+                           for key in ('skill_description_visible', 'skill_opened'))
+    left_score = show_metric(metric(left_rows, 'correct'))
+    right_score = show_metric(metric(right_rows, 'correct'))
+    parts = [f'<h4>{left} / {right}</h4><p>已判定正确率 · {left} {left_score} · {right} {right_score}。'
+             '成本仅比较双方都正确的同题，差值为右侧减左侧。</p>',
+             table(('宿主', '任务', f'{left}判分', f'{right}判分', '新并列页', '多读文件', '多用秒',
+                    '多用输入 token', '多用输出 token'), values)]
+    if show_skills:
+        parts.append(table(('宿主', '任务', f'{left} Skill', f'{right} Skill'), skill_values))
+    return ''.join(parts)
+
+
 def render(summary):
     pieces = ['<p>仅显示显式导入的本地记录。未测表示没有可核验的数值，0 表示已观察到零次。</p>']
     if 'capture' in summary:
@@ -368,42 +460,22 @@ def render(summary):
                              '漏斗': run['funnel']}))
         pieces.append('<h3>有没有帮上忙？</h3>')
         if run['pairs']:
-            def outcome(row, key):
-                value = row.get(key)
-                if key == 'correct' and row.get('reason') == 'plan_approval_pending':
-                    return REASON_LABELS['plan_approval_pending']
-                return '—' if value is None else '通过' if value else '失败'
-
-            def skill(row):
-                visible, opened = row.get('skill_description_visible'), row.get('skill_opened')
-                description = '描述可见' if visible is True else '描述缺失' if visible is False else '描述未测'
-                opened_label = '已打开 Skill' if opened is True else '未打开 Skill' if opened is False else '打开未测'
-                return f'{description} / {opened_label}'
-
-            values = []
-            old_cases, new_cases = [], []
-            for pair in run['pairs']:
-                old, new = (pair['arms'].get(arm, {}) for arm in ('old', 'new'))
-                if old.get('correct') is not None:
-                    old_cases.append(old['correct'])
-                if new.get('correct') is not None:
-                    new_cases.append(new['correct'])
-                cost = pair['new_minus_old']
-                values.append((pair['host'], pair['case'], outcome(old, 'correct'), outcome(new, 'correct'),
-                               outcome(new, 'owners_complete'),
-                               *(cost[key] if cost[key] is not None else '未测' for key in COSTS)))
-            old_score = f'{sum(old_cases)}/{len(old_cases)}' if old_cases else '未测'
-            new_score = f'{sum(new_cases)}/{len(new_cases)}' if new_cases else '未测'
-            pieces.append(f'<p>已判定正确率 · 旧入口 {old_score} · 新入口 {new_score}。成本仅比较双方都正确的同题。</p>')
-            pieces.append(table(('宿主', '任务', '旧正确', '新正确', '新并列页', '多读文件', '多用秒',
-                                 '多用输入 token', '多用输出 token'), values))
-            pieces.append(details('同题结果、grep 与计算依据', {'口径': '仅在旧版和新版均正确时计算新减旧；空值表示缺数据或不适用。',
-                                                                '样本': run['pairs']}))
-            if any(row[key] is not None for pair in run['pairs'] for row in pair['arms'].values()
-                   for key in ('skill_description_visible', 'skill_opened')):
-                pieces.append(table(('宿主', '任务', '旧入口 Skill', '新入口 Skill'),
-                                    [(pair['host'], pair['case'], skill(pair['arms'].get('old', {})),
-                                      skill(pair['arms'].get('new', {}))) for pair in run['pairs']]))
+            groups = comparison_groups(run['pairs'])
+            for reference, pairs in groups.items():
+                pieces.append(render_comparison(reference, pairs))
+            if len(groups) != 1:
+                unpaired = []
+                for pair in run['pairs']:
+                    if pair['arms'].keys() == {'new'}:
+                        new = pair['arms']['new']
+                        unpaired.append((pair['host'], pair['case'], ARM_LABELS['new'], outcome(new, 'correct'),
+                                         outcome(new, 'owners_complete'), skill_outcome(new)))
+                if unpaired:
+                    pieces.append('<h4>未配对记录</h4>' +
+                                  table(('宿主', '任务', '入口', '判分', '并列页', 'Skill'), unpaired))
+            pieces.append(details('同题结果、grep 与计算依据', {
+                '口径': '同一宿主和任务内配对。双方都答对时计算当前入口减相应对照；空值表示缺数据或不适用。',
+                '样本': run['pairs']}))
         else:
             pieces.append('<p>本组没有同题对照。</p>')
             if run['kind'] == 'observation':
