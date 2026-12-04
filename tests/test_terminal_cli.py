@@ -130,6 +130,59 @@ class TerminalCliTests(unittest.TestCase):
         self.assertEqual((code, result['reason']), (2, 'no_wiki'))
         self.assertNotIn('native_doc_candidates', result)
 
+    def test_locate_verifies_current_qualified_symbol_and_unique_text_without_manifest(self):
+        project = Path(self.temporary.name) / 'location-evidence'
+        project.mkdir()
+        code_file = project / 'test_capture.py'
+        doc_file = project / 'contents.rst'
+        code_file.write_text('raise RuntimeError("import would run project code")\n\n'
+                             'class TestCapture:\n    def test_fd(self): pass\n', encoding='utf-8')
+        doc_file.write_text('Project documentation\n\n   how-to/output\n', encoding='utf-8')
+
+        code, result = self.call_json('locate', '--file', 'test_capture.py', '--symbol', 'test_fd', root=project)
+        self.assertEqual(code, 0)
+        evidence = result['location']
+        self.assertEqual((evidence['symbol'], evidence['line']), ('TestCapture.test_fd', 4))
+        self.assertEqual(evidence['sha256'], hashlib.sha256(code_file.read_text(encoding='utf-8').encode('utf-8')).hexdigest())
+
+        args = ('locate', '--file', 'contents.rst', '--needle', 'how-to/output')
+        code, result = self.call_json(*args, root=project)
+        self.assertEqual((code, result['location']['line']), (0, 3))
+        original = result['location']['sha256']
+        doc_file.write_text('Updated title\n' + doc_file.read_text(encoding='utf-8'), encoding='utf-8')
+        code, result = self.call_json(*args, root=project)
+        self.assertEqual((code, result['location']['line']), (0, 4))
+        self.assertNotEqual(result['location']['sha256'], original)
+        self.assertFalse((project / 'docs/wiki/routes.json').exists())
+
+    def test_locate_reports_ambiguous_symbols_and_rejects_paths_outside_checkout(self):
+        test_file = self.root / 'test_sample.py'
+        test_file.write_text('class TestA:\n    def test_same(self): pass\n\n'
+                             'class TestB:\n    def test_same(self): pass\n', encoding='utf-8')
+        args = ('locate', '--file', 'test_sample.py', '--symbol')
+        code, result = self.call_json(*args, 'test_same')
+        self.assertEqual(code, 1)
+        self.assertNotIn('location', result)
+        self.assertIn('TestA.test_same', result['error'])
+        self.assertIn('TestB.test_same', result['error'])
+
+        code, result = self.call_json(*args, 'TestB.test_same')
+        self.assertEqual((code, result['location']['line']), (0, 5))
+        with test_file.open('a', encoding='utf-8') as source:
+            source.write('\nclass TestA:\n    def test_same(self): pass\n')
+        code, result = self.call_json(*args, 'TestA.test_same')
+        self.assertEqual(code, 1)
+        self.assertIn('got 2', result['error'])
+
+        code, result = self.call_json('locate', '--file', '../outside.rst', '--needle', 'test')
+        self.assertEqual(code, 1)
+        self.assertIn('escapes project root', result['error'])
+        for path in (str(test_file), r'C:\outside.rst', r'\\example.invalid\share\outside.rst'):
+            with self.subTest(path=path):
+                code, result = self.call_json('locate', '--file', path, '--needle', 'test')
+                self.assertEqual(code, 1)
+                self.assertIn('Expected a repository-relative path', result['error'])
+
     def test_context_ignores_native_doc_paths_that_resolve_outside_checkout(self):
         project = Path(self.temporary.name) / 'linked-rst'
         (project / 'doc').mkdir(parents=True)
@@ -147,6 +200,9 @@ class TerminalCliTests(unittest.TestCase):
         code, result = self.call_json('context', KNOWN, root=project)
         self.assertEqual((code, result['reason']), (2, 'no_wiki'))
         self.assertNotIn('native_doc_candidates', result)
+        code, result = self.call_json('locate', '--file', 'docs/index.rst', '--needle', 'test', root=project)
+        self.assertEqual(code, 1)
+        self.assertIn('escapes project root', result['error'])
 
     def test_context_file_keeps_all_declared_owners_and_reports_unregistered_files(self):
         code, output = self.call('context', '--file', 'src/service.py', '--file', 'src/proposed.py')
