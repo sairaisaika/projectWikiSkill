@@ -161,6 +161,13 @@ JSON file. Pass that file to the existing `context_report.py --capture-summary S
 command. It adds the saved scope to the local observer. The HTML file can be
 opened on its own. The optional `--records` imports keep their separate scopes.
 
+The observer compares `baseline` with `new` for install trials and `old`
+with `new` for entry trials. A record can contain both comparisons. Pairing
+uses the host and task inside each imported record. Read the comparison
+heading before interpreting a cost difference. Costs are shown only for
+pairs where both answers were scored as correct. Unmeasured values and
+unpaired observations remain visible in the report.
+
 The report copies the recorded revision, freshness, native exit status,
 relative Wiki base, and every file-to-owner record. It omits machine roots,
 page bodies and raw native payloads. The current label refers to agreement between
