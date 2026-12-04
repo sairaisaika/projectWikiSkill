@@ -288,6 +288,15 @@ profile, such as the `skills/list` result in a fresh App Server session, and
 locate its enclosing plugin package. The marketplace listing alone can describe
 a different revision. For standalone, select the installed Skill folder.
 
+For Claude Code registered from a local PWS catalog, verify
+`<catalog>/plugins/project-wiki` as the target. Claude Code can load that
+relative plugin in place even when `installPath` reports a cache copy.
+Keep the verified catalog directory in place for as long as it is registered.
+A cache check can still return `same` after the catalog changes. If the catalog
+target returns `invalid_target`, reverify the snapshot and restore the
+verified bytes before starting a session.
+[Claude Code loading reference](https://code.claude.com/docs/en/plugins/loading#in-place-and-copied-plugins)
+
 From a trusted PWS checkout, compare the selected files to a retained bundle
 and a release receipt SHA-256 obtained from your trusted review or publisher.
 The catalog receipt pin authenticates the catalog. The release receipt pin
@@ -358,7 +367,8 @@ Fresh model use has separate evidence.
 配置为例。Claude Code 的四条命令使用 `--scope user`。如需适配原来的 local 安装，
 从原项目目录执行并将四处都换成 `--scope local`。Beta 使用 `pws-beta`。
 关闭宿主会话，切回本地市场或独立 Skill，再用旧包的发布回执 SHA-256 核对实际选中
-的路径、版本和源码提交。新会话可用真实问题验 Wiki 路线，并在宿主提供加载路径时
+的路径、版本和源码提交。Claude Code 从本地市场加载时，核验快照里的
+`plugins/project-wiki`，并保留该目录。新会话可用真实问题验 Wiki 路线，并在宿主提供加载路径时
 核对实际副本。Windows 复验使用 stable 命名候选和 Claude Code 的 user scope。
 Claude Code 与 Codex 都核验了 CLI 选择、包字节和包内 CLI 的路由结果。Beta、
 其他 scope 和回退后的模型新会话各有独立的验收范围。
@@ -373,7 +383,7 @@ uses the same A and B package bytes.
 
 | Entry | Explicit install, update and return | Observed automatic behavior |
 |---|---|---|
-| Claude Code CLI | Windows, macOS and Ubuntu verified with a temporary Git catalog. The additional local-snapshot rollback above was verified on Windows. | Ubuntu CLI updated in one enabled trial and stayed on the old copy in its disabled control. Other environments remain unverified for that trial. |
+| Claude Code CLI | Windows, macOS and Ubuntu verified with a temporary Git catalog. The local-snapshot rollback was verified on Windows and Ubuntu; a fresh Ubuntu model session was observed using the restored Skill in place. | Ubuntu CLI updated in one enabled trial and stayed on the old copy in its disabled control. Other environments remain unverified for that trial. |
 | Codex CLI | Windows, macOS and Ubuntu verified with native marketplace commands. The additional local-snapshot rollback above was verified on Windows. | App Server still selected the old copy through the 90-second sample. The explicit upgrade selected the new copy. |
 | DSH standalone | Earlier Windows headless trials verified a scripted switch and rollback. Live baseline, A and B tasks also succeeded. | Use the documented manual switch. |
 
