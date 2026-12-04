@@ -49,6 +49,12 @@ explain the registration. Cite a call site for a direct-call claim. If you
 find none, report the declared relationship and the unverified call, and keep
 the owner in the list.
 
+When a handoff asks for checks, include the exact test paths or named
+checks from the verified owner evidence. Keep suggested checks distinct
+from checks you ran. For a Markdown link to a Wiki or Runbook heading,
+preserve the exact `NEXT READ` destination including `#fragment` in the
+link address. Use source line references for code locations.
+
 For `stale_index`, report why the index is stale and name the current files to
 read before trusting it. Leave rebuilding to a separately requested change.
 For `ambiguous`, report all tied candidates and leave the owner unresolved.
