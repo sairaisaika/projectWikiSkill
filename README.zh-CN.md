@@ -13,16 +13,16 @@ PWS 是一个可独立使用的工程 Skill，把这些问题连到项目自己�
 
 | 宿主 | 安装与验证 |
 |---|---|
-| Claude Code | [开发市场](README.zh-CN.md#claude-code-marketplace-plugin) · [候选演练，未发布（英文）](docs/wiki/release-channel-plan.md#claude-code-candidate) |
-| Codex | [独立 Skill](README.zh-CN.md#a-host-with-a-skill-loader) · [候选演练，未发布（英文）](docs/wiki/release-channel-plan.md#codex-candidate) |
-| DSH 或其他 Agent | [独立 Skill 与 CLI](README.zh-CN.md#install) · [DSH 验版本与切换（英文）](docs/wiki/release-channel-plan.md#dsh-and-standalone-candidate) |
+| Claude Code | [开发市场](README.zh-CN.md#claude-code-开发市场) · [候选演练，未发布（英文）](docs/wiki/release-channel-plan.md#claude-code-candidate) |
+| Codex | [独立 Skill](README.zh-CN.md#让-skill-loader-发现它) · [候选演练，未发布（英文）](docs/wiki/release-channel-plan.md#codex-candidate) |
+| DSH 或其他 Agent | [独立 Skill 与 CLI](README.zh-CN.md#安装) · [DSH 验版本与切换（英文）](docs/wiki/release-channel-plan.md#dsh-and-standalone-candidate) |
 
 仓库根目录的 Claude Code 市场跟随开发 `main`。Stable 和 beta 候选市场待发布。
 有经过核验的候选包或独立副本时，按[验版本（英文）](docs/wiki/release-channel-plan.md#verify-the-selected-package)和
 [回退（含中文说明）](docs/wiki/release-channel-plan.md#roll-back-from-a-verified-local-snapshot)操作。
 实际支持范围见[宿主验收](docs/wiki/release-channel-plan.md#host-coverage-for-the-rehearsed-candidate)和[状态页](docs/wiki/status.md#current-state)。
 
-**[先试离线样例](README.zh-CN.md#quick-start)** · [维护者 Wiki](docs/wiki/engineering-entry.md)
+**[先试离线样例](README.zh-CN.md#快速开始)** · [维护者 Wiki](docs/wiki/engineering-entry.md)
 
 <a name="问一句找到从哪里开始"></a>
 ## 从「应该没事」到说得清楚

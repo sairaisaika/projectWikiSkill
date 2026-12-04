@@ -13,8 +13,8 @@ PWS is a portable Skill that connects that question to the project's Wiki, imple
 
 | Host | Install and verify |
 |---|---|
-| Claude Code | [Development marketplace](README.md#claude-code-marketplace-plugin) · [Candidate rehearsal (unpublished)](docs/wiki/release-channel-plan.md#claude-code-candidate) |
-| Codex | [Standalone Skill](README.md#a-host-with-a-skill-loader) · [Candidate rehearsal (unpublished)](docs/wiki/release-channel-plan.md#codex-candidate) |
+| Claude Code | [Development marketplace](README.md#claude-code-development-marketplace) · [Candidate rehearsal (unpublished)](docs/wiki/release-channel-plan.md#claude-code-candidate) |
+| Codex | [Standalone Skill](README.md#let-a-skill-loader-find-it) · [Candidate rehearsal (unpublished)](docs/wiki/release-channel-plan.md#codex-candidate) |
 | DSH or any agent | [Standalone Skill and CLI](README.md#install) · [Verify and switch versions in DSH](docs/wiki/release-channel-plan.md#dsh-and-standalone-candidate) |
 
 The root Claude Code marketplace follows development `main`. Stable and beta
