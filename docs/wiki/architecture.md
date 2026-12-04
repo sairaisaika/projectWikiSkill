@@ -479,8 +479,10 @@ measured limits are in the [offline release/check evidence](../../evals/reports/
 - **Never**: runs host commands, grants trust, or stats or resolves host path strings (they are compared lexically).
 
 For a Claude transcript, a matching init record establishes that the
-package appears in the supplied evidence. A generic Skill launch needs
-one initialization and a unique origin for that plugin name.
+package appears in the supplied evidence. For `--package`, inspect the
+local package at `plugins[].path` from `system/init`. The registry path
+can differ from this reported path. A generic Skill launch needs one
+initialization and a unique origin in the host's reported plugin list.
 `cli_observation.skill_attribution_issue` reports `same_name_plugins` or
 `multiple_initializations` when the launch cannot be attributed to the
 inspected package. Package integrity and terminal success stay separate.
