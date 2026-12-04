@@ -333,6 +333,7 @@ Codex 用[原生市场升级命令](#codex-candidate)，然后开新会话确认
 DSH 或独立 Skill 用户可在 GitHub 的 **Watch → Custom → Releases** 接收正式发行通知，
 再按[独立切换流程](#dsh-and-standalone-candidate)用可信回执核验新包。
 正式渠道发布后，选择自己要跟随的市场，并[检查实际使用的版本](#verify-the-selected-package)。
+如果多个项目共用 Claude beta，在[独立配置和检出目录](#roll-back-a-claude-project-local-beta)回退。
 
 更新 Claude Code 的 PWS 插件后，在新会话调用 `/project-wiki:project-wiki`
 确认市场版 Skill 已加载。如果保留了独立 Skill，`/project-wiki` 仍可能选中那份副本。
@@ -340,11 +341,13 @@ DSH 或独立 Skill 用户可在 GitHub 的 **Watch → Custom → Releases** �
 
 ### Verify the selected package
 
-For Claude Code, use `claude plugin list --json` to find the selected
-`installPath`. To check the recorded Git commit, look for `gitCommitSha` in
-`plugins/installed_plugins.json` under the configuration
-directory. Use `CLAUDE_CONFIG_DIR` if set, or `~/.claude` by default. Match
-the plugin ID, active scope and, for project-scoped records, the project.
+For Claude Code, `claude plugin list --json` can show installs for more
+than one project. For the selected `installPath` and recorded `gitCommitSha`,
+match the plugin ID, active scope and, for project or local scope, the
+project in `plugins/installed_plugins.json` under the configuration
+directory. Use `CLAUDE_CONFIG_DIR` if set, or `~/.claude` by default.
+With `CLAUDE_CODE_PLUGIN_CACHE_DIR` set, read `installed_plugins.json`
+directly under that directory.
 If you cannot identify one matching record with a commit, leave the installed
 Git commit unverified.
 [Claude Code configuration directory](https://code.claude.com/docs/en/env-vars)
@@ -409,13 +412,11 @@ local snapshot. The rolling channel stays on its current version.
 python scripts/release_channels.py verify --catalog "<previous-catalog>" --receipt-sha256 "<previous-catalog-receipt-sha256>"
 ```
 
-Run the commands for your host and marketplace. The stable examples below
-assume a user-scope Claude Code install in the disposable profile. To adapt
-for a local-scope install, run from its original project and replace
-`--scope user` with `--scope local` on all four commands. To adapt for beta, use
-`pws-beta` throughout. The replay below covered the stable-named user-scope
-example. The local, project and mixed-scope paths and the beta variant were
-outside that replay.
+Run the commands for your host and marketplace. The Claude Code commands
+below replace a market registered in a disposable profile. The replay
+covered the stable-named user-scope example. For a Claude beta already
+used by multiple projects, follow the
+[isolated project-local rollback](#roll-back-a-claude-project-local-beta) below.
 
 **Claude Code**
 
@@ -446,15 +447,44 @@ The Windows local-snapshot replay used the stable-named catalog. It verified
 native CLI selection, package bytes and the bundled helper's Wiki result.
 Fresh model use has separate evidence.
 
-回退前先用旧的目录回执 SHA-256 核验完整市场快照。上述命令以 stable 候选和隔离
-配置为例。Claude Code 的四条命令使用 `--scope user`。如需适配原来的 local 安装，
-从原项目目录执行并将四处都换成 `--scope local`。Beta 使用 `pws-beta`。
-关闭宿主会话，切回本地市场或独立 Skill，再用旧包的发布回执 SHA-256 核对实际选中
-的路径、版本和源码提交。Claude Code 从本地市场加载时，核验快照里的
-`plugins/project-wiki`，并保留该目录。新会话可用真实问题验 Wiki 路线，并在宿主提供加载路径时
-核对实际副本。Windows 复验使用 stable 命名候选和 Claude Code 的 user scope。
-Claude Code 与 Codex 都核验了 CLI 选择、包字节和包内 CLI 的路由结果。Beta、
-其他 scope 和回退后的模型新会话各有独立的验收范围。
+#### Roll back a Claude project-local beta
+
+Claude Code can share a marketplace under the same name across projects
+in one profile. On Windows with Claude Code 2.1.280,
+`claude plugin marketplace remove pws-beta --scope local` removed the
+second project's installation record while its local settings still
+showed the plugin as enabled. Replacing that market changed the catalog
+visible to both projects. The plugin list then showed 0.2.39 from the
+first project in both checkouts, even though the second still had no
+matching installation record.
+[Claude marketplace management](https://code.claude.com/docs/en/plugins/install#manage-marketplaces)
+
+Leave the shared profile's `pws-beta` registration in place. For the
+previous beta, start in a separate checkout. In its shell, set
+`CLAUDE_CONFIG_DIR` and `CLAUDE_CODE_PLUGIN_CACHE_DIR` to dedicated
+rollback directories. Verify the local snapshot against its pinned
+catalog receipt SHA-256, then install from that same local directory:
+
+```sh
+claude plugin marketplace add "<verified-local-beta-catalog-directory>" --scope local
+claude plugin install project-wiki@pws-beta --scope local
+```
+
+[Match the installation record to the rollback project](#verify-the-selected-package).
+Verify the snapshot's `plugins/project-wiki` against the old package
+receipt, keep the snapshot directory in place, and check a route through
+the verified package's CLI. In the Windows replay, the isolated checkout
+selected verified 0.2.39 and its CLI returned both owners. The two
+checkouts in the original profile retained verified 0.2.40 and their
+settings and registry files. The rolling test ref stayed on 0.2.40.
+Loading the Skill in a fresh model session has separate acceptance.
+
+回退前用旧目录回执 SHA-256 核验完整市场快照。上面的 stable 示例使用隔离配置和
+Claude Code 的 `--scope user`。两个项目共用 Claude beta 时，使用独立检出目录、
+`CLAUDE_CONFIG_DIR` 和插件缓存来安装旧快照。Windows 实测，在原配置里以
+`--scope local` 移除共享市场会删除另一个项目的安装记录，即使它的启用配置仍在。
+核对项目对应的安装记录、旧包回执和包内 CLI 的 Wiki 路由。Claude Code 从本地市场
+就地加载时，也核验并保留快照里的 `plugins/project-wiki`。新模型会话的加载另行验收。
 
 ## Host coverage for the rehearsed candidate
 
