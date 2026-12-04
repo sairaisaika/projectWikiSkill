@@ -230,10 +230,11 @@ task return, bound to the reviewed base/head and any working-tree changes:
 - **pending**: name missing information, unavailable render check or unresolved design.
 
 All suggestions start pending; a previous task's completion is not carried forward.
-The helper does not save or enforce these prose dispositions, rewrite diagrams,
-mark a task finished or override the existing workflow.py finish protocol. There is
-no section/page generator here: create and finish are authoring/review steps, not
-new commands. Return these outcomes with the existing task's checks and evidence.
+The audit remains advisory. To require a disposition, use
+[the optional diagram check in the existing task return](collaboration-workflow.md#optional-diagram-dispositions).
+Review the existing drawings and record outcomes with the task's checks and evidence.
+A recorded disposition is a reviewer statement. Rendering, source truth and diagram
+behavior still require their own checks.
 
 Run existing reference/structural checks, then the project's usable renderer and
 inspect clipping/labels when available. A renderer failure can block that project's

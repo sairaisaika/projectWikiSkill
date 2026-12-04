@@ -635,6 +635,28 @@ and requires remaining work/next action. It performs no source edits or project
 checks. Structural closure never means the product, deployment or goal is complete.
 Unsigned local packets are provenance aids, not adversary-resistant signatures.
 
+### Optional diagram dispositions
+
+Pass `--review-diagrams` to both `review-template` and `finish` when a
+task requires an explicit diagram review. The template uses the actual
+return diff and all suggestions from the existing diagram audit, including
+literal Mermaid leads. It stores them under `diagram_review` in the same
+review JSON. Keep its scope hash and candidate fields intact, and fill each
+`disposition` and `reason`. Use `reviewed_unchanged` with an inspected
+reason, or `updated` with the relationship changed and supporting checks.
+For `updated`, the named Wiki page must still exist and appear in the diff.
+A lead with no diagram path can be reviewed unchanged with an explanation.
+A missing or `pending` decision prevents structural reconciliation.
+
+The scope hash binds decisions to the task, return revision, changed file
+contents, Wiki/runtime inputs, manifest and candidate list. When those
+inputs change, recapture and regenerate the template. The check covers the
+checkout's `docs/wiki` with a v1 or v2 `routes.json`. It refuses incomplete
+audits, incomplete return diffs and changed or unavailable peer checkouts.
+The audit scan and review transport limits still apply, and exceeding a
+limit produces an error. Review and finish read files without executing
+project code, invoking a renderer or editing the Wiki.
+
 ## Adoption evaluation
 
 Exercise omitted satellites/capabilities, stale or moving inputs, wrong peer pairs,

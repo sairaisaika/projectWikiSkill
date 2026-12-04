@@ -613,7 +613,66 @@ def readonly_baseline(packet: dict, stage: str) -> dict:
     }
 
 
-def review_template(packet: dict, after: dict) -> dict:
+def diagram_review_record(root: Path, packet: dict, after: dict, actual: list[str],
+                          missing_peers: list[str]) -> dict:
+    """Bind suggested figures to the same source and Wiki inputs as finish."""
+    if after['wiki_root'] != 'docs/wiki':
+        raise ValueError('Diagram review requires the docs/wiki audit scope')
+    if missing_peers or any(path.partition('/')[0] in after['peers'] for path in actual):
+        raise ValueError('Diagram review cannot cover a changed or unavailable peer checkout')
+    if set(after['files']) != set(actual) or set(after['planned_source_hashes']) != set(actual):
+        raise ValueError('Diagram review needs a final capture covering the complete actual diff; run capture-return')
+
+    manifest_path = within(root, 'docs/wiki/routes.json')
+    manifest_hash = file_hash(manifest_path)
+    if manifest_hash is None:
+        raise ValueError('Diagram review requires docs/wiki/routes.json (schema 1 or 2)')
+    spec = importlib.util.spec_from_file_location('project_wiki_diagram_audit', Path(__file__).with_name('wiki.py'))
+    audit = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(audit)
+    candidates, _, _, unavailable, inventory = audit.diagram_review_candidates(root, audit.load(root), actual)
+    if unavailable or inventory['state'] != 'complete':
+        raise ValueError('Diagram review is incomplete; resolve the audit route or Mermaid inventory gaps and recapture')
+
+    check_capture(after)
+    if manifest_hash != file_hash(manifest_path) or repository_changes(packet, after) != (actual, missing_peers):
+        raise ValueError('Diagram review inputs changed during collection; recapture and retry')
+    fingerprint = report_hash({
+        'task_id': packet['task_id'], 'root': str(root), 'base_sha': packet['base_sha'],
+        'final_inputs': after['base'], 'native_report': after['native_report_canonical_sha256'],
+        'source_hashes': after['planned_source_hashes'], 'manifest_sha256': manifest_hash,
+        'candidates': candidates,
+    })
+    return {'scope_sha256': fingerprint, 'candidates': [dict(row, reason='') for row in candidates]}
+
+
+def diagram_review_issues(record: dict | None, expected: dict, actual: list[str], wiki_inputs: dict) -> list[str]:
+    if not isinstance(record, dict) or record.get('scope_sha256') != expected['scope_sha256']:
+        return ['Diagram review missing or stale for this diff; regenerate the review-template']
+    rows = record.get('candidates')
+    expected_rows = expected['candidates']
+    if not isinstance(rows, list) or len(rows) != len(expected_rows):
+        return ['Diagram review must retain every candidate from the review-template']
+    problems = []
+    for row, candidate in zip(rows, expected_rows):
+        if (not isinstance(row, dict) or set(row) != set(candidate)
+                or any(row[key] != candidate[key] for key in candidate if key not in {'disposition', 'reason'})):
+            return ['Diagram review candidate was changed or reordered; regenerate the review-template']
+        label = candidate['path'] or candidate['route_id']
+        if candidate['path'] and candidate['route_id']:
+            label += f" ({candidate['route_id']}, {candidate['kind']})"
+        disposition = row['disposition']
+        reason = row['reason']
+        if disposition not in ('updated', 'reviewed_unchanged') or not isinstance(reason, str) or not reason.strip():
+            problems.append('Diagram review needs an inspected disposition and reason: ' + label)
+        elif disposition == 'updated':
+            page = (candidate['path'] or '').partition('#')[0]
+            if not page.startswith('docs/wiki/') or page not in actual or page not in wiki_inputs:
+                problems.append('Diagram marked updated without a changed, existing Wiki page: ' + label)
+    return problems
+
+
+def review_template(packet: dict, after: dict, *, review_diagrams: bool = False) -> dict:
     """Prepare fields, never attest that a page/capability has been reviewed."""
     if packet.get('kind') != 'wiki-work-packet':
         raise ValueError('Expected a wiki work packet')
@@ -628,7 +687,7 @@ def review_template(packet: dict, after: dict) -> dict:
         raise ValueError('Start/end native source comparison policy differs')
     report = after['native_report']
     pages = sorted({page['path'] for row in report['impact'] for page in row['pages']})
-    return {
+    result = {
         'kind': 'wiki-review-template', 'task_id': packet['task_id'],
         'artifact_preservation': artifact_observation(after, 'unchanged_at_review_preparation'),
         'pages': {p: {'status': 'unreviewed', 'reason': ''} for p in pages},
@@ -644,8 +703,16 @@ def review_template(packet: dict, after: dict) -> dict:
         },
     }
 
+    if review_diagrams:
+        actual, missing_peers = repository_changes(packet, after)
+        result['diagram_review'] = diagram_review_record(root, packet, after, actual, missing_peers)
+        result['guidance']['diagram_review'] = ('Keep the scope hash and candidates intact. Set each disposition to '
+                                                'updated or reviewed_unchanged, with an inspected reason. '
+                                                'Run finish with --review-diagrams to check them.')
+    return result
 
-def finish(packet: dict, after: dict, review: dict) -> dict:
+
+def finish(packet: dict, after: dict, review: dict, *, review_diagrams: bool = False) -> dict:
     # Reject a human-readable list even when an empty actual diff would otherwise
     # skip it. A container shape is not a semantic review or a completion stamp.
     for field in ('pages', 'capabilities', 'unregistered'):
@@ -726,6 +793,9 @@ def finish(packet: dict, after: dict, review: dict) -> dict:
                     'untracked_file_count': len(untracked(root)),
                     'file_hashes': {f: source_hash(root, f, peer_end) for f in actual},
                     'peers': peer_end}
+    if review_diagrams:
+        expected = diagram_review_record(root, packet, after, actual, missing_peers)
+        problems.extend(diagram_review_issues(review.get('diagram_review'), expected, actual, after['base']['inputs']))
     return {'schema_version': 1, 'kind': 'wiki-work-reconciliation', 'task_id': packet['task_id'],
             'access': access,
             'artifact_preservation': artifact_observation(after, 'unchanged_at_finish'),
@@ -1228,6 +1298,9 @@ def main(argv=None) -> int:
     template = subs.add_parser('review-template', help='Prepare unreviewed return fields from a final native capture; never mark work verified')
     template.add_argument('--packet', type=Path, required=True)
     template.add_argument('--after-capture', type=Path, required=True)
+    for review_command in (end, template):
+        review_command.add_argument('--review-diagrams', action='store_true',
+                                    help='Review all diagram audit candidates for the exact task return')
     show = subs.add_parser('show')
     selected = show.add_mutually_exclusive_group(required=True)
     selected.add_argument('--packet', type=Path)
@@ -1370,9 +1443,11 @@ def main(argv=None) -> int:
         elif args.command == 'delegate':
             result = delegate(read_json(args.packet), args.owner, args.task_id, args.allow_file, read_only=args.read_only)
         elif args.command == 'review-template':
-            result = review_template(read_json(args.packet), read_json(args.after_capture))
+            result = review_template(read_json(args.packet), read_json(args.after_capture),
+                                     review_diagrams=args.review_diagrams)
         else:
-            result = finish(read_json(args.packet), read_json(args.after_capture), read_json(args.review))
+            result = finish(read_json(args.packet), read_json(args.after_capture), read_json(args.review),
+                            review_diagrams=args.review_diagrams)
         write_new(args.output, result)
         print(json.dumps({'ok': True, 'kind': result['kind'], 'output': str(args.output),
                           'limits': result.get('limits', 'packet delivery/use not verified')}, ensure_ascii=False))
