@@ -37,7 +37,7 @@ class ContextReportTests(unittest.TestCase):
 
     def test_baseline_pairs_are_visible_and_keep_costs_with_their_reference(self):
         rows = [
-            dict(task('baseline'), eligible=False, called=False, seconds=12, input_tokens=900),
+            dict(task('baseline'), eligible=False, called=False, seconds=12.001, input_tokens=900),
             dict(task('new'), called=True, skill_opened=True, seconds=12, input_tokens=940,
                  pages_applicable=False),
             dict(task('baseline'), case='second', eligible=False, called=False),
@@ -50,6 +50,7 @@ class ContextReportTests(unittest.TestCase):
         self.assertIn('未装 PWS 答对 2/2 · 装了 PWS 答对 2/2 · 双方都答对 2/2', home)
         self.assertIn('新入口 1/2', home)
         self.assertNotIn('未提供完整同题对照', home)
+        self.assertNotIn('-0.0', page)
         self.assertNotIn('旧入口答对', home)
         self.assertIn('<td>owner</td><td>通过</td><td>通过</td><td>—</td><td>未测</td><td>0</td><td>40</td>', page)
         self.assertEqual(run['pairs'][0]['new_minus_baseline'],
@@ -77,7 +78,9 @@ class ContextReportTests(unittest.TestCase):
             homes.append(home)
             self.assertIn('旧入口答对 0/1 · 新入口答对 1/1 · 双方都答对 0/1 · 1/1 组可判定', home)
             self.assertIn('未装 PWS 答对 1/1 · 装了 PWS 答对 1/1 · 双方都答对 1/1 · 1/2 组可判定', home)
-            self.assertIn('<td>pending</td><td>通过</td><td>等待宿主 Plan 审批</td>', page)
+            self.assertLess(home.index('旧入口答对'), home.index('未装 PWS 答对'))
+            self.assertIn('<td>pending</td><td>通过</td><td>等待宿主 Plan 审批</td><td>—</td><td>待判定</td>', page)
+            self.assertIn('<td>owner</td><td>失败</td><td>通过</td><td>—</td><td>不比较</td>', page)
             self.assertIn('<td>unpaired</td><td>新入口</td><td>通过</td><td>通过</td>'
                           '<td>描述未测 / 已打开 Skill</td>', page)
             paired = {row['case']: row for row in run['pairs']}
@@ -85,6 +88,14 @@ class ContextReportTests(unittest.TestCase):
             self.assertEqual(paired['owner']['new_minus_baseline']['seconds'], 1)
             self.assertIsNone(paired['pending']['new_minus_baseline']['seconds'])
         self.assertEqual(*homes)
+
+    def test_candidate_only_result_keeps_owner_and_skill_evidence_visible(self):
+        run = sample(dict(task('new'), owners_complete=True, skill_opened=True, seconds=1))
+        page = report.render(report.summarize([run]))
+        self.assertIn('未提供完整同题对照', page)
+        self.assertIn('未配对记录', page)
+        self.assertIn('<td>owner</td><td>新入口</td><td>通过</td><td>通过</td>'
+                      '<td>描述未测 / 已打开 Skill</td>', page)
 
     def test_missing_unknown_and_observed_zero_are_distinct(self):
         logged = {'host': 'dsh', 'version': 'candidate', 'case': 'log-only', 'called': True}
