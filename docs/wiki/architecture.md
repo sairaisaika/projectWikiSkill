@@ -478,6 +478,13 @@ measured limits are in the [offline release/check evidence](../../evals/reports/
 - **Outputs**: one report (`schema_version` 1) with `package_valid`, `issues`, source/support/identity match flags, and `codex_observation`, `codex_hooks_observation` and `cli_observation` with kinds `provided-codex-plugin-inventory`, `provided-codex-hooks-list` and `provided-local-cli-transcript`. Install, trust, execution, delivery and use stay `unverified` or `not established`. It exits 0 only when the package and any source comparison are valid.
 - **Never**: runs host commands, grants trust, or stats or resolves host path strings (they are compared lexically).
 
+For a Claude transcript, a matching init record establishes that the
+package appears in the supplied evidence. A generic Skill launch needs
+one initialization and a unique origin for that plugin name.
+`cli_observation.skill_attribution_issue` reports `same_name_plugins` or
+`multiple_initializations` when the launch cannot be attributed to the
+inspected package. Package integrity and terminal success stay separate.
+
 ## host-manifests
 
 | File | Declares | Included when |

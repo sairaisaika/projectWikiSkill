@@ -1830,6 +1830,13 @@
           "symbol": "inspect_codex_inventory"
         },
         {
+          "id": "claude-transcript",
+          "role": "implementation",
+          "path": "scripts/plugin_doctor.py",
+          "reason": "Supplied Skill launch evidence is attributed only to a uniquely identified Claude plugin",
+          "symbol": "inspect_claude_transcript"
+        },
+        {
           "id": "ship",
           "role": "consumer",
           "path": "scripts/package_plugin.py",
@@ -1886,6 +1893,16 @@
           "tests": [
             "tests/test_codex_hooks.py",
             "tests/test_codex_inventory.py"
+          ]
+        },
+        {
+          "id": "claude-launch-attribution",
+          "statement": "The doctor attributes a Claude Skill launch from a single initialization and a unique same-name origin.",
+          "source_ids": [
+            "claude-transcript"
+          ],
+          "tests": [
+            "tests/test_plugin_package.py"
           ]
         },
         {
