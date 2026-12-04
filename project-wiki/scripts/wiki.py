@@ -248,7 +248,34 @@ def resolve_source(root, entry, *, qualify_symbol=False, source_cache=None):
     return dict(entry, line=line, sha256=source['sha256'])
 
 
-def locate_batch(root, requests):
+def locate_permalink_verifier(root, repository, revision):
+    if not re.fullmatch(r'[0-9a-f]{40}|[0-9a-f]{64}', revision):
+        raise Invalid('Locate revision must be a full Git commit ID')
+    review_url(repository, revision, '', 1)
+    if review_git(root, 'rev-parse', '--verify', revision + '^{commit}').strip() != revision:
+        raise Invalid('Locate needs a locally available commit')
+    prefix = review_git(root, 'rev-parse', '--show-prefix').rstrip('\n')
+    digests = {}
+
+    def verify(location):
+        path = review_git_path(prefix, location['path'])
+        if path not in digests:
+            entry = review_git(root, '--literal-pathspecs', 'ls-tree', '-z', '--full-tree',
+                               revision, '--', path)
+            metadata, _, name = entry.partition('\t')
+            regular = re.fullmatch(r'100(?:644|755) blob ([0-9a-f]{40}|[0-9a-f]{64})', metadata)
+            if regular is None or name != path + '\0':
+                raise Invalid(f'No regular file at the selected revision: {path}')
+            content = review_git(root, 'cat-file', 'blob', regular.group(1)).replace('\r', '\n')
+            digests[path] = review_digest(content)
+        if digests[path] != location['sha256']:
+            raise Invalid(f'Current source does not match the selected revision: {path}')
+        return review_url(repository, revision, path, location['line'])
+
+    return verify
+
+
+def locate_batch(root, requests, permalink_for=None):
     source_cache = {}
     locations = []
     for path, selector in requests:
@@ -261,7 +288,13 @@ def locate_batch(root, requests):
         except (ValueError, OSError, RuntimeError) as error:
             locations.append({'valid': False, 'path': path, 'selector': selector, 'error': str(error)})
         else:
-            locations.append({'valid': True, 'location': location, 'reference': f'{path}:{location["line"]}'})
+            row = {'valid': True, 'location': location, 'reference': f'{path}:{location["line"]}'}
+            if permalink_for is not None:
+                try:
+                    row['permalink'] = permalink_for(location)
+                except (ValueError, OSError, RuntimeError) as error:
+                    row.update(valid=False, error=str(error))
+            locations.append(row)
     return {'valid': all(row['valid'] for row in locations), 'locations': locations,
             'scope': 'current file locations, shared by resolved path within this call'}
 
@@ -1846,18 +1879,29 @@ def main(argv=None):
     selector = locate.add_mutually_exclusive_group()
     selector.add_argument('--symbol', help='Bare Python declaration name or the full dotted name')
     selector.add_argument('--needle', help='Literal text that occurs on exactly one line')
+    locate.add_argument('--revision', help='Full local Git commit for verified permalinks')
+    locate.add_argument('--repository-url', help='Explicit HTTPS repository URL for verified permalinks')
     args = parser.parse_args(argv)
     root = args.root.resolve()
     try:
         if args.command == 'locate':
+            if (args.revision is None) != (args.repository_url is None):
+                locate.error('--revision and --repository-url must be supplied together')
+            permalink_for = (locate_permalink_verifier(root, args.repository_url, args.revision)
+                             if args.revision is not None else None)
             if args.at:
                 if args.symbol is not None or args.needle is not None:
                     locate.error('--at supplies its own selector')
-                result = locate_batch(root, args.at)
+                result = locate_batch(root, args.at, permalink_for)
                 emit(result)
                 return 0 if result['valid'] else 1
             if args.symbol is None and args.needle is None:
                 locate.error('--file requires --symbol or --needle')
+            if permalink_for is not None:
+                selector_arg = 'symbol:' + args.symbol if args.symbol is not None else 'needle:' + args.needle
+                result = locate_batch(root, [(args.path, selector_arg)], permalink_for)
+                emit(result['locations'][0])
+                return 0 if result['valid'] else 1
             selector = {'symbol': args.symbol} if args.symbol is not None else {'needle': args.needle}
             location = resolve_source(root, {'path': args.path, **selector}, qualify_symbol=True)
             emit({'valid': True, 'location': location, 'scope': 'current file location'})

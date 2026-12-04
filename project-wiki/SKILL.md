@@ -70,6 +70,12 @@ assertions separately for behavior. A batch lists each requested result,
 including unresolved locations that need a more specific selector. The
 single-file `--file` with `--symbol` or `--needle` form remains available.
 
+When the task calls for a permanent source link, pass `locate` both
+`--revision FULL_COMMIT` and `--repository-url HTTPS_REPOSITORY`. Use the
+returned `permalink` for that commit. Keep a local `reference` if the
+selected file differs from its committed text. The link assumes the
+supplied repository serves that commit.
+
 ## Keep the entry proportional
 
 For a routine narrow task in a known component that clearly changes no durable
