@@ -306,10 +306,13 @@ be active in a profile while switching is unverified.
 ### Verify the selected package
 
 For Claude Code, use `claude plugin list --json` to find the selected
-`installPath`. For a Git-backed marketplace, read `gitCommitSha` from
-`plugins/installed_plugins.json` in the active Claude Code configuration.
-Use the record for the selected plugin and scope. If that record or its
-commit is missing, leave the installed Git commit unverified.
+`installPath`. To check the recorded Git commit, Claude Code 2.1.332 exposes
+`gitCommitSha` in `plugins/installed_plugins.json` under the configuration
+directory. Use `CLAUDE_CONFIG_DIR` if set, or `~/.claude` by default. Match
+the plugin ID, active scope and, for project-scoped records, the project.
+If you cannot identify one matching record with a commit, leave the installed
+Git commit unverified.
+[Claude Code configuration directory](https://code.claude.com/docs/en/env-vars)
 
 For Codex, `codex plugin list --json --marketplace pws-stable` shows the
 marketplace inventory. To find the selected package, use the Skill path
