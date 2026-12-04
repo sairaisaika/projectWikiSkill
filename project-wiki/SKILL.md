@@ -318,6 +318,8 @@ routes or adopting the helper. Read [the quality model](references/quality-model
 to score precision or run a navigation trial. Read [the maintenance guide](references/maintenance.md)
 when adding CI, reviewing drift, planning changes, or handing off to another worker.
 Read only the reference needed for the current step.
+For a section rename or handoff link, check the affected page using
+[authored Markdown links](references/route-contract.md#authored-markdown-links).
 
 When creating a Wiki, section or page, decide its required diagram scope using
 [diagram authoring and review](references/diagram-framework.md#author-at-project-section-and-page-scope).

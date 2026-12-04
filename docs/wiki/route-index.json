@@ -263,8 +263,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "argparse subcommands query|task|list|audit|build|check|evaluate|find|status|eval|context and exit codes; opt-in review receipts",
           "symbol": "main",
-          "line": 1867,
-          "sha256": "fadaae1ecf6bbaddad01f2aa0907fda4a6fe9f4d90d6689f9c71a458e107f8d2"
+          "line": 1972,
+          "sha256": "b6c79d7aaba43c02cfe3d2d2d818adb9bd3a4d4b1cccf1def837c4e63b0a00c9"
         },
         {
           "id": "route",
@@ -272,8 +272,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "Validates one schema 1/2 route record, its sources, docs, rules and evidence",
           "symbol": "resolve_route",
-          "line": 605,
-          "sha256": "fadaae1ecf6bbaddad01f2aa0907fda4a6fe9f4d90d6689f9c71a458e107f8d2"
+          "line": 710,
+          "sha256": "b6c79d7aaba43c02cfe3d2d2d818adb9bd3a4d4b1cccf1def837c4e63b0a00c9"
         },
         {
           "id": "locate",
@@ -281,8 +281,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "Exactly one Python symbol or needle match per source; no first-match fallback",
           "symbol": "resolve_source",
-          "line": 211,
-          "sha256": "fadaae1ecf6bbaddad01f2aa0907fda4a6fe9f4d90d6689f9c71a458e107f8d2"
+          "line": 213,
+          "sha256": "b6c79d7aaba43c02cfe3d2d2d818adb9bd3a4d4b1cccf1def837c4e63b0a00c9"
         },
         {
           "id": "audit",
@@ -290,8 +290,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "Per-route structural score against min_structural_score; readiness",
           "symbol": "audit",
-          "line": 742,
-          "sha256": "fadaae1ecf6bbaddad01f2aa0907fda4a6fe9f4d90d6689f9c71a458e107f8d2"
+          "line": 847,
+          "sha256": "b6c79d7aaba43c02cfe3d2d2d818adb9bd3a4d4b1cccf1def837c4e63b0a00c9"
         },
         {
           "id": "rank",
@@ -299,8 +299,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "Alias/title/id matching that orders query hits",
           "symbol": "rank",
-          "line": 1030,
-          "sha256": "fadaae1ecf6bbaddad01f2aa0907fda4a6fe9f4d90d6689f9c71a458e107f8d2"
+          "line": 1135,
+          "sha256": "b6c79d7aaba43c02cfe3d2d2d818adb9bd3a4d4b1cccf1def837c4e63b0a00c9"
         },
         {
           "id": "ci",
@@ -317,8 +317,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "diagram_review",
           "reason": "Bounded changed-file candidates through existing diagram source IDs",
-          "line": 856,
-          "sha256": "fadaae1ecf6bbaddad01f2aa0907fda4a6fe9f4d90d6689f9c71a458e107f8d2"
+          "line": 961,
+          "sha256": "b6c79d7aaba43c02cfe3d2d2d818adb9bd3a4d4b1cccf1def837c4e63b0a00c9"
         },
         {
           "id": "section-review",
@@ -326,8 +326,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "section_reviews",
           "reason": "Existing rule evidence drift and retained explicit Git review baseline",
-          "line": 1502,
-          "sha256": "fadaae1ecf6bbaddad01f2aa0907fda4a6fe9f4d90d6689f9c71a458e107f8d2"
+          "line": 1607,
+          "sha256": "b6c79d7aaba43c02cfe3d2d2d818adb9bd3a4d4b1cccf1def837c4e63b0a00c9"
         },
         {
           "id": "record-review",
@@ -335,8 +335,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "record_review",
           "reason": "Explicit committed evidence review receipt; never an automatic rebuild acknowledgement",
-          "line": 1512,
-          "sha256": "fadaae1ecf6bbaddad01f2aa0907fda4a6fe9f4d90d6689f9c71a458e107f8d2"
+          "line": 1617,
+          "sha256": "b6c79d7aaba43c02cfe3d2d2d818adb9bd3a4d4b1cccf1def837c4e63b0a00c9"
         },
         {
           "id": "context",
@@ -344,8 +344,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "context_lines",
           "reason": "Fresh project context with file co-owners, task tie refusal, rule sources and next pages",
-          "line": 2153,
-          "sha256": "fadaae1ecf6bbaddad01f2aa0907fda4a6fe9f4d90d6689f9c71a458e107f8d2"
+          "line": 2263,
+          "sha256": "b6c79d7aaba43c02cfe3d2d2d818adb9bd3a4d4b1cccf1def837c4e63b0a00c9"
         },
         {
           "id": "observer",

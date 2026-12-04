@@ -10,16 +10,18 @@ import argparse
 import ast
 from datetime import date
 import hashlib
+from html import unescape
 import json
 import math
 from pathlib import Path, PurePosixPath, PureWindowsPath
+import posixpath
 import re
 import stat
 import runpy
 import sys
 import subprocess
 import tempfile
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 
 class MissingManifest(ValueError):
@@ -299,7 +301,7 @@ def locate_batch(root, requests, permalink_for=None):
             'scope': 'current file locations, shared by resolved path within this call'}
 
 
-def markdown_scan(content):
+def markdown_scan(content, *, on_prose=None):
     result = set()
     anchor_text = []
     used = {}
@@ -327,6 +329,8 @@ def markdown_scan(content):
                 continue
         if fence is not None:
             continue
+        if on_prose is not None:
+            on_prose(index, line)
         anchor_text.append(line)
         alias = re.fullmatch(r'''\s*<a\s+id=["']([^"']+)["']\s*>\s*</a>\s*''', line, re.I)
         if alias:
@@ -387,15 +391,116 @@ def verify_diagram_content(root, reference):
         raise Invalid('Required diagram missing closed nonempty Mermaid in selected section: ' + reference)
 
 
+def verify_reference_target(path, fragment, reference, anchor_cache=None):
+    if not path.is_file():
+        raise Invalid(f'Missing reference: {reference}')
+    if not fragment:
+        return
+    if anchor_cache is None:
+        anchor_cache = {}
+    if path not in anchor_cache:
+        anchor_cache[path] = anchors(path.read_text(encoding='utf-8-sig'))
+    if fragment not in anchor_cache[path]:
+        raise Invalid(f'Missing Markdown anchor: {reference}')
+
+
 def verify_ref(root, reference):
     if not text(reference):
         raise Invalid('Reference must be a nonempty local path')
     name, _, fragment = reference.partition('#')
-    path = local(root, name)
-    if not path.is_file():
-        raise Invalid(f'Missing reference: {reference}')
-    if fragment and fragment not in anchors(path.read_text(encoding='utf-8-sig')):
-        raise Invalid(f'Missing Markdown anchor: {reference}')
+    verify_reference_target(local(root, name), fragment, reference)
+
+
+AUTHORED_LINK_TOKEN = re.compile(
+    r'(?s:<!--.*?(?:-->|$))'
+    r'|(?<![\\\x60])(?P<ticks>\x60+)(?!\x60)[^\n]*?(?<!\x60)(?P=ticks)(?!\x60)'
+    r'|(?<![\\!])\[(?P<label>[^\[\]\n]*)\]\([ \t]*'
+    r'(?P<destination><[^<>\n]+>|(?:[^()<>\s]|\([^()<>\s]*\))+)'
+    r'''(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?[ \t]*\)'''
+)
+
+
+def authored_target(root, source, destination):
+    """Resolve the supported repository-local Markdown URL subset."""
+    try:
+        url = urlsplit(unescape(destination))
+    except ValueError:
+        return None
+    if url.scheme or url.netloc or destination.startswith('//'):
+        return None
+    name = unquote(url.path)
+    if name and PurePosixPath(name).suffix.lower() != '.md':
+        return None
+    fragment = unquote(url.fragment)
+    # A URL's encoded separators must not become filesystem separators.
+    if '\\' in name or re.search(r'%2f', url.path, re.IGNORECASE):
+        return None, None, fragment
+    relative = source
+    if name:
+        relative = posixpath.normpath(name[1:] if name.startswith('/')
+                                      else posixpath.join(posixpath.dirname(source), name))
+    try:
+        return relative, local(root, relative), fragment
+    except (OSError, RuntimeError, ValueError):
+        # Do not include the rejected path in the diagnostic.
+        return None, None, fragment
+
+
+def authored_link_report(root, names):
+    pages = []
+    issues = []
+    checked = 0
+    anchor_cache = {}
+    for name in dict.fromkeys(names):
+        source = posixpath.normpath(name)
+        if '\\' in name or PureWindowsPath(name).anchor or PurePosixPath(source).suffix.lower() != '.md':
+            raise Invalid('Authored page must be an existing repository-relative Markdown file')
+        page = local(root, source)
+        if not page.is_file():
+            raise Invalid('Authored page must be an existing repository-relative Markdown file')
+        if source in pages:
+            continue
+        pages.append(source)
+        content = page.read_text(encoding='utf-8-sig')
+        lines = [''] * len(content.splitlines())
+
+        def collect_prose(index, line):
+            if not line.startswith(('    ', '\t')) and not re.match(r'^ {0,3}>', line):
+                lines[index] = line
+
+        markdown_scan(content, on_prose=collect_prose)
+        prose = '\n'.join(lines)
+        previous = 0
+        line = 1
+        for token in AUTHORED_LINK_TOKEN.finditer(prose):
+            line += prose.count('\n', previous, token.start())
+            previous = token.start()
+            destination = token['destination']
+            if destination is None:
+                continue
+            resolved = authored_target(root, source, destination.removeprefix('<').removesuffix('>'))
+            if resolved is None:
+                continue
+            checked += 1
+            relative, path, fragment = resolved
+            issue = {'source': source, 'line': line, 'target': None, 'code': 'outside_project'}
+            if path is not None:
+                reference = relative
+                if fragment:
+                    reference += '#' + fragment
+                issue.update(target=reference, code='unresolved')
+                try:
+                    verify_reference_target(path, fragment, reference, anchor_cache)
+                except (Invalid, OSError, UnicodeError):
+                    pass
+                else:
+                    caption = authored_target(root, source, token['label'].strip().strip('`'))
+                    if fragment or caption is None or caption[0] != relative or not caption[2]:
+                        continue
+                    issue.update(target=reference + '#' + caption[2], code='fragment_omitted')
+            issues.append(issue)
+    return {'pages': pages, 'checked': checked, 'issues': issues,
+            'scope': 'single-line inline local Markdown links in selected prose'}
 
 
 def valid_date(value):
@@ -1893,6 +1998,8 @@ def main(argv=None):
                              help='Opt-in: explicit local JSONL of vetted synthetic/public witnessed trials; any defect rejects the whole file')
         if command == 'check':
             sub.add_argument('--reviews', action='store_true', help='Fail if any opted-in rule lacks a current explicit review')
+            sub.add_argument('--authored-page', action='append', default=[], metavar='PATH',
+                             help='Report literal Markdown link issues on this page without changing readiness (repeatable)')
         if command == 'review':
             sub.add_argument('route_id')
             sub.add_argument('rule_id')
@@ -2027,10 +2134,12 @@ def main(argv=None):
             emit(report)
             return 0 if report['ready'] else 1
         reviews = section_reviews(root, manifest) if args.command == 'check' and args.reviews else None
+        authored = ({'authored_links': authored_link_report(root, args.authored_page)}
+                    if args.command == 'check' and args.authored_page else {})
         if not report['ready']:
             if reviews and reviews['rules']:
                 report.update(section_reviews=reviews, navigation_gate=navigation_view(invalid_wiki_gate(report)))
-            emit(report)
+            emit({**report, **authored})
             return 1
         current = snapshot(root, manifest)
         if args.command == 'build':
@@ -2043,6 +2152,7 @@ def main(argv=None):
         stale = is_stale(root, current)
         ready = not stale and (reviews is None or reviews['ready'])
         emit({'valid': True, 'snapshot_stale': stale, 'ready': ready,
+              **authored,
               **({'section_reviews': reviews} if reviews is not None else {}),
               **({'navigation_gate': navigation_view(STALE_INDEX_GATE if stale else None)}
                  if reviews and reviews['rules'] else {}),
