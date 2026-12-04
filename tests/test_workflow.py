@@ -694,6 +694,177 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(impact['native_context']['impact'][0]['structure'],
                          {'status':'available','namedFunctionBodies':34,'sha256':'fixture-content-hash'})
 
+    def diagram_fixture(self, declared_count=1):
+        wiki = self.root / 'docs/wiki'
+        declared = ["\n## Flow " + str(number) + "\n\n```mermaid\nflowchart LR\n A --> B\n```\n"
+                    for number in range(declared_count)]
+        (wiki / 'feature.md').write_text('# Feature\n' + ''.join(declared), encoding='utf-8')
+        (wiki / 'secondary.md').write_text(
+            '# Secondary\n\n```mermaid\nflowchart LR\n A["src/editor.py"] --> B\n```\n',
+            encoding='utf-8')
+        routes = {'schema_version': 1, 'project': 'Example', 'routes': [{
+            'id': 'editor', 'title': 'Editor',
+            'sources': [{'id': 'editor-source', 'path': 'src/editor.py'}],
+            'diagrams': [{'kind': 'flow', 'path': f'docs/wiki/feature.md#flow-{number}',
+                          'source_ids': ['editor-source']} for number in range(declared_count)],
+        }]}
+        (wiki / 'routes.json').write_text(json.dumps(routes), encoding='utf-8')
+        git(self.root, 'add', '--', 'docs/wiki')
+        git(self.root, 'commit', '-m', 'Add declared and literal review leads')
+
+    def task_return_cli(self, command, packet, after, *, review=None, diagrams=True):
+        argv = [sys.executable, '-B', str(ROOT / 'project-wiki/scripts/workflow.py'), command]
+        for key, data in (('packet', packet), ('after-capture', after), ('review', review)):
+            if data is not None:
+                path = self.home / (key + '.json')
+                path.write_text(json.dumps(data), encoding='utf-8')
+                argv.extend(['--' + key, str(path)])
+        if diagrams:
+            argv.append('--review-diagrams')
+        output = self.home / 'reconciliation.json'
+        output.unlink(missing_ok=True)
+        result = subprocess.run([*argv, '--output', str(output)], cwd=self.root,
+                                capture_output=True, text=True, encoding='utf-8', check=False)
+        response = output.read_text(encoding='utf-8') if output.exists() else result.stdout
+        return result.returncode, json.loads(response or '{}')
+
+    def test_finish_diagram_review_lifecycle_through_cli(self):
+        self.diagram_fixture()
+        packet = self.packet()
+        self.change()
+        after = self.return_capture(packet)
+        review = self.review()
+        status, legacy = self.task_return_cli('finish', packet, after, review=review, diagrams=False)
+        self.assertEqual(status, 0, legacy)
+        self.assertTrue(legacy['structural_reconciliation'])
+        status, template = self.task_return_cli('review-template', packet, after)
+        self.assertEqual(status, 0, template)
+        review['diagram_review'] = template['diagram_review']
+        rows = review['diagram_review']['candidates']
+        self.assertEqual([(row['route_id'], row['path']) for row in rows],
+                         [('editor', 'docs/wiki/feature.md#flow-0'),
+                          (None, 'docs/wiki/secondary.md#secondary')])
+        self.assertTrue(all(row['disposition'] == 'pending' for row in rows))
+        status, result = self.task_return_cli('finish', packet, after, review=review)
+        self.assertEqual(status, 1, result)
+        self.assertFalse(result['structural_reconciliation'])
+        self.assertEqual(len(result['issues']), 2, result)
+        status, without_flag = self.task_return_cli('finish', packet, after, review=review, diagrams=False)
+        self.assertEqual(status, 1, without_flag)
+        self.assertEqual(without_flag['issues'], result['issues'])
+        for row in rows:
+            row.update(disposition='reviewed_unchanged', reason='Only default wording changed')
+        status, result = self.task_return_cli('finish', packet, after, review=review)
+        self.assertEqual(status, 0, result)
+        self.assertTrue(result['structural_reconciliation'])
+        status, without_flag = self.task_return_cli('finish', packet, after, review=review, diagrams=False)
+        self.assertEqual(status, 0, without_flag)
+        self.assertTrue(without_flag['structural_reconciliation'])
+        rows[0]['disposition'] = 'updated'
+        self.assertFalse(wf.finish(packet, after, review, review_diagrams=True)['structural_reconciliation'])
+        (self.root / 'docs/wiki/feature.md').write_text(
+            '# Feature\n\n## Flow 0\n\n```mermaid\nflowchart LR\n A --> C\n```\n', encoding='utf-8')
+        revised_after = self.return_capture(packet)
+        self.assertIn('docs/wiki/feature.md', revised_after['files'])
+        self.assertEqual(after['base']['head'], revised_after['base']['head'])
+        self.assertFalse(wf.finish(packet, revised_after, review, review_diagrams=True)['structural_reconciliation'])
+        review['diagram_review'] = wf.review_template(packet, revised_after, review_diagrams=True)['diagram_review']
+        for row in review['diagram_review']['candidates']:
+            row.update(disposition='reviewed_unchanged', reason='Still matches code')
+        review['diagram_review']['candidates'][0].update(disposition='updated', reason='Changed endpoint to C')
+        review['pages']['feature.md'] = {'status': 'updated'}
+        self.assertTrue(wf.finish(packet, revised_after, review, review_diagrams=True)['structural_reconciliation'])
+        self.assertEqual(git(self.root, 'status', '--porcelain').splitlines(),
+                         ['M docs/wiki/feature.md', ' M src/editor.py'])
+
+    def test_diagram_review_rejects_same_head_edits_and_missing_or_substituted_rows(self):
+        self.diagram_fixture()
+        packet = self.packet()
+        self.change()
+        after = self.return_capture(packet)
+        review = self.review()
+        review['diagram_review'] = wf.review_template(packet, after, review_diagrams=True)['diagram_review']
+        rows = review['diagram_review']['candidates']
+        for row in rows:
+            row.update(disposition='reviewed_unchanged', reason='Contracts unchanged')
+        without_record = self.review()
+        self.assertFalse(wf.finish(packet, after, without_record, review_diagrams=True)['structural_reconciliation'])
+        for replacement in (rows[:1], [rows[0], rows[0]], [rows[1], rows[0]]):
+            altered = copy.deepcopy(review)
+            altered['diagram_review']['candidates'] = replacement
+            self.assertFalse(wf.finish(packet, after, altered, review_diagrams=True)['structural_reconciliation'])
+        (self.root / 'src/editor.py').write_text('title = "another value"\n', encoding='utf-8')
+        recaptured = self.return_capture(packet)
+        self.assertEqual(after['base']['head'], recaptured['base']['head'])
+        self.assertEqual(after['files'], recaptured['files'])
+        stale = wf.finish(packet, recaptured, review, review_diagrams=True)
+        self.assertFalse(stale['structural_reconciliation'])
+        self.assertIn('stale', ' '.join(stale['issues']))
+
+    def test_diagram_review_uses_full_candidates_and_requires_complete_inventory(self):
+        self.diagram_fixture(declared_count=52)
+        packet = self.packet()
+        self.change()
+        after = self.return_capture(packet)
+        template = wf.review_template(packet, after, review_diagrams=True)
+        self.assertEqual(len(template['diagram_review']['candidates']), 53)
+        huge = self.root / 'docs/wiki/unexpanded.md'
+        huge.write_text('# unexpanded\n' + 'x' * (1024 * 1024), encoding='utf-8')
+        after = self.return_capture(packet)
+        with self.assertRaisesRegex(ValueError, 'incomplete'):
+            wf.review_template(packet, after, review_diagrams=True)
+        with self.assertRaisesRegex(ValueError, 'incomplete'):
+            wf.finish(packet, after, self.review(), review_diagrams=True)
+
+    def test_diagram_review_distinguishes_empty_diff_from_an_incomplete_capture(self):
+        self.diagram_fixture()
+        packet = self.readonly_packet()
+        after = self.empty_capture()
+        review = self.readonly_review()
+        review['diagram_review'] = wf.review_template(packet, after, review_diagrams=True)['diagram_review']
+        self.assertEqual(review['diagram_review']['candidates'], [])
+        self.assertTrue(wf.finish(packet, after, review, review_diagrams=True)['structural_reconciliation'])
+        self.change()
+        after = self.empty_capture()
+        with self.assertRaisesRegex(ValueError, 'actual diff'):
+            wf.review_template(packet, after, review_diagrams=True)
+
+    def test_diagram_review_preserves_move_sources_and_existing_page_decisions(self):
+        self.diagram_fixture()
+        old, new = 'src/editor.py', 'src/renamed.py'
+        capture = self.capture(files=[old, new])
+        packet = wf.start(capture, 'rename-editor', 'coordinator', 'Move the editor module',
+                          [old, new], ['check both names'], ['title'])
+        git(self.root, 'mv', '--', old, new)
+        after = self.return_capture(packet)
+        self.assertEqual(after['files'], [old, new])
+        review = self.review()
+        for decision in review['capabilities'].values():
+            decision['references'] = [new]
+        review['diagram_review'] = wf.review_template(packet, after, review_diagrams=True)['diagram_review']
+        rows = review['diagram_review']['candidates']
+        self.assertEqual(len(rows), 2)
+        for row in rows:
+            row.update(disposition='reviewed_unchanged', reason='Move retains the contract and tracked legacy lead')
+        result = wf.finish(packet, after, review, review_diagrams=True)
+        self.assertTrue(result['structural_reconciliation'], result['issues'])
+        self.assertIsNone(result['source_state']['file_hashes'][old])
+
+    def test_diagram_review_rejects_unresolved_declaration_bindings(self):
+        self.diagram_fixture()
+        routes = self.root / 'docs/wiki/routes.json'
+        data = json.loads(routes.read_text(encoding='utf-8'))
+        data['routes'][0]['diagrams'][0]['source_ids'] = ['removed-source']
+        routes.write_text(json.dumps(data), encoding='utf-8')
+        git(self.root, 'add', '--', 'docs/wiki/routes.json')
+        git(self.root, 'commit', '-m', 'Remove a referenced source binding')
+        packet = self.packet()
+        self.change()
+        after = self.return_capture(packet)
+        with self.assertRaisesRegex(ValueError, 'incomplete'):
+            wf.review_template(packet, after, review_diagrams=True)
+        self.assertTrue(wf.finish(packet, after, self.review())['structural_reconciliation'])
+
     def test_review_template_leaves_readonly_capabilities_unreviewed(self):
         packet = self.readonly_packet()
         after = self.empty_capture()

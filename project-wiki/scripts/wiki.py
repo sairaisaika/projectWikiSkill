@@ -793,11 +793,10 @@ def audit(root, manifest):
             'semantic_accuracy': 'not measured', 'independent_adoption': 'not measured'}
 
 
-def diagram_review(root, manifest, changed_files, offset=0, limit=20):
-    """Declared file-to-diagram candidates only; never infer whether a redraw is needed."""
-    if (len(changed_files) > 256 or not strings(changed_files) or
-            type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 50):
-        raise Invalid('Diagram review accepts at most 256 paths, nonnegative offset and limit 1..50')
+def diagram_review_candidates(root, manifest, changed_files):
+    """Collect review leads once, before applying an output budget."""
+    if len(changed_files) > 256 or not strings(changed_files):
+        raise Invalid('Diagram review accepts at most 256 repository-relative paths')
     changed = set()
     for name in changed_files:
         if len(name) > 1024 or '..' in name.split('/'):
@@ -815,11 +814,19 @@ def diagram_review(root, manifest, changed_files, offset=0, limit=20):
                     ('source_ids' in item and not strings(item['source_ids'])) for item in diagrams)):
             unavailable += 1
             continue
-        sources = {item.get('id'): item.get('path') for item in row.get('sources', [])}
-        route_hits = changed.intersection(sources.values())
-        for diagram in row.get('diagrams', []):
+        source_ids = [item['id'] for item in raw_sources if item.get('id') is not None]
+        ids = set(source_ids)
+        if len(ids) != len(source_ids) or any(
+                not item['source_ids'] or not ids.issuperset(item['source_ids'])
+                for item in diagrams if 'source_ids' in item):
+            unavailable += 1
+            continue
+        sources = {item.get('id'): item['path'] for item in raw_sources if item.get('id') is not None}
+        route_paths = {item['path'] for item in raw_sources}
+        route_hits = changed.intersection(route_paths)
+        for diagram in diagrams:
             refs = diagram.get('source_ids')
-            paths = {sources.get(ref) for ref in refs} if refs else set(sources.values())
+            paths = {sources[ref] for ref in refs} if refs else route_paths
             hits = changed.intersection(paths | {diagram['path'].partition('#')[0]})
             if hits:
                 mapped.update(hits)
@@ -843,6 +850,14 @@ def diagram_review(root, manifest, changed_files, offset=0, limit=20):
         candidates.append({'route_id': None, 'path': path, 'kind': None,
                            'basis': basis, 'disposition': 'pending'})
     candidates.sort(key=lambda item: (item['route_id'] is None, item['route_id'] or '', item['path'] or '', item['kind'] or ''))
+    return candidates, changed, mapped, unavailable, inventory
+
+
+def diagram_review(root, manifest, changed_files, offset=0, limit=20):
+    """Project review leads with a bounded and deterministic cursor."""
+    if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 50:
+        raise Invalid('Diagram review accepts nonnegative offset and limit 1..50')
+    candidates, changed, mapped, unavailable, inventory = diagram_review_candidates(root, manifest, changed_files)
     rows, size = [], 0
     for item in candidates[offset:offset + limit]:
         length = len(json.dumps(item, ensure_ascii=False).encode('utf-8'))
