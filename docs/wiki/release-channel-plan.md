@@ -306,8 +306,8 @@ be active in a profile while switching is unverified.
 ### Verify the selected package
 
 For Claude Code, use `claude plugin list --json` to find the selected
-`installPath`. To check the recorded Git commit, Claude Code 2.1.332 exposes
-`gitCommitSha` in `plugins/installed_plugins.json` under the configuration
+`installPath`. To check the recorded Git commit, look for `gitCommitSha` in
+`plugins/installed_plugins.json` under the configuration
 directory. Use `CLAUDE_CONFIG_DIR` if set, or `~/.claude` by default. Match
 the plugin ID, active scope and, for project-scoped records, the project.
 If you cannot identify one matching record with a commit, leave the installed
