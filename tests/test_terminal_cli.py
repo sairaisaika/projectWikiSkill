@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import tempfile
 import unittest
 from unittest import mock
@@ -199,6 +200,85 @@ class TerminalCliTests(unittest.TestCase):
         self.assertIn('escapes project root', escaped['error'])
         self.assertIn('Cannot read declared UTF-8 source', unreadable['error'])
         self.assertIn('symbol: or needle:', bad_selector['error'])
+
+    def test_locate_committed_links_keep_live_locations_when_source_changes(self):
+        try:
+            capability = subprocess.run(['git', '--no-lazy-fetch', '--version'],
+                                        capture_output=True, timeout=15)
+        except (OSError, subprocess.TimeoutExpired):
+            self.skipTest('Git is unavailable')
+        if capability.returncode:
+            self.skipTest('Git with no-lazy-fetch support is required')
+
+        repository = Path(self.temporary.name) / 'public-fixture'
+        project = repository / 'nested #'
+        project.mkdir(parents=True)
+        source = project / 'test [retry] #% \u00e9.py'
+        original = 'class Retry:\n    @case\n    def test_delay(self): pass\n'
+        source.write_text(original, encoding='utf-8')
+        (project / 'guide.rst').write_text('Retry API\n', encoding='utf-8')
+
+        def git(*args):
+            return subprocess.run(
+                ['git', '-C', str(repository), '-c', 'user.name=Fixture Tester',
+                 '-c', 'user.email=fixture@example.invalid', *args],
+                capture_output=True, text=True, check=True, timeout=15,
+            ).stdout.strip()
+
+        git('init', '-q')
+        git('add', '--', 'nested #')
+        git('commit', '-qm', 'Baseline')
+        revision = git('rev-parse', 'HEAD')
+        base = 'https://example.invalid/public/fixture'
+        pinned = ('--revision', revision, '--repository-url', base)
+        pair = ('locate', '--at', source.name, 'symbol:test_delay',
+                '--at', './guide.rst', 'needle:Retry API')
+        code, result = self.call_json(*pair, *pinned, root=project)
+        self.assertEqual(code, 0, result)
+        expected = f'{base}/blob/{revision}/nested%20%23/test%20%5Bretry%5D%20%23%25%20%C3%A9.py#L3'
+        self.assertEqual(result['locations'][0]['permalink'], expected)
+        self.assertEqual(result['locations'][0]['location']['symbol'], 'Retry.test_delay')
+
+        for changed, line in ((original.replace('pass', 'return 1'), 3), ('# moved\n' + original, 4)):
+            with self.subTest(line=line):
+                source.write_text(changed, encoding='utf-8')
+                code, result = self.call_json(*pair, *pinned, root=project)
+                self.assertEqual(code, 1, result)
+                outdated, unchanged = result['locations']
+                self.assertFalse(outdated['valid'])
+                self.assertEqual(outdated['reference'], f'{source.name}:{line}')
+                self.assertNotIn('permalink', outdated)
+                self.assertIn('does not match', outdated['error'])
+                self.assertEqual(unchanged['permalink'], f'{base}/blob/{revision}/nested%20%23/guide.rst#L1')
+                self.assertEqual(source.read_text(encoding='utf-8'), changed)
+
+        git('add', '--', 'nested #')
+        git('commit', '-qm', 'Move declaration')
+        updated = git('rev-parse', 'HEAD')
+        code, result = self.call_json(
+            'locate', '--file', source.name, '--symbol', 'test_delay',
+            '--revision', updated, '--repository-url', base, root=project,
+        )
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result['permalink'], f'{base}/blob/{updated}/nested%20%23/test%20%5Bretry%5D%20%23%25%20%C3%A9.py#L4')
+        source.write_bytes(original.replace('\n', '\r\n').encode('utf-8-sig'))
+        code, result = self.call_json(*pair, *pinned, root=project)
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result['locations'][0]['permalink'], expected)
+
+        pointer = project / 'pointer.txt'
+        pointer.write_text('guide.rst', encoding='utf-8')
+        oid = git('hash-object', '-w', str(pointer))
+        git('update-index', '--add', '--cacheinfo', f'120000,{oid},nested #/pointer.txt')
+        git('commit', '-qm', 'Record a symlink object')
+        code, result = self.call_json(
+            'locate', '--file', pointer.name, '--needle', 'guide.rst',
+            '--revision', git('rev-parse', 'HEAD'), '--repository-url', base, root=project,
+        )
+        self.assertEqual(code, 1, result)
+        self.assertEqual(result['reference'], 'pointer.txt:1')
+        self.assertNotIn('permalink', result)
+        self.assertIn('No regular file', result['error'])
 
     def test_locate_reports_ambiguous_symbols_and_rejects_paths_outside_checkout(self):
         test_file = self.root / 'test_sample.py'
