@@ -20,6 +20,7 @@ PWS is a portable Skill that connects that question to the project's Wiki, imple
 The root Claude Code marketplace follows development `main`. Stable and beta
 are candidate catalogs awaiting publication. For a verified candidate bundle or
 standalone copy, follow the [version check](docs/wiki/release-channel-plan.md#verify-the-selected-package),
+[updates and notifications](docs/wiki/release-channel-plan.md#receive-updates-by-host),
 [rollback steps](docs/wiki/release-channel-plan.md#roll-back-from-a-verified-local-snapshot),
 and [host coverage](docs/wiki/release-channel-plan.md#host-coverage-for-the-rehearsed-candidate) for the tested host combinations.
 

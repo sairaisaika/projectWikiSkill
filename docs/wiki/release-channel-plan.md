@@ -303,6 +303,41 @@ be active in a profile while switching is unverified.
 核对实际选中的包，再用新会话确认使用。只有在未发刷新或更新命令的情况下观察到
 相应版本才记为自动更新。用户需要的实际支持范围以本页证据矩阵为准。
 
+### Receive updates by host
+
+| Host | How to get updates |
+| --- | --- |
+| Claude Code | In `/plugin`, open **Marketplaces**, select the Git catalog you intend to follow, and enable auto-update. An interactive session checks in the background after your first message. Once Claude Code reports an update or the [installed record](#verify-the-selected-package) shows the expected new version, use `/reload-plugins` or start a fresh session to load it. Turn off auto-update before holding a prior snapshot. |
+| Codex | Use the [explicit native marketplace upgrade](#codex-candidate) when the selected catalog advances. Open a fresh session and verify the selected Skill. |
+| DSH or standalone | On GitHub select **Watch → Custom → Releases** for published release notices. Use the [standalone switch procedure](#dsh-and-standalone-candidate) with the new package and its trusted receipt. |
+
+Use the catalog for your chosen channel once it is published. A release
+notice tells you a release is available. [Verify the selected package](#verify-the-selected-package)
+for the version your host is using.
+
+After updating the Claude Code plugin, invoke `/project-wiki:project-wiki`
+in a fresh session to check that the marketplace Skill loads. If you kept a
+standalone copy, `/project-wiki` can still select it. If the session shows the
+Skill's base directory, check that it is inside the verified package or
+in-place catalog described below.
+[Claude Code update settings](https://code.claude.com/docs/en/plugins/install#keep-plugins-updated) ·
+[GitHub release notifications](https://docs.github.com/en/subscriptions-and-notifications/get-started/configuring-notifications#configuring-your-watch-settings-for-an-individual-repository)
+
+#### 按宿主接收更新
+
+Claude Code 在 `/plugin` 的 **Marketplaces** 中打开所选 Git 市场并开启自动更新。
+交互式会话发出第一条消息后会在后台检查。收到更新提示，或从
+[安装记录](#verify-the-selected-package)确认预期的新版本已安装后，用
+`/reload-plugins` 或新会话加载新包。准备保留旧快照时先关闭该市场的自动更新。
+Codex 用[原生市场升级命令](#codex-candidate)，然后开新会话确认所选版本。
+DSH 或独立 Skill 用户可在 GitHub 的 **Watch → Custom → Releases** 接收正式发行通知，
+再按[独立切换流程](#dsh-and-standalone-candidate)用可信回执核验新包。
+正式渠道发布后，选择自己要跟随的市场，并[检查实际使用的版本](#verify-the-selected-package)。
+
+更新 Claude Code 的 PWS 插件后，在新会话调用 `/project-wiki:project-wiki`
+确认市场版 Skill 已加载。如果保留了独立 Skill，`/project-wiki` 仍可能选中那份副本。
+如果会话显示 Skill 所在目录，核对它是否位于下文已验证的插件包或原地加载的市场目录内。
+
 ### Verify the selected package
 
 For Claude Code, use `claude plugin list --json` to find the selected
