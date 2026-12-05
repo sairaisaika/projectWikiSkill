@@ -112,8 +112,9 @@ an exhaustive relationship inventory.
    application role can read them; a HEAD that answers from database metadata says
    nothing about a GET that reads file attributes.
 11. Some consumers live outside the wiki: runbooks, operations manuals and other
-   repository documents that an operator follows verbatim. Give them a stable
-   endpoint identity (`path » anchor`) in the owner's relation record. If the native
+   repository documents that an operator follows verbatim. Give each consumer a stable
+   endpoint ID in the owning ledger and use `path » anchor` as its evidence locator.
+   Reference the endpoint ID in the relation record. If the native
    impact tooling maps changed files only to wiki pages, a producer change (backup
    format, dump flags) will prompt the wiki owner but never the runbook step that
    consumes it, and the two drift apart. Prefer surfacing such endpoints in change
