@@ -1038,7 +1038,7 @@ class NativeSourceContextTests(unittest.TestCase):
                             encoding='utf-8')
         captured = self.capture(peers={'client': str(peer)}, native_source_context=self.pointer)
         packet = self.packet(captured)
-        (peer / 'client.py').write_text('changed consumer\\n', encoding='utf-8')
+        (peer / 'client.py').write_text('changed consumer\n', encoding='utf-8')
         after = wf.capture_return(packet, [sys.executable, 'native.py'], allow_execution=True)
         self.assertEqual(after['native_source_context'], self.pointer)
         self.assertEqual(after['native_source_comparison']['status'], 'matched')
