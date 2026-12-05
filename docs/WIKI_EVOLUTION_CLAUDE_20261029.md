@@ -112,7 +112,7 @@ a class in the guide without claiming an observed incident here.
   headings. Privacy grep of the guide for product names / home paths: 0 hits.
 - `python3 -m unittest discover -s tests`: 239 tests OK (1 skipped); package-specific
   `test_skill_package`, `test_package_newlines`, `test_package_integrity`, `test_plugin_package`
-  each OK. Logs: `/tmp/wiki-evolution-*.log`. A first invocation as `tests.<module>` failed with
+  each OK. Test logs were retained locally. A first invocation as `tests.<module>` failed with
   import errors (wrong invocation, tests is not a package) and was rerun with the project's discover
   command.
 - The tests check package links/newlines; they do **not** test whether an agent applies the guide.
@@ -166,7 +166,7 @@ These are forward tests; this document does not claim they pass.
 
 - Web task record (pilot), mobile QA task record, reservation precheck task record (pilot);
   evaluation `evals/reports/evidence-selection-diagnostics-20261029.md` (headings only).
-- Test logs `/tmp/wiki-evolution-*.log` (local, not committed).
+- Test logs were retained locally outside Git.
 
 ## Unresolved
 
@@ -309,7 +309,7 @@ These support the categories in §4; they are not frequencies and not independen
 - Links: 7 relative links, 2 anchors (`change-navigation.md#make-the-first-wiki-read-useful`,
   `maintenance.md#ci-and-ownership`) resolve. Privacy grep: 0 hits.
 - Package tests rerun: test_skill_package, test_package_newlines, test_package_integrity,
-  test_plugin_package — all OK (`/tmp/wiki-evolution-r1-*.log`). Full suite not rerun (text-only
+  test_plugin_package — all OK. Full suite not rerun (text-only
   change; earlier 239 OK / 1 skipped applies to the previous draft).
 
 ### Coverage and efficiency (this round)
