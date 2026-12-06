@@ -205,8 +205,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "argparse subcommands query|task|list|audit|build|check|evaluate|find|status|eval and exit codes",
           "symbol": "main",
-          "line": 1247,
-          "sha256": "b8d152170f17f50c661240a2677860989d44cda1282406f129151d8c3320741b"
+          "line": 1316,
+          "sha256": "e4288e56b26d35e8ecd5e268f6b3c74ac3c5402b4202a72a9ca5a9f88a103e03"
         },
         {
           "id": "route",
@@ -214,8 +214,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "Validates one schema 1/2 route record, its sources, docs, rules and evidence",
           "symbol": "resolve_route",
-          "line": 466,
-          "sha256": "b8d152170f17f50c661240a2677860989d44cda1282406f129151d8c3320741b"
+          "line": 475,
+          "sha256": "e4288e56b26d35e8ecd5e268f6b3c74ac3c5402b4202a72a9ca5a9f88a103e03"
         },
         {
           "id": "locate",
@@ -223,8 +223,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "Exactly one Python symbol or needle match per source; no first-match fallback",
           "symbol": "resolve_source",
-          "line": 163,
-          "sha256": "b8d152170f17f50c661240a2677860989d44cda1282406f129151d8c3320741b"
+          "line": 164,
+          "sha256": "e4288e56b26d35e8ecd5e268f6b3c74ac3c5402b4202a72a9ca5a9f88a103e03"
         },
         {
           "id": "audit",
@@ -232,8 +232,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "Per-route structural score against min_structural_score; readiness",
           "symbol": "audit",
-          "line": 603,
-          "sha256": "b8d152170f17f50c661240a2677860989d44cda1282406f129151d8c3320741b"
+          "line": 612,
+          "sha256": "e4288e56b26d35e8ecd5e268f6b3c74ac3c5402b4202a72a9ca5a9f88a103e03"
         },
         {
           "id": "rank",
@@ -241,8 +241,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "Alias/title/id matching that orders query hits",
           "symbol": "rank",
-          "line": 784,
-          "sha256": "b8d152170f17f50c661240a2677860989d44cda1282406f129151d8c3320741b"
+          "line": 853,
+          "sha256": "e4288e56b26d35e8ecd5e268f6b3c74ac3c5402b4202a72a9ca5a9f88a103e03"
         },
         {
           "id": "ci",
@@ -259,8 +259,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "diagram_review",
           "reason": "Bounded changed-file candidates through existing diagram source IDs",
-          "line": 654,
-          "sha256": "b8d152170f17f50c661240a2677860989d44cda1282406f129151d8c3320741b"
+          "line": 663,
+          "sha256": "e4288e56b26d35e8ecd5e268f6b3c74ac3c5402b4202a72a9ca5a9f88a103e03"
         }
       ]
     },

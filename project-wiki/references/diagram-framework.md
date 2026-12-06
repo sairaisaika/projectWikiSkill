@@ -186,6 +186,17 @@ pages of at most 1 MiB; larger or further pages are counted in
 `undeclared_pages_skipped`): it does not parse Mermaid, follow renamed symbols or see a
 drawing that names a module only by a label, so an empty result is not a clean review.
 Declaring the diagram with `source_ids` remains the precise form.
+`audit` also returns `native_diagram_inventory` without changed paths, including
+on legacy manifests. It counts closed nonempty Mermaid blocks in Markdown
+under `docs/wiki/`. A block inside an authored page or ATX section declaration
+counts once, even if declarations overlap. The scan reports pages read and
+skipped under its 2,000-page, 1 MiB per page and 16 MiB total limits.
+Unreadable or aliased Markdown pages count as skipped pages. Traversal
+gaps such as an unreadable directory are reported as `discovery_skips`. Treat
+`partial` and `unavailable` as incomplete observations. These counts
+describe authored scope and do not affect readiness, policy coverage,
+rendering or semantic review.
+
 Unmapped paths are counted, not declared safe. Malformed route shapes are skipped
 with `unavailable_route_count`; the normal audit retains their errors, not a clean
 review claim. Results are deterministic, bounded

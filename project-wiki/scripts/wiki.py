@@ -14,6 +14,7 @@ import json
 import math
 from pathlib import Path, PureWindowsPath
 import re
+import stat
 import sys
 
 
@@ -226,6 +227,16 @@ def anchors(content):
     return markdown_scan(content)[0]
 
 
+def diagram_section_bounds(headings, fragment, page_end):
+    matches = {line: (index, level) for index, (name, line, level) in enumerate(headings)
+               if name == fragment}
+    if len(matches) != 1:
+        return None
+    start, (index, level) = next(iter(matches.items()))
+    end = next((line for _, line, depth in headings[index + 1:] if line > start and depth <= level), page_end)
+    return start, end
+
+
 def verify_diagram_content(root, reference):
     """Opt-in presence only: closed nonempty Mermaid in the exact ATX section."""
     name, _, fragment = reference.partition('#')
@@ -238,12 +249,10 @@ def verify_diagram_content(root, reference):
     _, headings, diagrams = markdown_scan(content)
     start, end = -1, len(content.splitlines())
     if fragment:
-        found = [(i, row) for i, row in enumerate(headings) if row[0] == fragment]
-        found = list({row[1]: (i, row) for i, row in found}.values())
-        if len(found) != 1:
+        bounds = diagram_section_bounds(headings, fragment, end)
+        if bounds is None:
             raise Invalid('Required diagram needs an ATX heading anchor; HTML-only anchors require native review')
-        index, (_, start, level) = found[0]
-        end = next((line for _, line, depth in headings[index + 1:] if line > start and depth <= level), end)
+        start, end = bounds
     if not any(start < first < last < end for first, last in diagrams):
         raise Invalid('Required diagram missing closed nonempty Mermaid in selected section: ' + reference)
 
@@ -689,9 +698,7 @@ def diagram_review(root, manifest, changed_files, offset=0, limit=20):
             candidates.append({'route_id': row['id'], 'path': None, 'kind': None,
                                'basis': 'changed route has no declared diagram; assess authoring need',
                                'disposition': 'pending'})
-    declared = {item.get('path') for row in manifest['routes'] if isinstance(row.get('diagrams'), list)
-                for item in row['diagrams'] if isinstance(item, dict)}
-    native, skipped = undeclared_diagram_mentions(root, changed, declared)
+    native, inventory = scan_native_diagrams(root, declared_diagram_paths(manifest), changed)
     for path, hits in native:
         mapped.update(hits)
         candidates.append({'route_id': None, 'path': path, 'kind': None,
@@ -711,7 +718,8 @@ def diagram_review(root, manifest, changed_files, offset=0, limit=20):
                      'not semantic diff, coverage, rendering or review completion',
             'changed_file_count': len(changed), 'unmapped_file_count': len(changed - mapped),
             'candidate_count': len(candidates), 'unavailable_route_count': unavailable,
-            'undeclared_pages_skipped': skipped,
+            'undeclared_pages_skipped': inventory['pages_skipped'],
+            'native_diagram_inventory': inventory,
             'offset': offset, 'limit': limit,
             'next_offset': end if end < len(candidates) else None,
             'truncated': end < len(candidates), 'candidates': rows,
@@ -724,24 +732,67 @@ NATIVE_PAGE_BYTES = 1024 * 1024
 NATIVE_SCAN_BYTES = 16 * 1024 * 1024
 
 
-def undeclared_diagram_mentions(root, changed, declared):
-    """Sections whose closed Mermaid text names a changed file, outside declared diagrams.
+def declared_diagram_paths(manifest):
+    return {item['path'] for row in manifest['routes'] if isinstance(row.get('diagrams'), list)
+            for item in row['diagrams'] if isinstance(item, dict) and text(item.get('path'))}
 
-    A Wiki that draws its architecture directly in Markdown, without diagram records,
-    would otherwise get "no declared diagram" for a change to a file its own drawing
-    names. This is a literal text match on the repository-relative path or the file
-    name, bounded and deterministic; it neither parses Mermaid nor reads source files,
-    and a match only suggests review.
-    """
+
+def native_markdown_pages(wiki_dir):
+    pages, directories = [], [wiki_dir]
+    skipped_pages, discovery_skips = 0, 0
+    while directories:
+        directory = directories.pop()
+        try:
+            if directory.resolve() != directory:
+                discovery_skips += 1
+                continue
+            entries = list(directory.iterdir())
+        except (OSError, RuntimeError):
+            discovery_skips += 1
+            continue
+        for entry in entries:
+            try:
+                mode = entry.lstat().st_mode
+            except OSError:
+                discovery_skips += 1
+                continue
+            if stat.S_ISDIR(mode):
+                directories.append(entry)
+            elif entry.match('*.md'):
+                if stat.S_ISREG(mode):
+                    pages.append(entry)
+                else:
+                    skipped_pages += 1
+            elif stat.S_ISLNK(mode):
+                discovery_skips += 1
+    return sorted(pages), skipped_pages, discovery_skips
+
+
+def scan_native_diagrams(root, declared, changed=()):
+    """Count closed Mermaid blocks and find literal changed-file matches in one bounded scan."""
     names = {}
     for path in changed:
         base = path.rsplit('/', 1)[-1]
         names[path] = [path] + ([base] if '.' in base else [])
+    sections = {}
+    for reference in declared:
+        path, _, fragment = reference.partition('#')
+        sections.setdefault(path, set()).add(fragment)
     wiki_dir = root / 'docs/wiki'
-    if wiki_dir.resolve() != wiki_dir or not wiki_dir.is_dir():
-        return [], 0
-    pages = sorted(p for p in wiki_dir.rglob('*.md') if not p.is_symlink() and p.is_file())
-    skipped = max(0, len(pages) - NATIVE_PAGE_LIMIT)
+    inventory = {'scope': 'Discovered Markdown files under docs/wiki', 'state': 'complete',
+                 'pages_scanned': 0, 'pages_skipped': 0, 'discovery_skips': 0, 'closed_mermaid_blocks': 0,
+                 'in_declared_scope': 0, 'outside_declared_scope': 0}
+    try:
+        if wiki_dir.resolve() != wiki_dir:
+            return [], dict(inventory, state='unavailable')
+        if not stat.S_ISDIR(wiki_dir.stat().st_mode):
+            return [], dict(inventory, state='absent')
+    except FileNotFoundError:
+        return [], dict(inventory, state='absent')
+    except (OSError, RuntimeError):
+        return [], dict(inventory, state='unavailable')
+    pages, skipped_pages, discovery_skips = native_markdown_pages(wiki_dir)
+    skipped = skipped_pages + max(0, len(pages) - NATIVE_PAGE_LIMIT)
     found = {}
     remaining = NATIVE_SCAN_BYTES
     for index, page in enumerate(pages[:NATIVE_PAGE_LIMIT]):
@@ -750,9 +801,12 @@ def undeclared_diagram_mentions(root, changed, declared):
             break
         budget = min(NATIVE_PAGE_BYTES + 1, remaining)
         try:
+            if page.is_symlink() or page.resolve() != page:
+                skipped += 1
+                continue
             with page.open('rb') as stream:
                 raw = stream.read(budget)
-        except OSError:
+        except (OSError, RuntimeError):
             skipped += 1
             continue
         remaining -= len(raw)
@@ -763,7 +817,17 @@ def undeclared_diagram_mentions(root, changed, declared):
         lines = content.splitlines()
         _, headings, diagrams = markdown_scan(content)
         relative = page.relative_to(root).as_posix()
+        refs = sections.get(relative, ())
+        ranges = [(-1, len(lines))] if '' in refs else [
+            bounds for fragment in refs
+            if (bounds := diagram_section_bounds(headings, fragment, len(lines))) is not None]
+        inventory['pages_scanned'] += 1
+        inventory['closed_mermaid_blocks'] += len(diagrams)
         for first, last in diagrams:
+            if any(begin < first < last < end for begin, end in ranges):
+                inventory['in_declared_scope'] += 1
+            if not names:
+                continue
             nearest = max((line for _, line, _ in headings if line < first), default=None)
             section = next((name for name, line, _ in headings if line == nearest), None)
             anchor = relative + ('#' + section if section else '')
@@ -774,7 +838,12 @@ def undeclared_diagram_mentions(root, changed, declared):
                     if any(re.search(r'(?<![\w/.-])' + re.escape(needle) + r'(?![\w/.-])', body) for needle in needles)}
             if hits:
                 found.setdefault(anchor, set()).update(hits)
-    return sorted(found.items()), skipped
+    inventory['pages_skipped'] = skipped
+    inventory['discovery_skips'] = discovery_skips
+    inventory['outside_declared_scope'] = inventory['closed_mermaid_blocks'] - inventory['in_declared_scope']
+    if skipped or discovery_skips:
+        inventory['state'] = 'partial'
+    return sorted(found.items()), inventory
 
 
 def words(value):
@@ -1343,7 +1412,11 @@ def main(argv=None):
         report = audit(root, manifest)
         if args.command == 'audit':
             if args.changed_file:
-                report['diagram_review'] = diagram_review(root, manifest, args.changed_file, args.diagram_offset, args.diagram_limit)
+                review = diagram_review(root, manifest, args.changed_file, args.diagram_offset, args.diagram_limit)
+                report['native_diagram_inventory'] = review.pop('native_diagram_inventory')
+                report['diagram_review'] = review
+            else:
+                _, report['native_diagram_inventory'] = scan_native_diagrams(root, declared_diagram_paths(manifest))
             emit(report)
             return 0 if report['ready'] else 1
         if not report['ready']:
