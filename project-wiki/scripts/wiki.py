@@ -2,7 +2,7 @@
 """Source-backed wiki navigation and measurable structural/routing acceptance.
 
 Python 3.10+, standard library only. Never executes recorded commands or project code.
-Only the explicit build command writes generated route-index files.
+Only build writes generated indexes; explicit review records a rule receipt in routes.json.
 """
 from __future__ import annotations
 
@@ -12,9 +12,13 @@ from datetime import date
 import hashlib
 import json
 import math
-from pathlib import Path, PureWindowsPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 import re
+import stat
 import sys
+import subprocess
+import tempfile
+from urllib.parse import quote, urlsplit
 
 
 class MissingManifest(ValueError):
@@ -23,6 +27,10 @@ class MissingManifest(ValueError):
 
 class Invalid(ValueError):
     """An actionable manifest, path or source error."""
+
+
+class ReviewHistoryUnavailable(Invalid):
+    """The recorded review cannot be checked against local Git objects."""
 
 
 ROLES = {'declaration', 'implementation', 'caller', 'consumer', 'contract'}
@@ -160,6 +168,12 @@ def py_symbols(node, prefix=''):
             yield from py_symbols(child, prefix)
 
 
+def physical_lines(content):
+    """Keep Unicode separators as content; source positions use physical lines."""
+    normalized = content.replace('\r\n', '\n').replace('\r', '\n')
+    return normalized.removesuffix('\n').split('\n') if normalized else []
+
+
 def resolve_source(root, entry):
     if not isinstance(entry, dict):
         raise Invalid('Source record must be an object')
@@ -174,10 +188,13 @@ def resolve_source(root, entry):
             raise Invalid(f'AST symbols support Python; use a unique needle for {entry["path"]}')
         matches = [line for name, line in py_symbols(ast.parse(content)) if name == entry['symbol']]
     else:
-        matches = [n for n, line in enumerate(content.splitlines(), 1) if entry['needle'] in line]
+        matches = [n for n, line in enumerate(physical_lines(content), 1) if entry['needle'] in line]
     if len(matches) != 1:
         raise Invalid(f'Expected one source match, got {len(matches)}: {entry["path"]}::{entry.get("symbol") or entry.get("needle")}')
     return dict(entry, line=matches[0], sha256=hashlib.sha256(content.encode('utf-8')).hexdigest())
+
+
+HEADING_ALIAS = re.compile(r'''\s*<a\s+id=(?P<quote>["'])(?P<name>[^"']+)(?P=quote)\s*>\s*</a>\s*''', re.I)
 
 
 def markdown_scan(content):
@@ -186,7 +203,7 @@ def markdown_scan(content):
     fence = None
     headings, diagrams, pending_aliases = [], [], []
     opening_line, mermaid = 0, False
-    lines = content.splitlines()
+    lines = physical_lines(content)
     for index, line in enumerate(lines):
         opening = re.match(r'^\s{0,3}(`{3,}|~{3,})', line)
         if opening:
@@ -203,9 +220,9 @@ def markdown_scan(content):
             continue
         if fence is not None:
             continue
-        alias = re.fullmatch(r'''\s*<a\s+id=["']([^"']+)["']\s*>\s*</a>\s*''', line, re.I)
+        alias = HEADING_ALIAS.fullmatch(line)
         if alias:
-            pending_aliases.append(alias.group(1))
+            pending_aliases.append(alias.group('name'))
             continue
         heading = re.match(r'^#{1,6}\s+(.+?)(?:\s+#+)?\s*$', line)
         if heading:
@@ -236,7 +253,7 @@ def verify_diagram_content(root, reference):
         raise Invalid('Required diagram page exceeds 1 MiB presence-check budget')
     content = raw.decode('utf-8-sig')
     _, headings, diagrams = markdown_scan(content)
-    start, end = -1, len(content.splitlines())
+    start, end = -1, len(physical_lines(content))
     if fragment:
         found = [(i, row) for i, row in enumerate(headings) if row[0] == fragment]
         found = list({row[1]: (i, row) for i, row in found}.values())
@@ -760,7 +777,7 @@ def undeclared_diagram_mentions(root, changed, declared):
             skipped += 1
             continue
         content = raw.decode('utf-8-sig', errors='replace')
-        lines = content.splitlines()
+        lines = physical_lines(content)
         _, headings, diagrams = markdown_scan(content)
         relative = page.relative_to(root).as_posix()
         for first, last in diagrams:
@@ -989,23 +1006,353 @@ def evaluate(root, manifest, taskfile):
 NOT_MEASURED = 'not measured'
 
 
+# Review receipts live on existing rules, independently of the generated index.
+def review_git(root, *args):
+    from os import environ
+
+    repo_env = {'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY',
+                'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_NAMESPACE', 'GIT_PREFIX', 'GIT_QUARANTINE_PATH'}
+    env = {key: value for key, value in environ.items() if key not in repo_env}
+    try:
+        result = subprocess.run(['git', '--no-optional-locks', '--no-replace-objects', '--no-lazy-fetch', '-C', str(root), *args],
+                                capture_output=True, check=False, timeout=15, env=env)
+    except subprocess.TimeoutExpired as error:
+        raise ReviewHistoryUnavailable('Review Git lookup timed out') from error
+    except OSError as error:
+        raise ReviewHistoryUnavailable('Unable to start Git for review evidence') from error
+    if result.returncode:
+        raise ReviewHistoryUnavailable('Review requires local committed evidence and Git 2.45+ with --no-lazy-fetch support')
+    return result.stdout.decode('utf-8-sig').replace('\r\n', '\n')
+
+
+def review_digest(value):
+    return hashlib.sha256(value.encode('utf-8')).hexdigest()
+
+
+def review_content(content, kind, selector):
+    """Hash bounded authored sections/symbols; positions are locators, not identity."""
+    lines = physical_lines(content)
+    if kind == 'section':
+        _, headings, _ = markdown_scan(content)
+        matches = [(line, level) for name, line, level in headings if name == selector]
+        if len(matches) != 1:
+            raise Invalid('Review section must resolve to exactly one ATX heading or attached anchor')
+        start, level = matches[0]
+        next_heading = min((line for _, line, depth in headings if line > start and depth <= level), default=None)
+        end = next_heading if next_heading is not None else len(lines)
+        # Trailing aliases belong to the next heading only when it exists.
+        while end > start:
+            trailing = lines[end - 1]
+            if trailing.strip() and (next_heading is None or not HEADING_ALIAS.fullmatch(trailing)):
+                break
+            end -= 1
+        selected = '\n'.join(lines[start:end])
+    elif kind == 'symbol':
+        def nodes(node, prefix=''):
+            for child in ast.iter_child_nodes(node):
+                if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    name = prefix + child.name
+                    yield name, child
+                    yield from nodes(child, name + '.')
+                else:
+                    yield from nodes(child, prefix)
+        matches = [node for name, node in nodes(ast.parse(content)) if name == selector]
+        if len(matches) != 1:
+            raise Invalid('Review symbol must resolve uniquely; update its declared route path after a move')
+        node = matches[0]
+        start = min([node.lineno, *[item.lineno for item in node.decorator_list]]) - 1
+        end = node.end_lineno
+        selected = '\n'.join(lines[start:end])
+    else:
+        start = 0
+        if kind == 'needle':
+            matches = [n for n, line in enumerate(lines) if selector in line]
+            if len(matches) != 1:
+                raise Invalid('Review needle must resolve uniquely')
+            start = matches[0]
+        selected = '\n'.join(lines)  # Non-Python source/config/test: conservative whole-file boundary.
+    return {'sha256': review_digest(selected), 'line': start + 1}
+
+
+def review_targets(row, rule):
+    config = rule['review']
+    if not isinstance(config, dict) or set(config) - {'section', 'baseline'}:
+        raise Invalid('Rule review supports section and an explicitly recorded baseline only')
+    section = config.get('section')
+    if not text(section) or section not in row.get('docs', []) or not section.partition('#')[2]:
+        raise Invalid('Review section must be an existing route docs reference with an anchor')
+    path, _, anchor = section.partition('#')
+    targets = [{'key': 'section', 'kind': 'section', 'path': path, 'selector': anchor}]
+    ids = rule.get('source_ids')
+    if not strings(ids) or not ids or len(set(ids)) != len(ids):
+        raise Invalid('Review needs unique existing rule source_ids')
+    for source_id in ids:
+        matches = [s for s in row.get('sources', []) if isinstance(s, dict) and s.get('id') == source_id]
+        if len(matches) != 1:
+            raise Invalid('Review source ID must resolve uniquely')
+        source = matches[0]
+        if text(source.get('symbol')) == text(source.get('needle')):
+            raise Invalid('Review source requires exactly one symbol or needle')
+        if not text(source.get('path')):
+            raise Invalid('Review source needs a repository-relative file path')
+        kind = 'symbol' if source.get('symbol') else 'needle'
+        if kind == 'symbol' and not source['path'].endswith('.py'):
+            raise Invalid('Review symbols use the existing Python AST contract; otherwise use a needle')
+        targets.append({'key': 'source:' + source_id, 'kind': kind, 'path': source['path'], 'selector': source[kind]})
+    tests = rule.get('tests', [])
+    if not strings(tests) or len(set(tests)) != len(tests) or any('#' in p for p in tests):
+        raise Invalid('Review rule tests must be unique whole-file paths')
+    targets.extend({'key': 'test:' + p, 'kind': 'file', 'path': p, 'selector': ''} for p in tests)
+    return targets
+
+
+def review_url(repository, revision, path, line):
+    if repository is None:
+        return None
+    if not text(repository):
+        raise Invalid('Review repository URL must be a nonempty HTTPS URL or omitted')
+    parsed = urlsplit(repository)
+    if parsed.scheme != 'https' or not parsed.netloc or parsed.username or parsed.password or parsed.query or parsed.fragment:
+        raise Invalid('Review repository URL must be an explicit HTTPS repository URL without credentials/query/fragment')
+    return repository.rstrip('/') + '/blob/' + revision + '/' + quote(path, safe='/') + '#L' + str(line)
+
+
+REVIEW_ERRORS = (ValueError, OSError, SyntaxError, TypeError, KeyError)
+
+
+def review_problem(result, code, detail, next_action, **location):
+    result['reasons'].append(detail)
+    result['diagnostics'].append({'code': code, 'detail': detail, 'next': next_action, **location})
+
+
+def review_current(root, row, rule, result=None):
+    targets = []
+    for target in review_targets(row, rule):
+        try:
+            path = local(root, target['path'])
+            declared = root / target['path']
+            if not path.is_file() or any(p.is_symlink() for p in [declared, *declared.parents] if p != root and p.is_relative_to(root)):
+                raise Invalid('Review evidence must be a present regular file')
+            observed = review_content(path.read_text(encoding='utf-8-sig'), target['kind'], target['selector'])
+        except REVIEW_ERRORS as error:
+            if result is None:
+                raise
+            review_problem(result, 'current_evidence_unavailable',
+                           f'Current evidence {target["key"]} ({target["path"]}): {error}',
+                           'Restore a unique target at the declared path and rerun check --reviews.',
+                           path=target['path'])
+        else:
+            targets.append(dict(target, **observed))
+    return targets
+
+
+def select_review_rule(manifest, route_id, rule_id):
+    if (not isinstance(manifest, dict) or type(manifest.get('schema_version')) is not int
+            or manifest['schema_version'] != 2 or not isinstance(manifest.get('routes'), list)):
+        raise Invalid('Section review is opt-in on existing schema 2 rules')
+    rows = [row for row in manifest['routes'] if isinstance(row, dict) and row.get('id') == route_id]
+    if len(rows) != 1 or not isinstance(rows[0].get('rules'), list):
+        raise Invalid('Review route must resolve uniquely')
+    row = rows[0]
+    rules = [rule for rule in row['rules'] if isinstance(rule, dict) and rule.get('id') == rule_id]
+    if len(rules) != 1 or 'review' not in rules[0]:
+        raise Invalid('Review rule must resolve uniquely and explicitly opt in')
+    return row, rules[0]
+
+
+def committed_review_rule(root, revision, route_id, rule_id):
+    if not isinstance(revision, str) or not re.fullmatch(r'[0-9a-f]{40}|[0-9a-f]{64}', revision):
+        raise Invalid('Review revision must be a full Git commit ID')
+    if review_git(root, 'rev-parse', '--verify', revision + '^{commit}').strip() != revision:
+        raise ReviewHistoryUnavailable('Review commit is unavailable')
+    prefix = review_git(root, 'rev-parse', '--show-prefix').rstrip('\n')
+    manifest = json.loads(review_git(root, 'show', revision + ':' + prefix + 'docs/wiki/routes.json'))
+    return prefix, *select_review_rule(manifest, route_id, rule_id)
+
+
+def review_git_path(prefix, path):
+    posix = PurePosixPath(path)
+    if posix.is_absolute() or PureWindowsPath(path).anchor or '..' in posix.parts or '\\' in path:
+        raise Invalid('Invalid reviewed Git path')
+    return prefix + posix.as_posix()
+
+
+def reviewed_targets(root, row, rule):
+    review = rule['review']
+    baseline = review.get('baseline') if isinstance(review, dict) else None
+    if not isinstance(baseline, dict):
+        raise Invalid('Review receipt must be an object')
+    revision = baseline.get('revision')
+    prefix, old_row, old_rule = committed_review_rule(root, revision, row['id'], rule['id'])
+    if baseline.get('statement_sha256') != review_digest(old_rule['statement']):
+        raise Invalid('Review statement fingerprint does not match the rule in the reviewed commit')
+    expected = {target['key']: target for target in review_targets(old_row, old_rule)}
+    prior = baseline.get('targets')
+    if not isinstance(prior, list) or any(not isinstance(target, dict) for target in prior):
+        raise Invalid('Review receipt has missing evidence')
+    keys = [target.get('key') for target in prior]
+    if len(keys) != len(expected) or set(keys) != expected.keys():
+        raise Invalid('Review receipt does not match the evidence selection in the reviewed commit')
+    reviewed = []
+    for old in prior:
+        target = expected[old['key']]
+        git_path = review_git_path(prefix, target['path'])
+        if any(old.get(key) != value for key, value in target.items()) or old.get('git_path') != git_path:
+            raise Invalid('Review locator does not match the source binding in the reviewed commit')
+        if (type(old.get('line')) is not int or old['line'] < 1
+                or not isinstance(old.get('sha256'), str) or not re.fullmatch(r'[0-9a-f]{64}', old['sha256'])):
+            raise Invalid('Review receipt has malformed fingerprint or locator metadata')
+        git_object = revision + ':' + git_path
+        observed = review_content(review_git(root, 'show', git_object), target['kind'], target['selector'])
+        if observed != {key: old[key] for key in ('sha256', 'line')}:
+            raise Invalid('Review receipt does not match its immutable Git evidence')
+        reviewed.append(dict(old, git_object=git_object,
+                             url=review_url(baseline.get('repository_url'), revision, git_path, old['line'])))
+    return baseline, reviewed
+
+
+def rule_review(root, row, rule):
+    result = {'route_id': row['id'], 'rule_id': rule['id'], 'status': 'needs_review', 'reasons': [], 'diagnostics': []}
+    record = f'review {row["id"]} {rule["id"]} --revision FULL_COMMIT'
+    recheck = 'Rerun check --reviews.'
+    try:
+        current = review_current(root, row, rule, result)
+        result['current'] = [dict(t, locator=t['path'] + '#L' + str(t['line'])) for t in current]
+    except REVIEW_ERRORS as error:
+        review_problem(result, 'current_evidence_unavailable', 'Current evidence: ' + str(error),
+                       'Correct the selected rule bindings and rerun check --reviews.')
+    config = rule['review']
+    if isinstance(config, dict) and 'baseline' not in config:
+        review_problem(result, 'review_not_recorded', 'No explicit review recorded',
+                       f'Inspect the selected evidence, commit it, then run {record} and build. {recheck}')
+    else:
+        receipt = config.get('baseline') if isinstance(config, dict) else None
+        revision = receipt.get('revision') if isinstance(receipt, dict) else None
+        if isinstance(revision, str) and re.fullmatch(r'[0-9a-f]{40}|[0-9a-f]{64}', revision):
+            result['recorded_revision'] = revision
+        try:
+            baseline, reviewed = reviewed_targets(root, row, rule)
+            result['reviewed_revision'] = baseline['revision']
+            result['reviewed'] = reviewed
+        except ReviewHistoryUnavailable as error:
+            review_problem(result, 'review_history_unavailable', 'Reviewed evidence: ' + str(error),
+                           'Use a compatible Git with the reviewed commit and objects available locally. '
+                           'Rerun check --reviews.')
+        except REVIEW_ERRORS as error:
+            review_problem(result, 'review_receipt_invalid', 'Reviewed evidence: ' + str(error),
+                           f'Restore a valid receipt or inspect the evidence and run {record}. Run build. {recheck}')
+    if result['reasons']:
+        return result
+
+    prior = {target['key']: target for target in reviewed}
+    if prior.keys() != {target['key'] for target in current}:
+        result['reasons'].append('Review evidence selection changed or is ambiguous')
+    for now in current:
+        old = prior.get(now['key'])
+        # A declaration can follow an unchanged Python symbol to a new path.
+        fields = ['kind', 'selector', 'sha256'] + ([] if now['kind'] == 'symbol' else ['path'])
+        if old is None or any(now[key] != old[key] for key in fields):
+            result['reasons'].append(now['key'] + ' changed')
+    if baseline['statement_sha256'] != review_digest(rule['statement']):
+        result['reasons'].append('rule statement changed')
+    if result['reasons']:
+        result['diagnostics'].append(
+            {'code': 'bound_evidence_changed', 'detail': ', '.join(result['reasons']),
+             'next': f'Inspect the changed evidence and run the bound tests. '
+                     f'After review, run {record} and build. {recheck}'})
+    result['status'] = 'needs_review' if result['reasons'] else 'reviewed'
+    return result
+
+
+def section_reviews(root, manifest, route_id=None):
+    records = [rule_review(root, row, rule) for row in manifest['routes']
+               if route_id is None or row['id'] == route_id
+               for rule in (row.get('rules', []) if isinstance(row.get('rules', []), list) else [])
+               if isinstance(rule, dict) and 'review' in rule]
+    return {'ready': all(r['status'] == 'reviewed' for r in records), 'rules': records,
+            **({'semantic_validation': 'unverified'} if records else {}),
+            'scope': 'Explicit review receipts and bound content drift; not semantic correctness, executed tests or runtime proof'}
+
+
+def record_review(root, manifest, route_id, rule_id, revision, repository_url=None):
+    manifest_path = local(root, 'docs/wiki/routes.json')
+    if manifest_path != root / 'docs/wiki/routes.json':
+        raise Invalid('Review requires the declared manifest without aliases')
+    original_manifest = manifest_path.read_bytes()
+    if json.loads(original_manifest.decode('utf-8-sig')) != manifest:
+        raise Invalid('Manifest changed during review; no receipt written')
+    row, rule = select_review_rule(manifest, route_id, rule_id)
+    current = review_current(root, row, rule)
+    # A dirty selected rule cannot be blessed under a commit that never contained it.
+    prefix, old_row, old_rule = committed_review_rule(root, revision, route_id, rule_id)
+    targets = review_targets(row, rule)
+    if old_rule['statement'] != rule['statement'] or review_targets(old_row, old_rule) != targets:
+        raise Invalid('Commit the reviewed rule and its selected bindings before recording its revision')
+    recorded = []
+    for target in current:
+        git_path = review_git_path(prefix, target['path'])
+        at_revision = review_content(review_git(root, 'show', revision + ':' + git_path),
+                                     target['kind'], target['selector'])
+        if at_revision != {key: target[key] for key in ('sha256', 'line')}:
+            raise Invalid('Commit selected evidence before recording its reviewed revision')
+        review_url(repository_url, revision, git_path, target['line'])
+        recorded.append(dict(target, git_path=git_path))
+    rule['review']['baseline'] = {'revision': revision, 'statement_sha256': review_digest(rule['statement']),
+                                 'targets': recorded, 'repository_url': repository_url}
+    with tempfile.TemporaryDirectory(prefix='.rule-review-', dir=manifest_path.parent) as staging:
+        receipt = Path(staging) / manifest_path.name
+        receipt.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n')
+        receipt.chmod(stat.S_IMODE(manifest_path.stat().st_mode))
+        if review_current(root, row, rule) != current:
+            raise Invalid('Selected evidence changed during review; no receipt written')
+        if manifest_path.read_bytes() != original_manifest:
+            raise Invalid('Manifest changed during review; no receipt written')
+        receipt.replace(manifest_path)
+    return {'recorded': {'route_id': route_id, 'rule_id': rule_id, 'revision': revision},
+            'next': 'Review the receipt diff, then build to refresh generated locations; no authored prose or tests were edited'}
+
+
+def invalid_wiki_gate(report):
+    broken = [row['id'] for row in report['routes'] if not row['valid']]
+    return {'reason': 'invalid_wiki', 'detail': 'audit is not ready; routes with errors: ' + (', '.join(broken) or 'none') + '; see audit'}
+
+
+STALE_INDEX_GATE = {'reason': 'stale_index',
+                    'detail': 'docs/wiki/route-index.* does not match current sources; rerun build after review'}
+
+
 def find_gate(root, manifest):
     """Why a find answer would not be authoritative right now; None when the gate is open."""
     report = audit(root, manifest)
     if not report['ready']:
-        broken = [row['id'] for row in report['routes'] if not row['valid']]
-        return {'reason': 'invalid_wiki', 'detail': 'audit is not ready; routes with errors: ' + (', '.join(broken) or 'none') + '; see audit'}
+        return invalid_wiki_gate(report)
     if is_stale(root, snapshot(root, manifest)):
-        return {'reason': 'stale_index', 'detail': 'docs/wiki/route-index.* does not match current sources; rerun build after review'}
+        return STALE_INDEX_GATE
     return None
+
+
+def navigation_view(gate):
+    if gate is None:
+        return {'state': 'open'}
+    next_action = ('Run audit and repair the listed Wiki routes.' if gate['reason'] == 'invalid_wiki'
+                   else 'Inspect the changed sources, then run build to refresh the index.')
+    return {'state': 'closed', **gate, 'next': next_action + ' Rerun check --reviews.'}
 
 
 def find(root, manifest, question):
     """Authoritative owner/section/evidence or an explicit fail-closed reason; never a guessed first match."""
-    gate = find_gate(root, manifest)
-    if gate:
-        return dict(determinable=False, **gate)
     hits = rank(question, manifest['routes'])
+    gate = find_gate(root, manifest)
+    review_fields = {}
+    if hits and (len(hits) == 1 or hits[0]['match_score'] != hits[1]['match_score']):
+        reviews = section_reviews(root, manifest, hits[0]['id'])
+        if reviews['rules']:
+            review_fields = {'section_reviews': reviews, 'navigation_gate': navigation_view(gate)}
+        if gate is None and not reviews['ready']:
+            return {'determinable': False, 'reason': 'needs_review', 'detail': 'Bound rule evidence needs explicit review; build cannot clear this state',
+                    'route_id': hits[0]['id'], **review_fields}
+    if gate:
+        return dict(determinable=False, **gate, **review_fields)
     if not hits:
         return {'determinable': False, 'reason': 'unknown', 'detail': 'No curated route matches; repair the route instead of guessing', 'candidate_count': 0}
     if len(hits) > 1 and hits[0]['match_score'] == hits[1]['match_score']:
@@ -1016,7 +1363,7 @@ def find(root, manifest, question):
     except (ValueError, OSError, SyntaxError, TypeError) as error:
         return {'determinable': False, 'reason': 'unresolved_source', 'detail': str(error), 'route_id': hits[0]['id'], 'candidate_count': len(hits)}
     evidence = row.get('evidence', {})
-    return {'determinable': True, 'owner': {'route_id': row['id'], 'title': row['title'], 'kind': row.get('kind'),
+    return {'determinable': True, **review_fields, 'owner': {'route_id': row['id'], 'title': row['title'], 'kind': row.get('kind'),
                                             'implementation': evidence.get('implementation'), 'reviewed_at': row.get('reviewed_at')},
             'sections': row.get('docs', []),
             'evidence': {'locations': [{'path': item['path'], 'line': item['line'], 'role': item['role'], 'sha256': item['sha256'],
@@ -1029,16 +1376,39 @@ def find(root, manifest, question):
             'authority': 'on-disk route index matches current sources; Git provenance and semantic accuracy not verified'}
 
 
+def review_text(report):
+    lines = []
+    for rule in report.get('rules', []):
+        lines.append('  review: ' + rule['rule_id'] + ' ' + rule['status'])
+        lines.extend('    reason: ' + reason for reason in rule['reasons'])
+        lines.extend('    next: ' + action for action in dict.fromkeys(issue['next'] for issue in rule['diagnostics']))
+        if rule.get('recorded_revision') and not rule.get('reviewed_revision'):
+            lines.append('    recorded revision: ' + rule['recorded_revision'])
+        lines.extend(f'    live: [{t["path"]}:{t["line"]}]({t["locator"]})' for t in rule.get('current', []))
+        for target in rule.get('reviewed', []):
+            lines.append('    reviewed: ' + (f'[{target["git_object"]}]({target["url"]})' if target['url'] else target['git_object'] + '#L' + str(target['line'])))
+    if report.get('semantic_validation'):
+        lines.append('  semantic validation: ' + report['semantic_validation'])
+    return lines
+
+
 def find_text(result):
     if not result['determinable']:
-        return f'NOT DETERMINABLE ({result["reason"]}): {result["detail"]}' + (
-            '\n  candidates: ' + ', '.join(result['candidates']) if result.get('candidates') else '')
+        lines = [f'NOT DETERMINABLE ({result["reason"]}): {result["detail"]}']
+        if result.get('candidates'):
+            lines.append('  candidates: ' + ', '.join(result['candidates']))
+        navigation = result.get('navigation_gate', {})
+        if navigation.get('state') == 'closed':
+            lines.append(f'  navigation: {navigation["reason"]}. {navigation["next"]}')
+        lines.extend(review_text(result.get('section_reviews', {})))
+        return '\n'.join(lines)
     owner, match = result['owner'], result['match']
     lines = [f'OWNER {owner["route_id"]}: {owner["title"]} [{owner["kind"]}/{owner["implementation"]}] reviewed {owner["reviewed_at"] or "unknown"}']
     lines += ['  section: ' + item for item in result['sections']]
     lines += [f'  evidence: {item["path"]}:{item["line"]} [{item["role"]}] sha256 {item["sha256"][:12]} — {item["reason"]}' for item in result['evidence']['locations']]
     lines += ['  rule: ' + rule for rule in result['evidence']['rules']]
     lines.append(f'  match: {match["score"]} vs runner-up {match["runner_up"] or "none"} {match["runner_up_score"] or ""} of {match["candidate_count"]} candidates')
+    lines.extend(review_text(result.get('section_reviews', {})))
     lines.append('  boundary: ' + (result['boundary'] or 'not recorded'))
     if result['unknowns']:
         lines.append('  unknowns: ' + ' | '.join(result['unknowns']))
@@ -1248,7 +1618,7 @@ def main(argv=None):
     require_supported_python()
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
-    for command in ('query', 'task', 'list', 'audit', 'build', 'check', 'evaluate', 'find', 'status', 'eval'):
+    for command in ('query', 'task', 'list', 'audit', 'build', 'check', 'evaluate', 'find', 'status', 'eval', 'review'):
         sub = commands.add_parser(command)
         sub.add_argument('--root', type=Path, default=Path.cwd())
         if command in ('query', 'find'):
@@ -1265,6 +1635,13 @@ def main(argv=None):
         if command == 'eval':
             sub.add_argument('--ledger', type=Path, default=None,
                              help='Opt-in: explicit local JSONL of vetted synthetic/public witnessed trials; any defect rejects the whole file')
+        if command == 'check':
+            sub.add_argument('--reviews', action='store_true', help='Fail if any opted-in rule lacks a current explicit review')
+        if command == 'review':
+            sub.add_argument('route_id')
+            sub.add_argument('rule_id')
+            sub.add_argument('--revision', required=True)
+            sub.add_argument('--repository-url', help='Explicit HTTPS repository URL for GitHub-compatible immutable blob links; never inferred from remotes')
         if command == 'task':
             sub.add_argument('task_id', nargs='?')
     terms = commands.add_parser('terms', help='Inspect declared term bindings and structural drift')
@@ -1304,15 +1681,23 @@ def main(argv=None):
                 print('  owner: ' + b['owner'])
             return 0
         manifest = load(root)
+        if args.command == 'review':
+            emit(record_review(root, manifest, args.route_id, args.rule_id, args.revision, args.repository_url))
+            return 0
         if args.command == 'find':
             result = find(root, manifest, args.question)
             emit(result) if args.json else print(find_text(result))
             return 0 if result['determinable'] else 1
         if args.command == 'status':
-            gate = find_gate(root, manifest)
+            navigation = find_gate(root, manifest)
+            gate = navigation
+            reviews = section_reviews(root, manifest)
+            if gate is None and not reviews['ready']:
+                gate = {'reason': 'needs_review', 'detail': 'At least one opted-in rule needs explicit evidence review'}
             emit({'wiki': 'present', 'schema_version': manifest['schema_version'], 'project': manifest['project'],
                   'route_count': len(manifest['routes']), 'find_gate': 'open' if gate is None else 'closed',
                   **({'closed_reason': gate['reason'], 'detail': gate['detail']} if gate else {}),
+                  **({'section_reviews': reviews, 'navigation_gate': navigation_view(navigation)} if reviews['rules'] else {}),
                   'measurement': NOT_MEASURED + '; opt in with eval --ledger <vetted.jsonl>',
                   'scope': 'structure and drift, not semantic truth or runtime acceptance'})
             return 0 if gate is None else 1
@@ -1346,7 +1731,10 @@ def main(argv=None):
                 report['diagram_review'] = diagram_review(root, manifest, args.changed_file, args.diagram_offset, args.diagram_limit)
             emit(report)
             return 0 if report['ready'] else 1
+        reviews = section_reviews(root, manifest) if args.command == 'check' and args.reviews else None
         if not report['ready']:
+            if reviews and reviews['rules']:
+                report.update(section_reviews=reviews, navigation_gate=navigation_view(invalid_wiki_gate(report)))
             emit(report)
             return 1
         current = snapshot(root, manifest)
@@ -1358,11 +1746,15 @@ def main(argv=None):
             emit({'built': len(current['routes']), 'outputs': [machine.relative_to(root).as_posix(), human.relative_to(root).as_posix()]})
             return 0
         stale = is_stale(root, current)
-        emit({'valid': True, 'snapshot_stale': stale, 'ready': not stale,
+        ready = not stale and (reviews is None or reviews['ready'])
+        emit({'valid': True, 'snapshot_stale': stale, 'ready': ready,
+              **({'section_reviews': reviews} if reviews is not None else {}),
+              **({'navigation_gate': navigation_view(STALE_INDEX_GATE if stale else None)}
+                 if reviews and reviews['rules'] else {}),
               'route_count': len(current['routes']), 'structural_minimum': report['structural_minimum'],
               'diagram_coverage': report['diagram_coverage'],
               'scope': 'structure and drift, not semantic truth or runtime acceptance'})
-        return 1 if stale else 0
+        return 0 if ready else 1
     except MissingManifest as error:
         markers=[]
         for name in ('docs/wiki/INDEX.md','docs/wiki/MAP.md','scripts/wiki-task.ts','scripts/wiki-task.py'):
