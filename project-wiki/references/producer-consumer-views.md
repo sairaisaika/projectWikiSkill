@@ -101,6 +101,26 @@ an exhaustive relationship inventory.
 9. Reconcile discovered evidence against both ledgers and diagram. Manual review
    still checks guards, transformations, failures and stale output. Static references
    and matched IDs cannot establish all dynamic/external consumers or live behavior.
+10. Operational artifacts have consumers too. A backup, snapshot, export or bundle
+   is produced for whoever must later *use* the restored state: the application's
+   database roles, a storage or search service that reads it, a runbook step, a
+   readiness check. Define success at each consumer layer separately — imported
+   without errors, data present, owners/grants/roles present, service starts and
+   serves, a real read (not only a metadata probe) returns the right bytes and
+   headers — and do not let a lower layer's green check stand in for a higher one.
+   A drill that counts tables and rows as a superuser says nothing about whether the
+   application role can read them; a HEAD that answers from database metadata says
+   nothing about a GET that reads file attributes.
+11. Some consumers live outside the wiki: runbooks, operations manuals and other
+   repository documents that an operator follows verbatim. Give each consumer a stable
+   endpoint ID in the owning ledger and use `path » anchor` as its evidence locator.
+   Reference the endpoint ID in the relation record. If the native
+   impact tooling maps changed files only to wiki pages, a producer change (backup
+   format, dump flags) will prompt the wiki owner but never the runbook step that
+   consumes it, and the two drift apart. Prefer surfacing such endpoints in change
+   impact output with their confirmation state; pilot on one real chain with a
+   positive and a negative example before generalising, and do not respond by
+   requiring a relation record on every page labelled "mechanism".
 
 For state-bearing helpers, follow every caller, including settings and consent pages,
 not only the callers mentioned in comments. Record each consumer's predicate: the

@@ -162,9 +162,12 @@ background collection or adoption/migration requirement.
 For opted-in rules, `find`, `status`, and `check --reviews` keep navigation
 and evidence review visible independently. In JSON, read `navigation_gate`
 for the index or audit state and `section_reviews.rules[].diagnostics` for
-the rule-specific reason and next action. Text `find` shows both when both
-are closed. `semantic_validation: unverified` stays visible after recording a
-review. Run the appropriate bound tests and verify behavior separately.
+the rule-specific reason and next action. When navigation is closed, `find.reason`
+and `status.closed_reason` retain the navigation code (`stale_index` or
+`invalid_wiki`). Both still report the rule review. With open navigation, an
+outstanding review can return `needs_review`. `semantic_validation: unverified`
+stays visible after recording a review. Run the bound tests and verify behavior
+separately.
 
 | Reported diagnostic | Recovery and verification |
 |---|---|
@@ -178,16 +181,18 @@ review. Run the appropriate bound tests and verify behavior separately.
 Fingerprint boundaries are deliberately explicit:
 
 - The exact ATX section (including its subsections) ends at the next same/higher
-  heading. Unrelated neighboring prose does not invalidate it. Missing or ambiguous
-  headings/attached anchors fail closed.
+  heading. Standalone anchors inside the section are fingerprinted. Aliases for
+  the next heading belong to that heading. Unrelated neighboring prose does not
+  invalidate the section. Missing or ambiguous headings/attached anchors fail closed.
 - A Python source symbol hashes its text including decorators and body, independent
   of its file/line position. A pure move remains reviewed after the project updates
   the declared source path and rebuilds; no scanner guesses new paths. Dependencies
   outside that body must be selected separately through existing route sources.
 - Other languages/config use the existing unique `needle` locator and hash the
   **whole selected file**, conservatively; no universal syntax parser is implied.
-  Selected tests also hash their whole file. UTF-8 and normalized newlines are used;
-  same line/function counts cannot hide content changes.
+  Selected tests also hash their whole file. Physical CRLF, CR, and LF line endings
+  are normalized. Unicode separators inside a physical line remain part of the
+  fingerprint. Same line/function counts cannot hide content changes.
 
 Text and JSON `find` expose the current path/line when it resolves and retain
 the independently verified historical location when a current target goes
