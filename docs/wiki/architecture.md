@@ -14,7 +14,7 @@ summaries). Rationale and dated evidence live in
 
 `project-wiki/scripts/wiki.py` validates and navigates a project's route manifest.
 
-- **CLI**: `query|task|list|audit|build|check|evaluate|find|status|eval|review`. Missing this helper’s manifest returns actionable adoption guidance and exit 2, without invoking a native router or creating a manifest. A malformed existing manifest still fails. Every command takes `--root PATH` (default: cwd). `query QUESTION [--limit {1..5}] [--json]` (limit defaults to 2). `task [TASK_ID]`. `evaluate --tasks PATH`.
+- **CLI**: `query|task|list|audit|build|check|evaluate|find|status|eval|review|context`. Missing this helper’s manifest returns actionable adoption guidance and exit 2, without invoking a native router or creating a manifest. A malformed existing manifest still fails. Every command takes `--root PATH` (default: cwd). `query QUESTION [--limit {1..5}] [--json]` (limit defaults to 2). `task [TASK_ID]`. `evaluate --tasks PATH`.
 - **Terminal CLI (v0)**: optional `find QUESTION [--json]` returns route owner and evidence only when the audit and on-disk index are current and a unique candidate resolves. `status` reports that source-only gate by default; opted-in rule reviews additionally check their retained Git evidence, never installation or runtime state. `eval --tasks PATH [--ledger PATH.jsonl]` separates deterministic fixture reachability from supplied cold discovery and explicit use. The optional `required_routes` case field names exactly two required top-two routes; legacy `expected_routes` remains alternatives. Vetted synthetic/public ledger inputs are strictly bounded and rejected whole on defects without echoing path or values. Probe validation requires a routing-agreeing cold discovery and both negative controls; it is not semantic proof. Time savings are not measured in v0. No telemetry, hooks, capture or network are involved.
 - **Inputs**: `<root>/docs/wiki/routes.json` (`schema_version` 1 or 2; see [route-contract.md](../../project-wiki/references/route-contract.md)) and the source files and Markdown anchors it references.
 - **Outputs**: `build` writes `docs/wiki/route-index.json` and `route-index.md`. `build` and `check` print the audit report and exit 1 when the audit is not ready (nothing is written). Otherwise `check` reports `snapshot_stale` and exits 1 when the index is stale. `audit` exits 1 when not ready. `query` exits 1 when a hit carries a warning. `evaluate` exits 1 below its thresholds.
@@ -120,6 +120,33 @@ deployment, rollout, or acceptance from source/Git. Applying is an optimistic by
 check in an owned isolated checkout, not a concurrent-writer lease. No background
 updater, new registry or task gate is introduced. Regression and adoption evidence:
 [reading-flow report](../../evals/reports/reading-flow-20261107.md).
+
+### Read-only project context
+
+`wiki.py context TASK` selects a unique leading route using the same ranking as
+`find`. `context --file PATH` can be repeated and reports every route that
+declares the exact path in its sources, Wiki references, tests, or diagrams.
+File overlaps are declared co-owners. Ranked task ties list all candidates
+without selecting an owner. A mixed registered/unregistered request exits 1
+and retains the known owners. Missing helper manifests retain the native
+adoption guidance and exit 2.
+
+The live projection requires a ready audit and current index. It supplies next
+pages, rule IDs linked to source IDs, resolved lines, and content hashes. Planned
+and proposed rules are labelled. For selected routes with opt-in review
+receipts, a pending review keeps the owner and current locations readable,
+omits the pending statement from the rule list, and exits 1. The early review
+marker names the affected rule. Its review details and `check --reviews` show
+the current and historical evidence separately. Rebuilding does not clear a
+pending review. Verify prose at the cited page and source.
+Text uses the existing 4,000-byte / 40-line continuation. Each part checks
+freshness and the rendered-content identity. The command reads live inputs and
+has no native execution, saved-packet or write path. Opted-in receipts can
+read local Git history through the existing review reader.
+
+Claude Code and Codex discover the same Skill entry; dsh can call the same CLI.
+Native `prepare` still requires explicit authorization. See the
+[paired context trial](../../evals/reports/project-context-20261129.md).
 
 ## workflow-capture
 
