@@ -173,3 +173,124 @@ incorporates that release foundation, with publication skipped and #20 stacked
 above it. The two release drafts remain distinct from the context integration.
 The diagram pilots remain separate local evaluations. The optional visualization
 service still requires evidence of a recurring unmet user decision.
+
+## Capture review demand probe
+
+Two published handoff reports document the same practical risk. A wide review
+needed all 21 declared owner edges across four files. A separate single-file
+review had 12 satellites and needed its exact continuation. The underlying
+captures remain private. This probe reproduces their scope with synthetic
+records passed through the current `prepare` and `show` commands.
+See the [wide review](large-routing-delivery-20261109.md) and the
+[single-record review](capture-record-text-20261116.md).
+
+The decision was whether to use a saved capture for review and which declared
+pages to consult. Both the plain text and the temporary offline HTML consumed
+the same existing CLI summary export. The HTML used relative synthetic
+labels, the captured revision, and the explicit CLI check result. Chromium
+loaded the local file and exposed all three states: current at check time,
+historical and snapshot unchecked.
+
+| Replay | Existing CLI first part | Revised CLI first part |
+| --- | --- | --- |
+| Four files, 21 owners, current capture | 21 owners. Freshness on a continuation. | 21 owners, captured revision and freshness. |
+| Same four-file input, snapshot-only | 21 owners. Unchecked status on a continuation. | 21 owners and explicit unchecked status. |
+| One file, 12 owners, declaration changed after capture | 12 owners and historical status in the existing impact view. | Same complete decision evidence on the first part. |
+
+The same-input replay verified identical JSON summary exports and unchanged
+capture hashes. The compact text control met the decision without HTML.
+The bounded summary now shows revision and freshness before the owner list
+and the broader candidates. The first-part regression failed before this
+change and passed afterward. The new ordering changes the text digest, so a
+cursor from the old layout requires restarting the summary.
+
+This is a technical replay of real handoff shapes. The temporary HTML provides
+no independent reviewer or repeated browser workflow evidence. Keep the viewer
+and server at proposed. The demonstrated issue belongs to the existing CLI.
+
+## OBS-1 detached handoff pilot
+
+The optional observer can now render a capture summary explicitly exported
+by the existing `show` command. The review task is to recover declared owners
+and decide whether the saved evidence is usable when the reviewer only has
+the exported HTML. The CLI remains the source of captured scope and status.
+
+| Specification | Observed acceptance |
+| --- | --- |
+| OBS-1A scope | The detached Chromium runs showed every owner for the 21-owner and 12-owner synthetic handoff shapes. CLI JSON provided the comparison. Tests distinguish an unregistered file from a run with no file selection. |
+| OBS-1B status | Current at CLI export, historical after a term declaration changed, and unchecked snapshot rendered separately. Each page opened from a new directory containing only its HTML. The saved captures retained their byte hashes. |
+| OBS-1C privacy | Tests exercised a path containing markup, rejected relative traversal and mismatched freshness, and kept machine roots and raw page bodies out of both outputs. |
+| OBS-1D compatibility | The page combining a capture with the saved Claude records retained the two observation scopes, 18 first attempts and the separate retry. The aggregate-only regression suite also passed. |
+
+A guided Claude Code Desktop comparison used two fresh Opus 5.5 Medium
+sessions with the same prompt. One received two sanitized first parts from
+the revised CLI and the other received the corresponding two HTML exports.
+Both read only the two supplied files and correctly reported each captured
+revision, file and owner count, and the need to verify live inputs separately.
+The text reader also treated some page states beyond the bounded part as
+absent. That statement was unsupported by the provided window. The HTML
+reader kept its conclusion within the declared owner scope. This compares
+detached evidence with one bounded CLI part per capture. An interactive CLI
+reader could fetch further parts, and a human browser workflow was untested.
+
+Windows regression ran 597 tests. 591 passed and six platform-dependent tests
+skipped. All 19 fixture tests, 28 routing tasks, Wiki checks and package/doctor
+checks passed. Independent acceptance on a recurring real review task remains
+open. The server still needs a repeated workflow that static export cannot
+support.
+
+## OBS-1 release-readiness checkpoint, 2026-12-03
+
+The current public main was `2fbe0d1239c7c02d731f335eb56773dd686894fd`.
+Two real PWS draft reviews supplied the question and exact selected files.
+An isolated adapter projected the existing public Wiki registrations into
+the existing `prepare` and `show` flow. The two selected files in each case
+are a triage sample of the PR, with the complete declared owner pages for
+that sample. Both formats came from the same captured data.
+
+| Review | Captured revision | Target recorded in the follow-up | CLI export state | Expected decision |
+| --- | --- | --- | --- | --- |
+| [#9 rule review](https://github.com/sairaisaika/projectWikiSkill/pull/9) | `63e8cb1bd7a042a3eef85e4e4c345fb8806a873e` | Same revision | Current at export | Use the scope to start triage and verify the live head separately. |
+| [#15 context observer](https://github.com/sairaisaika/projectWikiSkill/pull/15) | `9fd1d0e69418be8718da1ecc7051a1a80455b9cf` | `feebbe5b9ad6094b88503591a65e16c33af0178e` | Historical after moving the scratch checkout to the later head | Refresh the capture before relying on the owner scope. |
+
+The #9 handoff covered `project-wiki/scripts/wiki.py` and
+`tests/test_section_review.py`. The #15 handoff covered
+`project-wiki/scripts/wiki.py` and `project-wiki/scripts/context_report.py`.
+For each selected file, the capture declared `docs/wiki/architecture.md`,
+`docs/wiki/invariants.md`, and `project-wiki/references/route-contract.md`
+as owner pages. Chromium opened each HTML from the detached folder and
+preserved the six file-to-owner edges for each review.
+
+Two fresh Claude Code Desktop sessions used Opus 5.5 Medium in Plan mode
+with the same read-only question. One read the two CLI exports and the other
+read the two HTML exports. Each read just its two files and passed both
+cases. Both found the exact captured SHA and all owners, classified the
+recorded freshness, and chose the expected next step. Both kept the source diff,
+PR head, approval and CI as separate merge evidence. The HTML reader had to
+infer which PR it was reviewing from each filename.
+
+The OBS-1E red test reproduced that missing identity. The fix selects one
+existing caller-declared revision label from the capture summary, preserving
+only that label and its Git-resolved SHA. The report compares it with the
+captured SHA and retains the CLI freshness result. Unselected observations and
+the original ref string stay out of the detached report. The same handoffs
+were exported again with neutral filenames. Chromium retained both identities,
+and a new Claude session identified both PRs from the page content and
+correctly distinguished a matching recorded target from the live head.
+The capture files retained their hashes. The packaged observer also imported
+the #15 summary and reported the exact two distinct SHAs.
+
+The final code at `ca5f482` passed 592 Windows repository tests with six
+platform-dependent skips. All 19 fixture tests, 28 routing tasks, Wiki checks
+and the package/source identity checks passed. The local main integration
+tree matched the candidate. This branch has local integration evidence.
+
+The optional offline review is ready for maintainer review. The tests do not
+establish recurring production adoption or a timing gain. Both handoffs
+worked as static files, and no live refresh or shared state was required.
+Keep the local server at proposed.
+
+Review the opt-in rule evidence contract in #9, then the #15 context and
+observer integration, then the optional capture report. Use one exact
+combined tree against current main for final CI review. The distribution
+drafts have their own review order and publication gate.

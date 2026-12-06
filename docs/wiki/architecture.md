@@ -148,6 +148,29 @@ Claude Code and Codex discover the same Skill entry; dsh can call the same CLI.
 Native `prepare` still requires explicit authorization. See the
 [paired context trial](../../evals/reports/project-context-20261129.md).
 
+#### Offline capture review
+
+For a detached handoff, save stdout from
+`workflow.py show --capture CAPTURE --view summary --format json` to a local
+JSON file. Pass that file to the existing `context_report.py --capture-summary SUMMARY --output NEW`
+command. It adds the saved scope to the local observer. The HTML file can be
+opened on its own. The optional `--records` imports keep their separate scopes.
+
+The report copies the recorded revision, freshness, native exit status,
+relative Wiki base, and every file-to-owner record. It omits machine roots,
+page bodies and raw native payloads. A current result refers to the CLI export.
+A historical result and an unchecked `--snapshot-only` export have their own
+labels. The browser performs no check against the original checkout. Relative
+file and page names still belong to the capture's own project and audience.
+
+For a file handed off by itself, record a target with
+`prepare --observed-revision LABEL=REV` and pass the same label to
+`context_report.py --review-target LABEL`. The page keeps the selected label
+and its Git-resolved SHA and compares it with the captured SHA. The report
+retains that caller-specified revision after renaming the HTML. Other revision
+observations and the original ref string stay in the capture. Verify the
+current PR head separately before making a merge decision.
+
 ## workflow-capture
 
 `workflow.py capture` turns one native task-context report into a `native-wiki-capture`.
@@ -168,6 +191,9 @@ Native `prepare` still requires explicit authorization. See the
 ## task-views
 
 For `--capture`, explicit `--view index` aliases the compact `summary` projection.
+The bounded summary leads with the captured revision and CLI freshness result,
+then the selected files and declared owners before broader candidates.
+Resume a summary started on an earlier text layout from its first part.
 Its bounded text continuation keeps the requested `index` view and snapshot mode;
 explicit JSON contains the same complete scope as summary. The legacy `--packet`
 index shape/default format and lifecycle delivery remain unchanged.
