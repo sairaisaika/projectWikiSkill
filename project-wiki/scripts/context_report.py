@@ -129,7 +129,7 @@ def funnel(run):
     result = []
     for (host, version, arm), rows in sorted(groups.items()):
         has_task_denominator = all(row['eligible'] is not None for row in rows)
-        eligible = [row for row in rows if row['eligible'] is True] if has_task_denominator else rows
+        eligible = [row for row in rows if row['eligible'] is not False]
         calls = [row for row in eligible if row['called'] is True]
         pages = [row for row in calls if row['pages_correct'] is True]
         result.append({'host': host, 'version': version, 'arm': arm, 'cases': [row['case'] for row in rows],

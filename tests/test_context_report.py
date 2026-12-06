@@ -112,6 +112,20 @@ class ContextReportTests(unittest.TestCase):
         page = report.render(report.summarize([sample(*rows)]))
         self.assertIn('<td>0/1 已观察 · 覆盖 1/5 · 4 未测</td><td>未测</td>', page)
 
+    def test_unknown_eligibility_does_not_admit_a_known_ineligible_record(self):
+        eligible = {**task('new'), 'case': 'eligible', 'called': False}
+        ineligible = {**task('new'), 'case': 'ineligible', 'eligible': False,
+                      'pages_correct': True, 'evidence_used': True}
+        unknown = {**task('new'), 'case': 'unknown', 'eligible': None}
+        summary = report.summarize([sample(eligible, ineligible, unknown)])
+        funnel, = summary['runs'][0]['funnel']
+
+        self.assertEqual(report.show_metric(funnel['called']), '1 次 · 分母未知')
+        self.assertEqual(funnel['called']['scope'], 2)
+        self.assertEqual(funnel['pages_correct']['scope'], 1)
+        self.assertEqual(report.show_metric(funnel['pages_correct']), '未测')
+        self.assertEqual(report.show_metric(funnel['evidence_used']), '未测')
+
     def test_observation_distinguishes_a_correct_refusal_from_an_error(self):
         row = {'host': 'claude-code', 'version': 'revision', 'case': 'unowned',
                'eligible': True, 'called': True, 'correct': True, 'reason': 'unregistered'}
