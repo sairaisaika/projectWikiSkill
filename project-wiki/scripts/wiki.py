@@ -168,6 +168,12 @@ def py_symbols(node, prefix=''):
             yield from py_symbols(child, prefix)
 
 
+def physical_lines(content):
+    """Keep Unicode separators as content; source positions use physical lines."""
+    normalized = content.replace('\r\n', '\n').replace('\r', '\n')
+    return normalized.removesuffix('\n').split('\n') if normalized else []
+
+
 def resolve_source(root, entry):
     if not isinstance(entry, dict):
         raise Invalid('Source record must be an object')
@@ -182,10 +188,13 @@ def resolve_source(root, entry):
             raise Invalid(f'AST symbols support Python; use a unique needle for {entry["path"]}')
         matches = [line for name, line in py_symbols(ast.parse(content)) if name == entry['symbol']]
     else:
-        matches = [n for n, line in enumerate(content.splitlines(), 1) if entry['needle'] in line]
+        matches = [n for n, line in enumerate(physical_lines(content), 1) if entry['needle'] in line]
     if len(matches) != 1:
         raise Invalid(f'Expected one source match, got {len(matches)}: {entry["path"]}::{entry.get("symbol") or entry.get("needle")}')
     return dict(entry, line=matches[0], sha256=hashlib.sha256(content.encode('utf-8')).hexdigest())
+
+
+HEADING_ALIAS = re.compile(r'''\s*<a\s+id=(?P<quote>["'])(?P<name>[^"']+)(?P=quote)\s*>\s*</a>\s*''', re.I)
 
 
 def markdown_scan(content):
@@ -194,7 +203,7 @@ def markdown_scan(content):
     fence = None
     headings, diagrams, pending_aliases = [], [], []
     opening_line, mermaid = 0, False
-    lines = content.splitlines()
+    lines = physical_lines(content)
     for index, line in enumerate(lines):
         opening = re.match(r'^\s{0,3}(`{3,}|~{3,})', line)
         if opening:
@@ -211,9 +220,9 @@ def markdown_scan(content):
             continue
         if fence is not None:
             continue
-        alias = re.fullmatch(r'''\s*<a\s+id=["']([^"']+)["']\s*>\s*</a>\s*''', line, re.I)
+        alias = HEADING_ALIAS.fullmatch(line)
         if alias:
-            pending_aliases.append(alias.group(1))
+            pending_aliases.append(alias.group('name'))
             continue
         heading = re.match(r'^#{1,6}\s+(.+?)(?:\s+#+)?\s*$', line)
         if heading:
@@ -244,7 +253,7 @@ def verify_diagram_content(root, reference):
         raise Invalid('Required diagram page exceeds 1 MiB presence-check budget')
     content = raw.decode('utf-8-sig')
     _, headings, diagrams = markdown_scan(content)
-    start, end = -1, len(content.splitlines())
+    start, end = -1, len(physical_lines(content))
     if fragment:
         found = [(i, row) for i, row in enumerate(headings) if row[0] == fragment]
         found = list({row[1]: (i, row) for i, row in found}.values())
@@ -768,7 +777,7 @@ def undeclared_diagram_mentions(root, changed, declared):
             skipped += 1
             continue
         content = raw.decode('utf-8-sig', errors='replace')
-        lines = content.splitlines()
+        lines = physical_lines(content)
         _, headings, diagrams = markdown_scan(content)
         relative = page.relative_to(root).as_posix()
         for first, last in diagrams:
@@ -1022,16 +1031,20 @@ def review_digest(value):
 
 def review_content(content, kind, selector):
     """Hash bounded authored sections/symbols; positions are locators, not identity."""
-    lines = content.splitlines()
+    lines = physical_lines(content)
     if kind == 'section':
         _, headings, _ = markdown_scan(content)
         matches = [(line, level) for name, line, level in headings if name == selector]
         if len(matches) != 1:
             raise Invalid('Review section must resolve to exactly one ATX heading or attached anchor')
         start, level = matches[0]
-        end = min((line for _, line, depth in headings if line > start and depth <= level), default=len(lines))
-        # An alias immediately before the next heading belongs to that next section.
-        while end > start and (not lines[end - 1].strip() or re.fullmatch(r'''\s*<a\s+id=["'][^"']+["']\s*>\s*</a>\s*''', lines[end - 1], re.I)):
+        next_heading = min((line for _, line, depth in headings if line > start and depth <= level), default=None)
+        end = next_heading if next_heading is not None else len(lines)
+        # Trailing aliases belong to the next heading only when it exists.
+        while end > start:
+            trailing = lines[end - 1]
+            if trailing.strip() and (next_heading is None or not HEADING_ALIAS.fullmatch(trailing)):
+                break
             end -= 1
         selected = '\n'.join(lines[start:end])
     elif kind == 'symbol':
@@ -1335,7 +1348,7 @@ def find(root, manifest, question):
         reviews = section_reviews(root, manifest, hits[0]['id'])
         if reviews['rules']:
             review_fields = {'section_reviews': reviews, 'navigation_gate': navigation_view(gate)}
-        if not reviews['ready']:
+        if gate is None and not reviews['ready']:
             return {'determinable': False, 'reason': 'needs_review', 'detail': 'Bound rule evidence needs explicit review; build cannot clear this state',
                     'route_id': hits[0]['id'], **review_fields}
     if gate:
@@ -1679,7 +1692,7 @@ def main(argv=None):
             navigation = find_gate(root, manifest)
             gate = navigation
             reviews = section_reviews(root, manifest)
-            if not reviews['ready']:
+            if gate is None and not reviews['ready']:
                 gate = {'reason': 'needs_review', 'detail': 'At least one opted-in rule needs explicit evidence review'}
             emit({'wiki': 'present', 'schema_version': manifest['schema_version'], 'project': manifest['project'],
                   'route_count': len(manifest['routes']), 'find_gate': 'open' if gate is None else 'closed',
