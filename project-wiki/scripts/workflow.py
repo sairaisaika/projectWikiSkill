@@ -490,8 +490,10 @@ def changed_files(root: Path, base: str, baseline_untracked: list[str]) -> list[
     if not base or base.startswith('-'):
         raise ValueError('Invalid base revision')
     commit = git(root, 'rev-parse', '--verify', base + '^{commit}').decode().strip()
-    names = [x.decode('utf-8') for x in git(root, 'diff', '--no-ext-diff', '--name-only', '-z', commit, '--').split(b'\0') if x]
-    return sorted(set(names) | (set(untracked(root)) - set(baseline_untracked)))
+    # Treat a move as a deletion and an addition so both paths reach Wiki review.
+    paths = git(root, 'diff', '--no-ext-diff', '--no-renames', '--name-only', '-z', commit, '--')
+    names = {path.decode('utf-8') for path in paths.split(b'\0') if path}
+    return sorted(names | (set(untracked(root)) - set(baseline_untracked)))
 
 
 def repository_changes(packet: dict, after: dict) -> tuple[list[str], list[str]]:
