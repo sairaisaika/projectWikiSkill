@@ -194,9 +194,16 @@ def resolve_diagram_calls(root, diagram, locations):
     resolved = []
     for edge in calls:
         caller, callee = symbols[edge['from']], symbols[edge['to']]
-        syntax = ast.parse(local(root, caller['path']).read_text(encoding='utf-8-sig'))
-        definition = next(node for name, node in py_symbol_nodes(syntax) if name == caller['symbol'])
+        defined = {(path, symbol): node for path in sorted({caller['path'], callee['path']})
+                   for symbol, node in py_symbol_nodes(ast.parse(local(root, path).read_text(encoding='utf-8-sig')))}
+        definition = defined.get((caller['path'], caller['symbol']))
+        if definition is None:
+            raise SourceUnavailable(f'Expected one source match, got 0: {caller["path"]}::{caller["symbol"]}')
         name = callee['symbol'].rpartition('.')[2]
+        same_name = [f'{path}::{symbol}' for path, symbol in defined
+                     if symbol.rpartition('.')[2] == name and (path, symbol) != (callee['path'], callee['symbol'])]
+        if same_name:
+            raise Invalid(f'Diagram call edge is ambiguous by name: {callee["symbol"]} is also ' + ', '.join(same_name))
         lines = sorted(node.func.end_lineno for statement in definition.body for node in ast.walk(statement)
                        if isinstance(node, ast.Call) and
                        getattr(node.func, 'id', getattr(node.func, 'attr', None)) == name)

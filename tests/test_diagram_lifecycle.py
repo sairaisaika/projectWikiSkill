@@ -182,6 +182,34 @@ class DiagramLifecycleTests(unittest.TestCase):
                            "event == 'retry' and Policy().delay(attempt) is None")
         self.assertEqual(self.resolved_retry_call(row)['line'], 26)
 
+    def test_callee_name_shared_by_another_definition_is_refused_as_ambiguous(self):
+        row = self.retry_call()
+        path = self.root / 'src/recovery.py'
+        path.write_text(path.read_text(encoding='utf-8') +
+                        '\n\nclass Other:\n    def retry_delay(self, attempt):\n        return attempt\n',
+                        encoding='utf-8', newline='\n')
+        with self.assertRaises(wiki.Invalid) as raised:
+            wiki.resolve_route(self.root, row, 2)
+        self.assertNotIsInstance(raised.exception, wiki.SourceUnavailable)
+        self.assertIn('Other.retry_delay', str(raised.exception))
+
+    def test_caller_definition_gone_at_edge_resolution_is_an_unresolved_source(self):
+        row = self.retry_call()
+        diagram = next(item for item in row['diagrams'] if 'calls' in item)
+        locations = [dict(item, symbol='removed_handler') if item['id'] == 'handler' else item
+                     for item in wiki.resolve_route(self.root, row, 2)['locations']]
+        with self.assertRaises(wiki.SourceUnavailable):
+            wiki.resolve_diagram_calls(self.root, diagram, locations)
+
+    def test_routes_without_call_edges_resolve_their_diagrams_unchanged(self):
+        for row in self.manifest['routes']:
+            for diagram in row.get('diagrams', []):
+                diagram.pop('calls', None)
+            resolved = wiki.resolve_route(self.root, row, 2)
+            with self.subTest(route=row['id']):
+                self.assertEqual('diagrams' in resolved, 'diagrams' in row)
+                self.assertEqual(resolved.get('diagrams'), row.get('diagrams'))
+
     def test_only_a_call_in_the_callers_body_satisfies_the_edge(self):
         removed = ("event == 'retry' and retry_delay(attempt) is None", "event == 'retry' and attempt >= MAX_RETRIES")
         for label, old, new in [

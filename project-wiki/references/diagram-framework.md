@@ -179,12 +179,16 @@ for the first such call, at the line that names the callee. Moving the code keep
 edge and updates the line after a rebuild. If the caller stops calling that name, for
 example because the call moved into a helper or was replaced, the route reports
 `unresolved_source` with both symbol names, the same class of result as a renamed
-symbol. Redraw or redeclare the arrow after reviewing the change.
+symbol. Like any unresolved source, this makes the whole route not ready, so `find`
+and `build` refuse until the arrow is redrawn or redeclared after reviewing the change.
 
 This is a static name match on the located definitions. It does not follow imports,
 aliases, wrappers or dynamic dispatch, and it does not execute project code. It
 therefore accepts a call in a nested function or lambda and an unrelated attribute
-with the same name, and it does not match `Class()` for a `Class.__init__` callee.
+with the same name defined outside these files, and it does not match `Class()` for
+a `Class.__init__` callee. When another definition in the caller's or callee's file
+shares the callee's last name, the declaration is refused as ambiguous instead of
+being matched by name.
 It does not read the Mermaid text, so it cannot tell whether the drawn arrow matches
 the declaration. A passing edge says the call exists, not that its behavior is
 unchanged; that remains with the bound tests and rule review. Diagrams without
