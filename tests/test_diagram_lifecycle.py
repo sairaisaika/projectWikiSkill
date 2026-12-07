@@ -58,6 +58,146 @@ class DiagramLifecycleTests(unittest.TestCase):
         self.assertNotIn('docs/wiki/project-views.md#deployment', paths)
         self.assertTrue(all(item['disposition'] == 'pending' for item in report['candidates']))
 
+    def test_retry_sequence_reviews_changes_to_its_bound_test(self):
+        report = wiki.diagram_review(self.root, self.manifest, ['tests/test_engineering_contracts.py'])
+        recovery = [item for item in report['candidates'] if item['route_id'] == 'recovery']
+        self.assertEqual([item['path'] for item in recovery],
+                         ['docs/wiki/engineering-contracts.md#recovery-sequence'])
+        self.assertEqual(recovery[0]['disposition'], 'pending')
+
+    def retry_call(self, calls=None, source_ids=None, **edge):
+        row = next(item for item in self.manifest['routes'] if item['id'] == 'recovery')
+        diagram = next(item for item in row['diagrams'] if item['path'].endswith('#recovery-sequence'))
+        diagram['calls'] = [edge or {'from': 'handler', 'to': 'delay'}] if calls is None else calls
+        if source_ids is not None:
+            diagram['source_ids'] = source_ids
+        return row
+
+    def resolved_retry_call(self, row):
+        resolved = wiki.resolve_route(self.root, row, 2)
+        diagram = next(item for item in resolved['diagrams'] if item['path'].endswith('#recovery-sequence'))
+        return diagram['calls'][0]
+
+    def edit_recovery(self, old, new):
+        path = self.root / 'src/recovery.py'
+        content = path.read_text(encoding='utf-8')
+        self.assertIn(old, content)
+        path.write_text(content.replace(old, new, 1), encoding='utf-8', newline='\n')
+
+    def recovery_audit(self):
+        report = wiki.audit(self.root, self.manifest)
+        return report, next(item for item in report['routes'] if item['id'] == 'recovery')
+
+    def test_fixture_retry_sequence_declares_its_highlighted_call(self):
+        row = next(item for item in self.manifest['routes'] if item['id'] == 'recovery')
+        declared = {item['path'].partition('#')[2]: item.get('calls') for item in row['diagrams']}
+        self.assertEqual(declared, {'recovery-state': None, 'recovery-sequence': [{'from': 'handler', 'to': 'delay'}]})
+        index = json.loads((self.root / 'docs/wiki/route-index.json').read_text(encoding='utf-8'))
+        built = next(item for item in index['routes'] if item['id'] == 'recovery')
+        self.assertEqual([item.get('calls') for item in built['diagrams']],
+                         [None, [{'from': 'handler', 'to': 'delay', 'path': 'src/recovery.py', 'line': 26}]])
+
+    def test_declared_call_edge_resolves_to_its_call_site(self):
+        self.assertEqual(self.resolved_retry_call(self.retry_call()),
+                         {'from': 'handler', 'to': 'delay', 'path': 'src/recovery.py', 'line': 26})
+
+    def test_line_move_updates_the_call_site_and_keeps_the_edge(self):
+        row = self.retry_call()
+        self.edit_recovery('\n\ndef retry_delay', '\n\n# moved down by two lines\n\ndef retry_delay')
+        self.assertEqual(self.resolved_retry_call(row)['line'], 28)
+        self.assertTrue(wiki.audit(self.root, self.manifest)['ready'])
+
+    def test_call_moved_into_a_helper_is_an_unresolved_edge(self):
+        self.retry_call()
+        self.edit_recovery('def next_action(', 'def _exhausted(attempt):\n    return retry_delay(attempt) is None\n\n\ndef next_action(')
+        self.edit_recovery("event == 'retry' and retry_delay(attempt) is None", "event == 'retry' and _exhausted(attempt)")
+        report, recovery = self.recovery_audit()
+        self.assertFalse(report['ready'])
+        self.assertEqual(recovery.get('error_code'), 'unresolved_source')
+        self.assertIn('next_action', recovery['error'])
+        self.assertIn('retry_delay', recovery['error'])
+
+    def test_call_removed_from_the_caller_is_an_unresolved_edge(self):
+        self.retry_call()
+        self.edit_recovery("event == 'retry' and retry_delay(attempt) is None", "event == 'retry' and attempt >= MAX_RETRIES")
+        report, recovery = self.recovery_audit()
+        self.assertFalse(report['ready'])
+        self.assertEqual(recovery.get('error_code'), 'unresolved_source')
+
+    def assert_invalid_calls(self, **declaration):
+        with self.assertRaises(wiki.Invalid) as raised:
+            wiki.resolve_route(self.root, self.retry_call(**declaration), 2)
+        self.assertNotIsInstance(raised.exception, wiki.SourceUnavailable)
+
+    def test_call_edge_ids_must_be_in_that_diagrams_source_ids(self):
+        # `caller` is a located Python symbol of the route, but this diagram no longer lists it.
+        self.assert_invalid_calls(source_ids=['handler', 'delay'], **{'from': 'caller', 'to': 'handler'})
+
+    def test_call_edge_ids_must_be_python_symbol_sources(self):
+        # `limit` is listed by the diagram, but it is a needle source with no definition to inspect.
+        self.assert_invalid_calls(source_ids=['handler', 'delay', 'limit'], **{'from': 'handler', 'to': 'limit'})
+
+    def test_malformed_call_edge_declarations_are_invalid(self):
+        valid = {'from': 'handler', 'to': 'delay'}
+        for calls in [[], {}, 'handler->delay', [None], [{'from': 'handler'}],
+                      [{'from': 'handler', 'to': 'handler'}],
+                      [{'from': ['handler'], 'to': 'delay'}],
+                      [dict(valid, line=1)], [dict(valid, label='retry')],
+                      [valid, {'from': 'handler', 'to': 'missing'}]]:
+            with self.subTest(calls=calls):
+                self.assert_invalid_calls(calls=calls)
+
+    def test_every_declared_call_edge_is_checked(self):
+        row = self.retry_call(calls=[{'from': 'handler', 'to': 'delay'}, {'from': 'delay', 'to': 'handler'}])
+        with self.assertRaises(wiki.SourceUnavailable) as raised:
+            wiki.resolve_route(self.root, row, 2)
+        self.assertIn('retry_delay -> next_action', str(raised.exception))
+
+    def test_call_edge_from_another_file_reports_the_callers_file(self):
+        self.assertEqual(self.resolved_retry_call(self.retry_call(**{'from': 'caller', 'to': 'handler'})),
+                         {'from': 'caller', 'to': 'handler', 'path': 'tests/test_engineering_contracts.py', 'line': 26})
+
+    def test_call_site_is_the_first_of_several_calls(self):
+        row = self.retry_call()
+        self.edit_recovery("    return TRANSITIONS.get((state, event), (state, 'ignored'))",
+                           "    retry_delay(attempt)\n    return TRANSITIONS.get((state, event), (state, 'ignored'))")
+        self.assertEqual(self.resolved_retry_call(row)['line'], 26)
+
+    def test_call_site_line_is_where_a_wrapped_call_names_the_callee(self):
+        row = self.retry_call()
+        self.edit_recovery("event == 'retry' and retry_delay(attempt) is None",
+                           "event == 'retry' and (sys.modules[__name__]\n            .retry_delay(attempt)) is None")
+        self.assertEqual(self.resolved_retry_call(row)['line'], 27)
+
+    def test_method_callee_matches_an_attribute_call_by_its_last_name(self):
+        row = self.retry_call(**{'from': 'handler', 'to': 'method'})
+        row['sources'].append({'id': 'method', 'role': 'contract', 'path': 'src/recovery.py',
+                               'reason': 'Synthetic method callee', 'symbol': 'Policy.delay'})
+        next(item for item in row['diagrams'] if 'calls' in item)['source_ids'].append('method')
+        path = self.root / 'src/recovery.py'
+        path.write_text(path.read_text(encoding='utf-8') +
+                        '\n\nclass Policy:\n    def delay(self, attempt):\n        return retry_delay(attempt)\n',
+                        encoding='utf-8', newline='\n')
+        self.edit_recovery("event == 'retry' and retry_delay(attempt) is None",
+                           "event == 'retry' and Policy().delay(attempt) is None")
+        self.assertEqual(self.resolved_retry_call(row)['line'], 26)
+
+    def test_only_a_call_in_the_callers_body_satisfies_the_edge(self):
+        removed = ("event == 'retry' and retry_delay(attempt) is None", "event == 'retry' and attempt >= MAX_RETRIES")
+        for label, old, new in [
+                ('reference without a call', removed[1], removed[1] + ' and retry_delay'),
+                ('default argument', 'def next_action(state, event, attempt=0):',
+                 'def next_action(state, event, attempt=0, first=retry_delay(0)):'),
+                ('decorator', 'def next_action(', 'def keep(value):\n    return lambda function: function\n\n\n'
+                                                  '@keep(retry_delay(0))\ndef next_action(')]:
+            with self.subTest(label):
+                self.setUp()
+                row = self.retry_call()
+                self.edit_recovery(*removed)
+                self.edit_recovery(old, new)
+                with self.assertRaises(wiki.SourceUnavailable):
+                    wiki.resolve_route(self.root, row, 2)
+
     def test_behavior_and_copy_changes_have_same_candidates_not_forced_redraw(self):
         path = self.root / 'src/service.py'
         before = wiki.diagram_review(self.root, self.manifest, ['src/service.py'])

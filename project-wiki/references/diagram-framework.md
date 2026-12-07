@@ -162,6 +162,34 @@ It does not discover unregistered pages or require a new manifest in native proj
 The root `diagram_policy` remains the six-view coverage mechanism. Required
 presence is not semantic completeness, and a green structural check is not approval.
 
+### Optional call edge on a declared diagram
+
+When one arrow is the point of a drawing, a diagram record may declare it between two
+of its own `source_ids`. Both must be Python `symbol` sources:
+
+```json
+"source_ids": ["handler", "delay"],
+"calls": [{"from": "handler", "to": "delay"}]
+```
+
+An edge has exactly those two keys. `audit`, `check`, `build` and `find` then require
+a call to the `to` symbol's last name in the body of the `from` symbol's definition.
+Decorators and default arguments do not count. The built index adds `path` and `line`
+for the first such call, at the line that names the callee. Moving the code keeps the
+edge and updates the line after a rebuild. If the caller stops calling that name, for
+example because the call moved into a helper or was replaced, the route reports
+`unresolved_source` with both symbol names, the same class of result as a renamed
+symbol. Redraw or redeclare the arrow after reviewing the change.
+
+This is a static name match on the located definitions. It does not follow imports,
+aliases, wrappers or dynamic dispatch, and it does not execute project code. It
+therefore accepts a call in a nested function or lambda and an unrelated attribute
+with the same name, and it does not match `Class()` for a `Class.__init__` callee.
+It does not read the Mermaid text, so it cannot tell whether the drawn arrow matches
+the declaration. A passing edge says the call exists, not that its behavior is
+unchanged; that remains with the bound tests and rule review. Diagrams without
+`calls` are unaffected.
+
 ## Change review and finish
 
 From the actual reviewed diff, pass selected repository-relative changed paths to

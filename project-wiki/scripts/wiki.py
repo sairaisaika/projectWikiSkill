@@ -163,14 +163,47 @@ def task_outline(root, manifest, task_id):
                 evidence_boundary='Declared task scope, not inferred full-project completeness; source locations/semantics require query and review')
 
 
-def py_symbols(node, prefix=''):
+def py_symbol_nodes(node, prefix=''):
     for child in ast.iter_child_nodes(node):
         if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             qualified = prefix + child.name
-            yield qualified, child.lineno
-            yield from py_symbols(child, qualified + '.')
+            yield qualified, child
+            yield from py_symbol_nodes(child, qualified + '.')
         else:
-            yield from py_symbols(child, prefix)
+            yield from py_symbol_nodes(child, prefix)
+
+
+def py_symbols(node, prefix=''):
+    return ((name, child.lineno) for name, child in py_symbol_nodes(node, prefix))
+
+
+def resolve_diagram_calls(root, diagram, locations):
+    """Declared diagram arrows: the `from` symbol's body calls the `to` symbol by name.
+
+    Static AST of the located Python symbols only. No import, alias or dynamic
+    dispatch resolution; a call that moves into another function is unresolved.
+    """
+    calls = diagram['calls']
+    symbols = {item['id']: item for item in locations
+               if item['id'] in diagram.get('source_ids', []) and text(item.get('symbol'))}
+    if not isinstance(calls, list) or not calls or any(
+            not isinstance(edge, dict) or set(edge) != {'from', 'to'} or
+            not text(edge['from']) or not text(edge['to']) or edge['from'] == edge['to'] or
+            edge['from'] not in symbols or edge['to'] not in symbols for edge in calls):
+        raise Invalid('Diagram calls need only distinct from/to IDs among that diagram\'s source_ids with Python symbols')
+    resolved = []
+    for edge in calls:
+        caller, callee = symbols[edge['from']], symbols[edge['to']]
+        syntax = ast.parse(local(root, caller['path']).read_text(encoding='utf-8-sig'))
+        definition = next(node for name, node in py_symbol_nodes(syntax) if name == caller['symbol'])
+        name = callee['symbol'].rpartition('.')[2]
+        lines = sorted(node.func.end_lineno for statement in definition.body for node in ast.walk(statement)
+                       if isinstance(node, ast.Call) and
+                       getattr(node.func, 'id', getattr(node.func, 'attr', None)) == name)
+        if not lines:
+            raise SourceUnavailable(f'Expected a direct call, got 0: {caller["path"]}::{caller["symbol"]} -> {callee["symbol"]}')
+        resolved.append(dict(edge, path=caller['path'], line=lines[0]))
+    return dict(diagram, calls=resolved)
 
 
 def physical_lines(content):
@@ -591,6 +624,8 @@ def resolve_route(root, row, version):
         verify_ref(root, diagram.get('path'))
         if 'source_ids' in diagram and (not strings(diagram['source_ids']) or not diagram['source_ids'] or any(ref not in ids for ref in diagram['source_ids'])):
             raise Invalid('Diagram source_ids must refer to located route sources')
+    diagrams = [resolve_diagram_calls(root, diagram, locations) if 'calls' in diagram else diagram
+                for diagram in row.get('diagrams', [])]
     requirement = row.get('diagram_requirement')
     if requirement is not None:
         if (not isinstance(requirement, dict) or
@@ -603,7 +638,8 @@ def resolve_route(root, row, version):
             for diagram in row['diagrams']:
                 verify_diagram_content(root, diagram['path'])
     depth = engineering_metrics(root, row, ids)
-    return dict(row, locations=locations, **({'engineering_metrics': depth} if depth is not None else {}))
+    return dict(row, locations=locations, **({'diagrams': diagrams} if 'diagrams' in row else {}),
+                **({'engineering_metrics': depth} if depth is not None else {}))
 
 
 def score(row):

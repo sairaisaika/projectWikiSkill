@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Optional `calls: [{from, to}]` on a declared diagram binds one drawn arrow to source: the body of the `from` symbol's definition must call the `to` symbol by name, and the built index records the call site line. A call that moves into a helper or disappears reports `unresolved_source` instead of passing silently. Static Python name match only; no import, alias or dynamic dispatch resolution, and Mermaid text is not parsed. Diagrams without `calls` are unchanged. See [the declaration](project-wiki/references/diagram-framework.md#optional-call-edge-on-a-declared-diagram). Not measured: whether readers open fewer files.
+
 - Add an optional saved capture summary to the offline observer. It keeps every declared owner and labels the CLI's recorded freshness for detached review.
 - Let the offline report include one explicitly selected review target from the capture's existing revision observations. Its label and resolved SHA travel with the HTML.
 
