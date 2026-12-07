@@ -172,15 +172,25 @@ of its own `source_ids`. Both must be Python `symbol` sources:
 "calls": [{"from": "handler", "to": "delay"}]
 ```
 
-An edge has exactly those two keys. `audit`, `check`, `build` and `find` then require
-a call to the `to` symbol's last name in the body of the `from` symbol's definition.
-Decorators and default arguments do not count. The built index adds `path` and `line`
-for the first such call, at the line that names the callee. Moving the code keeps the
-edge and updates the line after a rebuild. If the caller stops calling that name, for
-example because the call moved into a helper or was replaced, the route reports
-`unresolved_source` with both symbol names, the same class of result as a renamed
-symbol. Like any unresolved source, this makes the whole route not ready, so `find`
-and `build` refuse until the arrow is redrawn or redeclared after reviewing the change.
+An edge has exactly those two keys. The helper looks for a call to the `to` symbol's
+last name in the body of the `from` symbol's definition. Decorators and default
+arguments do not count. A found edge is recorded in the built index with
+`status: resolved` and the `path` and `line` of the first such call, at the line that
+names the callee. Moving the code keeps the edge and updates the line after a rebuild.
+
+If the caller stops calling that name, for example because the call moved into a
+helper or was replaced, the edge becomes `status: unresolved` with a detail naming
+both symbols. Declaring the edge is the opt-in, so there is no second flag:
+
+- `check` exits 1 and lists the edge under `diagram_calls.unresolved` until the arrow
+  is redrawn and its `calls` entry is updated or removed.
+- `audit` lists the same edge. The route stays valid.
+- `build` still writes the index and keeps the edge as unresolved, without a line.
+- `find` keeps answering for every route and shows the route's declared calls, with
+  an unresolved one marked as such.
+
+A renamed or deleted symbol is a different result. It remains an unresolved source
+that closes `find` for the Wiki, as before. A malformed declaration is invalid.
 
 This is a static name match on the located definitions. It does not follow imports,
 aliases, wrappers or dynamic dispatch, and it does not execute project code. It

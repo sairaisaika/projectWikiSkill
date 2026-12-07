@@ -78,7 +78,7 @@ sequenceDiagram
 | `next_action → retry_delay` | [recovery.py](../../src/recovery.py) · `retry_delay(attempt) is None` inside `next_action` | [recovery.py](../../src/recovery.py) · `retry_delay` | [test_engineering_contracts.py](../../tests/test_engineering_contracts.py) · `EngineeringContracts.test_timeout_then_retry_has_bounded_decision_and_backoff` |
 
 The highlighted arrow is declared on the route as `calls: handler → delay`. `check`
-reports an unresolved source when `next_action` no longer calls `retry_delay` directly.
+fails with an unresolved call when `next_action` no longer calls `retry_delay` directly.
 
 The caller, handler and policy are call boundaries, not network services. Retry-limit
 checking precedes permission to send. The diagram omits ignored events and invalid

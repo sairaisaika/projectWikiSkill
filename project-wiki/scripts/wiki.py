@@ -182,6 +182,8 @@ def resolve_diagram_calls(root, diagram, locations):
 
     Static AST of the located Python symbols only. No import, alias or dynamic
     dispatch resolution; a call that moves into another function is unresolved.
+    An unresolved edge is recorded on the diagram and reported by audit and check;
+    it does not invalidate the route.
     """
     calls = diagram['calls']
     symbols = {item['id']: item for item in locations
@@ -207,9 +209,11 @@ def resolve_diagram_calls(root, diagram, locations):
         lines = sorted(node.func.end_lineno for statement in definition.body for node in ast.walk(statement)
                        if isinstance(node, ast.Call) and
                        getattr(node.func, 'id', getattr(node.func, 'attr', None)) == name)
-        if not lines:
-            raise SourceUnavailable(f'Expected a direct call, got 0: {caller["path"]}::{caller["symbol"]} -> {callee["symbol"]}')
-        resolved.append(dict(edge, path=caller['path'], line=lines[0]))
+        if lines:
+            resolved.append(dict(edge, status='resolved', path=caller['path'], line=lines[0]))
+        else:
+            resolved.append(dict(edge, status='unresolved', detail='Expected a direct call, got 0: '
+                                 f'{caller["path"]}::{caller["symbol"]} -> {callee["symbol"]}'))
     return dict(diagram, calls=resolved)
 
 
@@ -675,6 +679,7 @@ def score(row):
 def audit(root, manifest):
     version = manifest['schema_version']
     reports = []
+    declared_calls, unresolved_calls = 0, []
     diagram_counts = {kind: 0 for kind in sorted(DIAGRAM_KINDS)}
     for row in manifest['routes']:
         try:
@@ -682,6 +687,11 @@ def audit(root, manifest):
             if version == 2:
                 for diagram in resolved.get('diagrams', []):
                     diagram_counts[diagram['kind']] += 1
+                    for edge in diagram.get('calls', []):
+                        declared_calls += 1
+                        if edge['status'] == 'unresolved':
+                            unresolved_calls.append({'route_id': row['id'], 'diagram': diagram['path'], 'from': edge['from'],
+                                                     'to': edge['to'], 'detail': edge['detail']})
             quality = score(resolved) if version == 2 else None
             reports.append({'id': row['id'], 'valid': True, 'score': quality,
                             'locations': len(resolved['locations']),
@@ -722,6 +732,7 @@ def audit(root, manifest):
             'structural_average': round(sum(totals) / len(totals), 2) if totals else None,
             'structural_minimum': min(totals) if totals else None, 'required_per_route': floor,
             'diagram_coverage': coverage,
+            **({'diagram_calls': {'declared': declared_calls, 'unresolved': unresolved_calls}} if declared_calls else {}),
             'task_maps': map_reports,
             'semantic_accuracy': 'not measured', 'independent_adoption': 'not measured'}
 
@@ -1435,7 +1446,10 @@ def find(root, manifest, question):
     except (ValueError, OSError, SyntaxError, TypeError) as error:
         return {'determinable': False, 'reason': 'unresolved_source', 'detail': str(error), 'route_id': hits[0]['id'], 'candidate_count': len(hits)}
     evidence = row.get('evidence', {})
-    return {'determinable': True, **review_fields, 'owner': {'route_id': row['id'], 'title': row['title'], 'kind': row.get('kind'),
+    symbols = {item['id']: item.get('symbol') for item in row['locations']}
+    calls = [{'diagram': diagram['path'], 'call': f'{symbols[edge["from"]]} -> {symbols[edge["to"]]}', **edge}
+             for diagram in row.get('diagrams', []) for edge in diagram.get('calls', [])]
+    return {'determinable': True, **review_fields, **({'diagram_calls': calls} if calls else {}), 'owner': {'route_id': row['id'], 'title': row['title'], 'kind': row.get('kind'),
                                             'implementation': evidence.get('implementation'), 'reviewed_at': row.get('reviewed_at')},
             'sections': row.get('docs', []),
             'evidence': {'locations': [{'path': item['path'], 'line': item['line'], 'role': item['role'], 'sha256': item['sha256'],
@@ -1479,6 +1493,9 @@ def find_text(result):
     lines += ['  section: ' + item for item in result['sections']]
     lines += [f'  evidence: {item["path"]}:{item["line"]} [{item["role"]}] sha256 {item["sha256"][:12]} — {item["reason"]}' for item in result['evidence']['locations']]
     lines += ['  rule: ' + rule for rule in result['evidence']['rules']]
+    lines += [f'  call: {edge["call"]} at {edge["path"]}:{edge["line"]}' if edge['status'] == 'resolved' else
+              f'  call UNRESOLVED: {edge["call"]} drawn in {edge["diagram"]}; {edge["detail"]}'
+              for edge in result.get('diagram_calls', [])]
     lines.append(f'  match: {match["score"]} vs runner-up {match["runner_up"] or "none"} {match["runner_up_score"] or ""} of {match["candidate_count"]} candidates')
     lines.extend(review_text(result.get('section_reviews', {})))
     lines.append('  boundary: ' + (result['boundary'] or 'not recorded'))
@@ -1826,8 +1843,13 @@ def main(argv=None):
             emit({'built': len(current['routes']), 'outputs': [machine.relative_to(root).as_posix(), human.relative_to(root).as_posix()]})
             return 0
         stale = is_stale(root, current)
-        ready = not stale and (reviews is None or reviews['ready'])
+        calls = report.get('diagram_calls')
+        if calls and calls['unresolved']:
+            calls = dict(calls, next='Review the change, then redraw the arrow and update or remove its calls entry '
+                                     'in docs/wiki/routes.json, and run build.')
+        ready = not stale and (reviews is None or reviews['ready']) and not (calls and calls['unresolved'])
         emit({'valid': True, 'snapshot_stale': stale, 'ready': ready,
+              **({'diagram_calls': calls} if calls else {}),
               **({'section_reviews': reviews} if reviews is not None else {}),
               **({'navigation_gate': navigation_view(STALE_INDEX_GATE if stale else None)}
                  if reviews and reviews['rules'] else {}),

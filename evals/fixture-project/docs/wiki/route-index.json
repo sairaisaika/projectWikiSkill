@@ -1065,6 +1065,7 @@
             {
               "from": "handler",
               "to": "delay",
+              "status": "resolved",
               "path": "src/recovery.py",
               "line": 26
             }
