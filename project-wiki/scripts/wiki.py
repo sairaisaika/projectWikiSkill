@@ -975,14 +975,72 @@ def index_paths(root):
     return local(root, 'docs/wiki/route-index.json'), local(root, 'docs/wiki/route-index.md')
 
 
-def is_stale(root, current):
+def index_staleness(root, current):
+    """Whether the committed index differs from the live projection, and the recorded index when readable."""
     machine, human = index_paths(root)
-    if not machine.is_file() or not human.is_file():
-        return True
+    if not machine.is_file():
+        return True, None
     try:
-        return read_json(machine) != current or human.read_text(encoding='utf-8-sig') != markdown_index(current)
+        recorded = read_json(machine)
     except (ValueError, OSError):
-        return True
+        return True, None
+    if recorded != current or not human.is_file():
+        return True, recorded
+    try:
+        return human.read_text(encoding='utf-8-sig') != markdown_index(current), recorded
+    except (ValueError, OSError):
+        return True, recorded
+
+
+def is_stale(root, current):
+    return index_staleness(root, current)[0]
+
+
+CARRIED_OVER_NOTE = ('A rebuilt index does not review a rule statement. These statements are unchanged while a '
+                     'source they cite changed since the recorded index; verify each against that source and its tests.')
+
+
+def carried_over_rules(recorded, current):
+    """Rules whose statement is unchanged while a bound source file changed since the recorded index.
+
+    Whole-file hashes from the two projections only: no Git, no stored state, and no claim
+    about meaning. An unreadable or differently shaped recorded index yields no rows.
+    """
+    try:
+        before = {row['id']: row for row in recorded['routes']}
+    except (TypeError, KeyError, AttributeError):
+        return []
+    rows = []
+    for row in current['routes']:
+        try:
+            old = before[row['id']]
+            old_hash = {item['id']: item['sha256'] for item in old['locations']}
+            old_rules = {rule['id']: rule['statement'] for rule in old.get('rules', [])}
+        except (TypeError, KeyError, AttributeError):
+            continue
+        live = {item['id']: item for item in row['locations']}
+        for rule in row.get('rules', []):
+            if old_rules.get(rule['id']) != rule['statement']:
+                continue
+            changed = sorted({live[ref]['path'] for ref in rule.get('source_ids', [])
+                              if ref in old_hash and old_hash[ref] != live[ref]['sha256']})
+            if changed:
+                rows.append({'route_id': row['id'], 'rule_id': rule['id'], 'changed_sources': changed,
+                             'review_opted_in': 'review' in rule})
+    return rows
+
+
+def carried_over_text(rows, prefix, limit=10, paths=2, width=240):
+    """Bounded display; `check` and `find --json` carry the full list."""
+    lines = []
+    for row in rows[:limit]:
+        shown = ', '.join(row['changed_sources'][:paths])
+        extra = len(row['changed_sources']) - paths
+        line = f'{prefix}{row["route_id"]} / {row["rule_id"]} (bound source changed: {shown}' + (f', +{extra} more' if extra > 0 else '') + ')'
+        lines.append(line if len(line) <= width else line[:width - 3] + '...')
+    if len(rows) > limit:
+        lines.append(f'{prefix}{len(rows) - limit} more rules; run check for the full list')
+    return lines
 
 
 def ratio(numerator, denominator):
@@ -1398,8 +1456,10 @@ def current_index(root, manifest, *, distinguish_source=False):
             return None, {'reason': 'unresolved_source', 'detail': 'Cannot verify source for: ' + ', '.join(unavailable) + '; see audit'}
         return None, invalid_wiki_gate(report)
     current = snapshot(root, manifest)
-    if is_stale(root, current):
-        return None, STALE_INDEX_GATE
+    stale, recorded = index_staleness(root, current)
+    if stale:
+        rules = carried_over_rules(recorded, current)
+        return None, {**STALE_INDEX_GATE, 'rules_to_review': rules} if rules else STALE_INDEX_GATE
     return current, None
 
 
@@ -1447,6 +1507,7 @@ def find(root, manifest, question):
         return {'determinable': False, 'reason': 'unresolved_source', 'detail': str(error), 'route_id': hits[0]['id'], 'candidate_count': len(hits)}
     evidence = row.get('evidence', {})
     symbols = {item['id']: item.get('symbol') for item in row['locations']}
+    cited = [rule for rule in row.get('rules', []) if rule.get('source_ids')]
     calls = [{'diagram': diagram['path'], 'call': f'{symbols[edge["from"]]} -> {symbols[edge["to"]]}', **edge}
              for diagram in row.get('diagrams', []) for edge in diagram.get('calls', [])]
     return {'determinable': True, **review_fields, **({'diagram_calls': calls} if calls else {}), 'owner': {'route_id': row['id'], 'title': row['title'], 'kind': row.get('kind'),
@@ -1459,7 +1520,9 @@ def find(root, manifest, question):
             'boundary': row.get('boundary'), 'unknowns': row.get('unknowns', []),
             'match': {'score': row['match_score'], 'runner_up': hits[1]['id'] if len(hits) > 1 else None,
                       'runner_up_score': hits[1]['match_score'] if len(hits) > 1 else None, 'candidate_count': len(hits)},
-            'authority': 'on-disk route index matches current sources; Git provenance and semantic accuracy not verified'}
+            'authority': 'on-disk route index matches current sources; Git provenance and semantic accuracy not verified',
+            **({'rule_reviews': {'declared': len(cited), 'opted_in': sum('review' in rule for rule in cited)}}
+               if cited else {})}
 
 
 def review_text(report):
@@ -1486,6 +1549,7 @@ def find_text(result):
         navigation = result.get('navigation_gate', {})
         if navigation.get('state') == 'closed':
             lines.append(f'  navigation: {navigation["reason"]}. {navigation["next"]}')
+        lines.extend(carried_over_text(result.get('rules_to_review', []), '  rule to review: '))
         lines.extend(review_text(result.get('section_reviews', {})))
         return '\n'.join(lines)
     owner, match = result['owner'], result['match']
@@ -1498,6 +1562,11 @@ def find_text(result):
               for edge in result.get('diagram_calls', [])]
     lines.append(f'  match: {match["score"]} vs runner-up {match["runner_up"] or "none"} {match["runner_up_score"] or ""} of {match["candidate_count"]} candidates')
     lines.extend(review_text(result.get('section_reviews', {})))
+    reviews = result.get('rule_reviews', {})
+    unrecorded = reviews.get('declared', 0) - reviews.get('opted_in', 0)
+    if unrecorded:
+        lines.append(f'  rule review: not recorded for {unrecorded} of {reviews["declared"]} rules; a rebuilt index does not '
+                     'review a rule statement. Verify against the cited source and tests.')
     lines.append('  boundary: ' + (result['boundary'] or 'not recorded'))
     if result['unknowns']:
         lines.append('  unknowns: ' + ' | '.join(result['unknowns']))
@@ -1836,13 +1905,16 @@ def main(argv=None):
             return 1
         current = snapshot(root, manifest)
         if args.command == 'build':
+            carried = carried_over_rules(index_staleness(root, current)[1], current)
             machine, human = index_paths(root)
             machine.parent.mkdir(parents=True, exist_ok=True)
             machine.write_text(json.dumps(current, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n')
             human.write_text(markdown_index(current), encoding='utf-8', newline='\n')
-            emit({'built': len(current['routes']), 'outputs': [machine.relative_to(root).as_posix(), human.relative_to(root).as_posix()]})
+            emit({'built': len(current['routes']), 'outputs': [machine.relative_to(root).as_posix(), human.relative_to(root).as_posix()],
+                  **({'rules_to_review': carried, 'rules_to_review_note': CARRIED_OVER_NOTE} if carried else {})})
             return 0
-        stale = is_stale(root, current)
+        stale, recorded = index_staleness(root, current)
+        carried = carried_over_rules(recorded, current) if stale else []
         calls = report.get('diagram_calls')
         if calls and calls['unresolved']:
             calls = dict(calls, next='Review the change, then redraw the arrow and update or remove its calls entry '
@@ -1855,6 +1927,7 @@ def main(argv=None):
                  if reviews and reviews['rules'] else {}),
               'route_count': len(current['routes']), 'structural_minimum': report['structural_minimum'],
               'diagram_coverage': report['diagram_coverage'],
+              **({'rules_to_review': carried, 'rules_to_review_note': CARRIED_OVER_NOTE} if carried else {}),
               'scope': 'structure and drift, not semantic truth or runtime acceptance'})
         return 0 if ready else 1
     except MissingManifest as error:
@@ -1896,6 +1969,7 @@ def context_lines(root, manifest, question, files):
     index, gate = current_index(root, manifest, distinguish_source=True)
     if gate:
         return gate['reason'], [f'CONTEXT UNAVAILABLE ({gate["reason"]}): {gate["detail"]}',
+                   *carried_over_text(gate.get('rules_to_review', []), 'RULE TO REVIEW: '),
                    'NEXT READ: project engineering entry and current source; review the Wiki index before using its routes.']
     routes = index['routes']
     if files:

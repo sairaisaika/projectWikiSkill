@@ -119,6 +119,41 @@ their docs/scope are checked and enter snapshots. Use `task` to list them and
 See [change navigation](change-navigation.md) for schema and scope evaluation.
 
 
+## Rule statements carried over a changed source
+
+`build` recomputes positions and hashes. It copies each rule `statement` unchanged, so
+a rebuilt index can present a rule whose cited code now behaves differently. Without
+any opt-in the helper makes that visible at three points:
+
+- While the index is stale, `find`, `context` and `check` list `rules_to_review`:
+  each rule whose statement is unchanged while a source file it cites through
+  `source_ids` differs from the recorded index.
+- `build` returns the same list once, for the rebuild that carries those statements
+  over, with a note that rebuilding is not a review.
+- A determinable `find` reports `rule_reviews` (`declared`, `opted_in`) and, when some
+  rule has no recorded review, one line saying so.
+
+The comparison uses the whole-file hashes of the recorded and live JSON index only. It
+reads no Git history and stores nothing, so the list is gone after the rebuild. Know
+its limits before relying on it:
+
+- It is coarse. A comment or a line move in a cited file lists every rule that cites
+  that file, and a change that keeps the file bytes is not seen.
+- Routes, rules and sources are matched by `id`. A renamed route, rule or source id,
+  or a rule pointed at a newly added source id, is treated as a reviewed edit and is
+  not listed. A rule revised together with its source is not listed either.
+- Only `source_ids` are compared. A change to a rule's `tests` files alone lists nothing.
+- The same bytes at a new path are not a change.
+- A missing or unparseable JSON index gives the plain stale refusal. An unreadable
+  route inside it is skipped without hiding the others.
+- `find` text and `context` show at most ten rules and two paths per rule on bounded
+  lines. `check`, `build` and `find --json` carry the full list.
+- `rule_reviews` counts rules that cite a source. A proposed rule with no source is
+  not counted.
+
+This is a prompt to compare the statement with the source and its tests, not a review
+state. The retained state is the opt-in below.
+
 ## Opt-in section evidence review
 
 Use this only when a stable rule needs a retained evidence-review baseline. A fresh
