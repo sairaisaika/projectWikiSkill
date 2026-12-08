@@ -1739,31 +1739,50 @@ BASE_COMPARISON_NEXT = ('Compare each listed statement or diagram with the chang
 
 
 def cited_digest(root, item):
-    """What one located source cites: a Python symbol's own text, or a needle's own line."""
+    """What one located source cites, as (digest, how it was compared, selector).
+
+    A Python symbol is its own text. A needle in a Python file is its own line. A needle
+    elsewhere is the whole file, the same conservative boundary the review receipts use.
+    Line endings and a line's surrounding whitespace are not part of the comparison.
+    """
     content = local(root, item['path']).read_text(encoding='utf-8-sig')
     if text(item.get('symbol')):
         return review_content(content, 'symbol', item['symbol'])['sha256'], 'symbol', item['symbol']
-    return review_digest(physical_lines(content)[item['line'] - 1].strip()), 'line', item['needle']
+    lines = physical_lines(content)
+    if str(item['path']).endswith('.py'):
+        return review_digest(lines[item['line'] - 1].strip()), 'line', item['needle']
+    return review_digest('\n'.join(lines)), 'file', item['needle']
 
 
 def cited_section_digest(root, reference):
+    """The Wiki section that holds a diagram, or the whole target when it has no heading section."""
     name, _, fragment = reference.partition('#')
-    content = local(root, name).read_text(encoding='utf-8-sig')
+    try:
+        raw = local(root, name).read_bytes()
+    except (ValueError, OSError):
+        return None
+    try:
+        content = raw.decode('utf-8-sig')
+    except UnicodeDecodeError:
+        return hashlib.sha256(raw).hexdigest()
     if fragment:
         try:
             return review_content(content, 'section', fragment)['sha256']
         except Invalid:
             pass
-    return review_digest(content)
+    return review_digest('\n'.join(physical_lines(content)))
+
+
+BASE_READ_ERRORS = (ValueError, OSError, SyntaxError, TypeError, AttributeError, KeyError, IndexError, RecursionError)
 
 
 def base_comparison(root, manifest, base_root):
     """Rules and diagrams left unchanged while a source they cite changed since the base tree.
 
-    The caller supplies a checkout of the base revision. Both trees are resolved live and
-    compared per cited source: symbol text for Python symbols, the needle's line otherwise.
-    Nothing is stored and the base tree is only read. A rule is acknowledged by a revised
-    statement or a current review receipt; a diagram by an edited section.
+    The caller supplies a checkout of the base revision. The head tree is already audited;
+    the base tree is read source by source, so an unrelated defect there does not hide a
+    change. Nothing is stored and the base tree is only read. A rule is acknowledged by a
+    revised statement or a current review receipt; a diagram by an edited section.
     """
     result = {'status': 'compared', 'compared': {'rules': 0, 'diagrams': 0},
               'rules_to_review': [], 'diagrams_to_review': [], 'skipped_routes': []}
@@ -1773,40 +1792,67 @@ def base_comparison(root, manifest, base_root):
         base = load(base_root)
     except MissingManifest:
         return dict(result, status='no_base_wiki')
-    except (ValueError, OSError) as error:
-        return dict(result, status='base_wiki_invalid', detail=str(error))
+    except BASE_READ_ERRORS as error:
+        return dict(result, status='base_wiki_invalid', detail=(str(error).splitlines() or ['unreadable manifest'])[0][:400])
     before = {row['id']: row for row in base['routes']}
+
+    def words(value):
+        return ' '.join(value.split())
+
     for row in manifest['routes']:
         if row['id'] not in before:
             continue
+        new = resolve_route(root, row, manifest['schema_version'])
+        live = {item['id']: (item, cited_digest(root, item)) for item in new['locations']}
         try:
-            old = resolve_route(base_root, before[row['id']], base['schema_version'])
-            new = resolve_route(root, row, manifest['schema_version'])
-            old_digest = {item['id']: cited_digest(base_root, item)[0] for item in old['locations']}
-            live = {item['id']: (item, cited_digest(root, item)) for item in new['locations']}
-            old_rules = {rule['id']: rule['statement'] for rule in old.get('rules', [])}
-            old_diagrams = {diagram['path'] for diagram in old.get('diagrams', [])}
-        except (ValueError, OSError, SyntaxError, TypeError, AttributeError, KeyError, IndexError) as error:
-            result['skipped_routes'].append({'route_id': row['id'], 'reason': str(error)})
+            old_row = before[row['id']]
+            old_sources = {entry['id']: entry for entry in old_row.get('sources', [])}
+            old_rules = {rule['id']: (rule['statement'], list(rule.get('source_ids', []))) for rule in old_row.get('rules', [])}
+            old_diagrams = {diagram['path']: list(diagram.get('source_ids', [])) for diagram in old_row.get('diagrams', [])}
+            if (len(old_sources) != len(old_row.get('sources', [])) or len(old_rules) != len(old_row.get('rules', []))
+                    or not all(text(ref) for refs in [*(refs for _, refs in old_rules.values()), *old_diagrams.values()] for ref in refs)):
+                raise Invalid('Base route has duplicate or malformed source, rule or diagram records')
+        except BASE_READ_ERRORS as error:
+            result['skipped_routes'].append({'route_id': row['id'], 'reason': (str(error).splitlines() or ['malformed base route'])[0][:400]})
             continue
+        old_digest = {}
+        for source_id, entry in old_sources.items():
+            try:
+                old_digest[source_id] = cited_digest(base_root, resolve_source(base_root, entry))[0]
+            except BASE_READ_ERRORS:
+                old_digest[source_id] = None
 
-        def changed(refs):
-            return [{'source_id': ref, 'path': live[ref][0]['path'], 'selector': live[ref][1][2], 'compared': live[ref][1][1]}
-                    for ref in refs if ref in old_digest and ref in live and old_digest[ref] != live[ref][1][0]]
+        def changed(head_refs, base_refs):
+            hits = []
+            for ref in dict.fromkeys([*head_refs, *base_refs]):
+                if ref not in old_sources:
+                    continue
+                if ref not in live:
+                    entry = old_sources[ref]
+                    hits.append({'source_id': ref, 'path': entry.get('path'),
+                                 'selector': entry.get('symbol') or entry.get('needle'), 'compared': 'removed'})
+                    continue
+                item, (digest, compared, selector) = live[ref]
+                if old_digest[ref] != digest:
+                    hits.append({'source_id': ref, 'path': item['path'], 'selector': selector,
+                                 'compared': compared if old_digest[ref] is not None else 'unresolved_in_base'})
+            return hits
 
         for rule in new.get('rules', []):
             if rule['id'] not in old_rules:
                 continue
             result['compared']['rules'] += 1
-            hits = changed(rule.get('source_ids', [])) if old_rules[rule['id']] == rule['statement'] else []
+            statement, base_refs = old_rules[rule['id']]
+            hits = changed(rule.get('source_ids', []), base_refs) if words(statement) == words(rule['statement']) else []
             if hits and not ('review' in rule and rule_review(root, row, rule)['status'] == 'reviewed'):
                 result['rules_to_review'].append({'route_id': row['id'], 'rule_id': rule['id'], 'changed': hits})
         for diagram in new.get('diagrams', []):
             if diagram['path'] not in old_diagrams:
                 continue
             result['compared']['diagrams'] += 1
-            hits = changed(diagram.get('source_ids', []))
-            if hits and cited_section_digest(base_root, diagram['path']) == cited_section_digest(root, diagram['path']):
+            hits = changed(diagram.get('source_ids', []), old_diagrams[diagram['path']])
+            section = cited_section_digest(base_root, diagram['path'])
+            if hits and section is not None and section == cited_section_digest(root, diagram['path']):
                 result['diagrams_to_review'].append({'route_id': row['id'], 'diagram': diagram['path'], 'changed': hits})
     return result
 

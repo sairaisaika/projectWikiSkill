@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import unittest.mock
 
 REPO = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('wiki_base_comparison', REPO / 'project-wiki/scripts/wiki.py')
@@ -130,16 +131,117 @@ class BaselineCheckTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual((baseline['rules_to_review'], baseline['diagrams_to_review']), ([], []))
 
-    def test_a_base_route_that_does_not_resolve_is_skipped_and_named(self):
+    def test_a_cited_source_that_does_not_resolve_in_the_base_is_listed_not_skipped(self):
         self.edit('src/recovery.py', 'def retry_delay', 'def retry_backoff', root=self.base)
-        self.exhaust_at_five()
-        self.edit('src/service.py', "return {'ok': True, 'data': rows}", "return {'ok': True, 'data': list(rows)}")
-        code, baseline = self.compare()
+        code, base = self.compare()
         self.assertEqual(code, 1)
-        self.assertEqual([row['route_id'] for row in baseline['skipped_routes']], ['recovery'])
-        self.assertIn('retry_delay', baseline['skipped_routes'][0]['reason'])
-        self.assertEqual([(row['route_id'], row['rule_id']) for row in baseline['rules_to_review']],
-                         [('public-api', 'failure-not-empty')])
+        self.assertEqual(base['skipped_routes'], [])
+        self.assertEqual(base['rules_to_review'], [dict(RETRY_RULE, changed=[dict(DELAY, compared='unresolved_in_base')])])
+
+    def test_an_unrelated_defect_in_the_base_route_does_not_hide_a_changed_symbol(self):
+        self.edit('docs/wiki/routes.json', '"docs/wiki/engineering-contracts.md#recovery"',
+                  '"docs/wiki/engineering-contracts.md#no-such-anchor"', root=self.base)
+        self.exhaust_at_five()
+        code, base = self.compare()
+        self.assertEqual(code, 1)
+        self.assertEqual((base['skipped_routes'], base['rules_to_review']), ([], [RETRY_RULE]))
+
+    def test_a_malformed_base_route_is_skipped_and_named(self):
+        manifest = json.loads((self.base / 'docs/wiki/routes.json').read_text(encoding='utf-8'))
+        next(row for row in manifest['routes'] if row['id'] == 'recovery')['rules'] = 'not a list'
+        (self.base / 'docs/wiki/routes.json').write_text(json.dumps(manifest), encoding='utf-8')
+        self.exhaust_at_five()
+        base = self.compare()[1]
+        self.assertEqual([row['route_id'] for row in base['skipped_routes']], ['recovery'])
+        self.assertEqual(base['rules_to_review'], [])
+
+    def head_manifest(self):
+        return json.loads((self.head / 'docs/wiki/routes.json').read_text(encoding='utf-8'))
+
+    def save_head(self, manifest):
+        (self.head / 'docs/wiki/routes.json').write_text(json.dumps(manifest), encoding='utf-8')
+
+    def test_dropping_the_changed_source_from_a_rule_does_not_hide_it(self):
+        self.exhaust_at_five()
+        manifest = self.head_manifest()
+        rule = next(row for row in manifest['routes'] if row['id'] == 'recovery')['rules'][0]
+        rule['source_ids'] = ['handler', 'limit']
+        self.save_head(manifest)
+        code, base = self.compare()
+        self.assertEqual(code, 1)
+        self.assertEqual(base['rules_to_review'], [RETRY_RULE])
+
+    def test_a_cited_source_removed_from_the_route_is_listed_as_removed(self):
+        manifest = self.head_manifest()
+        route = next(row for row in manifest['routes'] if row['id'] == 'recovery')
+        route['sources'] = [item for item in route['sources'] if item['id'] != 'limit']
+        route['rules'][0]['source_ids'] = ['handler', 'delay']
+        route.pop('engineering', None)
+        self.save_head(manifest)
+        self.assertEqual(self.call('build')[0], 0, 'fixture route should stay valid without the limit source')
+        code, base = self.compare()
+        self.assertEqual(code, 1)
+        self.assertEqual(base['rules_to_review'], [dict(RETRY_RULE, changed=[
+            {'source_id': 'limit', 'path': 'src/recovery.py', 'selector': 'MAX_RETRIES = 2', 'compared': 'removed'}])])
+
+    def test_a_needle_outside_python_is_compared_by_the_whole_file(self):
+        self.edit('src/provider.ts', 'export interface ExternalSource', '// reviewed\nexport interface ExternalSource')
+        code, base = self.compare()
+        self.assertEqual(code, 1)
+        compared = {item['compared'] for row in base['rules_to_review'] for item in row['changed']}
+        self.assertEqual(compared, {'file'})
+        self.assertIn(('project-views', 'libraries-not-services'), [(row['route_id'], row['rule_id']) for row in base['rules_to_review']])
+
+    def test_line_endings_alone_are_not_a_change(self):
+        for path in self.base.rglob('*'):
+            if path.is_file() and path.suffix in ('.py', '.md', '.ts', '.json'):
+                path.write_bytes(path.read_bytes().replace(b'\r\n', b'\n').replace(b'\n', b'\r\n'))
+        code, base = self.compare()
+        self.assertEqual(code, 0)
+        self.assertEqual((base['rules_to_review'], base['diagrams_to_review'], base['skipped_routes']), ([], [], []))
+
+    def test_a_statement_changed_only_in_whitespace_does_not_acknowledge(self):
+        self.exhaust_at_five()
+        self.edit('docs/wiki/routes.json', 'At attempt 2, a backoff retry becomes failed/exhausted',
+                  'At attempt 2,  a backoff  retry becomes failed/exhausted')
+        self.assertEqual(self.compare()[1]['rules_to_review'], [RETRY_RULE])
+
+    def add_binary_diagram(self):
+        for root in (self.base, self.head):
+            (root / 'docs/wiki/recovery.png').write_bytes(b'\x89PNG\r\n\x1a\n' + b'\xff' * 16)
+            manifest = json.loads((root / 'docs/wiki/routes.json').read_text(encoding='utf-8'))
+            next(row for row in manifest['routes'] if row['id'] == 'recovery')['diagrams'].append(
+                {'path': 'docs/wiki/recovery.png', 'kind': 'sequence', 'question': 'Same decision as an image?',
+                 'scope': 'Synthetic binary diagram.', 'source_ids': ['delay']})
+            (root / 'docs/wiki/routes.json').write_text(json.dumps(manifest), encoding='utf-8')
+            self.assertEqual(self.call('build', root=root)[0], 0)
+
+    def test_a_binary_diagram_target_is_compared_by_its_bytes(self):
+        self.add_binary_diagram()
+        self.exhaust_at_five()
+        code, base = self.compare()
+        self.assertEqual(code, 1)
+        self.assertIn('docs/wiki/recovery.png', self.diagrams(base))
+        (self.head / 'docs/wiki/recovery.png').write_bytes(b'\x89PNG\r\n\x1a\n' + b'\xfe' * 16)
+        self.assertNotIn('docs/wiki/recovery.png', self.diagrams(self.compare()[1]))
+
+    def test_an_unreadable_base_manifest_is_reported_and_does_not_fail(self):
+        for content in ['{not json', '[' * 200000]:
+            with self.subTest(size=len(content)):
+                (self.base / 'docs/wiki/routes.json').write_text(content, encoding='utf-8')
+                self.exhaust_at_five() if 'attempt >= 5' not in (self.head / 'src/recovery.py').read_text(encoding='utf-8') else None
+                code, base = self.compare()
+                self.assertEqual(code, 0)
+                self.assertEqual(base['status'], 'base_wiki_invalid')
+                self.assertIn('detail', base)
+
+    def test_no_git_runs_for_rules_that_did_not_opt_in(self):
+        self.exhaust_at_five()
+        self.assertEqual(self.call('build')[0], 0)
+        with unittest.mock.patch.object(wiki.subprocess, 'run', side_effect=AssertionError('Git must not run')):
+            code, report = self.call('check', '--base-root', str(self.base))
+        self.assertEqual(code, 1)
+        self.assertEqual(report['base_comparison']['rules_to_review'], [RETRY_RULE])
 
     def test_a_base_tree_without_a_wiki_has_nothing_to_compare(self):
         (self.base / 'docs/wiki/routes.json').unlink()

@@ -37,8 +37,16 @@ jobs:
           import json
           import sys
 
-          report = json.load(open(sys.argv[1], encoding="utf-8")).get("base_comparison", {})
           print("### Wiki statements to review against the base revision")
+          try:
+              result = json.load(open(sys.argv[1], encoding="utf-8"))
+          except (OSError, ValueError) as error:
+              print(f"The comparison produced no readable result: {error}")
+              raise SystemExit(0)
+          report = result.get("base_comparison")
+          if report is None:
+              print("The comparison did not run. `check` reported: " + str(result.get("error") or "the Wiki is not ready"))
+              raise SystemExit(0)
           print(f"Status `{report.get('status')}`; compared {report.get('compared')}.")
           for row in report.get("rules_to_review", []):
               print(f"- rule `{row['route_id']} / {row['rule_id']}`: " + ", ".join(f"`{item['selector']}`" for item in row["changed"]))

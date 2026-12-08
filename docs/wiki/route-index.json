@@ -263,8 +263,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "argparse subcommands query|task|list|audit|build|check|evaluate|find|status|eval|context and exit codes; opt-in review receipts",
           "symbol": "main",
-          "line": 2196,
-          "sha256": "592e17f21abb6f2002835d3275da5dd7432eb0a5d3c79a6874ddeec7e2e5fa27"
+          "line": 2242,
+          "sha256": "71848cb3fc46aa7956eb78580d40f12d805927b3bedb79bfa0a0842a75771c51"
         },
         {
           "id": "route",
@@ -273,7 +273,7 @@
           "reason": "Validates one schema 1/2 route record, its sources, docs, rules and evidence",
           "symbol": "resolve_route",
           "line": 763,
-          "sha256": "592e17f21abb6f2002835d3275da5dd7432eb0a5d3c79a6874ddeec7e2e5fa27"
+          "sha256": "71848cb3fc46aa7956eb78580d40f12d805927b3bedb79bfa0a0842a75771c51"
         },
         {
           "id": "locate",
@@ -282,7 +282,7 @@
           "reason": "Exactly one Python symbol or needle match per source; no first-match fallback",
           "symbol": "resolve_source",
           "line": 263,
-          "sha256": "592e17f21abb6f2002835d3275da5dd7432eb0a5d3c79a6874ddeec7e2e5fa27"
+          "sha256": "71848cb3fc46aa7956eb78580d40f12d805927b3bedb79bfa0a0842a75771c51"
         },
         {
           "id": "audit",
@@ -291,7 +291,7 @@
           "reason": "Per-route structural score against min_structural_score; readiness",
           "symbol": "audit",
           "line": 903,
-          "sha256": "592e17f21abb6f2002835d3275da5dd7432eb0a5d3c79a6874ddeec7e2e5fa27"
+          "sha256": "71848cb3fc46aa7956eb78580d40f12d805927b3bedb79bfa0a0842a75771c51"
         },
         {
           "id": "rank",
@@ -300,7 +300,7 @@
           "reason": "Alias/title/id matching that orders query hits",
           "symbol": "rank",
           "line": 1198,
-          "sha256": "592e17f21abb6f2002835d3275da5dd7432eb0a5d3c79a6874ddeec7e2e5fa27"
+          "sha256": "71848cb3fc46aa7956eb78580d40f12d805927b3bedb79bfa0a0842a75771c51"
         },
         {
           "id": "ci",
@@ -309,7 +309,7 @@
           "reason": "CI runs check/evaluate on the fixture and check on this repo",
           "needle": "wiki.py check --root evals/fixture-project",
           "line": 21,
-          "sha256": "70c01211fbaec82df9276303918f291772bea117c7014de6992af0d84f075d83"
+          "sha256": "8099e895ee74418904adc5f0ea0f83d6e89057d395063ec732a5ab07cf7934d5"
         },
         {
           "id": "diagram-review",
@@ -318,7 +318,7 @@
           "symbol": "diagram_review",
           "reason": "Bounded changed-file candidates through existing diagram source IDs",
           "line": 1024,
-          "sha256": "592e17f21abb6f2002835d3275da5dd7432eb0a5d3c79a6874ddeec7e2e5fa27"
+          "sha256": "71848cb3fc46aa7956eb78580d40f12d805927b3bedb79bfa0a0842a75771c51"
         },
         {
           "id": "section-review",
@@ -326,8 +326,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "section_reviews",
           "reason": "Existing rule evidence drift and retained explicit Git review baseline",
-          "line": 1814,
-          "sha256": "592e17f21abb6f2002835d3275da5dd7432eb0a5d3c79a6874ddeec7e2e5fa27"
+          "line": 1860,
+          "sha256": "71848cb3fc46aa7956eb78580d40f12d805927b3bedb79bfa0a0842a75771c51"
         },
         {
           "id": "record-review",
@@ -335,8 +335,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "record_review",
           "reason": "Explicit committed evidence review receipt; never an automatic rebuild acknowledgement",
-          "line": 1824,
-          "sha256": "592e17f21abb6f2002835d3275da5dd7432eb0a5d3c79a6874ddeec7e2e5fa27"
+          "line": 1870,
+          "sha256": "71848cb3fc46aa7956eb78580d40f12d805927b3bedb79bfa0a0842a75771c51"
         },
         {
           "id": "context",
@@ -344,8 +344,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "context_lines",
           "reason": "Fresh project context with file co-owners, task tie refusal, rule sources and next pages",
-          "line": 2503,
-          "sha256": "592e17f21abb6f2002835d3275da5dd7432eb0a5d3c79a6874ddeec7e2e5fa27"
+          "line": 2549,
+          "sha256": "71848cb3fc46aa7956eb78580d40f12d805927b3bedb79bfa0a0842a75771c51"
         },
         {
           "id": "observer",
@@ -2417,8 +2417,8 @@
           "path": ".github/workflows/check.yml",
           "reason": "Supplies the candidate job's release receipt digest to the default-disabled publisher",
           "needle": "PWS_CI_RECEIPT_SHA256:",
-          "line": 117,
-          "sha256": "70c01211fbaec82df9276303918f291772bea117c7014de6992af0d84f075d83"
+          "line": 125,
+          "sha256": "8099e895ee74418904adc5f0ea0f83d6e89057d395063ec732a5ab07cf7934d5"
         },
         {
           "id": "promotion",
