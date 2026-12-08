@@ -190,14 +190,64 @@ def task_outline(root, manifest, task_id):
                 evidence_boundary='Declared task scope, not inferred full-project completeness; source locations/semantics require query and review')
 
 
-def py_symbols(node, prefix=''):
+def py_symbol_nodes(node, prefix=''):
     for child in ast.iter_child_nodes(node):
         if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             qualified = prefix + child.name
-            yield qualified, child.lineno
-            yield from py_symbols(child, qualified + '.')
+            yield qualified, child
+            yield from py_symbol_nodes(child, qualified + '.')
         else:
-            yield from py_symbols(child, prefix)
+            yield from py_symbol_nodes(child, prefix)
+
+
+def py_symbols(node, prefix=''):
+    return ((name, child.lineno) for name, child in py_symbol_nodes(node, prefix))
+
+
+def resolve_diagram_calls(root, diagram, locations):
+    """Declared diagram arrows: the `from` symbol's body calls the `to` symbol by name.
+
+    Static AST of the located Python symbols only. No import, alias or dynamic
+    dispatch resolution; a call that moves into another function is unresolved.
+    An unresolved edge is recorded on the diagram and reported by audit and check;
+    it does not invalidate the route.
+    """
+    calls = diagram['calls']
+    symbols = {item['id']: item for item in locations
+               if item['id'] in diagram.get('source_ids', []) and text(item.get('symbol'))}
+    if not isinstance(calls, list) or not calls or any(
+            not isinstance(edge, dict) or set(edge) != {'from', 'to'} or
+            not text(edge['from']) or not text(edge['to']) or edge['from'] == edge['to'] or
+            edge['from'] not in symbols or edge['to'] not in symbols for edge in calls):
+        raise Invalid('Diagram calls need only distinct from/to IDs among that diagram\'s source_ids with Python symbols')
+    resolved = []
+    for edge in calls:
+        caller, callee = symbols[edge['from']], symbols[edge['to']]
+        defined = {(path, symbol): node for path in sorted({caller['path'], callee['path']})
+                   for symbol, node in py_symbol_nodes(ast.parse(local(root, path).read_text(encoding='utf-8-sig')))}
+        definition = defined.get((caller['path'], caller['symbol']))
+        if definition is None:
+            raise SourceUnavailable(f'Expected one source match, got 0: {caller["path"]}::{caller["symbol"]}')
+        name = callee['symbol'].rpartition('.')[2]
+        same_name = [f'{path}::{symbol}' for path, symbol in defined
+                     if symbol.rpartition('.')[2] == name and (path, symbol) != (callee['path'], callee['symbol'])]
+        if same_name:
+            raise Invalid(f'Diagram call edge is ambiguous by name: {callee["symbol"]} is also ' + ', '.join(same_name))
+        lines = sorted(node.func.end_lineno for statement in definition.body for node in ast.walk(statement)
+                       if isinstance(node, ast.Call) and
+                       getattr(node.func, 'id', getattr(node.func, 'attr', None)) == name)
+        if lines:
+            resolved.append(dict(edge, status='resolved', path=caller['path'], line=lines[0]))
+        else:
+            resolved.append(dict(edge, status='unresolved', detail='Expected a direct call, got 0: '
+                                 f'{caller["path"]}::{caller["symbol"]} -> {callee["symbol"]}'))
+    return dict(diagram, calls=resolved)
+
+
+def physical_lines(content):
+    """Keep Unicode separators as content; source positions use physical lines."""
+    normalized = content.replace('\r\n', '\n').replace('\r', '\n')
+    return normalized.removesuffix('\n').split('\n') if normalized else []
 
 
 def read_source(path, name):
@@ -237,7 +287,7 @@ def resolve_source(root, entry, *, qualify_symbol=False, source_cache=None):
     else:
         needle = entry['needle']
         if 'lines' not in source:
-            source['lines'] = source['content'].splitlines()
+            source['lines'] = physical_lines(source['content'])
         matches = [(needle, n) for n, line in enumerate(source['lines'], 1) if needle in line]
     if len(matches) != 1:
         detail = f'Expected one source match, got {len(matches)}: {entry["path"]}::{symbol or entry.get("needle")}'
@@ -301,6 +351,9 @@ def locate_batch(root, requests, permalink_for=None):
             'scope': 'current file locations, shared by resolved path within this call'}
 
 
+HEADING_ALIAS = re.compile(r'''\s*<a\s+id=(?P<quote>["'])(?P<name>[^"']+)(?P=quote)\s*>\s*</a>\s*''', re.I)
+
+
 def markdown_scan(content, *, on_prose=None):
     result = set()
     anchor_text = []
@@ -308,7 +361,7 @@ def markdown_scan(content, *, on_prose=None):
     fence = None
     headings, diagrams, pending_aliases = [], [], []
     opening_line, mermaid = 0, False
-    lines = content.splitlines()
+    lines = physical_lines(content)
     for index, line in enumerate(lines):
         opening = re.match(r'^\s{0,3}(`{3,}|~{3,})', line)
         if opening:
@@ -332,9 +385,9 @@ def markdown_scan(content, *, on_prose=None):
         if on_prose is not None:
             on_prose(index, line)
         anchor_text.append(line)
-        alias = re.fullmatch(r'''\s*<a\s+id=["']([^"']+)["']\s*>\s*</a>\s*''', line, re.I)
+        alias = HEADING_ALIAS.fullmatch(line)
         if alias:
-            pending_aliases.append(alias.group(1))
+            pending_aliases.append(alias.group('name'))
             continue
         heading = re.match(r'^#{1,6}\s+(.+?)(?:\s+#+)?\s*$', line)
         if heading:
@@ -381,7 +434,7 @@ def verify_diagram_content(root, reference):
         raise Invalid('Required diagram page exceeds 1 MiB presence-check budget')
     content = raw.decode('utf-8-sig')
     _, headings, diagrams = markdown_scan(content)
-    start, end = -1, len(content.splitlines())
+    start, end = -1, len(physical_lines(content))
     if fragment:
         bounds = diagram_section_bounds(headings, fragment, end)
         if bounds is None:
@@ -806,6 +859,8 @@ def resolve_route(root, row, version):
         verify_ref(root, diagram.get('path'))
         if 'source_ids' in diagram and (not strings(diagram['source_ids']) or not diagram['source_ids'] or any(ref not in ids for ref in diagram['source_ids'])):
             raise Invalid('Diagram source_ids must refer to located route sources')
+    diagrams = [resolve_diagram_calls(root, diagram, locations) if 'calls' in diagram else diagram
+                for diagram in row.get('diagrams', [])]
     requirement = row.get('diagram_requirement')
     if requirement is not None:
         if (not isinstance(requirement, dict) or
@@ -818,7 +873,8 @@ def resolve_route(root, row, version):
             for diagram in row['diagrams']:
                 verify_diagram_content(root, diagram['path'])
     depth = engineering_metrics(root, row, ids)
-    return dict(row, locations=locations, **({'engineering_metrics': depth} if depth is not None else {}))
+    return dict(row, locations=locations, **({'diagrams': diagrams} if 'diagrams' in row else {}),
+                **({'engineering_metrics': depth} if depth is not None else {}))
 
 
 def score(row):
@@ -847,6 +903,7 @@ def score(row):
 def audit(root, manifest):
     version = manifest['schema_version']
     reports = []
+    declared_calls, unresolved_calls = 0, []
     diagram_counts = {kind: 0 for kind in sorted(DIAGRAM_KINDS)}
     for row in manifest['routes']:
         try:
@@ -854,6 +911,11 @@ def audit(root, manifest):
             if version == 2:
                 for diagram in resolved.get('diagrams', []):
                     diagram_counts[diagram['kind']] += 1
+                    for edge in diagram.get('calls', []):
+                        declared_calls += 1
+                        if edge['status'] == 'unresolved':
+                            unresolved_calls.append({'route_id': row['id'], 'diagram': diagram['path'], 'from': edge['from'],
+                                                     'to': edge['to'], 'detail': edge['detail']})
             quality = score(resolved) if version == 2 else None
             reports.append({'id': row['id'], 'valid': True, 'score': quality,
                             'locations': len(resolved['locations']),
@@ -894,6 +956,7 @@ def audit(root, manifest):
             'structural_average': round(sum(totals) / len(totals), 2) if totals else None,
             'structural_minimum': min(totals) if totals else None, 'required_per_route': floor,
             'diagram_coverage': coverage,
+            **({'diagram_calls': {'declared': declared_calls, 'unresolved': unresolved_calls}} if declared_calls else {}),
             'task_maps': map_reports,
             'semantic_accuracy': 'not measured', 'independent_adoption': 'not measured'}
 
@@ -1092,7 +1155,7 @@ def scan_native_diagrams(root, declared, changed=()):
             skipped += 1
             continue
         content = raw.decode('utf-8-sig', errors='replace')
-        lines = content.splitlines()
+        lines = physical_lines(content)
         _, headings, diagrams = markdown_scan(content)
         relative = page.relative_to(root).as_posix()
         refs = sections.get(relative, ())
@@ -1375,16 +1438,20 @@ def review_digest(value):
 
 def review_content(content, kind, selector):
     """Hash bounded authored sections/symbols; positions are locators, not identity."""
-    lines = content.splitlines()
+    lines = physical_lines(content)
     if kind == 'section':
         _, headings, _ = markdown_scan(content)
         matches = [(line, level) for name, line, level in headings if name == selector]
         if len(matches) != 1:
             raise Invalid('Review section must resolve to exactly one ATX heading or attached anchor')
         start, level = matches[0]
-        end = min((line for _, line, depth in headings if line > start and depth <= level), default=len(lines))
-        # An alias immediately before the next heading belongs to that next section.
-        while end > start and (not lines[end - 1].strip() or re.fullmatch(r'''\s*<a\s+id=["'][^"']+["']\s*>\s*</a>\s*''', lines[end - 1], re.I)):
+        next_heading = min((line for _, line, depth in headings if line > start and depth <= level), default=None)
+        end = next_heading if next_heading is not None else len(lines)
+        # Trailing aliases belong to the next heading only when it exists.
+        while end > start:
+            trailing = lines[end - 1]
+            if trailing.strip() and (next_heading is None or not HEADING_ALIAS.fullmatch(trailing)):
+                break
             end -= 1
         selected = '\n'.join(lines[start:end])
     elif kind == 'symbol':
@@ -1703,7 +1770,7 @@ def find(root, manifest, question):
         reviews = section_reviews(root, manifest, hits[0]['id'])
         if reviews['rules']:
             review_fields = {'section_reviews': reviews, 'navigation_gate': navigation_view(gate)}
-        if not reviews['ready']:
+        if gate is None and not reviews['ready']:
             return {'determinable': False, 'reason': 'needs_review', 'detail': 'Bound rule evidence needs explicit review; build cannot clear this state',
                     'route_id': hits[0]['id'], **review_fields}
     if gate:
@@ -1719,7 +1786,10 @@ def find(root, manifest, question):
     except (ValueError, OSError, SyntaxError, TypeError) as error:
         return {'determinable': False, 'reason': 'unresolved_source', 'detail': str(error), 'route_id': hits[0]['id'], 'candidate_count': len(hits)}
     evidence = row.get('evidence', {})
-    return {'determinable': True, **review_fields, 'owner': {'route_id': row['id'], 'title': row['title'], 'kind': row.get('kind'),
+    symbols = {item['id']: item.get('symbol') for item in row['locations']}
+    calls = [{'diagram': diagram['path'], 'call': f'{symbols[edge["from"]]} -> {symbols[edge["to"]]}', **edge}
+             for diagram in row.get('diagrams', []) for edge in diagram.get('calls', [])]
+    return {'determinable': True, **review_fields, **({'diagram_calls': calls} if calls else {}), 'owner': {'route_id': row['id'], 'title': row['title'], 'kind': row.get('kind'),
                                             'implementation': evidence.get('implementation'), 'reviewed_at': row.get('reviewed_at')},
             'sections': row.get('docs', []),
             'evidence': {'locations': [{'path': item['path'], 'line': item['line'], 'role': item['role'], 'sha256': item['sha256'],
@@ -1763,6 +1833,9 @@ def find_text(result):
     lines += ['  section: ' + item for item in result['sections']]
     lines += [f'  evidence: {item["path"]}:{item["line"]} [{item["role"]}] sha256 {item["sha256"][:12]} — {item["reason"]}' for item in result['evidence']['locations']]
     lines += ['  rule: ' + rule for rule in result['evidence']['rules']]
+    lines += [f'  call: {edge["call"]} at {edge["path"]}:{edge["line"]}' if edge['status'] == 'resolved' else
+              f'  call UNRESOLVED: {edge["call"]} drawn in {edge["diagram"]}; {edge["detail"]}'
+              for edge in result.get('diagram_calls', [])]
     lines.append(f'  match: {match["score"]} vs runner-up {match["runner_up"] or "none"} {match["runner_up_score"] or ""} of {match["candidate_count"]} candidates')
     lines.extend(review_text(result.get('section_reviews', {})))
     lines.append('  boundary: ' + (result['boundary'] or 'not recorded'))
@@ -2090,7 +2163,7 @@ def main(argv=None):
             navigation = find_gate(root, manifest)
             gate = navigation
             reviews = section_reviews(root, manifest)
-            if not reviews['ready']:
+            if gate is None and not reviews['ready']:
                 gate = {'reason': 'needs_review', 'detail': 'At least one opted-in rule needs explicit evidence review'}
             emit({'wiki': 'present', 'schema_version': manifest['schema_version'], 'project': manifest['project'],
                   'route_count': len(manifest['routes']), 'find_gate': 'open' if gate is None else 'closed',
@@ -2150,9 +2223,14 @@ def main(argv=None):
             emit({'built': len(current['routes']), 'outputs': [machine.relative_to(root).as_posix(), human.relative_to(root).as_posix()]})
             return 0
         stale = is_stale(root, current)
-        ready = not stale and (reviews is None or reviews['ready'])
+        calls = report.get('diagram_calls')
+        if calls and calls['unresolved']:
+            calls = dict(calls, next='Review the change, then redraw the arrow and update or remove its calls entry '
+                                     'in docs/wiki/routes.json, and run build.')
+        ready = not stale and (reviews is None or reviews['ready']) and not (calls and calls['unresolved'])
         emit({'valid': True, 'snapshot_stale': stale, 'ready': ready,
               **authored,
+              **({'diagram_calls': calls} if calls else {}),
               **({'section_reviews': reviews} if reviews is not None else {}),
               **({'navigation_gate': navigation_view(STALE_INDEX_GATE if stale else None)}
                  if reviews and reviews['rules'] else {}),

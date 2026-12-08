@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Optional `calls: [{from, to}]` on a declared diagram binds one drawn arrow to source: the body of the `from` symbol's definition must call the `to` symbol by name, and the built index records the call site line. A call that moves into a helper or disappears becomes an unresolved edge: `check` exits 1 and names it, while `find` and `build` stay open and show it, so one stale arrow does not close navigation for the Wiki. Static Python name match only; no import, alias or dynamic dispatch resolution, and Mermaid text is not parsed. A callee name shared by another definition in the same files is refused as ambiguous. Diagrams without `calls` are unchanged. See [the declaration](project-wiki/references/diagram-framework.md#optional-call-edge-on-a-declared-diagram). Not measured: whether readers open fewer files.
+
+
 - Prepare stable and beta candidate catalogs from one verified commit. Push and
   PR CI produces read-only candidate artifacts and checksums. Offline checks
   enforce matching catalogs, explicit beta approval before stable promotion,
@@ -16,6 +19,8 @@
 - Move the saved capture's revision and freshness to the top of the bounded summary so maintainers can assess the owner list and its currentness together.
 
 - Add opt-in rule/section evidence review receipts that survive rebuilds, with current and immutable locators and an explicit `check --reviews` gate. See [pilot evidence](evals/reports/2026-11-22-section-review.md) and [the field contract](project-wiki/references/route-contract.md#opt-in-section-evidence-review).
+
+- Producer/consumer views: trace who uses operational artifacts such as backups, snapshots and exports. Verify success at each consumer layer, including application-role access and representative reads. Give runbook steps stable consumer IDs with repo-relative path and anchor evidence. A restore drill can report all rows present while the application role still lacks access. Surfacing these endpoints in native change impact remains a proposed pilot.
 
 - Optional `.project-wiki/terms.json` binds a glossary term to its implementation symbol, the surfaces that display it (JSON key path, object-literal key path in code dictionaries, or a unique line anchor; per-locale forms) and its owning wiki section. `prepare --files` lists file owners first, followed by bound terms and their other surfaces; `wiki.py terms` looks a term up by name or by file/key, `--check` reports structural drift (surface text no longer carries the declared form, missing symbol, file or Wiki owner anchor), and `--rename` previews everything that must change together. Observed cause (pilot project, 2026-11-29, #16): a plain-language copy pass needed to know which dictionary keys carried governed terms; file-first preparation listed a dozen owner pages but no terms, glossary bindings existed only as prose, and one sign-in feature had drifted to three names across 15 strings unnoticed. Read-only and optional: no declaration ⇒ unchanged output; malformed ⇒ fail closed. Structural only; not a forbidden-word scanner or a semantic proof. Not measured: whether workers consult it before renaming.
 

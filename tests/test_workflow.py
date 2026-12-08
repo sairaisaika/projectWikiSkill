@@ -1331,17 +1331,20 @@ class NativeSourceContextTests(unittest.TestCase):
 
     def test_capture_return_preserves_strict_peer_selection_instead_of_using_ambient_default(self):
         peer = self.peer()
-        # Real selector changes are ambient input, not permission to replace the reviewed native program.
+        selector = self.home / 'native-sources.json'
+        # Model an external selection change without replacing the reviewed native program.
+        sources = ("json.loads((Path(__file__).resolve().parent.parent / 'native-sources.json')"
+                   ".read_text(encoding='utf-8'))")
         (self.root / 'native.py').write_text(
-            NATIVE.replace('import json,sys', 'import json,sys,os').replace(
-                "'placementIssues':[]", "'workflow':{'context':{'sources':json.loads(os.environ['WF_TEST_SOURCES'])}}, 'placementIssues':[]"),
+            NATIVE.replace("'placementIssues':[]",
+                           f"'workflow':{{'context':{{'sources':{sources}}}}}, 'placementIssues':[]"),
             encoding='utf-8')
-        selected = json.dumps({'server': self.identity(), 'selected-client': self.identity(peer)})
-        with patch.dict(os.environ, {'WF_TEST_SOURCES': selected}):
-            captured = self.capture(peers={'client': str(peer)}, native_source_context=self.pointer)
-            packet = self.packet(captured)
-            (peer / 'client.py').write_text('changed consumer\n', encoding='utf-8')
-            after = wf.capture_return(packet, [sys.executable, 'native.py'], allow_execution=True)
+        selector.write_text(json.dumps({'server': self.identity(), 'selected-client': self.identity(peer)}),
+                            encoding='utf-8')
+        captured = self.capture(peers={'client': str(peer)}, native_source_context=self.pointer)
+        packet = self.packet(captured)
+        (peer / 'client.py').write_text('changed consumer\n', encoding='utf-8')
+        after = wf.capture_return(packet, [sys.executable, 'native.py'], allow_execution=True)
         self.assertEqual(after['native_source_context'], self.pointer)
         self.assertEqual(after['native_source_comparison']['status'], 'matched')
         self.assertIn('client/client.py', after['files'])
@@ -1350,10 +1353,22 @@ class NativeSourceContextTests(unittest.TestCase):
         with patch.object(wf, 'capture', side_effect=AssertionError('no native execution')):
             with self.assertRaisesRegex(ValueError, 'comparison'):
                 wf.capture_return(damaged, [sys.executable, 'native.py'], allow_execution=True)
-        wrong = json.dumps({'server': self.identity(), 'wrong-default': self.identity()})
-        with patch.dict(os.environ, {'WF_TEST_SOURCES': wrong}):
-            with self.assertRaisesRegex(ValueError, 'does not match'):
-                wf.capture_return(packet, [sys.executable, 'native.py'], allow_execution=True)
+        selector.write_text(json.dumps({'server': self.identity(), 'selected-client': self.identity()}),
+                            encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, 'does not match'):
+            wf.capture_return(packet, [sys.executable, 'native.py'], allow_execution=True)
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows drops empty values when rewriting os.environ')
+    def test_strict_peer_selection_with_inherited_empty_git_config(self):
+        # An empty credential.helper is valid. A missing GIT_CONFIG_VALUE_0 is a Git error.
+        env = {key: value for key, value in os.environ.items() if not key.startswith('GIT_CONFIG_')}
+        env.update(GIT_CONFIG_COUNT='1', GIT_CONFIG_KEY_0='credential.helper', GIT_CONFIG_VALUE_0='')
+        case = ('test_workflow.NativeSourceContextTests.'
+                'test_capture_return_preserves_strict_peer_selection_instead_of_using_ambient_default')
+        result = subprocess.run([sys.executable, '-m', 'unittest', case],
+                                cwd=Path(__file__).resolve().parent, env=env,
+                                capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def observe(self, rows):
         workflow = {'context': {'sources': rows}}

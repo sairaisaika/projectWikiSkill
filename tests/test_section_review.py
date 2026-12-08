@@ -127,7 +127,9 @@ class SectionReviewTests(unittest.TestCase):
     def test_same_count_behavior_drift_survives_rebuild_and_requires_review(self):
         baseline = self.rule['review']['baseline']
         self.edit('src/service.py', "{'ok': False, 'error': 'unavailable'}", "{'ok': True, 'data': []}")
-        self.assertEqual(self.find()[1]['reason'], 'needs_review')
+        stale = self.find()[1]
+        self.assertEqual(stale['reason'], 'stale_index')
+        self.assertEqual(stale['section_reviews']['rules'][0]['status'], 'needs_review')
         actual = subprocess.run([sys.executable, '-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_contracts.py'], cwd=self.root, capture_output=True)
         self.assertNotEqual(actual.returncode, 0, 'The real fixture contract must fail on this mutation')
         self.assertEqual(self.call('build')[0], 0)
@@ -152,6 +154,11 @@ class SectionReviewTests(unittest.TestCase):
                 code, result = self.call(*command)
                 self.assertEqual(code, 1)
                 self.assertEqual(result['navigation_gate']['reason'], 'stale_index')
+                if command[0] == 'find':
+                    self.assertEqual(result['reason'], 'stale_index')
+                    self.assertNotIn('owner', result)
+                elif command[0] == 'status':
+                    self.assertEqual(result['closed_reason'], 'stale_index')
                 self.assertIn('build', result['navigation_gate']['next'])
                 reviews = result['section_reviews']
                 self.assertEqual(reviews['semantic_validation'], 'unverified')
@@ -163,6 +170,48 @@ class SectionReviewTests(unittest.TestCase):
         self.call('build')
         self.assertEqual(self.call('status')[1]['navigation_gate'], {'state': 'open'})
         self.assertEqual(self.find()[1]['reason'], 'needs_review')
+
+    def test_invalid_navigation_keeps_legacy_result_when_review_is_pending(self):
+        self.edit('docs/wiki/interfaces.md', 'id="public-api"', 'id="moved-api"')
+        for command, reason_key in [(('find', 'client failures', '--json'), 'reason'),
+                                    (('status',), 'closed_reason')]:
+            with self.subTest(command=command):
+                code, result = self.call(*command)
+                self.assertEqual(code, 1)
+                self.assertEqual(result[reason_key], 'invalid_wiki')
+                self.assertEqual(result['navigation_gate']['reason'], 'invalid_wiki')
+                self.assertNotIn('owner', result)
+                rule, = result['section_reviews']['rules']
+                self.assertEqual(rule['status'], 'needs_review')
+                self.assertIn('current_evidence_unavailable', [issue['code'] for issue in rule['diagnostics']])
+
+    def test_symbol_fingerprint_covers_return_after_unicode_line_separator(self):
+        self.edit('src/service.py', 'rows = source.list_articles(query)',
+                  'rows = source.list_articles(query)  # synthetic \u2028 marker')
+        self.commit()
+        revision = self.git('rev-parse', 'HEAD').strip()
+        self.assertEqual(self.call('review', 'public-api', 'failure-not-empty', '--revision', revision)[0], 0)
+        self.assertEqual(self.call('build')[0], 0)
+        self.assertEqual(self.call('check', '--reviews')[0], 0)
+
+        self.edit('src/service.py', "return {'ok': True, 'data': rows}",
+                  "return {'ok': False, 'error': 'unexpected'}")
+        self.assertEqual(self.call('build')[0], 0)
+        code, result = self.call('check', '--reviews')
+        self.assertEqual(code, 1)
+        rule, = result['section_reviews']['rules']
+        self.assertEqual(rule['status'], 'needs_review')
+        self.assertIn('source:service changed', rule['reasons'])
+
+    def test_final_section_keeps_standalone_anchor_but_excludes_next_heading_alias(self):
+        section = '# Fixture\n\n## Reviewed\nCurrent prose.\n'
+        baseline = wiki.review_content(section, 'section', 'reviewed')
+        anchor = '\n<a id="named-point"></a>\n'
+        self.assertNotEqual(baseline, wiki.review_content(section + anchor, 'section', 'reviewed'))
+        following = section + anchor + '\n## Following\nOther prose.\n'
+        self.assertEqual(baseline, wiki.review_content(following, 'section', 'reviewed'))
+        mismatched_quotes = following.replace('id="named-point"', "id=\"named-point'")
+        self.assertNotEqual(baseline, wiki.review_content(mismatched_quotes, 'section', 'reviewed'))
 
     def test_authored_prose_change_without_source_change(self):
         self.edit('docs/wiki/interfaces.md', '`None` from the source means unavailable', '`None` from the source means success')
@@ -220,14 +269,21 @@ class SectionReviewTests(unittest.TestCase):
         original = p.read_text()
         for candidate in ['', original + '\ndef get_articles(source, query):\n    return None\n']:
             p.write_text(candidate)
-            self.assertEqual(self.find()[1]['reason'], 'needs_review')
+            result = self.find()[1]
+            self.assertEqual(result['reason'], 'invalid_wiki')
+            self.assertEqual(result['section_reviews']['rules'][0]['status'], 'needs_review')
             self.assertEqual(self.call('check', '--reviews')[0], 1)
 
     def test_missing_and_duplicate_section_fail_closed(self):
-        p = self.root / 'docs/wiki/interfaces.md';original = p.read_text()
-        for data in [original.replace('id="public-api"', 'id="renamed"'), original + '\n<a id="public-api"></a>\n## Duplicate\nOther text.\n']:
-            p.write_text(data)
-            self.assertEqual(self.find()[1]['reason'], 'needs_review')
+        p = self.root / 'docs/wiki/interfaces.md'
+        original = p.read_text(encoding='utf-8')
+        missing = original.replace('id="public-api"', 'id="renamed"')
+        duplicate = original + '\n<a id="public-api"></a>\n## Duplicate\nOther text.\n'
+        for data, reason in [(missing, 'invalid_wiki'), (duplicate, 'needs_review')]:
+            p.write_text(data, encoding='utf-8')
+            result = self.find()[1]
+            self.assertEqual(result['reason'], reason)
+            self.assertEqual(result['section_reviews']['rules'][0]['status'], 'needs_review')
             self.assertEqual(self.call('check', '--reviews')[0], 1)
 
     def test_missing_review_commit_and_corrupt_receipt_fail_closed(self):
@@ -235,7 +291,9 @@ class SectionReviewTests(unittest.TestCase):
         for key, value in [('revision', '0' * 40), ('targets', []), ('targets', [{'key': 'section'}])]:
             with self.subTest(key=key, value=value):
                 self.rule['review']['baseline'] = copy.deepcopy(baseline)
-                self.rule['review']['baseline'][key] = value;self.save()
+                self.rule['review']['baseline'][key] = value
+                self.save()
+                self.assertEqual(self.call('build')[0], 0)
                 self.assertEqual(self.find()[1]['reason'], 'needs_review')
                 self.assertEqual(self.call('check', '--reviews')[0], 1)
 

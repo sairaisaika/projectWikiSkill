@@ -53,21 +53,32 @@ them. done/failed ignore declared events including late replies and retries.
 
 ```mermaid
 sequenceDiagram
+  accTitle: Timeout and retry decision
+  accDescr: The caller supplies the attempt. The retry policy returns a delay or None. Exhaustion returns failed and exhausted before permission to send.
   participant Caller
   participant Handler as next_action
   participant Policy as retry_delay
-  Caller->>Handler: running, timeout
-  Handler-->>Caller: backoff, schedule_retry
-  Caller->>Handler: backoff, retry, attempt
-  Handler->>Policy: attempt
-  alt attempt below configured limit
-    Policy-->>Handler: configured delay in ms
-    Handler-->>Caller: running, send
-  else retry exhausted
+  Caller->>Handler: running + timeout
+  Handler-->>Caller: backoff / schedule_retry
+  Caller->>Handler: backoff + retry (attempt)
+  rect rgba(158, 72, 35, 0.10)
+    Handler->>Policy: retry_delay(attempt)
+  end
+  alt attempt below MAX_RETRIES
+    Policy-->>Handler: delay in ms
+    Handler-->>Caller: running / send
+  else attempt at or above MAX_RETRIES
     Policy-->>Handler: None
-    Handler-->>Caller: failed, exhausted
+    Handler-->>Caller: failed / exhausted
   end
 ```
+
+| Highlighted message | Call site (`recovery.handler`) | Function (`recovery.delay`) | Boundary test (`recovery.caller`) |
+| --- | --- | --- | --- |
+| `next_action → retry_delay` | [recovery.py](../../src/recovery.py) · `retry_delay(attempt) is None` inside `next_action` | [recovery.py](../../src/recovery.py) · `retry_delay` | [test_engineering_contracts.py](../../tests/test_engineering_contracts.py) · `EngineeringContracts.test_timeout_then_retry_has_bounded_decision_and_backoff` |
+
+The highlighted arrow is declared on the route as `calls: handler → delay`. `check`
+fails with an unresolved call when `next_action` no longer calls `retry_delay` directly.
 
 The caller, handler and policy are call boundaries, not network services. Retry-limit
 checking precedes permission to send. The diagram omits ignored events and invalid
