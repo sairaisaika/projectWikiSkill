@@ -1741,13 +1741,17 @@ BASE_COMPARISON_NEXT = ('Compare each listed statement or diagram with the chang
 def cited_digest(root, item):
     """What one located source cites, as (digest, how it was compared, selector).
 
-    A Python symbol is its own text. A needle in a Python file is its own line. A needle
-    elsewhere is the whole file, the same conservative boundary the review receipts use.
-    Line endings and a line's surrounding whitespace are not part of the comparison.
+    A Python symbol is its parsed definition, so comments and formatting are not part of
+    it while decorators and docstrings are. A needle in a Python file is its own line. A
+    needle elsewhere is the whole file, the same conservative boundary the review receipts
+    use. Line endings and a line's surrounding whitespace are not part of the comparison.
     """
     content = local(root, item['path']).read_text(encoding='utf-8-sig')
     if text(item.get('symbol')):
-        return review_content(content, 'symbol', item['symbol'])['sha256'], 'symbol', item['symbol']
+        nodes = [node for name, node in py_symbol_nodes(ast.parse(content)) if name == item['symbol']]
+        if len(nodes) != 1:
+            raise SourceUnavailable(f'Expected one source match, got {len(nodes)}: {item["path"]}::{item["symbol"]}')
+        return review_digest(ast.dump(nodes[0], include_attributes=False)), 'symbol', item['symbol']
     lines = physical_lines(content)
     if str(item['path']).endswith('.py'):
         return review_digest(lines[item['line'] - 1].strip()), 'line', item['needle']

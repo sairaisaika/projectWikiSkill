@@ -88,6 +88,25 @@ class BaselineCheckTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual((baseline['rules_to_review'], baseline['diagrams_to_review']), ([], []))
 
+    def test_comments_and_formatting_inside_a_cited_definition_are_not_a_change(self):
+        self.edit('src/recovery.py', "        return 'failed', 'exhausted'\n",
+                  "        # exhausted: stop before permission to send\n\n        return ('failed',\n                'exhausted')\n")
+        self.edit('src/recovery.py', 'return None if attempt >= MAX_RETRIES else BACKOFF_MS * 2 ** attempt',
+                  'return None if attempt >= MAX_RETRIES else BACKOFF_MS * 2**attempt  # doubled each attempt')
+        code, base = self.compare()
+        self.assertEqual(code, 0)
+        self.assertEqual((base['rules_to_review'], base['diagrams_to_review']), ([], []))
+
+    def test_a_changed_decorator_or_docstring_on_a_cited_definition_is_a_change(self):
+        for old, new in [('def retry_delay(attempt):\n', 'def retry_delay(attempt):\n    """Delay in ms, or None once exhausted."""\n'),
+                         ('\n\ndef retry_delay(attempt):', '\n\ndef checked(function):\n    return function\n\n\n@checked\ndef retry_delay(attempt):')]:
+            with self.subTest(new=new[:30]):
+                self.setUp()
+                self.edit('src/recovery.py', old, new)
+                code, base = self.compare()
+                self.assertEqual(code, 1)
+                self.assertEqual(base['rules_to_review'], [RETRY_RULE])
+
     def test_a_needle_source_is_compared_by_its_own_line(self):
         self.edit('src/recovery.py', 'MAX_RETRIES = 2', 'MAX_RETRIES = 2  # cap')
         code, baseline = self.compare()
@@ -115,7 +134,7 @@ class BaselineCheckTests(unittest.TestCase):
 
     def test_two_changed_symbols_are_both_reported(self):
         self.exhaust_at_five()
-        self.edit('src/recovery.py', "return 'failed', 'exhausted'", "return 'failed', 'exhausted'  # terminal")
+        self.edit('src/recovery.py', "return 'failed', 'exhausted'", "return 'failed', 'gave-up'")
         baseline = self.compare()[1]
         self.assertEqual(baseline['rules_to_review'], [dict(RETRY_RULE, changed=[HANDLER, DELAY])])
         self.assertEqual(self.diagrams(baseline)[SEQUENCE], [HANDLER, DELAY])

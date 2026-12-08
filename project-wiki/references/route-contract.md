@@ -176,7 +176,7 @@ defect in the base Wiki does not hide a change.
 
 | Cited source | Compared by | Reported as |
 |---|---|---|
-| Python `symbol` | the text of that definition, decorators included | `symbol` |
+| Python `symbol` | the parsed definition: decorators and docstrings count, comments and formatting do not | `symbol` |
 | `needle` in a `.py` file | the text of its own line | `line` |
 | `needle` in any other file | the whole file, as the review receipts do | `file` |
 | source that does not resolve in the base tree | treated as changed | `unresolved_in_base` |
@@ -207,11 +207,11 @@ These states do not fail `check`, because the change under review cannot cause t
 - `base_wiki_invalid`: the base manifest cannot be read. `detail` says why.
 - `skipped_routes`: a base route record is malformed. It is named and not compared.
 
-Rules, diagrams, routes and sources are matched by id or path, so a renamed one is
-treated as new.
+Routes, rules and sources are matched by id and diagrams by path, so a renamed one is
+treated as new. A diagram whose target is missing in the base tree is not listed.
 
-Limits. A comment or formatting change inside a cited definition lists its rules. Only
-cited sources are compared: a constant or helper that a cited function uses is not
+Limits. A changed docstring or decorator on a cited definition lists its rules, as
+does any statement change that leaves behavior the same. Only cited sources are compared: a constant or helper that a cited function uses is not
 seen unless it is cited too, and a rule's `tests` files are not compared. A diagram
 with no `source_ids` is not compared. A diagram has no receipt, so its acknowledgement
 is an edit to its section. The comparison says the cited text changed, not that the
