@@ -107,6 +107,27 @@ class BaselineCheckTests(unittest.TestCase):
                 self.assertEqual(code, 1)
                 self.assertEqual(base['rules_to_review'], [RETRY_RULE])
 
+    def test_a_changed_type_comment_in_a_cited_definition_is_a_change(self):
+        for root, kind in [(self.base, 'int'), (self.head, 'str')]:
+            self.edit('src/recovery.py', "    if type(attempt) is not int or attempt < 0:",
+                      f"    limit = MAX_RETRIES  # type: {kind}\n    if type(attempt) is not int or attempt < 0:", root=root)
+        self.assertEqual(self.call('build', root=self.base)[0], 0)
+        code, base = self.compare()
+        self.assertEqual(code, 1)
+        self.assertEqual(base['rules_to_review'], [RETRY_RULE])
+
+    def test_a_misplaced_type_comment_does_not_break_the_comparison(self):
+        # Valid Python that the type-comment parser rejects must still be compared.
+        for root in (self.base, self.head):
+            self.edit('src/recovery.py', "def retry_delay(attempt):\n",
+                      "def retry_delay(attempt):\n    pass  # type: int\n", root=root)
+        self.assertEqual(self.call('build', root=self.base)[0], 0)
+        code, base = self.compare()
+        self.assertEqual(code, 0)
+        self.assertEqual(base['rules_to_review'], [])
+        self.exhaust_at_five()
+        self.assertEqual(self.compare()[1]['rules_to_review'], [RETRY_RULE])
+
     def test_a_needle_source_is_compared_by_its_own_line(self):
         self.edit('src/recovery.py', 'MAX_RETRIES = 2', 'MAX_RETRIES = 2  # cap')
         code, baseline = self.compare()

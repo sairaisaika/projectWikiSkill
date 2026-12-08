@@ -176,15 +176,16 @@ defect in the base Wiki does not hide a change.
 
 | Cited source | Compared by | Reported as |
 |---|---|---|
-| Python `symbol` | the parsed definition: decorators and docstrings count, comments and formatting do not | `symbol` |
+| Python `symbol` | the parsed definition: decorators, docstrings and type comments count, other comments and formatting do not | `symbol` |
 | `needle` in a `.py` file | the text of its own line | `line` |
 | `needle` in any other file | the whole file, as the review receipts do | `file` |
 | source that does not resolve in the base tree | treated as changed | `unresolved_in_base` |
 | source cited in the base and gone from the route | treated as changed | `removed` |
 
 Line endings and a line's surrounding whitespace are ignored, so the same commit
-checked out on two systems compares clean. A function moved elsewhere in its file, or
-a comment above it, is not a change. A source id dropped from a rule is still compared.
+checked out on two systems compares clean. A definition or a needle line moved
+elsewhere in its file is not a change, and neither is a comment above a definition. A
+source id dropped from a rule is still compared.
 
 `base_comparison` lists `rules_to_review` and `diagrams_to_review`: entries whose own
 text is the same in both trees while something they cite changed. With any entry
