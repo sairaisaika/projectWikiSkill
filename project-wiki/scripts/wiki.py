@@ -1733,6 +1733,84 @@ def rule_review(root, row, rule):
     return result
 
 
+BASE_COMPARISON_NEXT = ('Compare each listed statement or diagram with the changed source and its tests. Then revise it in '
+                 'this change, or record a review receipt for the rule with wiki.py review. A diagram has no receipt: '
+                 'edit its section, for example the note that says what it was checked against.')
+
+
+def cited_digest(root, item):
+    """What one located source cites: a Python symbol's own text, or a needle's own line."""
+    content = local(root, item['path']).read_text(encoding='utf-8-sig')
+    if text(item.get('symbol')):
+        return review_content(content, 'symbol', item['symbol'])['sha256'], 'symbol', item['symbol']
+    return review_digest(physical_lines(content)[item['line'] - 1].strip()), 'line', item['needle']
+
+
+def cited_section_digest(root, reference):
+    name, _, fragment = reference.partition('#')
+    content = local(root, name).read_text(encoding='utf-8-sig')
+    if fragment:
+        try:
+            return review_content(content, 'section', fragment)['sha256']
+        except Invalid:
+            pass
+    return review_digest(content)
+
+
+def base_comparison(root, manifest, base_root):
+    """Rules and diagrams left unchanged while a source they cite changed since the base tree.
+
+    The caller supplies a checkout of the base revision. Both trees are resolved live and
+    compared per cited source: symbol text for Python symbols, the needle's line otherwise.
+    Nothing is stored and the base tree is only read. A rule is acknowledged by a revised
+    statement or a current review receipt; a diagram by an edited section.
+    """
+    result = {'status': 'compared', 'compared': {'rules': 0, 'diagrams': 0},
+              'rules_to_review': [], 'diagrams_to_review': [], 'skipped_routes': []}
+    if not base_root.is_dir():
+        raise Invalid('Base root is not a directory; pass a checkout of the base revision')
+    try:
+        base = load(base_root)
+    except MissingManifest:
+        return dict(result, status='no_base_wiki')
+    except (ValueError, OSError) as error:
+        return dict(result, status='base_wiki_invalid', detail=str(error))
+    before = {row['id']: row for row in base['routes']}
+    for row in manifest['routes']:
+        if row['id'] not in before:
+            continue
+        try:
+            old = resolve_route(base_root, before[row['id']], base['schema_version'])
+            new = resolve_route(root, row, manifest['schema_version'])
+            old_digest = {item['id']: cited_digest(base_root, item)[0] for item in old['locations']}
+            live = {item['id']: (item, cited_digest(root, item)) for item in new['locations']}
+            old_rules = {rule['id']: rule['statement'] for rule in old.get('rules', [])}
+            old_diagrams = {diagram['path'] for diagram in old.get('diagrams', [])}
+        except (ValueError, OSError, SyntaxError, TypeError, AttributeError, KeyError, IndexError) as error:
+            result['skipped_routes'].append({'route_id': row['id'], 'reason': str(error)})
+            continue
+
+        def changed(refs):
+            return [{'source_id': ref, 'path': live[ref][0]['path'], 'selector': live[ref][1][2], 'compared': live[ref][1][1]}
+                    for ref in refs if ref in old_digest and ref in live and old_digest[ref] != live[ref][1][0]]
+
+        for rule in new.get('rules', []):
+            if rule['id'] not in old_rules:
+                continue
+            result['compared']['rules'] += 1
+            hits = changed(rule.get('source_ids', [])) if old_rules[rule['id']] == rule['statement'] else []
+            if hits and not ('review' in rule and rule_review(root, row, rule)['status'] == 'reviewed'):
+                result['rules_to_review'].append({'route_id': row['id'], 'rule_id': rule['id'], 'changed': hits})
+        for diagram in new.get('diagrams', []):
+            if diagram['path'] not in old_diagrams:
+                continue
+            result['compared']['diagrams'] += 1
+            hits = changed(diagram.get('source_ids', []))
+            if hits and cited_section_digest(base_root, diagram['path']) == cited_section_digest(root, diagram['path']):
+                result['diagrams_to_review'].append({'route_id': row['id'], 'diagram': diagram['path'], 'changed': hits})
+    return result
+
+
 def section_reviews(root, manifest, route_id=None):
     records = [rule_review(root, row, rule) for row in manifest['routes']
                if route_id is None or row['id'] == route_id
@@ -2144,6 +2222,8 @@ def main(argv=None):
                              help='Opt-in: explicit local JSONL of vetted synthetic/public witnessed trials; any defect rejects the whole file')
         if command == 'check':
             sub.add_argument('--reviews', action='store_true', help='Fail if any opted-in rule lacks a current explicit review')
+            sub.add_argument('--base-root', type=Path,
+                             help='Checkout of the base revision: fail on a rule or diagram left unchanged while a source it cites changed')
             sub.add_argument('--authored-page', action='append', default=[], metavar='PATH',
                              help='Report literal Markdown link issues on this page without changing readiness (repeatable)')
         if command == 'review':
@@ -2303,8 +2383,13 @@ def main(argv=None):
         if calls and calls['unresolved']:
             calls = dict(calls, next='Review the change, then redraw the arrow and update or remove its calls entry '
                                      'in docs/wiki/routes.json, and run build.')
-        ready = not stale and (reviews is None or reviews['ready']) and not (calls and calls['unresolved'])
+        compared = base_comparison(root, manifest, args.base_root.resolve()) if args.base_root else None
+        if compared and (compared['rules_to_review'] or compared['diagrams_to_review']):
+            compared['next'] = BASE_COMPARISON_NEXT
+        ready = (not stale and (reviews is None or reviews['ready']) and not (calls and calls['unresolved'])
+                 and not (compared and 'next' in compared))
         emit({'valid': True, 'snapshot_stale': stale, 'ready': ready,
+              **({'base_comparison': compared} if compared is not None else {}),
               **authored,
               **({'diagram_calls': calls} if calls else {}),
               **({'section_reviews': reviews} if reviews is not None else {}),

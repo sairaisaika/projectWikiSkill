@@ -21,6 +21,33 @@ jobs:
       - run: python project-wiki/scripts/wiki.py check --root evals/fixture-project
       - run: python project-wiki/scripts/wiki.py evaluate --root evals/fixture-project --tasks evals/tasks.json
       - run: python project-wiki/scripts/wiki.py check --root .
+      - name: Report Wiki statements left unchanged while a cited source changed
+        # Report only for now: the list goes to the job summary and does not fail the job.
+        if: github.event_name == 'pull_request' && matrix.os == 'ubuntu-latest' && matrix.python == '3.13'
+        continue-on-error: true
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          git worktree add --detach "$RUNNER_TEMP/pws-base" "$BASE_SHA"
+          status=0
+          python project-wiki/scripts/wiki.py check --root . --base-root "$RUNNER_TEMP/pws-base" > "$RUNNER_TEMP/base-comparison.json" || status=$?
+          python - "$RUNNER_TEMP/base-comparison.json" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json
+          import sys
+
+          report = json.load(open(sys.argv[1], encoding="utf-8")).get("base_comparison", {})
+          print("### Wiki statements to review against the base revision")
+          print(f"Status `{report.get('status')}`; compared {report.get('compared')}.")
+          for row in report.get("rules_to_review", []):
+              print(f"- rule `{row['route_id']} / {row['rule_id']}`: " + ", ".join(f"`{item['selector']}`" for item in row["changed"]))
+          for row in report.get("diagrams_to_review", []):
+              print(f"- diagram `{row['diagram']}`: " + ", ".join(f"`{item['selector']}`" for item in row["changed"]))
+          for row in report.get("skipped_routes", []):
+              print(f"- skipped route `{row['route_id']}`: {row['reason']}")
+          PY
+          exit "$status"
   channel-candidates:
     needs: check
     runs-on: ubuntu-latest

@@ -159,6 +159,43 @@ its limits before relying on it:
 This is a prompt to compare the statement with the source and its tests, not a review
 state. The retained state is the opt-in below.
 
+## Comparing against a base tree
+
+A pull request usually commits the changed source together with the rebuilt index, so
+plain `check` sees a fresh index and the notice above is already gone. To keep the
+signal in CI, give `check` a checkout of the base revision:
+
+```sh
+git worktree add --detach ../base BASE_COMMIT
+python <skill>/scripts/wiki.py check --root . --base-root ../base
+```
+
+The helper resolves the manifest in both trees and compares what each rule and each
+declared diagram cites through `source_ids`:
+
+- a Python `symbol` by the text of that definition, so a change elsewhere in the file,
+  a moved function or a new comment above it is not a change;
+- a `needle` by the text of its own line.
+
+`base_comparison` then lists `rules_to_review` and `diagrams_to_review`: entries whose
+own text is the same in both trees while something they cite changed. With any entry
+listed, `check` exits 1. An entry leaves the list when the change also
+
+- revises the rule `statement`, or
+- records a current review receipt for an opted-in rule (see below), or
+- for a diagram, edits the Wiki section that holds it.
+
+The flag is the opt-in. Without it `check` is unchanged. The helper runs no Git for
+the comparison and writes nothing; the caller creates the base checkout. A base tree
+with no `routes.json` reports `no_base_wiki` and passes. A route that does not resolve
+in the base tree is named under `skipped_routes` and not compared. Rules, diagrams,
+routes and sources are matched by id or path, so a renamed one is treated as new.
+
+Limits: a comment or formatting change inside a cited definition lists its rules. A
+rule's `tests` files are not compared. A diagram with no `source_ids` is not compared,
+and a diagram has no receipt, so its acknowledgement is an edit to its section. The
+comparison says the cited text changed, not that the statement is now wrong.
+
 ## Opt-in section evidence review
 
 Use this only when a stable rule needs a retained evidence-review baseline. A fresh
