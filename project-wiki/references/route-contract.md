@@ -178,6 +178,12 @@ separately.
 | `review_history_unavailable` | Restore the recorded commit and its evidence objects locally, then rerun `check --reviews`. |
 | `review_not_recorded` or `review_receipt_invalid` | Inspect the committed inputs and record the chosen revision explicitly, or restore a verifiable receipt. Rebuild and rerun `check --reviews`. |
 
+For `context --file`, a stale refusal can show `INPUT FINGERPRINT DIFFERS`
+for an explicitly requested source file. Both snapshots must supply a
+consistent hash of the entire normalized source text, even when their
+selectors differ. A missing comparison leaves the source state unknown.
+Review the current source and index before using a Wiki rule or rebuilding.
+
 Fingerprint boundaries are deliberately explicit:
 
 - The exact ATX section (including its subsections) ends at the next same/higher
@@ -209,6 +215,27 @@ not fresh. Receipts are review records, not signatures or semantic/runtime proof
 The opt-in pilot runs on isolated copies of the public offline fixture in
 `tests/test_section_review.py`; the shipped fixture's normal route behavior remains
 unchanged. Projects choose their own small set of rules and PR check invocation.
+
+## Authored Markdown links
+
+When a section moves or a handoff includes exact references, inspect the
+destinations in the affected Markdown page. Pass each repository-relative
+page explicitly. The diagnostic reports source lines and destination
+paths for missing targets and fragments. A page-only destination also
+reports a dropped fragment when its exact link text names a section in
+the same file.
+
+```sh
+python "<skill-dir>/scripts/wiki.py" check --root "<project-root>" --authored-page docs/wiki/engineering-entry.md
+```
+
+Repeat `--authored-page` for additional pages. Read `authored_links.issues`
+alongside the usual structural result. Link issues keep the existing
+`ready` status and exit code. The scan covers single-line inline links
+to local `.md` pages in ordinary prose. Reference-style links, external
+URLs, and links in code, quoted or indented blocks are outside this
+check. Encoded path separators are reported without a destination path.
+Open the rendered link to verify navigation when handing it to someone else.
 
 ## Existing schema 1 wikis
 

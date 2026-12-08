@@ -10,16 +10,18 @@ import argparse
 import ast
 from datetime import date
 import hashlib
+from html import unescape
 import json
 import math
 from pathlib import Path, PurePosixPath, PureWindowsPath
+import posixpath
 import re
 import stat
 import runpy
 import sys
 import subprocess
 import tempfile
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 
 class MissingManifest(ValueError):
@@ -68,6 +70,31 @@ def local(root, name):
     if not result.is_relative_to(root):
         raise Invalid(f'Path escapes project root: {name}')
     return result
+
+
+def project_file_exists(root, name):
+    try:
+        return local(root, name).is_file()
+    except (Invalid, OSError, RuntimeError):
+        return False
+
+
+def sphinx_doc_candidates(root):
+    """Find common Sphinx entry paths with filesystem checks only."""
+    candidates = []
+    for base in ('doc', 'docs'):
+        try:
+            folders = [base, *(f'{base}/{p.name}' for p in local(root, base).iterdir())]
+        except (Invalid, OSError, RuntimeError):
+            continue
+        for folder in folders:
+            if not project_file_exists(root, f'{folder}/conf.py'):
+                continue
+            for filename in ('index.rst', 'contents.rst'):
+                entry = f'{folder}/{filename}'
+                if project_file_exists(root, entry):
+                    candidates.append(entry)
+    return sorted(candidates)
 
 
 def read_json(path):
@@ -223,38 +250,113 @@ def physical_lines(content):
     return normalized.removesuffix('\n').split('\n') if normalized else []
 
 
-def resolve_source(root, entry):
-    if not isinstance(entry, dict):
-        raise Invalid('Source record must be an object')
-    path = local(root, entry.get('path'))
+def read_source(path, name):
     if not path.is_file():
-        raise SourceUnavailable(f'Missing source: {entry.get("path")}')
+        raise SourceUnavailable(f'Missing source: {name}')
     try:
         content = path.read_text(encoding='utf-8-sig')  # universal newlines
     except (OSError, UnicodeError) as error:
-        raise SourceUnavailable(f'Cannot read declared UTF-8 source: {entry["path"]}') from error
+        raise SourceUnavailable(f'Cannot read declared UTF-8 source: {name}') from error
+    return {'content': content, 'sha256': hashlib.sha256(content.encode('utf-8')).hexdigest()}
+
+
+def resolve_source(root, entry, *, qualify_symbol=False, source_cache=None):
+    if not isinstance(entry, dict):
+        raise Invalid('Source record must be an object')
+    name = entry.get('path')
+    path = local(root, name)
+    source = source_cache.get(path) if source_cache is not None else None
+    if source is None:
+        source = read_source(path, name)
+        if source_cache is not None:
+            source_cache[path] = source
     if text(entry.get('symbol')) == text(entry.get('needle')):
         raise Invalid(f'Choose exactly one symbol or needle: {entry.get("path")}')
-    if text(entry.get('symbol')):
+    symbol = entry.get('symbol')
+    if text(symbol):
         if path.suffix != '.py':
             raise Invalid(f'AST symbols support Python; use a unique needle for {entry["path"]}')
-        try:
-            syntax = ast.parse(content)
-        except SyntaxError as error:
-            raise SourceUnavailable(f'Cannot parse declared Python source: {entry["path"]}') from error
-        matches = [line for name, line in py_symbols(syntax) if name == entry['symbol']]
+        if 'symbols' not in source:
+            try:
+                syntax = ast.parse(source['content'])
+            except SyntaxError as error:
+                raise SourceUnavailable(f'Cannot parse declared Python source: {entry["path"]}') from error
+            source['symbols'] = list(py_symbols(syntax))
+        matches = [(name, line) for name, line in source['symbols']
+                   if name == symbol or (qualify_symbol and name.rsplit('.', 1)[-1] == symbol)]
     else:
-        matches = [n for n, line in enumerate(physical_lines(content), 1) if entry['needle'] in line]
+        needle = entry['needle']
+        if 'lines' not in source:
+            source['lines'] = physical_lines(source['content'])
+        matches = [(needle, n) for n, line in enumerate(source['lines'], 1) if needle in line]
     if len(matches) != 1:
-        raise SourceUnavailable(f'Expected one source match, got {len(matches)}: {entry["path"]}::{entry.get("symbol") or entry.get("needle")}')
-    return dict(entry, line=matches[0], sha256=hashlib.sha256(content.encode('utf-8')).hexdigest())
+        detail = f'Expected one source match, got {len(matches)}: {entry["path"]}::{symbol or entry.get("needle")}'
+        if qualify_symbol and text(symbol) and matches:
+            detail += '; candidates: ' + ', '.join(f'{name} (line {line})' for name, line in matches)
+        raise SourceUnavailable(detail)
+    name, line = matches[0]
+    if qualify_symbol and text(symbol):
+        entry = dict(entry, symbol=name)
+    return dict(entry, line=line, sha256=source['sha256'])
+
+
+def locate_permalink_verifier(root, repository, revision):
+    if not re.fullmatch(r'[0-9a-f]{40}|[0-9a-f]{64}', revision):
+        raise Invalid('Locate revision must be a full Git commit ID')
+    review_url(repository, revision, '', 1)
+    if review_git(root, 'rev-parse', '--verify', revision + '^{commit}').strip() != revision:
+        raise Invalid('Locate needs a locally available commit')
+    prefix = review_git(root, 'rev-parse', '--show-prefix').rstrip('\n')
+    digests = {}
+
+    def verify(location):
+        path = review_git_path(prefix, location['path'])
+        if path not in digests:
+            entry = review_git(root, '--literal-pathspecs', 'ls-tree', '-z', '--full-tree',
+                               revision, '--', path)
+            metadata, _, name = entry.partition('\t')
+            regular = re.fullmatch(r'100(?:644|755) blob ([0-9a-f]{40}|[0-9a-f]{64})', metadata)
+            if regular is None or name != path + '\0':
+                raise Invalid(f'No regular file at the selected revision: {path}')
+            content = review_git(root, 'cat-file', 'blob', regular.group(1)).replace('\r', '\n')
+            digests[path] = review_digest(content)
+        if digests[path] != location['sha256']:
+            raise Invalid(f'Current source does not match the selected revision: {path}')
+        return review_url(repository, revision, path, location['line'])
+
+    return verify
+
+
+def locate_batch(root, requests, permalink_for=None):
+    source_cache = {}
+    locations = []
+    for path, selector in requests:
+        kind, _, value = selector.partition(':')
+        try:
+            if kind not in ('symbol', 'needle') or not text(value):
+                raise Invalid('Use a nonempty symbol: or needle: selector')
+            location = resolve_source(root, {'path': path, kind: value},
+                                      qualify_symbol=True, source_cache=source_cache)
+        except (ValueError, OSError, RuntimeError) as error:
+            locations.append({'valid': False, 'path': path, 'selector': selector, 'error': str(error)})
+        else:
+            row = {'valid': True, 'location': location, 'reference': f'{path}:{location["line"]}'}
+            if permalink_for is not None:
+                try:
+                    row['permalink'] = permalink_for(location)
+                except (ValueError, OSError, RuntimeError) as error:
+                    row.update(valid=False, error=str(error))
+            locations.append(row)
+    return {'valid': all(row['valid'] for row in locations), 'locations': locations,
+            'scope': 'current file locations, shared by resolved path within this call'}
 
 
 HEADING_ALIAS = re.compile(r'''\s*<a\s+id=(?P<quote>["'])(?P<name>[^"']+)(?P=quote)\s*>\s*</a>\s*''', re.I)
 
 
-def markdown_scan(content):
-    result = set(re.findall(r'<a\s+[^>]*id=["\']([^"\']+)["\']', content, re.I))
+def markdown_scan(content, *, on_prose=None):
+    result = set()
+    anchor_text = []
     used = {}
     fence = None
     headings, diagrams, pending_aliases = [], [], []
@@ -263,19 +365,26 @@ def markdown_scan(content):
     for index, line in enumerate(lines):
         opening = re.match(r'^\s{0,3}(`{3,}|~{3,})', line)
         if opening:
-            pending_aliases = []
             token = opening.group(1)
+            suffix = line[opening.end():].strip()
             if fence is None:
-                fence = token
-                opening_line = index
-                mermaid = line[opening.end():].strip().lower() == 'mermaid'
-            elif token[0] == fence[0] and len(token) >= len(fence):
-                if mermaid and not line[opening.end():].strip() and any(part.strip() for part in lines[opening_line + 1:index]):
+                if token[0] == '~' or '`' not in suffix:
+                    pending_aliases = []
+                    anchor_text.append('')
+                    fence = token
+                    opening_line = index
+                    mermaid = suffix.lower() == 'mermaid'
+                    continue
+            elif token[0] == fence[0] and len(token) >= len(fence) and not suffix:
+                if mermaid and any(part.strip() for part in lines[opening_line + 1:index]):
                     diagrams.append((opening_line, index))
                 fence = None
-            continue
+                continue
         if fence is not None:
             continue
+        if on_prose is not None:
+            on_prose(index, line)
+        anchor_text.append(line)
         alias = HEADING_ALIAS.fullmatch(line)
         if alias:
             pending_aliases.append(alias.group('name'))
@@ -292,11 +401,27 @@ def markdown_scan(content):
             headings.extend((name, index, level) for name in [anchor, *pending_aliases])
         if line.strip():
             pending_aliases = []
+    # Match single-line code spans first so markup inside them remains literal.
+    code_or_anchor = (
+        r'(?<![\\`])(`+)(?!`)[^\n]*?(?<!`)\1(?!`)'
+        r'|<a\s+[^<>]*id=["\']([^"\']+)["\']'
+    )
+    result.update(anchor for _, anchor in re.findall(code_or_anchor, '\n'.join(anchor_text), re.I) if anchor)
     return result, headings, diagrams
 
 
 def anchors(content):
     return markdown_scan(content)[0]
+
+
+def diagram_section_bounds(headings, fragment, page_end):
+    matches = {line: (index, level) for index, (name, line, level) in enumerate(headings)
+               if name == fragment}
+    if len(matches) != 1:
+        return None
+    start, (index, level) = next(iter(matches.items()))
+    end = next((line for _, line, depth in headings[index + 1:] if line > start and depth <= level), page_end)
+    return start, end
 
 
 def verify_diagram_content(root, reference):
@@ -311,25 +436,124 @@ def verify_diagram_content(root, reference):
     _, headings, diagrams = markdown_scan(content)
     start, end = -1, len(physical_lines(content))
     if fragment:
-        found = [(i, row) for i, row in enumerate(headings) if row[0] == fragment]
-        found = list({row[1]: (i, row) for i, row in found}.values())
-        if len(found) != 1:
-            raise Invalid('Required diagram needs an ATX heading anchor; HTML-only anchors require native review')
-        index, (_, start, level) = found[0]
-        end = next((line for _, line, depth in headings[index + 1:] if line > start and depth <= level), end)
+        bounds = diagram_section_bounds(headings, fragment, end)
+        if bounds is None:
+            raise Invalid('Required diagram needs a unique ATX heading anchor; HTML-only anchors require native review')
+        start, end = bounds
     if not any(start < first < last < end for first, last in diagrams):
         raise Invalid('Required diagram missing closed nonempty Mermaid in selected section: ' + reference)
+
+
+def verify_reference_target(path, fragment, reference, anchor_cache=None):
+    if not path.is_file():
+        raise Invalid(f'Missing reference: {reference}')
+    if not fragment:
+        return
+    if anchor_cache is None:
+        anchor_cache = {}
+    if path not in anchor_cache:
+        anchor_cache[path] = anchors(path.read_text(encoding='utf-8-sig'))
+    if fragment not in anchor_cache[path]:
+        raise Invalid(f'Missing Markdown anchor: {reference}')
 
 
 def verify_ref(root, reference):
     if not text(reference):
         raise Invalid('Reference must be a nonempty local path')
     name, _, fragment = reference.partition('#')
-    path = local(root, name)
-    if not path.is_file():
-        raise Invalid(f'Missing reference: {reference}')
-    if fragment and fragment not in anchors(path.read_text(encoding='utf-8-sig')):
-        raise Invalid(f'Missing Markdown anchor: {reference}')
+    verify_reference_target(local(root, name), fragment, reference)
+
+
+AUTHORED_LINK_TOKEN = re.compile(
+    r'(?s:<!--.*?(?:-->|$))'
+    r'|(?<![\\\x60])(?P<ticks>\x60+)(?!\x60)[^\n]*?(?<!\x60)(?P=ticks)(?!\x60)'
+    r'|(?<![\\!])\[(?P<label>[^\[\]\n]*)\]\([ \t]*'
+    r'(?P<destination><[^<>\n]+>|(?:[^()<>\s]|\([^()<>\s]*\))+)'
+    r'''(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?[ \t]*\)'''
+)
+
+
+def authored_target(root, source, destination):
+    """Resolve the supported repository-local Markdown URL subset."""
+    try:
+        url = urlsplit(unescape(destination))
+    except ValueError:
+        return None
+    if url.scheme or url.netloc or destination.startswith('//'):
+        return None
+    name = unquote(url.path)
+    if name and PurePosixPath(name).suffix.lower() != '.md':
+        return None
+    fragment = unquote(url.fragment)
+    # A URL's encoded separators must not become filesystem separators.
+    if '\\' in name or re.search(r'%2f', url.path, re.IGNORECASE):
+        return None, None, fragment
+    relative = source
+    if name:
+        relative = posixpath.normpath(name[1:] if name.startswith('/')
+                                      else posixpath.join(posixpath.dirname(source), name))
+    try:
+        return relative, local(root, relative), fragment
+    except (OSError, RuntimeError, ValueError):
+        # Do not include the rejected path in the diagnostic.
+        return None, None, fragment
+
+
+def authored_link_report(root, names):
+    pages = []
+    issues = []
+    checked = 0
+    anchor_cache = {}
+    for name in dict.fromkeys(names):
+        source = posixpath.normpath(name)
+        if '\\' in name or PureWindowsPath(name).anchor or PurePosixPath(source).suffix.lower() != '.md':
+            raise Invalid('Authored page must be an existing repository-relative Markdown file')
+        page = local(root, source)
+        if not page.is_file():
+            raise Invalid('Authored page must be an existing repository-relative Markdown file')
+        if source in pages:
+            continue
+        pages.append(source)
+        content = page.read_text(encoding='utf-8-sig')
+        lines = [''] * len(content.splitlines())
+
+        def collect_prose(index, line):
+            if not line.startswith(('    ', '\t')) and not re.match(r'^ {0,3}>', line):
+                lines[index] = line
+
+        markdown_scan(content, on_prose=collect_prose)
+        prose = '\n'.join(lines)
+        previous = 0
+        line = 1
+        for token in AUTHORED_LINK_TOKEN.finditer(prose):
+            line += prose.count('\n', previous, token.start())
+            previous = token.start()
+            destination = token['destination']
+            if destination is None:
+                continue
+            resolved = authored_target(root, source, destination.removeprefix('<').removesuffix('>'))
+            if resolved is None:
+                continue
+            checked += 1
+            relative, path, fragment = resolved
+            issue = {'source': source, 'line': line, 'target': None, 'code': 'outside_project'}
+            if path is not None:
+                reference = relative
+                if fragment:
+                    reference += '#' + fragment
+                issue.update(target=reference, code='unresolved')
+                try:
+                    verify_reference_target(path, fragment, reference, anchor_cache)
+                except (Invalid, OSError, UnicodeError):
+                    pass
+                else:
+                    caption = authored_target(root, source, token['label'].strip().strip('`'))
+                    if fragment or caption is None or caption[0] != relative or not caption[2]:
+                        continue
+                    issue.update(target=reference + '#' + caption[2], code='fragment_omitted')
+            issues.append(issue)
+    return {'pages': pages, 'checked': checked, 'issues': issues,
+            'scope': 'single-line inline local Markdown links in selected prose'}
 
 
 def valid_date(value):
@@ -737,11 +961,10 @@ def audit(root, manifest):
             'semantic_accuracy': 'not measured', 'independent_adoption': 'not measured'}
 
 
-def diagram_review(root, manifest, changed_files, offset=0, limit=20):
-    """Declared file-to-diagram candidates only; never infer whether a redraw is needed."""
-    if (len(changed_files) > 256 or not strings(changed_files) or
-            type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 50):
-        raise Invalid('Diagram review accepts at most 256 paths, nonnegative offset and limit 1..50')
+def diagram_review_candidates(root, manifest, changed_files):
+    """Collect review leads once, before applying an output budget."""
+    if len(changed_files) > 256 or not strings(changed_files):
+        raise Invalid('Diagram review accepts at most 256 repository-relative paths')
     changed = set()
     for name in changed_files:
         if len(name) > 1024 or '..' in name.split('/'):
@@ -759,11 +982,19 @@ def diagram_review(root, manifest, changed_files, offset=0, limit=20):
                     ('source_ids' in item and not strings(item['source_ids'])) for item in diagrams)):
             unavailable += 1
             continue
-        sources = {item.get('id'): item.get('path') for item in row.get('sources', [])}
-        route_hits = changed.intersection(sources.values())
-        for diagram in row.get('diagrams', []):
+        source_ids = [item['id'] for item in raw_sources if item.get('id') is not None]
+        ids = set(source_ids)
+        if len(ids) != len(source_ids) or any(
+                not item['source_ids'] or not ids.issuperset(item['source_ids'])
+                for item in diagrams if 'source_ids' in item):
+            unavailable += 1
+            continue
+        sources = {item.get('id'): item['path'] for item in raw_sources if item.get('id') is not None}
+        route_paths = {item['path'] for item in raw_sources}
+        route_hits = changed.intersection(route_paths)
+        for diagram in diagrams:
             refs = diagram.get('source_ids')
-            paths = {sources.get(ref) for ref in refs} if refs else set(sources.values())
+            paths = {sources[ref] for ref in refs} if refs else route_paths
             hits = changed.intersection(paths | {diagram['path'].partition('#')[0]})
             if hits:
                 mapped.update(hits)
@@ -775,15 +1006,26 @@ def diagram_review(root, manifest, changed_files, offset=0, limit=20):
             candidates.append({'route_id': row['id'], 'path': None, 'kind': None,
                                'basis': 'changed route has no declared diagram; assess authoring need',
                                'disposition': 'pending'})
-    declared = {item.get('path') for row in manifest['routes'] if isinstance(row.get('diagrams'), list)
-                for item in row['diagrams'] if isinstance(item, dict)}
-    native, skipped = undeclared_diagram_mentions(root, changed, declared)
-    for path, hits in native:
+    native, inventory = scan_native_diagrams(root, declared_diagram_paths(manifest), changed)
+    for path, hits, parent_scopes in native:
         mapped.update(hits)
+        if parent_scopes == {True, False}:
+            basis = 'Mermaid headings share an anchor inside and outside declared scope; verify the intended section'
+        elif True in parent_scopes:
+            basis = 'Mermaid in a declared parent section names a changed file; check the diagram binding'
+        else:
+            basis = 'undeclared Mermaid names a changed file; review it or declare it'
         candidates.append({'route_id': None, 'path': path, 'kind': None,
-                           'basis': 'undeclared Mermaid names a changed file; review it or declare it',
-                           'disposition': 'pending'})
+                           'basis': basis, 'disposition': 'pending'})
     candidates.sort(key=lambda item: (item['route_id'] is None, item['route_id'] or '', item['path'] or '', item['kind'] or ''))
+    return candidates, changed, mapped, unavailable, inventory
+
+
+def diagram_review(root, manifest, changed_files, offset=0, limit=20):
+    """Project review leads with a bounded and deterministic cursor."""
+    if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 50:
+        raise Invalid('Diagram review accepts nonnegative offset and limit 1..50')
+    candidates, changed, mapped, unavailable, inventory = diagram_review_candidates(root, manifest, changed_files)
     rows, size = [], 0
     for item in candidates[offset:offset + limit]:
         length = len(json.dumps(item, ensure_ascii=False).encode('utf-8'))
@@ -793,11 +1035,32 @@ def diagram_review(root, manifest, changed_files, offset=0, limit=20):
             break
         rows.append(item); size += length
     end = offset + len(rows)
-    return {'scope': 'Declared references and literal file names inside undeclared Mermaid blocks; '
+    unmapped = sorted(changed - mapped)
+    unmapped_files = []
+    for path in unmapped[:20]:
+        visible = [*unmapped_files, path]
+        if len(json.dumps(visible, ensure_ascii=False, indent=2).encode('utf-8', 'backslashreplace')) > 8192:
+            break
+        unmapped_files.append(path)
+    unmapped_omitted = len(unmapped) - len(unmapped_files)
+    unmapped_next = None
+    if unmapped:
+        unmapped_next = ('Check the project Wiki routing for these paths. '
+                         'If a path has no Wiki owner, register it or record why it is outside Wiki scope.')
+        if unavailable or inventory['state'] in {'partial', 'unavailable'}:
+            unmapped_next = ('Resolve the reported route or inventory gaps and rerun the audit first. '
+                             + unmapped_next)
+        if unmapped_omitted:
+            unmapped_next += ' Rerun the audit on smaller groups of changed files to inspect omitted paths.'
+    return {'scope': 'Declared references and literal file names in undeclared Mermaid sections, '
+                     'including child sections without their own declaration; '
                      'not semantic diff, coverage, rendering or review completion',
-            'changed_file_count': len(changed), 'unmapped_file_count': len(changed - mapped),
+            'changed_file_count': len(changed), 'unmapped_file_count': len(unmapped),
+            'unmapped_files': unmapped_files, 'unmapped_files_omitted': unmapped_omitted,
+            'unmapped_next_step': unmapped_next,
             'candidate_count': len(candidates), 'unavailable_route_count': unavailable,
-            'undeclared_pages_skipped': skipped,
+            'undeclared_pages_skipped': inventory['pages_skipped'],
+            'native_diagram_inventory': inventory,
             'offset': offset, 'limit': limit,
             'next_offset': end if end < len(candidates) else None,
             'truncated': end < len(candidates), 'candidates': rows,
@@ -810,24 +1073,67 @@ NATIVE_PAGE_BYTES = 1024 * 1024
 NATIVE_SCAN_BYTES = 16 * 1024 * 1024
 
 
-def undeclared_diagram_mentions(root, changed, declared):
-    """Sections whose closed Mermaid text names a changed file, outside declared diagrams.
+def declared_diagram_paths(manifest):
+    return {item['path'] for row in manifest['routes'] if isinstance(row.get('diagrams'), list)
+            for item in row['diagrams'] if isinstance(item, dict) and text(item.get('path'))}
 
-    A Wiki that draws its architecture directly in Markdown, without diagram records,
-    would otherwise get "no declared diagram" for a change to a file its own drawing
-    names. This is a literal text match on the repository-relative path or the file
-    name, bounded and deterministic; it neither parses Mermaid nor reads source files,
-    and a match only suggests review.
-    """
+
+def native_markdown_pages(wiki_dir):
+    pages, directories = [], [wiki_dir]
+    skipped_pages, discovery_skips = 0, 0
+    while directories:
+        directory = directories.pop()
+        try:
+            if directory.resolve() != directory:
+                discovery_skips += 1
+                continue
+            entries = list(directory.iterdir())
+        except (OSError, RuntimeError):
+            discovery_skips += 1
+            continue
+        for entry in entries:
+            try:
+                mode = entry.lstat().st_mode
+            except OSError:
+                discovery_skips += 1
+                continue
+            if stat.S_ISDIR(mode):
+                directories.append(entry)
+            elif entry.match('*.md'):
+                if stat.S_ISREG(mode):
+                    pages.append(entry)
+                else:
+                    skipped_pages += 1
+            elif stat.S_ISLNK(mode):
+                discovery_skips += 1
+    return sorted(pages), skipped_pages, discovery_skips
+
+
+def scan_native_diagrams(root, declared, changed=()):
+    """Count closed Mermaid blocks and find literal changed-file matches in one bounded scan."""
     names = {}
     for path in changed:
         base = path.rsplit('/', 1)[-1]
         names[path] = [path] + ([base] if '.' in base else [])
+    sections = {}
+    for reference in declared:
+        path, _, fragment = reference.partition('#')
+        sections.setdefault(path, set()).add(fragment)
     wiki_dir = root / 'docs/wiki'
-    if wiki_dir.resolve() != wiki_dir or not wiki_dir.is_dir():
-        return [], 0
-    pages = sorted(p for p in wiki_dir.rglob('*.md') if not p.is_symlink() and p.is_file())
-    skipped = max(0, len(pages) - NATIVE_PAGE_LIMIT)
+    inventory = {'scope': 'Discovered Markdown files under docs/wiki', 'state': 'complete',
+                 'pages_scanned': 0, 'pages_skipped': 0, 'discovery_skips': 0, 'closed_mermaid_blocks': 0,
+                 'in_declared_scope': 0, 'outside_declared_scope': 0}
+    try:
+        if wiki_dir.resolve() != wiki_dir:
+            return [], dict(inventory, state='unavailable')
+        if not stat.S_ISDIR(wiki_dir.stat().st_mode):
+            return [], dict(inventory, state='absent')
+    except FileNotFoundError:
+        return [], dict(inventory, state='absent')
+    except (OSError, RuntimeError):
+        return [], dict(inventory, state='unavailable')
+    pages, skipped_pages, discovery_skips = native_markdown_pages(wiki_dir)
+    skipped = skipped_pages + max(0, len(pages) - NATIVE_PAGE_LIMIT)
     found = {}
     remaining = NATIVE_SCAN_BYTES
     for index, page in enumerate(pages[:NATIVE_PAGE_LIMIT]):
@@ -836,9 +1142,12 @@ def undeclared_diagram_mentions(root, changed, declared):
             break
         budget = min(NATIVE_PAGE_BYTES + 1, remaining)
         try:
+            if page.is_symlink() or page.resolve() != page:
+                skipped += 1
+                continue
             with page.open('rb') as stream:
                 raw = stream.read(budget)
-        except OSError:
+        except (OSError, RuntimeError):
             skipped += 1
             continue
         remaining -= len(raw)
@@ -849,18 +1158,37 @@ def undeclared_diagram_mentions(root, changed, declared):
         lines = physical_lines(content)
         _, headings, diagrams = markdown_scan(content)
         relative = page.relative_to(root).as_posix()
+        refs = sections.get(relative, ())
+        ranges = [(-1, len(lines))] if '' in refs else [
+            bounds for fragment in refs
+            if (bounds := diagram_section_bounds(headings, fragment, len(lines))) is not None]
+        inventory['pages_scanned'] += 1
+        inventory['closed_mermaid_blocks'] += len(diagrams)
         for first, last in diagrams:
+            containing_sections = {begin for begin, end in ranges if begin < first < last < end}
+            if containing_sections:
+                inventory['in_declared_scope'] += 1
+            if not names:
+                continue
             nearest = max((line for _, line, _ in headings if line < first), default=None)
             section = next((name for name, line, _ in headings if line == nearest), None)
             anchor = relative + ('#' + section if section else '')
-            if anchor in declared or relative in declared:
+            if relative in declared or nearest in containing_sections:
                 continue
             body = '\n'.join(lines[first + 1:last])
             hits = {path for path, needles in names.items()
                     if any(re.search(r'(?<![\w/.-])' + re.escape(needle) + r'(?![\w/.-])', body) for needle in needles)}
             if hits:
-                found.setdefault(anchor, set()).update(hits)
-    return sorted(found.items()), skipped
+                match = found.setdefault(anchor, {'hits': set(), 'parent_scopes': set()})
+                match['hits'].update(hits)
+                match['parent_scopes'].add(bool(containing_sections))
+    inventory['pages_skipped'] = skipped
+    inventory['discovery_skips'] = discovery_skips
+    inventory['outside_declared_scope'] = inventory['closed_mermaid_blocks'] - inventory['in_declared_scope']
+    if skipped or discovery_skips:
+        inventory['state'] = 'partial'
+    return [(path, match['hits'], match['parent_scopes'])
+            for path, match in sorted(found.items())], inventory
 
 
 def words(value):
@@ -975,14 +1303,24 @@ def index_paths(root):
     return local(root, 'docs/wiki/route-index.json'), local(root, 'docs/wiki/route-index.md')
 
 
-def is_stale(root, current):
+def index_staleness(root, current):
     machine, human = index_paths(root)
     if not machine.is_file() or not human.is_file():
-        return True
+        return True, None
     try:
-        return read_json(machine) != current or human.read_text(encoding='utf-8-sig') != markdown_index(current)
+        recorded = read_json(machine)
     except (ValueError, OSError):
-        return True
+        return True, None
+    if recorded != current:
+        return True, recorded
+    try:
+        return human.read_text(encoding='utf-8-sig') != markdown_index(current), recorded
+    except (ValueError, OSError):
+        return True, recorded
+
+
+def is_stale(root, current):
+    return index_staleness(root, current)[0]
 
 
 def ratio(numerator, denominator):
@@ -1389,7 +1727,7 @@ def invalid_wiki_gate(report):
 STALE_INDEX_GATE = {'reason': 'stale_index',
                     'detail': 'docs/wiki/route-index.* does not match current sources; rerun build after review'}
 
-def current_index(root, manifest, *, distinguish_source=False):
+def current_index(root, manifest, *, distinguish_source=False, stale_files=()):
     """Return the verified live projection or the existing find refusal."""
     report = audit(root, manifest)
     if not report['ready']:
@@ -1398,8 +1736,10 @@ def current_index(root, manifest, *, distinguish_source=False):
             return None, {'reason': 'unresolved_source', 'detail': 'Cannot verify source for: ' + ', '.join(unavailable) + '; see audit'}
         return None, invalid_wiki_gate(report)
     current = snapshot(root, manifest)
-    if is_stale(root, current):
-        return None, STALE_INDEX_GATE
+    stale, recorded = index_staleness(root, current)
+    if stale:
+        changes = stale_file_changes(root, recorded, current, stale_files)
+        return None, {**STALE_INDEX_GATE, 'changes': changes} if changes else STALE_INDEX_GATE
     return current, None
 
 
@@ -1698,8 +2038,7 @@ def require_supported_python() -> None:
         found = '.'.join(map(str, sys.version_info[:3]))
         sys.stderr.write(
             f'project-wiki needs Python 3.10+; {sys.executable} is {found}. '
-            'Rerun with a newer interpreter, for example python3.12 or '
-            '`uv run --python 3.12 python <script> ...`.\n')
+            'Rerun with an installed Python 3.10+ interpreter.\n')
         raise SystemExit(2)
 
 
@@ -1732,6 +2071,8 @@ def main(argv=None):
                              help='Opt-in: explicit local JSONL of vetted synthetic/public witnessed trials; any defect rejects the whole file')
         if command == 'check':
             sub.add_argument('--reviews', action='store_true', help='Fail if any opted-in rule lacks a current explicit review')
+            sub.add_argument('--authored-page', action='append', default=[], metavar='PATH',
+                             help='Report literal Markdown link issues on this page without changing readiness (repeatable)')
         if command == 'review':
             sub.add_argument('route_id')
             sub.add_argument('rule_id')
@@ -1746,9 +2087,42 @@ def main(argv=None):
     terms.add_argument('--key')
     terms.add_argument('--check', action='store_true')
     terms.add_argument('--rename')
+    locate = commands.add_parser('locate', help='Verify a location in a selected current file')
+    locate.add_argument('--root', type=Path, default=Path.cwd())
+    paths = locate.add_mutually_exclusive_group(required=True)
+    paths.add_argument('--file', dest='path', help='Repository-relative file path')
+    paths.add_argument('--at', action='append', nargs=2, metavar=('FILE', 'SELECTOR'),
+                       help='Check a file and a symbol:NAME or needle:TEXT; repeat for more locations')
+    selector = locate.add_mutually_exclusive_group()
+    selector.add_argument('--symbol', help='Bare Python declaration name or the full dotted name')
+    selector.add_argument('--needle', help='Literal text that occurs on exactly one line')
+    locate.add_argument('--revision', help='Full local Git commit for verified permalinks')
+    locate.add_argument('--repository-url', help='Explicit HTTPS repository URL for verified permalinks')
     args = parser.parse_args(argv)
     root = args.root.resolve()
     try:
+        if args.command == 'locate':
+            if (args.revision is None) != (args.repository_url is None):
+                locate.error('--revision and --repository-url must be supplied together')
+            permalink_for = (locate_permalink_verifier(root, args.repository_url, args.revision)
+                             if args.revision is not None else None)
+            if args.at:
+                if args.symbol is not None or args.needle is not None:
+                    locate.error('--at supplies its own selector')
+                result = locate_batch(root, args.at, permalink_for)
+                emit(result)
+                return 0 if result['valid'] else 1
+            if args.symbol is None and args.needle is None:
+                locate.error('--file requires --symbol or --needle')
+            if permalink_for is not None:
+                selector_arg = 'symbol:' + args.symbol if args.symbol is not None else 'needle:' + args.needle
+                result = locate_batch(root, [(args.path, selector_arg)], permalink_for)
+                emit(result['locations'][0])
+                return 0 if result['valid'] else 1
+            selector = {'symbol': args.symbol} if args.symbol is not None else {'needle': args.needle}
+            location = resolve_source(root, {'path': args.path, **selector}, qualify_symbol=True)
+            emit({'valid': True, 'location': location, 'scope': 'current file location'})
+            return 0
         if args.command == 'terms':
             import term_bindings
             if sum((bool(args.term), bool(args.path), args.check)) != 1 or (args.key and not args.path) or (args.rename and not args.term):
@@ -1825,14 +2199,20 @@ def main(argv=None):
         report = audit(root, manifest)
         if args.command == 'audit':
             if args.changed_file:
-                report['diagram_review'] = diagram_review(root, manifest, args.changed_file, args.diagram_offset, args.diagram_limit)
+                review = diagram_review(root, manifest, args.changed_file, args.diagram_offset, args.diagram_limit)
+                report['native_diagram_inventory'] = review.pop('native_diagram_inventory')
+                report['diagram_review'] = review
+            else:
+                _, report['native_diagram_inventory'] = scan_native_diagrams(root, declared_diagram_paths(manifest))
             emit(report)
             return 0 if report['ready'] else 1
         reviews = section_reviews(root, manifest) if args.command == 'check' and args.reviews else None
+        authored = ({'authored_links': authored_link_report(root, args.authored_page)}
+                    if args.command == 'check' and args.authored_page else {})
         if not report['ready']:
             if reviews and reviews['rules']:
                 report.update(section_reviews=reviews, navigation_gate=navigation_view(invalid_wiki_gate(report)))
-            emit(report)
+            emit({**report, **authored})
             return 1
         current = snapshot(root, manifest)
         if args.command == 'build':
@@ -1849,6 +2229,7 @@ def main(argv=None):
                                      'in docs/wiki/routes.json, and run build.')
         ready = not stale and (reviews is None or reviews['ready']) and not (calls and calls['unresolved'])
         emit({'valid': True, 'snapshot_stale': stale, 'ready': ready,
+              **authored,
               **({'diagram_calls': calls} if calls else {}),
               **({'section_reviews': reviews} if reviews is not None else {}),
               **({'navigation_gate': navigation_view(STALE_INDEX_GATE if stale else None)}
@@ -1858,15 +2239,27 @@ def main(argv=None):
               'scope': 'structure and drift, not semantic truth or runtime acceptance'})
         return 0 if ready else 1
     except MissingManifest as error:
-        markers=[]
-        for name in ('docs/wiki/INDEX.md','docs/wiki/MAP.md','scripts/wiki-task.ts','scripts/wiki-task.py'):
-            try:
-                if local(root,name).is_file():markers.append(name)
-            except Invalid:pass
-        emit({'valid':False,'error_code':'helper_manifest_missing','error':str(error),'native_markers':markers,
-              **({'determinable':False,'reason':'no_wiki','wiki':'absent','find_gate':'closed'} if args.command in ('find','status','context') else {}),
-              'next_step':'Read the project entry/native-wiki-adoption guide. For native JSON routes use workflow.py prepare with explicit --files, reviewed --native-argv prefix and --runtime-input plus execution opt-in. Do not create a second manifest merely to satisfy this helper.',
-              'reference':'references/native-wiki-adoption.md','native_execution':'not performed'})
+        marker_paths = ('docs/wiki/INDEX.md', 'docs/wiki/MAP.md', 'scripts/wiki-task.ts', 'scripts/wiki-task.py')
+        result = {
+            'valid': False, 'error_code': 'helper_manifest_missing', 'error': str(error),
+            'native_markers': [name for name in marker_paths if project_file_exists(root, name)],
+            'next_step': ('Read the project entry/native-wiki-adoption guide. For native JSON routes use workflow.py '
+                          'prepare with explicit --files, reviewed --native-argv prefix and --runtime-input plus '
+                          'execution opt-in. Do not create a second manifest merely to satisfy this helper.'),
+            'reference': 'references/native-wiki-adoption.md', 'native_execution': 'not performed',
+        }
+        if args.command in ('find', 'status', 'context'):
+            result.update(determinable=False, reason='no_wiki', wiki='absent', find_gate='closed')
+        if args.command == 'context':
+            candidates = sphinx_doc_candidates(root)
+            if candidates:
+                result.update(
+                    reason='native_docs_candidates', wiki='unverified', native_doc_candidates=candidates,
+                    next_step=('Read the unverified native documentation entry candidates. Follow their contents '
+                               'to the relevant guide, API reference, source and tests. Owner remains unresolved. '
+                               'Native router execution requires a reviewed command and explicit opt-in.'),
+                )
+        emit(result)
         return 2
     except (ValueError, OSError, SyntaxError, TypeError, KeyError) as error:
         if args.command == 'context':
@@ -1892,11 +2285,65 @@ def route_file_references(row):
     return sources | {reference.partition('#')[0] for reference in references}
 
 
+def indexed_source_hashes(index, paths):
+    """Collect the whole-file hashes assigned by resolve_source, regardless of selector."""
+    hashes = {}
+    if not isinstance(index, dict) or index.get('schema_version') != 2:
+        return hashes
+    routes = index.get('routes')
+    if not isinstance(routes, list):
+        return hashes
+    for route in routes:
+        locations = route.get('locations') if isinstance(route, dict) else None
+        if not isinstance(locations, list):
+            return {}
+        for location in locations:
+            path = location.get('path') if isinstance(location, dict) else None
+            if not isinstance(path, str):
+                return {}
+            if path not in paths:
+                continue
+            digest = location.get('sha256')
+            valid = isinstance(digest, str) and re.fullmatch(r'[0-9a-f]{64}', digest)
+            hashes.setdefault(path, set()).add(digest if valid else None)
+    return {path: next(iter(values)) for path, values in hashes.items()
+            if len(values) == 1 and None not in values}
+
+
+def stale_file_changes(root, recorded, current, files):
+    if not files:
+        return []
+    try:
+        paths = dict.fromkeys(context_file(root, name) for name in files)
+    except (ValueError, OSError):
+        return []
+    live = indexed_source_hashes(current, paths)
+    old = indexed_source_hashes(recorded, live)
+    lines = []
+    remaining_bytes = 2400
+    hidden = 0
+    for path in paths:
+        if path not in old or old[path] == live[path]:
+            continue
+        label = repr(path)[1:-1]
+        line = f'INPUT FINGERPRINT DIFFERS {label}: indexed sha256 {old[path]}; current sha256 {live[path]}'
+        size = len(line.encode('utf-8')) + 1
+        if size > remaining_bytes:
+            hidden += 1
+            continue
+        lines.append(line)
+        remaining_bytes -= size
+    if hidden:
+        lines.append(f'{hidden} changed requested files omitted to fit the display budget.')
+    return lines
+
+
 def context_lines(root, manifest, question, files):
-    index, gate = current_index(root, manifest, distinguish_source=True)
+    index, gate = current_index(root, manifest, distinguish_source=True, stale_files=files)
     if gate:
         return gate['reason'], [f'CONTEXT UNAVAILABLE ({gate["reason"]}): {gate["detail"]}',
-                   'NEXT READ: project engineering entry and current source; review the Wiki index before using its routes.']
+                   *gate.get('changes', []),
+                   'NEXT READ: project engineering entry and current source; review the Wiki index before using its routes.'], None
     routes = index['routes']
     if files:
         requested = list(dict.fromkeys(context_file(root, name) for name in files))
@@ -1916,14 +2363,14 @@ def context_lines(root, manifest, question, files):
         hits = rank(question, routes)
         if not hits:
             return 'unknown', ['CONTEXT UNAVAILABLE (unknown): No curated route matches this task.',
-                       'NEXT READ: project engineering entry; use an exact proposed file path when known.']
+                       'NEXT READ: project engineering entry; use an exact proposed file path when known.'], None
         tied = leading_tie(hits)
         if tied:
             lines = [f'CONTEXT UNAVAILABLE (ambiguous): {len(tied)} routes tie; no owner selected.',
                      'NEXT READ: compare these candidate sections or supply exact proposed files.']
             lines.extend(f'CANDIDATE {row["id"]}: ' + (' | '.join(row.get('docs', [])) or 'no declared page')
                          for row in tied)
-            return 'ambiguous', lines
+            return 'ambiguous', lines, None
         chosen, missing = hits[:1], 0
         lines = ['CONTEXT CURRENT: 1 selected task route.']
 
@@ -1942,6 +2389,8 @@ def context_lines(root, manifest, question, files):
         lines.extend('NEXT READ: ' + section + f' [{row["id"]}]' for section in row.get('docs', []))
         if not row.get('docs'):
             lines.append(f'NEXT READ: declared source below; {row["id"]} has no registered Wiki page.')
+    # print_context joins these strings verbatim with one newline per entry.
+    summary_end = sum(len(line) + 1 for line in lines) if files else None
     if files and chosen:
         requested_paths = set(requested)
         declarations = []
@@ -1979,8 +2428,8 @@ def context_lines(root, manifest, question, files):
     if chosen:
         lines.append('Freshness: the route index matches current declarations and located sources. Verify semantics at the cited page and source.')
     if missing:
-        return 'unregistered', lines
-    return ('needs_review' if pending else 'current'), lines
+        return 'unregistered', lines, summary_end
+    return ('needs_review' if pending else 'current'), lines, summary_end
 
 
 def print_context(root, manifest, args):
@@ -1989,23 +2438,32 @@ def print_context(root, manifest, args):
         raise Invalid('At most 64 files per context request; split the request')
     if question is not None and not text(question):
         raise Invalid('Pass a nonempty task or at least one file')
-    status, lines = context_lines(root, manifest, question, args.file)
+    status, lines, summary_end = context_lines(root, manifest, question, args.file)
     query_args = ['--file=' + name for name in args.file] if args.file else ['--task=' + question]
     command = [sys.executable, str(Path(__file__).resolve()), 'context', '--root', str(root), *query_args]
     reading = runpy.run_path(str(Path(__file__).with_name('context_reading.py')))
     identity = json.dumps([str(root), question, args.file])
     # Reserve room for Windows newline translation in the existing byte budget.
     budget = reading['CLI_TEXT_BYTES'] - reading['CLI_TEXT_LINES']
+    summary_label = ' | FILE OWNER SUMMARY COMPLETE'
+    if summary_end is not None:
+        budget -= len(summary_label)
     cursor = args.cursor if status in ('current', 'unregistered', 'ambiguous', 'needs_review') else None
     display = reading['text_page']('\n'.join(lines) + '\n', identity, command, budget=budget,
                                    line_budget=reading['CLI_TEXT_LINES'], cursor=cursor,
                                    early_continuation=True)
-    sys.stdout.write(display['text'])
+    output = display['text']
+    if summary_end is not None and display['start'] < summary_end <= display['end']:
+        header, newline, rest = output.partition('\n')
+        output = header + summary_label + newline + rest
+    sys.stdout.write(output)
     return int(status != 'current')
 
 
 if __name__ == '__main__':
-    # Redirected Windows stdout may default to cp1252; reports include CJK queries.
+    # Keep ordinary CLI use from adding bytecode to the installed Skill.
+    sys.dont_write_bytecode = True
+    # Keep Unicode output on Windows and escape undecodable filesystem bytes in JSON.
     if hasattr(sys.stdout, 'reconfigure'):
-        sys.stdout.reconfigure(encoding='utf-8')
+        sys.stdout.reconfigure(encoding='utf-8', errors='backslashreplace')
     raise SystemExit(main())

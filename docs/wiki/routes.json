@@ -449,7 +449,7 @@
         },
         {
           "id": "stable-inputs",
-          "statement": "A capture is rejected when wiki/runtime inputs, peers or preserved artifacts change during the native run.",
+          "statement": "Capture rejects changes observed across native execution to Wiki or runtime inputs, peer revisions, selected source files or preserved artifacts.",
           "source_ids": [
             "capture"
           ],
@@ -957,6 +957,13 @@
           "symbol": "repository_changes"
         },
         {
+          "id": "diff-paths",
+          "role": "implementation",
+          "path": "project-wiki/scripts/workflow.py",
+          "reason": "Collects net changed paths from Git for root and peer checkouts",
+          "symbol": "changed_files"
+        },
+        {
           "id": "finish",
           "role": "consumer",
           "path": "project-wiki/scripts/workflow.py",
@@ -996,10 +1003,11 @@
       "rules": [
         {
           "id": "no-allowlist-filter",
-          "statement": "The recapture covers every actual diff file across root and peers; it never intersects with allowed_files.",
+          "statement": "Recapture includes each checkout's net Git diff against its captured base commit, including prior tracked edits, and Git-visible untracked paths absent from the baseline list. It also includes selected sources whose hash changed or whose bytes were captured while untracked, even if those bytes are unchanged. Finish checks allowed_files separately.",
           "source_ids": [
             "recapture",
-            "collector"
+            "collector",
+            "diff-paths"
           ],
           "tests": [
             "tests/test_workflow.py"
@@ -1526,9 +1534,40 @@
         "with-lifecycle-hooks",
         "receipt",
         "打包",
-        "插件包"
+        "插件包",
+        "PWS 更新路线",
+        "stable beta release channels",
+        "PWS 渠道晋级",
+        "plan-promotion",
+        "release_channels.py",
+        "automatic release",
+        "release gate",
+        "PWS_CI_RECEIPT_SHA256",
+        "release_plugin.py",
+        "自动发版"
       ],
       "sources": [
+        {
+          "id": "canonical-version",
+          "role": "declaration",
+          "path": "plugin.json",
+          "reason": "Canonical plugin version selected by the packager",
+          "needle": "\"version\":"
+        },
+        {
+          "id": "development-marketplace-version",
+          "role": "declaration",
+          "path": ".claude-plugin/marketplace.json",
+          "reason": "Version of the plugin exposed by the development marketplace",
+          "needle": "\"version\":"
+        },
+        {
+          "id": "distribution-identity",
+          "role": "implementation",
+          "path": "scripts/release_plugin.py",
+          "reason": "Checks manifest agreement before creating the release receipt",
+          "symbol": "distribution"
+        },
         {
           "id": "cli",
           "role": "declaration",
@@ -1556,12 +1595,50 @@
           "path": "scripts/plugin_doctor.py",
           "reason": "Re-derives and verifies the receipt",
           "symbol": "inspect"
+        },
+        {
+          "id": "release",
+          "role": "implementation",
+          "path": "scripts/release_plugin.py",
+          "reason": "Exact-main release decisions and no-hooks bundle using the canonical builder/doctor",
+          "symbol": "run_github"
+        },
+        {
+          "id": "release-ci",
+          "role": "implementation",
+          "path": "scripts/release_plugin.py",
+          "reason": "Rechecks the exact run's platform matrix and channel candidate job",
+          "symbol": "guard"
+        },
+        {
+          "id": "release-ci-pin",
+          "role": "declaration",
+          "path": ".github/workflows/check.yml",
+          "reason": "Supplies the candidate job's release receipt digest to the default-disabled publisher",
+          "needle": "PWS_CI_RECEIPT_SHA256:"
+        },
+        {
+          "id": "promotion",
+          "role": "implementation",
+          "path": "scripts/release_channels.py",
+          "reason": "Read-only promotion plan from both pinned channel histories",
+          "symbol": "plan_promotion"
+        },
+        {
+          "id": "promotion-bundle",
+          "role": "implementation",
+          "path": "scripts/release_channels.py",
+          "reason": "Verifies the retained offline artifact against the pinned catalog before planning",
+          "symbol": "verify_promotion_bundle"
         }
       ],
       "docs": [
         "docs/wiki/architecture.md#packaging",
         "docs/wiki/architecture.md#host-manifests",
-        "docs/wiki/invariants.md#packaging-and-doctor-package_pluginpy-plugin_doctorpy"
+        "docs/wiki/invariants.md#packaging-and-doctor-package_pluginpy-plugin_doctorpy",
+        "docs/wiki/architecture.md#release-gate-and-offline-comparison",
+        "docs/wiki/release-channel-plan.md#distribution-contract",
+        "docs/wiki/release-channel-plan.md#review-a-promotion-against-retained-history"
       ],
       "interface": {
         "inputs": [
@@ -1590,6 +1667,18 @@
         }
       },
       "rules": [
+        {
+          "id": "distribution-version-agreement",
+          "statement": "The canonical plugin version and development marketplace plugin version must change together for a release candidate.",
+          "source_ids": [
+            "canonical-version",
+            "development-marketplace-version",
+            "distribution-identity"
+          ],
+          "tests": [
+            "tests/test_release_sync.py"
+          ]
+        },
         {
           "id": "closed-payload",
           "statement": "Only listed suffixes under project-wiki/ are packaged; hidden, unlisted or symlinked inputs fail the build.",
@@ -1624,6 +1713,38 @@
           "tests": [
             "tests/test_package_newlines.py"
           ]
+        },
+        {
+          "id": "channel-history",
+          "statement": "A promotion requires complete pinned catalog histories, globally unique release identity for each version, and a retained approved beta snapshot matching the stable candidate.",
+          "source_ids": [
+            "promotion"
+          ],
+          "tests": [
+            "tests/test_release_channels.py"
+          ]
+        },
+        {
+          "id": "promotion-artifact",
+          "statement": "An artifact handoff uses a plan with bundle_verification verified, which binds the retained ZIP, release receipt and package to the pinned catalog.",
+          "source_ids": [
+            "promotion-bundle"
+          ],
+          "tests": [
+            "tests/test_release_channels.py"
+          ]
+        },
+        {
+          "id": "release-ci-evidence",
+          "statement": "Publication requires a successful same-run candidate job and exact receipt and ZIP digests before the first write.",
+          "source_ids": [
+            "release-ci",
+            "release-ci-pin",
+            "release"
+          ],
+          "tests": [
+            "tests/test_release_sync.py"
+          ]
         }
       ],
       "impact": [
@@ -1634,7 +1755,9 @@
         "tests/test_legacy_hooks.py",
         "tests/test_portable_hooks.py",
         "tests/test_package_newlines.py",
-        "tests/test_package_integrity.py"
+        "tests/test_package_integrity.py",
+        "tests/test_release_sync.py",
+        "tests/test_release_channels.py"
       ],
       "checks": [
         {
@@ -1657,7 +1780,7 @@
         ]
       },
       "kind": "interface",
-      "reviewed_at": "2026-11-03"
+      "reviewed_at": "2026-11-21"
     },
     {
       "id": "doctor",
@@ -1671,7 +1794,11 @@
         "package_valid",
         "host evidence",
         "体检",
-        "诊断"
+        "诊断",
+        "pws-sync --check",
+        "offline package comparison",
+        "claude_cache_markers_present",
+        "只读同步检查"
       ],
       "sources": [
         {
@@ -1703,16 +1830,32 @@
           "symbol": "inspect_codex_inventory"
         },
         {
+          "id": "claude-transcript",
+          "role": "implementation",
+          "path": "scripts/plugin_doctor.py",
+          "reason": "Supplied Skill launch evidence is attributed only to a uniquely identified Claude plugin",
+          "symbol": "inspect_claude_transcript"
+        },
+        {
           "id": "ship",
           "role": "consumer",
           "path": "scripts/package_plugin.py",
           "reason": "Every package ships the doctor, so doctor edits change package bytes",
           "needle": "payload['scripts/plugin_doctor.py']"
+        },
+        {
+          "id": "sync-check",
+          "role": "consumer",
+          "path": "scripts/pws_sync.py",
+          "reason": "Read-only pinned candidate/target comparison using the trusted doctor",
+          "symbol": "check"
         }
       ],
       "docs": [
         "docs/wiki/architecture.md#doctor",
-        "docs/wiki/invariants.md#packaging-and-doctor-package_pluginpy-plugin_doctorpy"
+        "docs/wiki/invariants.md#packaging-and-doctor-package_pluginpy-plugin_doctorpy",
+        "docs/wiki/architecture.md#release-gate-and-offline-comparison",
+        "docs/wiki/release-channel-plan.md#distribution-contract"
       ],
       "interface": {
         "inputs": [
@@ -1753,6 +1896,16 @@
           ]
         },
         {
+          "id": "claude-launch-attribution",
+          "statement": "The doctor attributes a Claude Skill launch from a single initialization and a unique same-name origin.",
+          "source_ids": [
+            "claude-transcript"
+          ],
+          "tests": [
+            "tests/test_plugin_package.py"
+          ]
+        },
+        {
           "id": "explicit-pairs",
           "statement": "Host evidence options must be supplied in complete explicit pairs.",
           "source_ids": [
@@ -1774,6 +1927,17 @@
             "tests/test_plugin_package.py",
             "tests/test_package_integrity.py"
           ]
+        },
+        {
+          "id": "claude-cache-markers",
+          "statement": "pws-sync identifies PID-shaped Claude cache markers when they are the only inspection issue and retains the invalid target status.",
+          "source_ids": [
+            "sync-check",
+            "inspect"
+          ],
+          "tests": [
+            "tests/test_release_sync.py"
+          ]
         }
       ],
       "impact": [
@@ -1784,7 +1948,8 @@
         "tests/test_codex_inventory.py",
         "tests/test_codex_hooks.py",
         "tests/test_package_integrity.py",
-        "tests/test_lifecycle.py"
+        "tests/test_lifecycle.py",
+        "tests/test_release_sync.py"
       ],
       "checks": [
         {
@@ -1809,7 +1974,7 @@
         ]
       },
       "kind": "interface",
-      "reviewed_at": "2026-11-03"
+      "reviewed_at": "2026-11-21"
     },
     {
       "id": "repository-hygiene",

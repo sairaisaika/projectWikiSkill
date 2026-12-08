@@ -374,6 +374,18 @@ class WorkflowTests(unittest.TestCase):
             self.assertNotIn('gate-0.ts', content)
             self.assertLess(sum(len(p.encode('utf-8')) for p in parts), len(exported.stdout.encode('utf-8')))
             self.assertIn('"native_context"', parts[0])
+            if value is reviewer:
+                # Simulate a tool-cache path without installing a second interpreter.
+                long_executable = str(self.home / ('python-runner-' + 'x' * 150) / 'python')
+                wrapper = ('import runpy, sys; '
+                           'sys.executable = sys.argv.pop(1); sys.argv.pop(0); '
+                           'runpy.run_path(sys.argv[0], run_name="__main__")')
+                long_argv = [sys.executable, '-c', wrapper, long_executable, *argv[1:]]
+                long_parts, long_content = self.read_text_parts(long_argv + ['--format', 'text'])
+                self.assertLess(sum(len(p.encode('utf-8')) for p in long_parts), len(exported.stdout.encode('utf-8')))
+                long_shown = json.loads(long_content)
+                self.assertEqual(long_shown['native_context'], full['native_context'])
+                self.assertIn(long_executable, long_shown['not_repeated']['read']['envelope'])
             # A cursor from the earlier full-envelope text is still explicitly rejected.
             old = wf.reading_module().text_page(json.dumps(full, ensure_ascii=False, indent=2) + '\n',
                                                json.dumps([source, view, selected, None], ensure_ascii=False),
@@ -391,6 +403,52 @@ class WorkflowTests(unittest.TestCase):
         p.write_text(NATIVE + "\nPath('docs/wiki/consumer.md').write_text('changed during capture')\n",encoding='utf-8')
         with self.assertRaisesRegex(ValueError, 'changed during'):
             self.capture()
+
+    def test_capture_and_prepare_refuse_selected_source_drift_without_writing_output(self):
+        source = self.root / 'src/editor.py'
+        original = source.read_bytes()
+        native = self.root / 'native.py'
+        mutating = NATIVE.replace(
+            "'limits':'registered impacts are not semantic completeness'",
+            "'observed_source':Path('src/editor.py').read_text(), "
+            "'limits':'registered impacts are not semantic completeness'",
+        ) + "\nPath('src/editor.py').write_text('changed after native read')\n"
+        for command in ('capture', 'prepare'):
+            with self.subTest(command=command):
+                output = self.home / f'{command}.json'
+                native.write_text(mutating, encoding='utf-8')
+                result = subprocess.run([
+                    sys.executable, str(ROOT / 'project-wiki/scripts/workflow.py'), command,
+                    '--root', str(self.root), '--query', 'editor task',
+                    '--native-argv', json.dumps([sys.executable, 'native.py']),
+                    '--runtime-input', 'native.py', '--allow-native-execution',
+                    '--files', 'src/editor.py', '--output', str(output),
+                ], capture_output=True, encoding='utf-8')
+                self.assertEqual(source.read_text(encoding='utf-8'), 'changed after native read')
+                source.write_bytes(original)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn('Selected source files changed during native capture', result.stdout)
+                self.assertFalse(output.exists())
+
+        native.write_text(NATIVE, encoding='utf-8')
+        restored = self.capture()
+        self.assertEqual(wf.check_capture(restored), self.root.resolve())
+        self.assertEqual(
+            [page['path'] for page in restored['native_report']['impact'][0]['pages']],
+            ['feature.md', 'secondary.md', 'consumer.md'],
+        )
+
+    def test_capture_refuses_selected_peer_file_that_appears_during_native_run(self):
+        peer = self.home / 'mobile'
+        git(self.root, 'clone', '--quiet', str(self.root), str(peer))
+        proposed = peer / 'src/proposed.py'
+        (self.root / 'native.py').write_text(
+            NATIVE + f"\nPath({str(proposed)!r}).write_text('new peer file')\n",
+            encoding='utf-8',
+        )
+        with self.assertRaisesRegex(ValueError, 'Selected source files changed during native capture'):
+            self.capture(['mobile/src/proposed.py'], peers={'mobile': str(peer)})
+        self.assertTrue(proposed.is_file())
 
     def test_delegate_cannot_widen_scope_and_does_not_claim_delivery(self):
         packet = self.packet()
@@ -648,6 +706,177 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(impact['native_context']['impact'][0]['structure'],
                          {'status':'available','namedFunctionBodies':34,'sha256':'fixture-content-hash'})
 
+    def diagram_fixture(self, declared_count=1):
+        wiki = self.root / 'docs/wiki'
+        declared = ["\n## Flow " + str(number) + "\n\n```mermaid\nflowchart LR\n A --> B\n```\n"
+                    for number in range(declared_count)]
+        (wiki / 'feature.md').write_text('# Feature\n' + ''.join(declared), encoding='utf-8')
+        (wiki / 'secondary.md').write_text(
+            '# Secondary\n\n```mermaid\nflowchart LR\n A["src/editor.py"] --> B\n```\n',
+            encoding='utf-8')
+        routes = {'schema_version': 1, 'project': 'Example', 'routes': [{
+            'id': 'editor', 'title': 'Editor',
+            'sources': [{'id': 'editor-source', 'path': 'src/editor.py'}],
+            'diagrams': [{'kind': 'flow', 'path': f'docs/wiki/feature.md#flow-{number}',
+                          'source_ids': ['editor-source']} for number in range(declared_count)],
+        }]}
+        (wiki / 'routes.json').write_text(json.dumps(routes), encoding='utf-8')
+        git(self.root, 'add', '--', 'docs/wiki')
+        git(self.root, 'commit', '-m', 'Add declared and literal review leads')
+
+    def task_return_cli(self, command, packet, after, *, review=None, diagrams=True):
+        argv = [sys.executable, '-B', str(ROOT / 'project-wiki/scripts/workflow.py'), command]
+        for key, data in (('packet', packet), ('after-capture', after), ('review', review)):
+            if data is not None:
+                path = self.home / (key + '.json')
+                path.write_text(json.dumps(data), encoding='utf-8')
+                argv.extend(['--' + key, str(path)])
+        if diagrams:
+            argv.append('--review-diagrams')
+        output = self.home / 'reconciliation.json'
+        output.unlink(missing_ok=True)
+        result = subprocess.run([*argv, '--output', str(output)], cwd=self.root,
+                                capture_output=True, text=True, encoding='utf-8', check=False)
+        response = output.read_text(encoding='utf-8') if output.exists() else result.stdout
+        return result.returncode, json.loads(response or '{}')
+
+    def test_finish_diagram_review_lifecycle_through_cli(self):
+        self.diagram_fixture()
+        packet = self.packet()
+        self.change()
+        after = self.return_capture(packet)
+        review = self.review()
+        status, legacy = self.task_return_cli('finish', packet, after, review=review, diagrams=False)
+        self.assertEqual(status, 0, legacy)
+        self.assertTrue(legacy['structural_reconciliation'])
+        status, template = self.task_return_cli('review-template', packet, after)
+        self.assertEqual(status, 0, template)
+        review['diagram_review'] = template['diagram_review']
+        rows = review['diagram_review']['candidates']
+        self.assertEqual([(row['route_id'], row['path']) for row in rows],
+                         [('editor', 'docs/wiki/feature.md#flow-0'),
+                          (None, 'docs/wiki/secondary.md#secondary')])
+        self.assertTrue(all(row['disposition'] == 'pending' for row in rows))
+        status, result = self.task_return_cli('finish', packet, after, review=review)
+        self.assertEqual(status, 1, result)
+        self.assertFalse(result['structural_reconciliation'])
+        self.assertEqual(len(result['issues']), 2, result)
+        status, without_flag = self.task_return_cli('finish', packet, after, review=review, diagrams=False)
+        self.assertEqual(status, 1, without_flag)
+        self.assertEqual(without_flag['issues'], result['issues'])
+        for row in rows:
+            row.update(disposition='reviewed_unchanged', reason='Only default wording changed')
+        status, result = self.task_return_cli('finish', packet, after, review=review)
+        self.assertEqual(status, 0, result)
+        self.assertTrue(result['structural_reconciliation'])
+        status, without_flag = self.task_return_cli('finish', packet, after, review=review, diagrams=False)
+        self.assertEqual(status, 0, without_flag)
+        self.assertTrue(without_flag['structural_reconciliation'])
+        rows[0]['disposition'] = 'updated'
+        self.assertFalse(wf.finish(packet, after, review, review_diagrams=True)['structural_reconciliation'])
+        (self.root / 'docs/wiki/feature.md').write_text(
+            '# Feature\n\n## Flow 0\n\n```mermaid\nflowchart LR\n A --> C\n```\n', encoding='utf-8')
+        revised_after = self.return_capture(packet)
+        self.assertIn('docs/wiki/feature.md', revised_after['files'])
+        self.assertEqual(after['base']['head'], revised_after['base']['head'])
+        self.assertFalse(wf.finish(packet, revised_after, review, review_diagrams=True)['structural_reconciliation'])
+        review['diagram_review'] = wf.review_template(packet, revised_after, review_diagrams=True)['diagram_review']
+        for row in review['diagram_review']['candidates']:
+            row.update(disposition='reviewed_unchanged', reason='Still matches code')
+        review['diagram_review']['candidates'][0].update(disposition='updated', reason='Changed endpoint to C')
+        review['pages']['feature.md'] = {'status': 'updated'}
+        self.assertTrue(wf.finish(packet, revised_after, review, review_diagrams=True)['structural_reconciliation'])
+        self.assertEqual(git(self.root, 'status', '--porcelain').splitlines(),
+                         ['M docs/wiki/feature.md', ' M src/editor.py'])
+
+    def test_diagram_review_rejects_same_head_edits_and_missing_or_substituted_rows(self):
+        self.diagram_fixture()
+        packet = self.packet()
+        self.change()
+        after = self.return_capture(packet)
+        review = self.review()
+        review['diagram_review'] = wf.review_template(packet, after, review_diagrams=True)['diagram_review']
+        rows = review['diagram_review']['candidates']
+        for row in rows:
+            row.update(disposition='reviewed_unchanged', reason='Contracts unchanged')
+        without_record = self.review()
+        self.assertFalse(wf.finish(packet, after, without_record, review_diagrams=True)['structural_reconciliation'])
+        for replacement in (rows[:1], [rows[0], rows[0]], [rows[1], rows[0]]):
+            altered = copy.deepcopy(review)
+            altered['diagram_review']['candidates'] = replacement
+            self.assertFalse(wf.finish(packet, after, altered, review_diagrams=True)['structural_reconciliation'])
+        (self.root / 'src/editor.py').write_text('title = "another value"\n', encoding='utf-8')
+        recaptured = self.return_capture(packet)
+        self.assertEqual(after['base']['head'], recaptured['base']['head'])
+        self.assertEqual(after['files'], recaptured['files'])
+        stale = wf.finish(packet, recaptured, review, review_diagrams=True)
+        self.assertFalse(stale['structural_reconciliation'])
+        self.assertIn('stale', ' '.join(stale['issues']))
+
+    def test_diagram_review_uses_full_candidates_and_requires_complete_inventory(self):
+        self.diagram_fixture(declared_count=52)
+        packet = self.packet()
+        self.change()
+        after = self.return_capture(packet)
+        template = wf.review_template(packet, after, review_diagrams=True)
+        self.assertEqual(len(template['diagram_review']['candidates']), 53)
+        huge = self.root / 'docs/wiki/unexpanded.md'
+        huge.write_text('# unexpanded\n' + 'x' * (1024 * 1024), encoding='utf-8')
+        after = self.return_capture(packet)
+        with self.assertRaisesRegex(ValueError, 'incomplete'):
+            wf.review_template(packet, after, review_diagrams=True)
+        with self.assertRaisesRegex(ValueError, 'incomplete'):
+            wf.finish(packet, after, self.review(), review_diagrams=True)
+
+    def test_diagram_review_distinguishes_empty_diff_from_an_incomplete_capture(self):
+        self.diagram_fixture()
+        packet = self.readonly_packet()
+        after = self.empty_capture()
+        review = self.readonly_review()
+        review['diagram_review'] = wf.review_template(packet, after, review_diagrams=True)['diagram_review']
+        self.assertEqual(review['diagram_review']['candidates'], [])
+        self.assertTrue(wf.finish(packet, after, review, review_diagrams=True)['structural_reconciliation'])
+        self.change()
+        after = self.empty_capture()
+        with self.assertRaisesRegex(ValueError, 'actual diff'):
+            wf.review_template(packet, after, review_diagrams=True)
+
+    def test_diagram_review_preserves_move_sources_and_existing_page_decisions(self):
+        self.diagram_fixture()
+        old, new = 'src/editor.py', 'src/renamed.py'
+        capture = self.capture(files=[old, new])
+        packet = wf.start(capture, 'rename-editor', 'coordinator', 'Move the editor module',
+                          [old, new], ['check both names'], ['title'])
+        git(self.root, 'mv', '--', old, new)
+        after = self.return_capture(packet)
+        self.assertEqual(after['files'], [old, new])
+        review = self.review()
+        for decision in review['capabilities'].values():
+            decision['references'] = [new]
+        review['diagram_review'] = wf.review_template(packet, after, review_diagrams=True)['diagram_review']
+        rows = review['diagram_review']['candidates']
+        self.assertEqual(len(rows), 2)
+        for row in rows:
+            row.update(disposition='reviewed_unchanged', reason='Move retains the contract and tracked legacy lead')
+        result = wf.finish(packet, after, review, review_diagrams=True)
+        self.assertTrue(result['structural_reconciliation'], result['issues'])
+        self.assertIsNone(result['source_state']['file_hashes'][old])
+
+    def test_diagram_review_rejects_unresolved_declaration_bindings(self):
+        self.diagram_fixture()
+        routes = self.root / 'docs/wiki/routes.json'
+        data = json.loads(routes.read_text(encoding='utf-8'))
+        data['routes'][0]['diagrams'][0]['source_ids'] = ['removed-source']
+        routes.write_text(json.dumps(data), encoding='utf-8')
+        git(self.root, 'add', '--', 'docs/wiki/routes.json')
+        git(self.root, 'commit', '-m', 'Remove a referenced source binding')
+        packet = self.packet()
+        self.change()
+        after = self.return_capture(packet)
+        with self.assertRaisesRegex(ValueError, 'incomplete'):
+            wf.review_template(packet, after, review_diagrams=True)
+        self.assertTrue(wf.finish(packet, after, self.review())['structural_reconciliation'])
+
     def test_review_template_leaves_readonly_capabilities_unreviewed(self):
         packet = self.readonly_packet()
         after = self.empty_capture()
@@ -791,24 +1020,44 @@ class WorkflowTests(unittest.TestCase):
         peer = self.home / 'mobile-return'
         (peer / 'src').mkdir(parents=True)
         (peer / 'src/client.py').write_text('old\n', encoding='utf-8')
+        (peer / 'src/prior.py').write_text('committed\n', encoding='utf-8')
         git(peer, 'init')
         git(peer, 'config', 'user.name', 'Fixture')
         git(peer, 'config', 'user.email', 'fixture@example.invalid')
-        git(peer, 'add', 'src/client.py')
+        git(peer, 'add', 'src/client.py', 'src/prior.py')
         git(peer, 'commit', '-m', 'peer baseline')
+        (peer / 'src/prior.py').write_text('modified before capture\n', encoding='utf-8')
         (peer / 'existing-cache.tmp').write_text('preexisting unselected cache', encoding='utf-8')
         (peer / 'src/recovered.py').write_text('recovered candidate', encoding='utf-8')
-        initial = self.capture(files=['src/editor.py', 'mobile/src/client.py', 'mobile/src/recovered.py'],
-                               peers={'mobile': str(peer)})
+        (self.root / 'existing-cache.tmp').write_text('preexisting unselected cache', encoding='utf-8')
+        (self.root / 'z-staged.py').write_text('preexisting untracked candidate', encoding='utf-8')
+        excludes = peer / '.git/info/exclude'
+        with excludes.open('a', encoding='utf-8') as ignore_file:
+            ignore_file.write('\nignored-local.tmp\nplanned-local.tmp\nmade-visible.tmp\n')
+        (peer / 'planned-local.tmp').write_text('planned ignored source', encoding='utf-8')
+        (peer / 'made-visible.tmp').write_text('existing ignored file', encoding='utf-8')
+        initial = self.capture(files=['src/editor.py', 'mobile/src/client.py', 'mobile/src/recovered.py',
+                                      'mobile/planned-local.tmp'], peers={'mobile': str(peer)})
+        self.assertIn('existing-cache.tmp', initial['baseline_untracked'])
+        self.assertIn('existing-cache.tmp', initial['baseline_peer_untracked']['mobile'])
+        self.assertIn('z-staged.py', initial['baseline_untracked'])
         packet = wf.start(initial, 'actual-return', 'coordinator', 'Inspect every actual consumer',
                           initial['files'], ['inspect all actual impacts'], ['title', 'tags', 'visibility'])
         self.change()
         git(self.root, 'add', 'src/editor.py')
         git(self.root, 'commit', '-m', 'normal source change')
         (peer / 'src/client.py').write_text('new\n', encoding='utf-8')
+        (self.root / 'existing-cache.tmp').write_text('changed outside the plan', encoding='utf-8')
+        (peer / 'existing-cache.tmp').write_text('changed outside the plan', encoding='utf-8')
+        (peer / 'ignored-local.tmp').write_text('ignored by Git', encoding='utf-8')
+        (peer / 'planned-local.tmp').write_text('changed planned source', encoding='utf-8')
+        excludes.write_text(excludes.read_text(encoding='utf-8').replace('made-visible.tmp\n', ''),
+                            encoding='utf-8')
+        git(self.root, 'add', 'z-staged.py')
         (self.root / 'src/新 reader.py').write_text('unplanned\n', encoding='utf-8')
         after = self.return_capture(packet)
-        expected = ['mobile/src/client.py', 'mobile/src/recovered.py', 'src/editor.py', 'src/新 reader.py']
+        expected = ['mobile/made-visible.tmp', 'mobile/planned-local.tmp', 'mobile/src/client.py', 'mobile/src/prior.py',
+                    'mobile/src/recovered.py', 'src/editor.py', 'src/新 reader.py', 'z-staged.py']
         self.assertEqual(after['files'], expected)
         self.assertEqual([row['file'] for row in after['native_report']['impact']], expected)
         self.assertNotEqual(after['base']['head'], packet['base_sha'])
@@ -816,7 +1065,8 @@ class WorkflowTests(unittest.TestCase):
         result = wf.finish(packet, after, self.review())
         self.assertEqual(result['actual_files'], expected)
         self.assertFalse(result['structural_reconciliation'])
-        self.assertTrue(any('unplanned files: src/新 reader.py' in x for x in result['issues']))
+        self.assertIn('unplanned files: mobile/made-visible.tmp, mobile/src/prior.py, src/新 reader.py, z-staged.py',
+                      result['issues'])
 
     def test_peer_alias_is_the_return_key_prefix_and_a_different_native_prefix_stays_unrouted(self):
         # The native router names a peer's files by its own prefix. The helper's only
@@ -874,6 +1124,61 @@ class WorkflowTests(unittest.TestCase):
         after = self.return_capture(packet)
         self.assertEqual(after['files'], ['src/editor.py'])
         self.assertIsNone(after['planned_source_hashes']['src/editor.py'])
+
+    def test_capture_return_keeps_both_paths_of_root_and_peer_renames(self):
+        peer = self.home / 'mobile-return'
+        peer.mkdir()
+        old_root, new_root = 'src/legacy view.py', 'src/新 view.py'
+        old_peer, new_peer = 'old.py', 'new.py'
+        owners = {old_root: 'feature.md', new_root: 'secondary.md', 'mobile/' + old_peer: 'consumer.md'}
+        router = NATIVE.replace(
+            "'pages':pages,'unregistered':False",
+            "'pages':[page for page in pages if page['path'] == owners.get(x)],'unregistered':x not in owners",
+        )
+        (self.root / 'native.py').write_text(f'owners = {owners!r}\n' + router, encoding='utf-8')
+        git(self.root, 'add', '--', 'native.py')
+        git(peer, 'init')
+        git(peer, 'config', 'user.name', 'Fixture')
+        git(peer, 'config', 'user.email', 'fixture@example.invalid')
+        original = ''.join(f'synthetic owner input {line}\n' for line in range(10))
+        for checkout, path in ((self.root, old_root), (peer, old_peer)):
+            (checkout / path).write_text(original, encoding='utf-8')
+            git(checkout, 'add', '--', path)
+            git(checkout, 'commit', '-m', 'Prepare the source move')
+        git(self.root, 'config', 'diff.renames', 'true')
+        git(peer, 'config', 'diff.renames', 'copies')
+
+        initial = self.capture(files=[new_root, 'mobile/' + new_peer], peers={'mobile': str(peer)})
+        packet = wf.start(initial, 'rename-return', 'coordinator', 'Review moved files',
+                          initial['files'], ['check original and destination owners'], ['title'])
+        git(self.root, 'mv', '--', old_root, new_root)
+        git(peer, 'mv', '--', old_peer, new_peer)
+        (peer / new_peer).write_text(original + 'one edit during the move\n', encoding='utf-8')
+        git(peer, 'add', '--', new_peer)
+        self.assertRegex(git(peer, 'diff', '--cached', '--name-status'), r'^R\d+\s+old\.py\s+new\.py$')
+        git(peer, 'commit', '-m', 'Move the peer source')
+
+        after = self.return_capture(packet)
+        expected = sorted([old_root, new_root, 'mobile/' + old_peer, 'mobile/' + new_peer])
+        self.assertEqual(after['files'], expected)
+        impact = {row['file']: [page['path'] for page in row['pages']]
+                  for row in after['native_report']['impact']}
+        self.assertEqual(impact, {name: [owners[name]] if name in owners else [] for name in expected})
+        template = wf.review_template(packet, after)
+        self.assertEqual(set(template['pages']), set(owners.values()))
+        self.assertEqual(list(template['unregistered']), ['mobile/' + new_peer])
+        self.assertIsNone(after['planned_source_hashes'][old_root])
+        self.assertIsNone(after['planned_source_hashes']['mobile/' + old_peer])
+        self.assertIsNotNone(after['planned_source_hashes'][new_root])
+        self.assertIsNotNone(after['planned_source_hashes']['mobile/' + new_peer])
+        result = wf.finish(packet, after, self.review())
+        self.assertEqual(result['actual_files'], expected)
+        self.assertIn('unplanned files: mobile/old.py, src/legacy view.py', result['issues'])
+
+        for checkout, old, new in ((self.root, old_root, new_root), (peer, old_peer, new_peer)):
+            git(checkout, 'mv', '--', new, old)
+        (peer / old_peer).write_text(original, encoding='utf-8')
+        self.assertEqual(self.return_capture(packet)['files'], [])
 
     def test_capture_return_requires_review_of_changed_runtime_but_allows_normal_wiki_edits(self):
         packet = self.packet()

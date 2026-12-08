@@ -180,6 +180,9 @@ def inspect_claude_transcript(path: Path, package: Path, name: str, version: str
         raise ValueError('Scoped transcript exceeds inspection budget')
     data = path.read_bytes()
     observation['transcript_sha256'] = hashlib.sha256(data).hexdigest()
+    package_paths = {str(package.absolute()), str(package.resolve())}
+    initializations = 0
+    competing_plugins = False
     calls = set()
     launched = set()
     for line in data.decode('utf-8-sig').splitlines():
@@ -187,10 +190,19 @@ def inspect_claude_transcript(path: Path, package: Path, name: str, version: str
             continue
         row = json.loads(line)
         if row.get('type') == 'system' and row.get('subtype') == 'init':
-            for plugin in row.get('plugins', []):
-                if plugin.get('name') == name and plugin.get('version') == version and plugin.get('path') == str(package.resolve()):
+            initializations += 1
+            # Skill launches name the namespace. Only a unique origin binds it to this path.
+            origins = {
+                (plugin.get('path'), plugin.get('version'), plugin.get('source', 'unreported'))
+                for plugin in row.get('plugins', []) if plugin.get('name') == name
+            }
+            for plugin_path, plugin_version, source in origins:
+                if plugin_path in package_paths and plugin_version == version:
                     observation['package_identity_matched'] = True
-                    observation['load_source'] = plugin.get('source', 'unreported')
+                    if len(origins) == 1:
+                        observation['load_source'] = source
+                    else:
+                        competing_plugins = True
             observation['host_version'] = row.get('claude_code_version', 'unreported')
         content = row.get('message', {}).get('content', [])
         if isinstance(content, list):
@@ -204,7 +216,14 @@ def inspect_claude_transcript(path: Path, package: Path, name: str, version: str
                         launched.add(block['tool_use_id'])
         if row.get('type') == 'result' and row.get('is_error') is False:
             observation['terminal_success_observed'] = True
-    observation['skill_launch_result_observed'] = bool(launched) and observation['package_identity_matched']
+    if initializations > 1:
+        observation['skill_attribution_issue'] = 'multiple_initializations'
+    elif competing_plugins:
+        observation['skill_attribution_issue'] = 'same_name_plugins'
+    if 'skill_attribution_issue' in observation:
+        observation.pop('load_source', None)
+    else:
+        observation['skill_launch_result_observed'] = bool(launched) and observation['package_identity_matched']
     observation['limits'] = 'Unsigned supplied transcript; one invocation only. No hook trust, native routing, agent correctness or business acceptance inferred.'
     return observation
 

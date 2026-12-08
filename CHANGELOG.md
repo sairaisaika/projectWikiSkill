@@ -4,6 +4,15 @@
 
 - Optional `calls: [{from, to}]` on a declared diagram binds one drawn arrow to source: the body of the `from` symbol's definition must call the `to` symbol by name, and the built index records the call site line. A call that moves into a helper or disappears becomes an unresolved edge: `check` exits 1 and names it, while `find` and `build` stay open and show it, so one stale arrow does not close navigation for the Wiki. Static Python name match only; no import, alias or dynamic dispatch resolution, and Mermaid text is not parsed. A callee name shared by another definition in the same files is refused as ambiguous. Diagrams without `calls` are unchanged. See [the declaration](project-wiki/references/diagram-framework.md#optional-call-edge-on-a-declared-diagram). Not measured: whether readers open fewer files.
 
+
+- Prepare stable and beta candidate catalogs from one verified commit. Push and
+  PR CI produces read-only candidate artifacts and checksums. Offline checks
+  enforce matching catalogs, explicit beta approval before stable promotion,
+  and immutable version identity. The read-only promotion planner uses both
+  pinned catalog histories to find past version collisions and validate the
+  exact beta approval for stable.
+  [Operations and evidence](docs/wiki/release-channel-plan.md).
+
 - Add an optional saved capture summary to the offline observer. It keeps every declared owner and labels the CLI's recorded freshness for detached review.
 - Let the offline report include one explicitly selected review target from the capture's existing revision observations. Its label and resolved SHA travel with the HTML.
 
@@ -26,6 +35,8 @@
 - Feature completeness: reachability is a chain of gates. Name the page guard, the interface authorization and any people/session/seat limit on an actor's path, give each an outcome, and search every layer when an actor class is added later. Engineering depth: record whether an identity or role field is asserted by the sender or attested by the transport, name the enforcement point and the protected asset, follow the unprotected path, and state whether multi-writer state depends on cross-sender arrival order. Documentation only. See [one real task](evals/reports/trust-and-admission-20261127.md).
 
 - Add a terminal CLI v0 to `wiki.py` without changing existing commands: `find` returns the authoritative owner route, sections and hashed source evidence only behind four gates (manifest, ready audit, non-stale committed index, one leading resolvable candidate) and otherwise fails closed with `no_wiki|invalid_wiki|stale_index|unknown|ambiguous|unresolved_source`; `status` exposes that gate; `eval` separates deterministic fixture reachability from witnessed cold discovery, eligible use, paired time savings and stale/no-wiki negative controls, which remain `not measured` unless an explicit local JSONL ledger of synthetic/public trials is supplied and validates whole (any missing, duplicate, mismatched or unexpected record/field rejects it with a line number). No telemetry, hooks, capture, server or network. See [synthetic evidence](evals/reports/terminal-cli-v0-20261122.md).
+
+- Add a default-off, exact-main post-matrix release gate and offline `pws-sync --check`, reusing the canonical builder and doctor. No bootstrap, backfill, installation or automatic update. See [evidence and limits](evals/reports/release-sync-20261121.md).
 
 - Separate design records to preserve (requirements, architecture, contracts, accepted decisions, canonical diagrams/design assets) from development resources (task plans, captures, drafts, prototypes, runs, handoffs, agent logs) inside the existing File placement owner: separate homes and retention, no task scratch as design authority, promotion only by distillation at closeout. Retention also protects uncited audit, recovery and held evidence; lifecycle guidance grants no deletion authority. See [synthetic evidence](evals/reports/design-development-separation-20261121.md).
 
