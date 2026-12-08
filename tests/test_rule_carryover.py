@@ -61,7 +61,7 @@ class RuleCarryoverTests(unittest.TestCase):
         code, output = self.call('context', 'retry bound')
         self.assertEqual(code, 1)
         self.assertIn('CONTEXT UNAVAILABLE (stale_index)', output)
-        self.assertIn('RULE TO REVIEW: ' + RETRY_LINE, output)
+        self.assertIn('STATEMENT TO REVIEW: ' + RETRY_LINE, output)
 
     def test_build_reports_the_statements_it_carried_over_once(self):
         self.exhaust_at_five()
@@ -159,9 +159,21 @@ class RuleCarryoverTests(unittest.TestCase):
             with self.subTest(args=args):
                 code, output = self.call(*args)
                 self.assertEqual(code, 1)
-                self.assertIn('RULE TO REVIEW: ' + RETRY_LINE, output)
+                self.assertIn('STATEMENT TO REVIEW: ' + RETRY_LINE, output)
                 self.assertIn('NEXT READ:', output)
                 self.assertNotIn('PARTIAL', output)
+
+    def test_a_file_request_names_only_rules_whose_requested_file_changed(self):
+        # failure-not-empty cites both files; only src/service.py changes here.
+        path = self.root / 'src/service.py'
+        path.write_text(path.read_text(encoding='utf-8') + '\n# changed\n', encoding='utf-8', newline='\n')
+        line = 'STATEMENT TO REVIEW: public-api / failure-not-empty (bound source changed: src/service.py)'
+        self.assertIn(line, self.call('context', '--file', 'src/service.py')[1])
+        self.assertIn(line, self.call('context', 'client failures')[1])
+        other = self.call('context', '--file', 'src/client.py')[1]
+        self.assertIn('(stale_index)', other)
+        self.assertNotIn('STATEMENT TO REVIEW', other)
+        self.assertNotIn('src/service.py', other)
 
     def test_a_missing_markdown_index_does_not_hide_the_list(self):
         self.exhaust_at_five()
@@ -225,14 +237,14 @@ class RuleCarryoverTests(unittest.TestCase):
             self.assertNotIn('rules_to_review_note', report)
         code, output = self.call('context', 'retry bound')
         self.assertEqual(code, 0)
-        self.assertNotIn('RULE TO REVIEW', output)
+        self.assertNotIn('STATEMENT TO REVIEW', output)
         self.assertNotIn('rules_to_review', self.call_json('find', 'retry bound', '--json')[1])
 
     def test_text_is_bounded_in_rows_paths_and_width(self):
         rows = [{'route_id': f'route-{n}', 'rule_id': 'rule', 'review_opted_in': False,
                  'changed_sources': [f'src/packages/recovery/policies/components/deep/file_{k}.py' for k in range(12)]}
                 for n in range(12)]
-        lines = wiki.carried_over_text(rows, 'RULE TO REVIEW: ')
+        lines = wiki.carried_over_text(rows, 'STATEMENT TO REVIEW: ')
         self.assertEqual(len(lines), 11)
         self.assertTrue(all(len(line) <= 240 for line in lines))
         self.assertIn('+10 more', lines[0])

@@ -35,6 +35,83 @@ class ContextReportTests(unittest.TestCase):
         incomplete = report.summarize([sample(old)])['runs'][0]
         self.assertNotIn('new', incomplete['pairs'][0]['arms'])
 
+    def test_baseline_pairs_are_visible_and_keep_costs_with_their_reference(self):
+        rows = [
+            dict(task('baseline'), eligible=False, called=False, seconds=12.001, input_tokens=900),
+            dict(task('new'), called=True, skill_opened=True, seconds=12, input_tokens=940,
+                 pages_applicable=False),
+            dict(task('baseline'), case='second', eligible=False, called=False),
+            dict(task('new'), case='second', called=False, skill_opened=True, pages_applicable=False),
+        ]
+        summary = report.summarize([sample(*rows)])
+        run, = summary['runs']
+        page = report.render(summary)
+        home = page.split('<section id="overview">', 1)[1].split('</section>', 1)[0]
+        self.assertIn('未装 PWS 答对 2/2 · 装了 PWS 答对 2/2 · 双方都答对 2/2', home)
+        self.assertIn('新入口 1/2', home)
+        self.assertNotIn('未提供完整同题对照', home)
+        self.assertNotIn('-0.0', page)
+        self.assertNotIn('旧入口答对', home)
+        self.assertIn('<td>owner</td><td>通过</td><td>通过</td><td>—</td><td>未测</td><td>0</td><td>40</td>', page)
+        self.assertEqual(run['pairs'][0]['new_minus_baseline'],
+                         {'seconds': 0, 'input_tokens': 40, 'output_tokens': None, 'unrelated_files': None})
+        self.assertTrue(all(value is None for value in run['pairs'][0]['new_minus_old'].values()))
+        baseline = next(row for row in run['funnel'] if row['arm'] == 'baseline')
+        self.assertEqual(baseline['called']['scope'], 0)
+        self.assertEqual(baseline['called']['state'], 'unmeasured')
+
+    def test_mixed_pairs_show_both_contrasts_and_unpaired_results(self):
+        rows = [
+            dict(task('baseline'), eligible=False, called=False, seconds=8),
+            dict(task('old'), correct=False, seconds=11),
+            dict(task('new'), seconds=9),
+            dict(task('baseline'), case='pending', eligible=False, called=False, seconds=6),
+            dict(task('new'), case='pending', correct=None, reason='plan_approval_pending', seconds=10),
+            dict(task('new'), case='unpaired', owners_complete=True, skill_opened=True),
+        ]
+        homes = []
+        for order in (rows, list(reversed(rows))):
+            summary = report.summarize([sample(*order)])
+            run, = summary['runs']
+            page = report.render(summary)
+            home = page.split('<section id="overview">', 1)[1].split('</section>', 1)[0]
+            homes.append(home)
+            self.assertIn('旧入口答对 0/1 · 新入口答对 1/1 · 双方都答对 0/1 · 1/1 组可判定', home)
+            self.assertIn('未装 PWS 答对 1/1 · 装了 PWS 答对 1/1 · 双方都答对 1/1 · 1/2 组可判定', home)
+            self.assertLess(home.index('旧入口答对'), home.index('未装 PWS 答对'))
+            self.assertIn('<td>pending</td><td>通过</td><td>等待宿主 Plan 审批</td><td>—</td><td>待判定</td>', page)
+            self.assertIn('<td>owner</td><td>失败</td><td>通过</td><td>—</td><td>不比较</td>', page)
+            self.assertIn('<td>unpaired</td><td>新入口</td><td>通过</td><td>通过</td>'
+                          '<td>描述未测 / 已打开 Skill</td>', page)
+            paired = {row['case']: row for row in run['pairs']}
+            self.assertIsNone(paired['owner']['new_minus_old']['seconds'])
+            self.assertEqual(paired['owner']['new_minus_baseline']['seconds'], 1)
+            self.assertIsNone(paired['pending']['new_minus_baseline']['seconds'])
+        self.assertEqual(*homes)
+
+    def test_incomplete_pair_stays_visible_without_expanding_overview_coverage(self):
+        for reference in ('baseline', 'old'):
+            with self.subTest(reference=reference):
+                page = report.render(report.summarize([sample(
+                    task(reference),
+                    task('new'),
+                    task('new', case='unpaired', correct=False),
+                )]))
+                home = page.split('<section id="overview">', 1)[1].split('</section>', 1)[0]
+                self.assertIn('双方都答对 1/1 · 1/1 组可判定', home)
+                self.assertIn(
+                    '<td>unpaired</td><td>—</td><td>失败</td><td>—</td><td>待配对</td>',
+                    page,
+                )
+
+    def test_candidate_only_result_keeps_owner_and_skill_evidence_visible(self):
+        run = sample(dict(task('new'), owners_complete=True, skill_opened=True, seconds=1))
+        page = report.render(report.summarize([run]))
+        self.assertIn('未提供完整同题对照', page)
+        self.assertIn('未配对记录', page)
+        self.assertIn('<td>owner</td><td>新入口</td><td>通过</td><td>通过</td>'
+                      '<td>描述未测 / 已打开 Skill</td>', page)
+
     def test_missing_unknown_and_observed_zero_are_distinct(self):
         logged = {'host': 'dsh', 'version': 'candidate', 'case': 'log-only', 'called': True}
         plain = {**logged, 'case': 'task', 'eligible': True, 'called': False}
@@ -211,7 +288,7 @@ class ContextReportTests(unittest.TestCase):
             {'file': 'src/new.py', 'pages': [], 'unregistered': True},
         ]
         cases = [
-            ('current for declared inputs; runtime and reading unverified', True, '导出时有效'),
+            ('current for declared inputs; runtime and reading unverified', True, '导出时声明的输入与采集记录一致'),
             ('historical projection; current inputs changed or unavailable', False, '历史快照'),
             ('saved snapshot only; current inputs not checked', False, '保存快照 · 未检查当前输入'),
         ]
@@ -229,8 +306,15 @@ class ContextReportTests(unittest.TestCase):
                     self.assertEqual(report.main(['--capture-summary', str(source), '--output', str(output)]), 0)
                     summary = json.loads((output / 'summary.json').read_text(encoding='utf-8'))
                     self.assertEqual(summary['capture']['files'], files)
+                    self.assertEqual(summary['capture']['freshness'], freshness)
+                    self.assertIs(summary['capture']['current_inputs_checked'], checked)
                     page = (output / 'index.html').read_text(encoding='utf-8')
                     self.assertIn(label, page)
+                    scope_note = '规则复核与图表审计 · 本页未评估'
+                    self.assertIn(scope_note, page)
+                    self.assertLess(page.index(scope_note), page.index('声明的 Wiki owner'))
+                    self.assertIn('<code>wiki.py check --reviews</code>', page)
+                    self.assertIn('<code>wiki.py audit --changed-file PATH</code>', page)
                     self.assertIn('owners/&lt;review&gt;.md', page)
                     self.assertIn('文件未登记', page)
                     self.assertNotIn('private-machine-root', json.dumps(summary) + page)

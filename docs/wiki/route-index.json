@@ -263,8 +263,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "argparse subcommands query|task|list|audit|build|check|evaluate|find|status|eval|context and exit codes; opt-in review receipts",
           "symbol": "main",
-          "line": 1777,
-          "sha256": "b0e069652e620755ac10f3628a62199faba069385baa2d3e50cf53b99675911e"
+          "line": 2118,
+          "sha256": "dee1fd542aa3e0e6708e168ffecf3fbd0479e2a874171590121761d31ba4671c"
         },
         {
           "id": "route",
@@ -272,8 +272,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "Validates one schema 1/2 route record, its sources, docs, rules and evidence",
           "symbol": "resolve_route",
-          "line": 539,
-          "sha256": "b0e069652e620755ac10f3628a62199faba069385baa2d3e50cf53b99675911e"
+          "line": 763,
+          "sha256": "dee1fd542aa3e0e6708e168ffecf3fbd0479e2a874171590121761d31ba4671c"
         },
         {
           "id": "locate",
@@ -281,8 +281,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "Exactly one Python symbol or needle match per source; no first-match fallback",
           "symbol": "resolve_source",
-          "line": 226,
-          "sha256": "b0e069652e620755ac10f3628a62199faba069385baa2d3e50cf53b99675911e"
+          "line": 263,
+          "sha256": "dee1fd542aa3e0e6708e168ffecf3fbd0479e2a874171590121761d31ba4671c"
         },
         {
           "id": "audit",
@@ -290,8 +290,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "Per-route structural score against min_structural_score; readiness",
           "symbol": "audit",
-          "line": 679,
-          "sha256": "b0e069652e620755ac10f3628a62199faba069385baa2d3e50cf53b99675911e"
+          "line": 903,
+          "sha256": "dee1fd542aa3e0e6708e168ffecf3fbd0479e2a874171590121761d31ba4671c"
         },
         {
           "id": "rank",
@@ -299,8 +299,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "Alias/title/id matching that orders query hits",
           "symbol": "rank",
-          "line": 870,
-          "sha256": "b0e069652e620755ac10f3628a62199faba069385baa2d3e50cf53b99675911e"
+          "line": 1198,
+          "sha256": "dee1fd542aa3e0e6708e168ffecf3fbd0479e2a874171590121761d31ba4671c"
         },
         {
           "id": "ci",
@@ -309,7 +309,7 @@
           "reason": "CI runs check/evaluate on the fixture and check on this repo",
           "needle": "wiki.py check --root evals/fixture-project",
           "line": 21,
-          "sha256": "ca4c72c813bd701277c7e797d0e431fbc8fc2165c9dc9229740be1e87a3377cf"
+          "sha256": "a44346a9e882648f76cd99d54e96050e25306879060ae1e4110af1659fada033"
         },
         {
           "id": "diagram-review",
@@ -317,8 +317,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "diagram_review",
           "reason": "Bounded changed-file candidates through existing diagram source IDs",
-          "line": 740,
-          "sha256": "b0e069652e620755ac10f3628a62199faba069385baa2d3e50cf53b99675911e"
+          "line": 1024,
+          "sha256": "dee1fd542aa3e0e6708e168ffecf3fbd0479e2a874171590121761d31ba4671c"
         },
         {
           "id": "section-review",
@@ -326,8 +326,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "section_reviews",
           "reason": "Existing rule evidence drift and retained explicit Git review baseline",
-          "line": 1396,
-          "sha256": "b0e069652e620755ac10f3628a62199faba069385baa2d3e50cf53b99675911e"
+          "line": 1736,
+          "sha256": "dee1fd542aa3e0e6708e168ffecf3fbd0479e2a874171590121761d31ba4671c"
         },
         {
           "id": "record-review",
@@ -335,8 +335,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "record_review",
           "reason": "Explicit committed evidence review receipt; never an automatic rebuild acknowledgement",
-          "line": 1406,
-          "sha256": "b0e069652e620755ac10f3628a62199faba069385baa2d3e50cf53b99675911e"
+          "line": 1746,
+          "sha256": "dee1fd542aa3e0e6708e168ffecf3fbd0479e2a874171590121761d31ba4671c"
         },
         {
           "id": "context",
@@ -344,8 +344,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "context_lines",
           "reason": "Fresh project context with file co-owners, task tie refusal, rule sources and next pages",
-          "line": 1970,
-          "sha256": "b0e069652e620755ac10f3628a62199faba069385baa2d3e50cf53b99675911e"
+          "line": 2418,
+          "sha256": "dee1fd542aa3e0e6708e168ffecf3fbd0479e2a874171590121761d31ba4671c"
         },
         {
           "id": "observer",
@@ -353,8 +353,8 @@
           "path": "project-wiki/scripts/context_report.py",
           "symbol": "summarize",
           "reason": "Opt-in local aggregation of paired runs, observations and existing eval counts",
-          "line": 222,
-          "sha256": "404354c08a2f2f045a4ff659039111d99a86cba9c1a5d29bb1d6124030d4c1a5"
+          "line": 249,
+          "sha256": "17ef1efe5005d5d3c456882c0431211d2aec6a33e7b36e96d097bc597b9f3f7a"
         },
         {
           "id": "observer-capture",
@@ -363,7 +363,7 @@
           "symbol": "capture_summary",
           "reason": "Validates the recorded capture freshness, selected revision and complete relative owner scope for detached review",
           "line": 76,
-          "sha256": "404354c08a2f2f045a4ff659039111d99a86cba9c1a5d29bb1d6124030d4c1a5"
+          "sha256": "17ef1efe5005d5d3c456882c0431211d2aec6a33e7b36e96d097bc597b9f3f7a"
         }
       ]
     },
@@ -515,7 +515,7 @@
         },
         {
           "id": "stable-inputs",
-          "statement": "A capture is rejected when wiki/runtime inputs, peers or preserved artifacts change during the native run.",
+          "statement": "Capture rejects changes observed across native execution to Wiki or runtime inputs, peer revisions, selected source files or preserved artifacts.",
           "source_ids": [
             "capture"
           ],
@@ -577,8 +577,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "capture subcommand and its explicit argv/runtime-input options",
           "needle": "cap = subs.add_parser('capture')",
-          "line": 1200,
-          "sha256": "72c52e27afb46ae7f2e58a85d0d1697d0774aa1ca2a10c5880d353c985797fdb"
+          "line": 1274,
+          "sha256": "2586a344de9cc9bdaa6a09e9107595098d1bc4d1a2afe81a2fc29774db14ed64"
         },
         {
           "id": "capture",
@@ -587,7 +587,7 @@
           "reason": "Opt-in native run, input hashing before/after, report validation",
           "symbol": "capture",
           "line": 336,
-          "sha256": "72c52e27afb46ae7f2e58a85d0d1697d0774aa1ca2a10c5880d353c985797fdb"
+          "sha256": "2586a344de9cc9bdaa6a09e9107595098d1bc4d1a2afe81a2fc29774db14ed64"
         },
         {
           "id": "validate",
@@ -596,7 +596,7 @@
           "reason": "Native report shape and exact impact-file coverage",
           "symbol": "validate_native",
           "line": 248,
-          "sha256": "72c52e27afb46ae7f2e58a85d0d1697d0774aa1ca2a10c5880d353c985797fdb"
+          "sha256": "2586a344de9cc9bdaa6a09e9107595098d1bc4d1a2afe81a2fc29774db14ed64"
         },
         {
           "id": "current",
@@ -604,8 +604,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "Recheck that a saved capture is still current before use",
           "symbol": "check_capture",
-          "line": 401,
-          "sha256": "72c52e27afb46ae7f2e58a85d0d1697d0774aa1ca2a10c5880d353c985797fdb"
+          "line": 404,
+          "sha256": "2586a344de9cc9bdaa6a09e9107595098d1bc4d1a2afe81a2fc29774db14ed64"
         },
         {
           "id": "start",
@@ -613,8 +613,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "start builds a work packet only from a current capture",
           "symbol": "start",
-          "line": 437,
-          "sha256": "72c52e27afb46ae7f2e58a85d0d1697d0774aa1ca2a10c5880d353c985797fdb"
+          "line": 440,
+          "sha256": "2586a344de9cc9bdaa6a09e9107595098d1bc4d1a2afe81a2fc29774db14ed64"
         },
         {
           "id": "return",
@@ -622,8 +622,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "capture-return reuses capture over the actual diff",
           "symbol": "capture_return",
-          "line": 526,
-          "sha256": "72c52e27afb46ae7f2e58a85d0d1697d0774aa1ca2a10c5880d353c985797fdb"
+          "line": 531,
+          "sha256": "2586a344de9cc9bdaa6a09e9107595098d1bc4d1a2afe81a2fc29774db14ed64"
         },
         {
           "id": "prepare",
@@ -631,8 +631,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "symbol": "prepare",
           "reason": "One native capture with file owners, saved page views and explicit existing-change observation",
-          "line": 861,
-          "sha256": "72c52e27afb46ae7f2e58a85d0d1697d0774aa1ca2a10c5880d353c985797fdb"
+          "line": 936,
+          "sha256": "2586a344de9cc9bdaa6a09e9107595098d1bc4d1a2afe81a2fc29774db14ed64"
         },
         {
           "id": "declared-router",
@@ -641,7 +641,7 @@
           "reason": "Committed native router prefix and runtime inputs used when --native-argv is omitted; adds itself as a runtime input",
           "symbol": "declared_native_router",
           "line": 62,
-          "sha256": "72c52e27afb46ae7f2e58a85d0d1697d0774aa1ca2a10c5880d353c985797fdb"
+          "sha256": "2586a344de9cc9bdaa6a09e9107595098d1bc4d1a2afe81a2fc29774db14ed64"
         },
         {
           "id": "prepare-reuse",
@@ -649,8 +649,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "symbol": "prepare_request",
           "reason": "Exact request identity for immutable current prepare reuse",
-          "line": 765,
-          "sha256": "72c52e27afb46ae7f2e58a85d0d1697d0774aa1ca2a10c5880d353c985797fdb"
+          "line": 840,
+          "sha256": "2586a344de9cc9bdaa6a09e9107595098d1bc4d1a2afe81a2fc29774db14ed64"
         }
       ]
     },
@@ -797,8 +797,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "start subcommand; delegate shares --task-id/--owner/--allow-file/--read-only",
           "needle": "sta = subs.add_parser('start')",
-          "line": 1208,
-          "sha256": "72c52e27afb46ae7f2e58a85d0d1697d0774aa1ca2a10c5880d353c985797fdb"
+          "line": 1282,
+          "sha256": "2586a344de9cc9bdaa6a09e9107595098d1bc4d1a2afe81a2fc29774db14ed64"
         },
         {
           "id": "start",
@@ -806,8 +806,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "Planned files must be covered by allowed_files; read-only grants none",
           "symbol": "start",
-          "line": 437,
-          "sha256": "72c52e27afb46ae7f2e58a85d0d1697d0774aa1ca2a10c5880d353c985797fdb"
+          "line": 440,
+          "sha256": "2586a344de9cc9bdaa6a09e9107595098d1bc4d1a2afe81a2fc29774db14ed64"
         },
         {
           "id": "delegate",
@@ -815,8 +815,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "Child packet may only narrow allowed_files",
           "symbol": "delegate",
-          "line": 468,
-          "sha256": "72c52e27afb46ae7f2e58a85d0d1697d0774aa1ca2a10c5880d353c985797fdb"
+          "line": 471,
+          "sha256": "2586a344de9cc9bdaa6a09e9107595098d1bc4d1a2afe81a2fc29774db14ed64"
         },
         {
           "id": "baseline",
@@ -824,8 +824,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "read_only_baseline observation for read-only tasks",
           "symbol": "readonly_baseline",
-          "line": 595,
-          "sha256": "72c52e27afb46ae7f2e58a85d0d1697d0774aa1ca2a10c5880d353c985797fdb"
+          "line": 600,
+          "sha256": "2586a344de9cc9bdaa6a09e9107595098d1bc4d1a2afe81a2fc29774db14ed64"
         },
         {
           "id": "finish",
@@ -833,8 +833,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "finish reports actual files outside allowed_files as unplanned",
           "symbol": "finish",
-          "line": 643,
-          "sha256": "72c52e27afb46ae7f2e58a85d0d1697d0774aa1ca2a10c5880d353c985797fdb"
+          "line": 715,
+          "sha256": "2586a344de9cc9bdaa6a09e9107595098d1bc4d1a2afe81a2fc29774db14ed64"
         }
       ]
     },
@@ -1124,8 +1124,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "show --view/--path/--snapshot-only options",
           "needle": "show.add_argument('--snapshot-only'",
-          "line": 1237,
-          "sha256": "72c52e27afb46ae7f2e58a85d0d1697d0774aa1ca2a10c5880d353c985797fdb"
+          "line": 1314,
+          "sha256": "2586a344de9cc9bdaa6a09e9107595098d1bc4d1a2afe81a2fc29774db14ed64"
         },
         {
           "id": "view",
@@ -1133,8 +1133,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "Renders index/feature/impact/all; snapshot_only skips check_capture",
           "symbol": "task_view",
-          "line": 1023,
-          "sha256": "72c52e27afb46ae7f2e58a85d0d1697d0774aa1ca2a10c5880d353c985797fdb"
+          "line": 1098,
+          "sha256": "2586a344de9cc9bdaa6a09e9107595098d1bc4d1a2afe81a2fc29774db14ed64"
         },
         {
           "id": "lifecycle",
@@ -1151,8 +1151,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "symbol": "capture_view",
           "reason": "Fresh or snapshot-only views over a saved native context without a task packet",
-          "line": 950,
-          "sha256": "72c52e27afb46ae7f2e58a85d0d1697d0774aa1ca2a10c5880d353c985797fdb"
+          "line": 1025,
+          "sha256": "2586a344de9cc9bdaa6a09e9107595098d1bc4d1a2afe81a2fc29774db14ed64"
         },
         {
           "id": "page-projection",
@@ -1187,8 +1187,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "symbol": "prepare",
           "reason": "Records explicitly selected Wiki page status separately from source-owner registration",
-          "line": 861,
-          "sha256": "72c52e27afb46ae7f2e58a85d0d1697d0774aa1ca2a10c5880d353c985797fdb"
+          "line": 936,
+          "sha256": "2586a344de9cc9bdaa6a09e9107595098d1bc4d1a2afe81a2fc29774db14ed64"
         },
         {
           "id": "text-page",
@@ -1205,8 +1205,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "symbol": "state_update",
           "reason": "Source-bound authored-state replacement preview",
-          "line": 784,
-          "sha256": "72c52e27afb46ae7f2e58a85d0d1697d0774aa1ca2a10c5880d353c985797fdb"
+          "line": 859,
+          "sha256": "2586a344de9cc9bdaa6a09e9107595098d1bc4d1a2afe81a2fc29774db14ed64"
         },
         {
           "id": "state-apply",
@@ -1214,8 +1214,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "symbol": "apply_state",
           "reason": "Explicit atomic update of an unchanged selected Wiki page",
-          "line": 830,
-          "sha256": "72c52e27afb46ae7f2e58a85d0d1697d0774aa1ca2a10c5880d353c985797fdb"
+          "line": 905,
+          "sha256": "2586a344de9cc9bdaa6a09e9107595098d1bc4d1a2afe81a2fc29774db14ed64"
         },
         {
           "id": "state-rotation",
@@ -1250,8 +1250,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "symbol": "captured_page_key",
           "reason": "Resolve exact saved Wiki/repository spellings without filesystem reads; reject ambiguous selection",
-          "line": 937,
-          "sha256": "72c52e27afb46ae7f2e58a85d0d1697d0774aa1ca2a10c5880d353c985797fdb"
+          "line": 1012,
+          "sha256": "2586a344de9cc9bdaa6a09e9107595098d1bc4d1a2afe81a2fc29774db14ed64"
         },
         {
           "id": "section-outline",
@@ -1317,6 +1317,13 @@
           "symbol": "repository_changes"
         },
         {
+          "id": "diff-paths",
+          "role": "implementation",
+          "path": "project-wiki/scripts/workflow.py",
+          "reason": "Collects net changed paths from Git for root and peer checkouts",
+          "symbol": "changed_files"
+        },
+        {
           "id": "finish",
           "role": "consumer",
           "path": "project-wiki/scripts/workflow.py",
@@ -1356,10 +1363,11 @@
       "rules": [
         {
           "id": "no-allowlist-filter",
-          "statement": "The recapture covers every actual diff file across root and peers; it never intersects with allowed_files.",
+          "statement": "Recapture includes each checkout's net Git diff against its captured base commit, including prior tracked edits, and Git-visible untracked paths absent from the baseline list. It also includes selected sources whose hash changed or whose bytes were captured while untracked, even if those bytes are unchanged. Finish checks allowed_files separately.",
           "source_ids": [
             "recapture",
-            "collector"
+            "collector",
+            "diff-paths"
           ],
           "tests": [
             "tests/test_workflow.py"
@@ -1412,8 +1420,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "capture-return subcommand; argv must equal the saved one",
           "needle": "rec = subs.add_parser('capture-return'",
-          "line": 1204,
-          "sha256": "72c52e27afb46ae7f2e58a85d0d1697d0774aa1ca2a10c5880d353c985797fdb"
+          "line": 1278,
+          "sha256": "2586a344de9cc9bdaa6a09e9107595098d1bc4d1a2afe81a2fc29774db14ed64"
         },
         {
           "id": "recapture",
@@ -1421,8 +1429,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "Rechecks saved inputs, collects actual files, reruns capture, rejects movement",
           "symbol": "capture_return",
-          "line": 526,
-          "sha256": "72c52e27afb46ae7f2e58a85d0d1697d0774aa1ca2a10c5880d353c985797fdb"
+          "line": 531,
+          "sha256": "2586a344de9cc9bdaa6a09e9107595098d1bc4d1a2afe81a2fc29774db14ed64"
         },
         {
           "id": "collector",
@@ -1430,8 +1438,17 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "Single actual-diff predicate shared with finish",
           "symbol": "repository_changes",
-          "line": 497,
-          "sha256": "72c52e27afb46ae7f2e58a85d0d1697d0774aa1ca2a10c5880d353c985797fdb"
+          "line": 502,
+          "sha256": "2586a344de9cc9bdaa6a09e9107595098d1bc4d1a2afe81a2fc29774db14ed64"
+        },
+        {
+          "id": "diff-paths",
+          "role": "implementation",
+          "path": "project-wiki/scripts/workflow.py",
+          "reason": "Collects net changed paths from Git for root and peer checkouts",
+          "symbol": "changed_files",
+          "line": 491,
+          "sha256": "2586a344de9cc9bdaa6a09e9107595098d1bc4d1a2afe81a2fc29774db14ed64"
         },
         {
           "id": "finish",
@@ -1439,8 +1456,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "finish consumes the recapture as --after-capture",
           "symbol": "finish",
-          "line": 643,
-          "sha256": "72c52e27afb46ae7f2e58a85d0d1697d0774aa1ca2a10c5880d353c985797fdb"
+          "line": 715,
+          "sha256": "2586a344de9cc9bdaa6a09e9107595098d1bc4d1a2afe81a2fc29774db14ed64"
         }
       ]
     },
@@ -1596,8 +1613,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "finish subcommand (--packet --after-capture --review --output)",
           "needle": "end = subs.add_parser('finish')",
-          "line": 1220,
-          "sha256": "72c52e27afb46ae7f2e58a85d0d1697d0774aa1ca2a10c5880d353c985797fdb"
+          "line": 1294,
+          "sha256": "2586a344de9cc9bdaa6a09e9107595098d1bc4d1a2afe81a2fc29774db14ed64"
         },
         {
           "id": "template-cli",
@@ -1605,8 +1622,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "review-template subcommand",
           "needle": "template = subs.add_parser('review-template'",
-          "line": 1224,
-          "sha256": "72c52e27afb46ae7f2e58a85d0d1697d0774aa1ca2a10c5880d353c985797fdb"
+          "line": 1298,
+          "sha256": "2586a344de9cc9bdaa6a09e9107595098d1bc4d1a2afe81a2fc29774db14ed64"
         },
         {
           "id": "template",
@@ -1614,8 +1631,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "Every satellite, capability and unregistered file starts unreviewed",
           "symbol": "review_template",
-          "line": 611,
-          "sha256": "72c52e27afb46ae7f2e58a85d0d1697d0774aa1ca2a10c5880d353c985797fdb"
+          "line": 675,
+          "sha256": "2586a344de9cc9bdaa6a09e9107595098d1bc4d1a2afe81a2fc29774db14ed64"
         },
         {
           "id": "finish",
@@ -1623,8 +1640,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "Recomputes the actual diff and lists issues",
           "symbol": "finish",
-          "line": 643,
-          "sha256": "72c52e27afb46ae7f2e58a85d0d1697d0774aa1ca2a10c5880d353c985797fdb"
+          "line": 715,
+          "sha256": "2586a344de9cc9bdaa6a09e9107595098d1bc4d1a2afe81a2fc29774db14ed64"
         },
         {
           "id": "main",
@@ -1632,8 +1649,8 @@
           "path": "project-wiki/scripts/workflow.py",
           "reason": "Exits 1 when structural_reconciliation is false",
           "symbol": "main",
-          "line": 1193,
-          "sha256": "72c52e27afb46ae7f2e58a85d0d1697d0774aa1ca2a10c5880d353c985797fdb"
+          "line": 1267,
+          "sha256": "2586a344de9cc9bdaa6a09e9107595098d1bc4d1a2afe81a2fc29774db14ed64"
         }
       ]
     },
@@ -1841,7 +1858,7 @@
           "reason": "Hook files are packaged only with --with-lifecycle-hooks",
           "needle": "hook_inputs = ('hooks/codex.json', 'hooks/claude.json')",
           "line": 102,
-          "sha256": "abe4113e6394d85b71e16c0ace7c37e4fb68618d3a1c303226f21cbaacffb891"
+          "sha256": "6c24a66dee78aed5a3d80e5ad94636cb87c7d9f7be9d8278f8a52d840f555d21"
         }
       ]
     },
@@ -2065,9 +2082,40 @@
         "with-lifecycle-hooks",
         "receipt",
         "打包",
-        "插件包"
+        "插件包",
+        "PWS 更新路线",
+        "stable beta release channels",
+        "PWS 渠道晋级",
+        "plan-promotion",
+        "release_channels.py",
+        "automatic release",
+        "release gate",
+        "PWS_CI_RECEIPT_SHA256",
+        "release_plugin.py",
+        "自动发版"
       ],
       "sources": [
+        {
+          "id": "canonical-version",
+          "role": "declaration",
+          "path": "plugin.json",
+          "reason": "Canonical plugin version selected by the packager",
+          "needle": "\"version\":"
+        },
+        {
+          "id": "development-marketplace-version",
+          "role": "declaration",
+          "path": ".claude-plugin/marketplace.json",
+          "reason": "Version of the plugin exposed by the development marketplace",
+          "needle": "\"version\":"
+        },
+        {
+          "id": "distribution-identity",
+          "role": "implementation",
+          "path": "scripts/release_plugin.py",
+          "reason": "Checks manifest agreement before creating the release receipt",
+          "symbol": "distribution"
+        },
         {
           "id": "cli",
           "role": "declaration",
@@ -2095,12 +2143,50 @@
           "path": "scripts/plugin_doctor.py",
           "reason": "Re-derives and verifies the receipt",
           "symbol": "inspect"
+        },
+        {
+          "id": "release",
+          "role": "implementation",
+          "path": "scripts/release_plugin.py",
+          "reason": "Exact-main release decisions and no-hooks bundle using the canonical builder/doctor",
+          "symbol": "run_github"
+        },
+        {
+          "id": "release-ci",
+          "role": "implementation",
+          "path": "scripts/release_plugin.py",
+          "reason": "Rechecks the exact run's platform matrix and channel candidate job",
+          "symbol": "guard"
+        },
+        {
+          "id": "release-ci-pin",
+          "role": "declaration",
+          "path": ".github/workflows/check.yml",
+          "reason": "Supplies the candidate job's release receipt digest to the default-disabled publisher",
+          "needle": "PWS_CI_RECEIPT_SHA256:"
+        },
+        {
+          "id": "promotion",
+          "role": "implementation",
+          "path": "scripts/release_channels.py",
+          "reason": "Read-only promotion plan from both pinned channel histories",
+          "symbol": "plan_promotion"
+        },
+        {
+          "id": "promotion-bundle",
+          "role": "implementation",
+          "path": "scripts/release_channels.py",
+          "reason": "Verifies the retained offline artifact against the pinned catalog before planning",
+          "symbol": "verify_promotion_bundle"
         }
       ],
       "docs": [
         "docs/wiki/architecture.md#packaging",
         "docs/wiki/architecture.md#host-manifests",
-        "docs/wiki/invariants.md#packaging-and-doctor-package_pluginpy-plugin_doctorpy"
+        "docs/wiki/invariants.md#packaging-and-doctor-package_pluginpy-plugin_doctorpy",
+        "docs/wiki/architecture.md#release-gate-and-offline-comparison",
+        "docs/wiki/release-channel-plan.md#distribution-contract",
+        "docs/wiki/release-channel-plan.md#review-a-promotion-against-retained-history"
       ],
       "interface": {
         "inputs": [
@@ -2129,6 +2215,18 @@
         }
       },
       "rules": [
+        {
+          "id": "distribution-version-agreement",
+          "statement": "The canonical plugin version and development marketplace plugin version must change together for a release candidate.",
+          "source_ids": [
+            "canonical-version",
+            "development-marketplace-version",
+            "distribution-identity"
+          ],
+          "tests": [
+            "tests/test_release_sync.py"
+          ]
+        },
         {
           "id": "closed-payload",
           "statement": "Only listed suffixes under project-wiki/ are packaged; hidden, unlisted or symlinked inputs fail the build.",
@@ -2163,6 +2261,38 @@
           "tests": [
             "tests/test_package_newlines.py"
           ]
+        },
+        {
+          "id": "channel-history",
+          "statement": "A promotion requires complete pinned catalog histories, globally unique release identity for each version, and a retained approved beta snapshot matching the stable candidate.",
+          "source_ids": [
+            "promotion"
+          ],
+          "tests": [
+            "tests/test_release_channels.py"
+          ]
+        },
+        {
+          "id": "promotion-artifact",
+          "statement": "An artifact handoff uses a plan with bundle_verification verified, which binds the retained ZIP, release receipt and package to the pinned catalog.",
+          "source_ids": [
+            "promotion-bundle"
+          ],
+          "tests": [
+            "tests/test_release_channels.py"
+          ]
+        },
+        {
+          "id": "release-ci-evidence",
+          "statement": "Publication requires a successful same-run candidate job and exact receipt and ZIP digests before the first write.",
+          "source_ids": [
+            "release-ci",
+            "release-ci-pin",
+            "release"
+          ],
+          "tests": [
+            "tests/test_release_sync.py"
+          ]
         }
       ],
       "impact": [
@@ -2173,7 +2303,9 @@
         "tests/test_legacy_hooks.py",
         "tests/test_portable_hooks.py",
         "tests/test_package_newlines.py",
-        "tests/test_package_integrity.py"
+        "tests/test_package_integrity.py",
+        "tests/test_release_sync.py",
+        "tests/test_release_channels.py"
       ],
       "checks": [
         {
@@ -2196,8 +2328,35 @@
         ]
       },
       "kind": "interface",
-      "reviewed_at": "2026-11-03",
+      "reviewed_at": "2026-11-21",
       "locations": [
+        {
+          "id": "canonical-version",
+          "role": "declaration",
+          "path": "plugin.json",
+          "reason": "Canonical plugin version selected by the packager",
+          "needle": "\"version\":",
+          "line": 4,
+          "sha256": "77064f5b61e1cfff8a157fa844c54b6a75b9aea8296683e8d6a4976a8bb4df5e"
+        },
+        {
+          "id": "development-marketplace-version",
+          "role": "declaration",
+          "path": ".claude-plugin/marketplace.json",
+          "reason": "Version of the plugin exposed by the development marketplace",
+          "needle": "\"version\":",
+          "line": 12,
+          "sha256": "6dba315d7bef80614954b3e93d9ed412c7694599f53e0a361ef64614475e6e45"
+        },
+        {
+          "id": "distribution-identity",
+          "role": "implementation",
+          "path": "scripts/release_plugin.py",
+          "reason": "Checks manifest agreement before creating the release receipt",
+          "symbol": "distribution",
+          "line": 49,
+          "sha256": "8be9720e6ac4c2b40280d2f7c54567c14ffaa6ee36ea25a86e62ef98a51efe3a"
+        },
         {
           "id": "cli",
           "role": "declaration",
@@ -2205,7 +2364,7 @@
           "reason": "--hook-layout legacy|portable (default legacy)",
           "needle": "parser.add_argument('--hook-layout'",
           "line": 176,
-          "sha256": "abe4113e6394d85b71e16c0ace7c37e4fb68618d3a1c303226f21cbaacffb891"
+          "sha256": "6c24a66dee78aed5a3d80e5ad94636cb87c7d9f7be9d8278f8a52d840f555d21"
         },
         {
           "id": "build",
@@ -2214,7 +2373,7 @@
           "reason": "Payload closure, receipt and host manifests",
           "symbol": "build",
           "line": 56,
-          "sha256": "abe4113e6394d85b71e16c0ace7c37e4fb68618d3a1c303226f21cbaacffb891"
+          "sha256": "6c24a66dee78aed5a3d80e5ad94636cb87c7d9f7be9d8278f8a52d840f555d21"
         },
         {
           "id": "manifest",
@@ -2223,7 +2382,7 @@
           "reason": "Portable root manifest with com.openai hooks extension",
           "symbol": "root_manifest",
           "line": 46,
-          "sha256": "abe4113e6394d85b71e16c0ace7c37e4fb68618d3a1c303226f21cbaacffb891"
+          "sha256": "6c24a66dee78aed5a3d80e5ad94636cb87c7d9f7be9d8278f8a52d840f555d21"
         },
         {
           "id": "doctor",
@@ -2231,8 +2390,53 @@
           "path": "scripts/plugin_doctor.py",
           "reason": "Re-derives and verifies the receipt",
           "symbol": "inspect",
-          "line": 225,
-          "sha256": "5eb5f038158b467616e9779bad61b5be98a1598f7f64518702ced7ab1ec34f67"
+          "line": 244,
+          "sha256": "4391390943417be2b40b33e575ad9b1514abebd22c5b2bd8d43140d87e08c16c"
+        },
+        {
+          "id": "release",
+          "role": "implementation",
+          "path": "scripts/release_plugin.py",
+          "reason": "Exact-main release decisions and no-hooks bundle using the canonical builder/doctor",
+          "symbol": "run_github",
+          "line": 316,
+          "sha256": "8be9720e6ac4c2b40280d2f7c54567c14ffaa6ee36ea25a86e62ef98a51efe3a"
+        },
+        {
+          "id": "release-ci",
+          "role": "implementation",
+          "path": "scripts/release_plugin.py",
+          "reason": "Rechecks the exact run's platform matrix and channel candidate job",
+          "symbol": "guard",
+          "line": 222,
+          "sha256": "8be9720e6ac4c2b40280d2f7c54567c14ffaa6ee36ea25a86e62ef98a51efe3a"
+        },
+        {
+          "id": "release-ci-pin",
+          "role": "declaration",
+          "path": ".github/workflows/check.yml",
+          "reason": "Supplies the candidate job's release receipt digest to the default-disabled publisher",
+          "needle": "PWS_CI_RECEIPT_SHA256:",
+          "line": 90,
+          "sha256": "a44346a9e882648f76cd99d54e96050e25306879060ae1e4110af1659fada033"
+        },
+        {
+          "id": "promotion",
+          "role": "implementation",
+          "path": "scripts/release_channels.py",
+          "reason": "Read-only promotion plan from both pinned channel histories",
+          "symbol": "plan_promotion",
+          "line": 214,
+          "sha256": "465d179306b38250427fd6e4194086213cb50a25417ea7205ad085405b11e8c1"
+        },
+        {
+          "id": "promotion-bundle",
+          "role": "implementation",
+          "path": "scripts/release_channels.py",
+          "reason": "Verifies the retained offline artifact against the pinned catalog before planning",
+          "symbol": "verify_promotion_bundle",
+          "line": 94,
+          "sha256": "465d179306b38250427fd6e4194086213cb50a25417ea7205ad085405b11e8c1"
         }
       ]
     },
@@ -2248,7 +2452,11 @@
         "package_valid",
         "host evidence",
         "体检",
-        "诊断"
+        "诊断",
+        "pws-sync --check",
+        "offline package comparison",
+        "claude_cache_markers_present",
+        "只读同步检查"
       ],
       "sources": [
         {
@@ -2280,16 +2488,32 @@
           "symbol": "inspect_codex_inventory"
         },
         {
+          "id": "claude-transcript",
+          "role": "implementation",
+          "path": "scripts/plugin_doctor.py",
+          "reason": "Supplied Skill launch evidence is attributed only to a uniquely identified Claude plugin",
+          "symbol": "inspect_claude_transcript"
+        },
+        {
           "id": "ship",
           "role": "consumer",
           "path": "scripts/package_plugin.py",
           "reason": "Every package ships the doctor, so doctor edits change package bytes",
           "needle": "payload['scripts/plugin_doctor.py']"
+        },
+        {
+          "id": "sync-check",
+          "role": "consumer",
+          "path": "scripts/pws_sync.py",
+          "reason": "Read-only pinned candidate/target comparison using the trusted doctor",
+          "symbol": "check"
         }
       ],
       "docs": [
         "docs/wiki/architecture.md#doctor",
-        "docs/wiki/invariants.md#packaging-and-doctor-package_pluginpy-plugin_doctorpy"
+        "docs/wiki/invariants.md#packaging-and-doctor-package_pluginpy-plugin_doctorpy",
+        "docs/wiki/architecture.md#release-gate-and-offline-comparison",
+        "docs/wiki/release-channel-plan.md#distribution-contract"
       ],
       "interface": {
         "inputs": [
@@ -2330,6 +2554,16 @@
           ]
         },
         {
+          "id": "claude-launch-attribution",
+          "statement": "The doctor attributes a Claude Skill launch from a single initialization and a unique same-name origin.",
+          "source_ids": [
+            "claude-transcript"
+          ],
+          "tests": [
+            "tests/test_plugin_package.py"
+          ]
+        },
+        {
           "id": "explicit-pairs",
           "statement": "Host evidence options must be supplied in complete explicit pairs.",
           "source_ids": [
@@ -2351,6 +2585,17 @@
             "tests/test_plugin_package.py",
             "tests/test_package_integrity.py"
           ]
+        },
+        {
+          "id": "claude-cache-markers",
+          "statement": "pws-sync identifies PID-shaped Claude cache markers when they are the only inspection issue and retains the invalid target status.",
+          "source_ids": [
+            "sync-check",
+            "inspect"
+          ],
+          "tests": [
+            "tests/test_release_sync.py"
+          ]
         }
       ],
       "impact": [
@@ -2361,7 +2606,8 @@
         "tests/test_codex_inventory.py",
         "tests/test_codex_hooks.py",
         "tests/test_package_integrity.py",
-        "tests/test_lifecycle.py"
+        "tests/test_lifecycle.py",
+        "tests/test_release_sync.py"
       ],
       "checks": [
         {
@@ -2386,7 +2632,7 @@
         ]
       },
       "kind": "interface",
-      "reviewed_at": "2026-11-03",
+      "reviewed_at": "2026-11-21",
       "locations": [
         {
           "id": "cli",
@@ -2394,8 +2640,8 @@
           "path": "scripts/plugin_doctor.py",
           "reason": "Options and parser.error pairings for host evidence",
           "symbol": "main",
-          "line": 414,
-          "sha256": "5eb5f038158b467616e9779bad61b5be98a1598f7f64518702ced7ab1ec34f67"
+          "line": 433,
+          "sha256": "4391390943417be2b40b33e575ad9b1514abebd22c5b2bd8d43140d87e08c16c"
         },
         {
           "id": "inspect",
@@ -2403,8 +2649,8 @@
           "path": "scripts/plugin_doctor.py",
           "reason": "Package integrity and source comparison; fixed unverified adoption layers",
           "symbol": "inspect",
-          "line": 225,
-          "sha256": "5eb5f038158b467616e9779bad61b5be98a1598f7f64518702ced7ab1ec34f67"
+          "line": 244,
+          "sha256": "4391390943417be2b40b33e575ad9b1514abebd22c5b2bd8d43140d87e08c16c"
         },
         {
           "id": "hooks",
@@ -2413,7 +2659,7 @@
           "reason": "Supplied hooks/list snapshot matched lexically; grants no trust",
           "symbol": "inspect_codex_hooks",
           "line": 98,
-          "sha256": "5eb5f038158b467616e9779bad61b5be98a1598f7f64518702ced7ab1ec34f67"
+          "sha256": "4391390943417be2b40b33e575ad9b1514abebd22c5b2bd8d43140d87e08c16c"
         },
         {
           "id": "inventory",
@@ -2422,7 +2668,16 @@
           "reason": "Supplied plugin inventory matched to name, version and marketplace",
           "symbol": "inspect_codex_inventory",
           "line": 17,
-          "sha256": "5eb5f038158b467616e9779bad61b5be98a1598f7f64518702ced7ab1ec34f67"
+          "sha256": "4391390943417be2b40b33e575ad9b1514abebd22c5b2bd8d43140d87e08c16c"
+        },
+        {
+          "id": "claude-transcript",
+          "role": "implementation",
+          "path": "scripts/plugin_doctor.py",
+          "reason": "Supplied Skill launch evidence is attributed only to a uniquely identified Claude plugin",
+          "symbol": "inspect_claude_transcript",
+          "line": 174,
+          "sha256": "4391390943417be2b40b33e575ad9b1514abebd22c5b2bd8d43140d87e08c16c"
         },
         {
           "id": "ship",
@@ -2431,7 +2686,16 @@
           "reason": "Every package ships the doctor, so doctor edits change package bytes",
           "needle": "payload['scripts/plugin_doctor.py']",
           "line": 119,
-          "sha256": "abe4113e6394d85b71e16c0ace7c37e4fb68618d3a1c303226f21cbaacffb891"
+          "sha256": "6c24a66dee78aed5a3d80e5ad94636cb87c7d9f7be9d8278f8a52d840f555d21"
+        },
+        {
+          "id": "sync-check",
+          "role": "consumer",
+          "path": "scripts/pws_sync.py",
+          "reason": "Read-only pinned candidate/target comparison using the trusted doctor",
+          "symbol": "check",
+          "line": 122,
+          "sha256": "30202b726b7241be2c0a8871c1251bfca8942a5350c1e3b2d0f67bd08be2a790"
         }
       ]
     },

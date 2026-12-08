@@ -98,6 +98,7 @@ class SectionReviewTests(unittest.TestCase):
         self.assertIn('FILE src/service.py: public-api, project-views', files)
         self.assertIn('FILE src/unregistered.py: UNREGISTERED', files)
         self.assertIn('RULE REVIEW REQUIRED: public-api / failure-not-empty', files)
+        self.assertTrue(files.splitlines()[0].endswith(' | FILE OWNER SUMMARY COMPLETE'), files)
         self.edit('src/service.py', "{'ok': True, 'data': []}", "{'ok': False, 'error': 'unavailable'}")
         self.assertEqual(self.call('build')[0], 0)
         self.assertEqual(self.context('client failures')[0], 0)

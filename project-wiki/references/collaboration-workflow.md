@@ -518,10 +518,20 @@ variants belong to its native feature page and task, not to generic hardcoded ru
 
 ## Reconcile the actual return
 
-Once the worker has stopped, collect the real diff from the packet's base across
-all selected checkouts. Query the native router again with **all actual files**,
-including new tests/docs/consumers, and capture that result. Do not reuse a planned
-file list or old ranking output as the final scope.
+Once the worker has stopped, compare each checkout's working tree with the
+captured Git base commit. Tracked edits already present at capture are in scope,
+and reverted net changes drop out of this comparison. Include untracked paths
+visible to Git that were absent from that checkout's baseline untracked list.
+This can include an existing file that became visible after an ignore change.
+
+For selected sources, also include hash changes and paths with source bytes
+captured while untracked, even if those bytes stay unchanged. Pre-existing
+untracked paths outside that selection stay out of scope while untracked.
+A move retains the old and new paths when both meet these criteria.
+
+Query the native router again with the full resulting scope, including new
+tests, docs and consumers. The router reports owners or an unregistered result
+for each path. `finish` compares that scope against the task allowlist.
 
 The coordinator can use `capture-return` to perform that collection through the
 **same** `repository_changes` predicate used by `finish` and read-only baseline
@@ -624,6 +634,30 @@ working-tree changes from the task's base, preserves omitted candidates and gaps
 and requires remaining work/next action. It performs no source edits or project
 checks. Structural closure never means the product, deployment or goal is complete.
 Unsigned local packets are provenance aids, not adversary-resistant signatures.
+
+### Optional diagram dispositions
+
+Pass `--review-diagrams` to `review-template` when a task requires
+explicit decisions for the diagram audit's suggestions. The template uses
+the actual return diff and all suggestions from the existing audit, including
+literal Mermaid leads. A relationship with no binding or literal match can be
+absent from the list. The template stores suggestions under `diagram_review`
+in the same review JSON. `finish` checks that section whenever present. Pass
+`--review-diagrams` to `finish` to also require the section itself. Keep its
+scope hash and candidate fields intact, and fill each `disposition` and `reason`. Use `reviewed_unchanged` with an inspected
+reason, or `updated` with the relationship changed and supporting checks.
+For `updated`, the named Wiki page must still exist and appear in the diff.
+A lead with no diagram path can be reviewed unchanged with an explanation.
+A missing or `pending` decision prevents structural reconciliation.
+
+The scope hash binds decisions to the task, return revision, changed file
+contents, Wiki/runtime inputs, manifest and candidate list. When those
+inputs change, recapture and regenerate the template. The check covers the
+checkout's `docs/wiki` with a v1 or v2 `routes.json`. It refuses incomplete
+audits, incomplete return diffs and changed or unavailable peer checkouts.
+The audit scan and review transport limits still apply, and exceeding a
+limit produces an error. Review and finish read files without executing
+project code, invoking a renderer or editing the Wiki.
 
 ## Adoption evaluation
 
