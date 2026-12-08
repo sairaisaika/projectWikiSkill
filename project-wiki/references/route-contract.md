@@ -159,6 +159,65 @@ its limits before relying on it:
 This is a prompt to compare the statement with the source and its tests, not a review
 state. The retained state is the opt-in below.
 
+## Comparing against a base tree
+
+A pull request usually commits the changed source together with the rebuilt index, so
+plain `check` sees a fresh index and the notice above is already gone. To keep the
+signal in CI, give `check` a checkout of the base revision:
+
+```sh
+git worktree add --detach ../base BASE_COMMIT
+python <skill>/scripts/wiki.py check --root . --base-root ../base
+```
+
+The helper reads both trees and compares what each rule and each declared diagram
+cites through `source_ids`. The base side is read source by source, so an unrelated
+defect in the base Wiki does not hide a change.
+
+| Cited source | Compared by | Reported as |
+|---|---|---|
+| Python `symbol` | the parsed definition: decorators, docstrings and type comments count, other comments and formatting do not | `symbol` |
+| `needle` in a `.py` file | the text of its own line | `line` |
+| `needle` in any other file | the whole file, as the review receipts do | `file` |
+| source that does not resolve in the base tree | treated as changed | `unresolved_in_base` |
+| source cited in the base and gone from the route | treated as changed | `removed` |
+
+Line endings and a line's surrounding whitespace are ignored, so the same commit
+checked out on two systems compares clean. A definition or a needle line moved
+elsewhere in its file is not a change, and neither is a comment above a definition. A
+source id dropped from a rule is still compared.
+
+`base_comparison` lists `rules_to_review` and `diagrams_to_review`: entries whose own
+text is the same in both trees while something they cite changed. With any entry
+listed, `check` exits 1. An entry leaves the list when the change also
+
+- revises the rule `statement` in more than whitespace, or
+- records a current review receipt for an opted-in rule (see below), or
+- for a diagram, edits the Wiki section that holds it. A diagram reference with no
+  heading section, such as a whole page, an inline anchor or an image file, is
+  compared as the whole target.
+
+The flag is the opt-in. Without it `check` is unchanged. The comparison itself runs no
+Git and writes nothing; the caller creates the base checkout. Receipts keep their own
+Git verification, so CI must have the receipt's commit: in a shallow clone an
+acknowledged rule is listed again.
+
+These states do not fail `check`, because the change under review cannot cause them:
+
+- `no_base_wiki`: the base tree has no `routes.json`, so there is nothing to compare.
+- `base_wiki_invalid`: the base manifest cannot be read. `detail` says why.
+- `skipped_routes`: a base route record is malformed. It is named and not compared.
+
+Routes, rules and sources are matched by id and diagrams by path, so a renamed one is
+treated as new. A diagram whose target is missing in the base tree is not listed.
+
+Limits. A changed docstring or decorator on a cited definition lists its rules, as
+does any statement change that leaves behavior the same. Only cited sources are compared: a constant or helper that a cited function uses is not
+seen unless it is cited too, and a rule's `tests` files are not compared. A diagram
+with no `source_ids` is not compared. A diagram has no receipt, so its acknowledgement
+is an edit to its section. The comparison says the cited text changed, not that the
+statement is now wrong.
+
 ## Opt-in section evidence review
 
 Use this only when a stable rule needs a retained evidence-review baseline. A fresh
