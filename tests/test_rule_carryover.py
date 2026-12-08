@@ -207,11 +207,16 @@ class RuleCarryoverTests(unittest.TestCase):
                 self.assertEqual(wiki.carried_over_rules(recorded, self.projection()), [])
 
     def test_a_recorded_route_with_duplicate_ids_is_skipped_not_guessed(self):
-        for field, extra in [('locations', {'id': 's', 'path': 'x.py', 'sha256': 'a'}),
-                             ('rules', {'id': 'r', 'statement': 'S', 'source_ids': ['s']})]:
-            with self.subTest(field=field):
+        # Without the skip, whichever duplicate comes last would decide: a differing last
+        # entry would list the rule and a matching one would hide it. Both orders are skipped.
+        self.assertEqual(len(wiki.carried_over_rules(self.projection(sha='old'), self.projection())), 1)
+        for field, extra, position in [('locations', {'id': 's', 'path': 'x.py', 'sha256': 'a'}, 'last'),
+                                       ('locations', {'id': 's', 'path': 'x.py', 'sha256': 'a'}, 'first'),
+                                       ('rules', {'id': 'r', 'statement': 'S', 'source_ids': ['s']}, 'last')]:
+            with self.subTest(field=field, position=position):
                 recorded = self.projection(sha='old')
-                recorded['routes'][0][field].append(extra)
+                records = recorded['routes'][0][field]
+                records.append(extra) if position == 'last' else records.insert(0, extra)
                 self.assertEqual(wiki.carried_over_rules(recorded, self.projection()), [])
 
     def test_a_build_that_fails_while_writing_keeps_the_list_for_the_retry(self):
