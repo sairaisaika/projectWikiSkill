@@ -1016,6 +1016,8 @@ def carried_over_rules(recorded, current):
             old = before[row['id']]
             old_hash = {item['id']: item['sha256'] for item in old['locations']}
             old_rules = {rule['id']: rule['statement'] for rule in old.get('rules', [])}
+            if len(old_hash) != len(old['locations']) or len(old_rules) != len(old.get('rules', [])):
+                continue
         except (TypeError, KeyError, AttributeError):
             continue
         live = {item['id']: item for item in row['locations']}
@@ -1908,8 +1910,8 @@ def main(argv=None):
             carried = carried_over_rules(index_staleness(root, current)[1], current)
             machine, human = index_paths(root)
             machine.parent.mkdir(parents=True, exist_ok=True)
-            machine.write_text(json.dumps(current, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n')
             human.write_text(markdown_index(current), encoding='utf-8', newline='\n')
+            machine.write_text(json.dumps(current, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n')
             emit({'built': len(current['routes']), 'outputs': [machine.relative_to(root).as_posix(), human.relative_to(root).as_posix()],
                   **({'rules_to_review': carried, 'rules_to_review_note': CARRIED_OVER_NOTE} if carried else {})})
             return 0

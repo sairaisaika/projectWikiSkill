@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import tempfile
 import unittest
+import unittest.mock
 
 REPO = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('wiki_carryover', REPO / 'project-wiki/scripts/wiki.py')
@@ -192,6 +193,40 @@ class RuleCarryoverTests(unittest.TestCase):
         for recorded in [None, {}, [], 'x', {'routes': 3}, {'routes': [3]}]:
             with self.subTest(recorded=recorded):
                 self.assertEqual(wiki.carried_over_rules(recorded, self.projection()), [])
+
+    def test_a_recorded_route_with_duplicate_ids_is_skipped_not_guessed(self):
+        for field, extra in [('locations', {'id': 's', 'path': 'x.py', 'sha256': 'a'}),
+                             ('rules', {'id': 'r', 'statement': 'S', 'source_ids': ['s']})]:
+            with self.subTest(field=field):
+                recorded = self.projection(sha='old')
+                recorded['routes'][0][field].append(extra)
+                self.assertEqual(wiki.carried_over_rules(recorded, self.projection()), [])
+
+    def test_a_build_that_fails_while_writing_keeps_the_list_for_the_retry(self):
+        self.exhaust_at_five()
+        original = Path.write_text
+        for failing in ['route-index.md', 'route-index.json']:
+            with self.subTest(failing=failing):
+                def write_text(path, *args, **kwargs):
+                    if path.name == failing:
+                        raise OSError('disk full')
+                    return original(path, *args, **kwargs)
+                with unittest.mock.patch.object(Path, 'write_text', write_text):
+                    code, report = self.call_json('build')
+                self.assertEqual((code, report['valid']), (1, False))
+                self.assertEqual(self.call_json('check')[1]['rules_to_review'], [RETRY])
+        self.assertEqual(self.call_json('build')[1]['rules_to_review'], [RETRY])
+
+    def test_a_fresh_index_adds_nothing_to_check_build_or_context(self):
+        for args in [('check',), ('build',)]:
+            code, report = self.call_json(*args)
+            self.assertEqual(code, 0)
+            self.assertNotIn('rules_to_review', report)
+            self.assertNotIn('rules_to_review_note', report)
+        code, output = self.call('context', 'retry bound')
+        self.assertEqual(code, 0)
+        self.assertNotIn('RULE TO REVIEW', output)
+        self.assertNotIn('rules_to_review', self.call_json('find', 'retry bound', '--json')[1])
 
     def test_text_is_bounded_in_rows_paths_and_width(self):
         rows = [{'route_id': f'route-{n}', 'rule_id': 'rule', 'review_opted_in': False,

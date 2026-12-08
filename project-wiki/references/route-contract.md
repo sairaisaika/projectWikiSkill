@@ -146,6 +146,9 @@ its limits before relying on it:
 - The same bytes at a new path are not a change.
 - A missing or unparseable JSON index gives the plain stale refusal. An unreadable
   route inside it is skipped without hiding the others.
+- `build` replaces the JSON index last. If a write fails first, the recorded hashes
+  stay and the next `build` reports the list again. A JSON write cut off midway leaves
+  an unparseable index and the plain refusal.
 - `find` text and `context` show at most ten rules and two paths per rule on bounded
   lines. `check`, `build` and `find --json` carry the full list.
 - `rule_reviews` counts rules that cite a source. A proposed rule with no source is
