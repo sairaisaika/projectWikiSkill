@@ -162,6 +162,48 @@ It does not discover unregistered pages or require a new manifest in native proj
 The root `diagram_policy` remains the six-view coverage mechanism. Required
 presence is not semantic completeness, and a green structural check is not approval.
 
+### Optional call edge on a declared diagram
+
+When one arrow is the point of a drawing, a diagram record may declare it between two
+of its own `source_ids`. Both must be Python `symbol` sources:
+
+```json
+"source_ids": ["handler", "delay"],
+"calls": [{"from": "handler", "to": "delay"}]
+```
+
+An edge has exactly those two keys. The helper looks for a call to the `to` symbol's
+last name in the body of the `from` symbol's definition. Decorators and default
+arguments do not count. A found edge is recorded in the built index with
+`status: resolved` and the `path` and `line` of the first such call, at the line that
+names the callee. Moving the code keeps the edge and updates the line after a rebuild.
+
+If the caller stops calling that name, for example because the call moved into a
+helper or was replaced, the edge becomes `status: unresolved` with a detail naming
+both symbols. Declaring the edge is the opt-in, so there is no second flag:
+
+- `check` exits 1 and lists the edge under `diagram_calls.unresolved` until the arrow
+  is redrawn and its `calls` entry is updated or removed.
+- `audit` lists the same edge. The route stays valid.
+- `build` still writes the index and keeps the edge as unresolved, without a line.
+- `find` keeps answering for every route and shows the route's declared calls, with
+  an unresolved one marked as such.
+
+A renamed or deleted symbol is a different result. It remains an unresolved source
+that closes `find` for the Wiki, as before. A malformed declaration is invalid.
+
+This is a static name match on the located definitions. It does not follow imports,
+aliases, wrappers or dynamic dispatch, and it does not execute project code. It
+therefore accepts a call in a nested function or lambda and an unrelated attribute
+with the same name defined outside these files, and it does not match `Class()` for
+a `Class.__init__` callee. When another definition in the caller's or callee's file
+shares the callee's last name, the declaration is refused as ambiguous instead of
+being matched by name.
+It does not read the Mermaid text, so it cannot tell whether the drawn arrow matches
+the declaration. A passing edge says the call exists, not that its behavior is
+unchanged; that remains with the bound tests and rule review. Diagrams without
+`calls` are unaffected.
+
 ## Change review and finish
 
 From the actual reviewed diff, pass selected repository-relative changed paths to

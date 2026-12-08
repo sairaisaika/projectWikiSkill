@@ -1058,7 +1058,17 @@
           "scope": "Timeout/retry decision only; no real transport or timer.",
           "source_ids": [
             "handler",
-            "delay"
+            "delay",
+            "caller"
+          ],
+          "calls": [
+            {
+              "from": "handler",
+              "to": "delay",
+              "status": "resolved",
+              "path": "src/recovery.py",
+              "line": 26
+            }
           ]
         }
       ],

@@ -336,6 +336,10 @@
     "reference_validation": "Only valid route references are counted; semantic and rendering checks are separate",
     "renderer_verification": "not performed by helper"
   },
+  "diagram_calls": {
+    "declared": 1,
+    "unresolved": []
+  },
   "task_maps": [
     {
       "id": "interface-change",
