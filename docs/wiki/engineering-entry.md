@@ -49,7 +49,7 @@ For product direction, proposed requirements, and phased acceptance, see the
 
 A pull request fails CI when a Wiki rule or declared diagram is left unchanged while a
 source it cites changed since the base revision. The step is
-`wiki.py check --root . --base-root <base checkout>` on one matrix cell, and the list is
+`wiki.py check --root . --base-root <base checkout>`, run for pull requests on one matrix cell, and the list is
 in the job summary. For each listed entry, compare it with the changed source and its
 tests, then either revise it in the same pull request or record a review receipt:
 add `"review": {"section": "<one of the route's docs with an anchor>"}` to the rule (or
