@@ -212,7 +212,8 @@ class RuleCarryoverTests(unittest.TestCase):
         self.assertEqual(len(wiki.carried_over_rules(self.projection(sha='old'), self.projection())), 1)
         for field, extra, position in [('locations', {'id': 's', 'path': 'x.py', 'sha256': 'a'}, 'last'),
                                        ('locations', {'id': 's', 'path': 'x.py', 'sha256': 'a'}, 'first'),
-                                       ('rules', {'id': 'r', 'statement': 'S', 'source_ids': ['s']}, 'last')]:
+                                       ('rules', {'id': 'r', 'statement': 'S', 'source_ids': ['s']}, 'last'),
+                                       ('rules', {'id': 'r', 'statement': 'S', 'source_ids': ['s']}, 'first')]:
             with self.subTest(field=field, position=position):
                 recorded = self.projection(sha='old')
                 records = recorded['routes'][0][field]
