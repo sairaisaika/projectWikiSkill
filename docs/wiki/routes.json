@@ -73,8 +73,22 @@
           "id": "cli",
           "role": "declaration",
           "path": "project-wiki/scripts/wiki.py",
-          "reason": "argparse subcommands query|task|list|audit|build|check|evaluate|find|status|eval|context and exit codes; opt-in review receipts",
+          "reason": "argparse subcommands query|task|list|audit|build|check|evaluate|find|status|eval|context and exit codes; opt-in review receipts; dispatch only, the parser is build_parser and build/check live in run_build/run_check",
           "symbol": "main"
+        },
+        {
+          "id": "build-command",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "run_build",
+          "reason": "The only step that writes the generated route index"
+        },
+        {
+          "id": "check-command",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "run_check",
+          "reason": "Compares the stored index with current sources and reports; contains no write"
         },
         {
           "id": "route",
@@ -209,11 +223,11 @@
           "id": "commands-are-data",
           "statement": "Recorded check commands are validated as data and never executed.",
           "source_ids": [
-            "route",
-            "cli"
+            "route"
           ],
           "tests": [
-            "tests/test_wiki.py"
+            "tests/test_wiki.py",
+            "tests/test_commands_are_data.py"
           ]
         },
         {
@@ -240,7 +254,8 @@
           "id": "stale-fails-no-repair",
           "statement": "check fails on a missing, stale or tampered route index and never rewrites it; only build writes.",
           "source_ids": [
-            "cli",
+            "check-command",
+            "build-command",
             "ci"
           ],
           "tests": [
@@ -254,7 +269,7 @@
           "source_ids": [
             "section-review",
             "record-review",
-            "cli"
+            "build-command"
           ],
           "tests": [
             "tests/test_section_review.py"
@@ -285,7 +300,8 @@
         "tests/test_diagram_lifecycle.py",
         "tests/test_section_review.py",
         "tests/test_context_report.py",
-        "tests/test_diagram_receipt.py"
+        "tests/test_diagram_receipt.py",
+        "tests/test_commands_are_data.py"
       ],
       "checks": [
         {

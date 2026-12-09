@@ -2334,8 +2334,7 @@ def require_supported_python() -> None:
         raise SystemExit(2)
 
 
-def main(argv=None):
-    require_supported_python()
+def build_parser():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
     for command in ('query', 'task', 'list', 'audit', 'build', 'check', 'evaluate', 'find', 'status', 'eval', 'review', 'context'):
@@ -2394,7 +2393,52 @@ def main(argv=None):
     selector.add_argument('--needle', help='Literal text that occurs on exactly one line')
     locate.add_argument('--revision', help='Full local Git commit for verified permalinks')
     locate.add_argument('--repository-url', help='Explicit HTTPS repository URL for verified permalinks')
-    args = parser.parse_args(argv)
+    return parser
+
+
+def run_build(root, current):
+    """build: the only command that writes the generated index."""
+    carried = carried_over_rules(index_staleness(root, current)[1], current)
+    machine, human = index_paths(root)
+    machine.parent.mkdir(parents=True, exist_ok=True)
+    human.write_text(markdown_index(current), encoding='utf-8', newline='\n')
+    machine.write_text(json.dumps(current, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n')
+    emit({'built': len(current['routes']), 'outputs': [machine.relative_to(root).as_posix(), human.relative_to(root).as_posix()],
+          **({'rules_to_review': carried, 'rules_to_review_note': CARRIED_OVER_NOTE} if carried else {})})
+    return 0
+
+
+def run_check(root, manifest, args, report, current, reviews, drawn, authored):
+    """check: compare the stored index with current sources and report. It never writes."""
+    stale, recorded = index_staleness(root, current)
+    carried = carried_over_rules(recorded, current) if stale else []
+    calls = report.get('diagram_calls')
+    if calls and calls['unresolved']:
+        calls = dict(calls, next='Review the change, then redraw the arrow and update or remove its calls entry '
+                                 'in docs/wiki/routes.json, and run build.')
+    compared = base_comparison(root, manifest, args.base_root.resolve()) if args.base_root else None
+    if compared and (compared['rules_to_review'] or compared['diagrams_to_review']):
+        compared['next'] = BASE_COMPARISON_NEXT
+    ready = (not stale and (reviews is None or reviews['ready']) and (drawn is None or drawn['ready'])
+             and not (calls and calls['unresolved']) and not (compared and 'next' in compared))
+    emit({'valid': True, 'snapshot_stale': stale, 'ready': ready,
+          **({'base_comparison': compared} if compared is not None else {}),
+          **authored,
+          **({'diagram_calls': calls} if calls else {}),
+          **({'section_reviews': reviews} if reviews is not None else {}),
+          **({'diagram_reviews': drawn} if drawn and drawn['diagrams'] else {}),
+          **({'navigation_gate': navigation_view(STALE_INDEX_GATE if stale else None)}
+             if reviews and reviews['rules'] else {}),
+          'route_count': len(current['routes']), 'structural_minimum': report['structural_minimum'],
+          'diagram_coverage': report['diagram_coverage'],
+          **({'rules_to_review': carried, 'rules_to_review_note': CARRIED_OVER_NOTE} if carried else {}),
+          'scope': 'structure and drift, not semantic truth or runtime acceptance'})
+    return 0 if ready else 1
+
+
+def main(argv=None):
+    require_supported_python()
+    args = build_parser().parse_args(argv)
     root = args.root.resolve()
     try:
         if args.command == 'locate':
@@ -2515,38 +2559,8 @@ def main(argv=None):
         drawn = diagram_reviews(root, manifest) if args.command == 'check' and args.reviews else None
         current = snapshot(root, manifest)
         if args.command == 'build':
-            carried = carried_over_rules(index_staleness(root, current)[1], current)
-            machine, human = index_paths(root)
-            machine.parent.mkdir(parents=True, exist_ok=True)
-            human.write_text(markdown_index(current), encoding='utf-8', newline='\n')
-            machine.write_text(json.dumps(current, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n')
-            emit({'built': len(current['routes']), 'outputs': [machine.relative_to(root).as_posix(), human.relative_to(root).as_posix()],
-                  **({'rules_to_review': carried, 'rules_to_review_note': CARRIED_OVER_NOTE} if carried else {})})
-            return 0
-        stale, recorded = index_staleness(root, current)
-        carried = carried_over_rules(recorded, current) if stale else []
-        calls = report.get('diagram_calls')
-        if calls and calls['unresolved']:
-            calls = dict(calls, next='Review the change, then redraw the arrow and update or remove its calls entry '
-                                     'in docs/wiki/routes.json, and run build.')
-        compared = base_comparison(root, manifest, args.base_root.resolve()) if args.base_root else None
-        if compared and (compared['rules_to_review'] or compared['diagrams_to_review']):
-            compared['next'] = BASE_COMPARISON_NEXT
-        ready = (not stale and (reviews is None or reviews['ready']) and (drawn is None or drawn['ready'])
-                 and not (calls and calls['unresolved']) and not (compared and 'next' in compared))
-        emit({'valid': True, 'snapshot_stale': stale, 'ready': ready,
-              **({'base_comparison': compared} if compared is not None else {}),
-              **authored,
-              **({'diagram_calls': calls} if calls else {}),
-              **({'section_reviews': reviews} if reviews is not None else {}),
-              **({'diagram_reviews': drawn} if drawn and drawn['diagrams'] else {}),
-              **({'navigation_gate': navigation_view(STALE_INDEX_GATE if stale else None)}
-                 if reviews and reviews['rules'] else {}),
-              'route_count': len(current['routes']), 'structural_minimum': report['structural_minimum'],
-              'diagram_coverage': report['diagram_coverage'],
-              **({'rules_to_review': carried, 'rules_to_review_note': CARRIED_OVER_NOTE} if carried else {}),
-              'scope': 'structure and drift, not semantic truth or runtime acceptance'})
-        return 0 if ready else 1
+            return run_build(root, current)
+        return run_check(root, manifest, args, report, current, reviews, drawn, authored)
     except MissingManifest as error:
         marker_paths = ('docs/wiki/INDEX.md', 'docs/wiki/MAP.md', 'scripts/wiki-task.ts', 'scripts/wiki-task.py')
         result = {

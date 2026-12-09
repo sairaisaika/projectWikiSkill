@@ -29,8 +29,22 @@
           "id": "cli",
           "role": "declaration",
           "path": "project-wiki/scripts/wiki.py",
-          "reason": "argparse subcommands query|task|list|audit|build|check|evaluate|find|status|eval|context and exit codes; opt-in review receipts",
+          "reason": "argparse subcommands query|task|list|audit|build|check|evaluate|find|status|eval|context and exit codes; opt-in review receipts; dispatch only, the parser is build_parser and build/check live in run_build/run_check",
           "symbol": "main"
+        },
+        {
+          "id": "build-command",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "run_build",
+          "reason": "The only step that writes the generated route index"
+        },
+        {
+          "id": "check-command",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "run_check",
+          "reason": "Compares the stored index with current sources and reports; contains no write"
         },
         {
           "id": "route",
@@ -165,11 +179,11 @@
           "id": "commands-are-data",
           "statement": "Recorded check commands are validated as data and never executed.",
           "source_ids": [
-            "route",
-            "cli"
+            "route"
           ],
           "tests": [
-            "tests/test_wiki.py"
+            "tests/test_wiki.py",
+            "tests/test_commands_are_data.py"
           ]
         },
         {
@@ -196,7 +210,8 @@
           "id": "stale-fails-no-repair",
           "statement": "check fails on a missing, stale or tampered route index and never rewrites it; only build writes.",
           "source_ids": [
-            "cli",
+            "check-command",
+            "build-command",
             "ci"
           ],
           "tests": [
@@ -210,7 +225,7 @@
           "source_ids": [
             "section-review",
             "record-review",
-            "cli"
+            "build-command"
           ],
           "tests": [
             "tests/test_section_review.py"
@@ -241,7 +256,8 @@
         "tests/test_diagram_lifecycle.py",
         "tests/test_section_review.py",
         "tests/test_context_report.py",
-        "tests/test_diagram_receipt.py"
+        "tests/test_diagram_receipt.py",
+        "tests/test_commands_are_data.py"
       ],
       "checks": [
         {
@@ -284,10 +300,28 @@
           "id": "cli",
           "role": "declaration",
           "path": "project-wiki/scripts/wiki.py",
-          "reason": "argparse subcommands query|task|list|audit|build|check|evaluate|find|status|eval|context and exit codes; opt-in review receipts",
+          "reason": "argparse subcommands query|task|list|audit|build|check|evaluate|find|status|eval|context and exit codes; opt-in review receipts; dispatch only, the parser is build_parser and build/check live in run_build/run_check",
           "symbol": "main",
-          "line": 2337,
-          "sha256": "da9d16a4caa52b849285b1e95d770ae066c198e6479520d266e0fb17bd9857be"
+          "line": 2439,
+          "sha256": "4849ccbadd50ea99d43b0777fac00650f2050245e5e6d900182886d3cbddac47"
+        },
+        {
+          "id": "build-command",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "run_build",
+          "reason": "The only step that writes the generated route index",
+          "line": 2399,
+          "sha256": "4849ccbadd50ea99d43b0777fac00650f2050245e5e6d900182886d3cbddac47"
+        },
+        {
+          "id": "check-command",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "run_check",
+          "reason": "Compares the stored index with current sources and reports; contains no write",
+          "line": 2411,
+          "sha256": "4849ccbadd50ea99d43b0777fac00650f2050245e5e6d900182886d3cbddac47"
         },
         {
           "id": "route",
@@ -296,7 +330,7 @@
           "reason": "Validates one schema 1/2 route record, its sources, docs, rules and evidence",
           "symbol": "resolve_route",
           "line": 763,
-          "sha256": "da9d16a4caa52b849285b1e95d770ae066c198e6479520d266e0fb17bd9857be"
+          "sha256": "4849ccbadd50ea99d43b0777fac00650f2050245e5e6d900182886d3cbddac47"
         },
         {
           "id": "locate",
@@ -305,7 +339,7 @@
           "reason": "Exactly one Python symbol or needle match per source; no first-match fallback",
           "symbol": "resolve_source",
           "line": 263,
-          "sha256": "da9d16a4caa52b849285b1e95d770ae066c198e6479520d266e0fb17bd9857be"
+          "sha256": "4849ccbadd50ea99d43b0777fac00650f2050245e5e6d900182886d3cbddac47"
         },
         {
           "id": "audit",
@@ -314,7 +348,7 @@
           "reason": "Per-route structural score against min_structural_score; readiness",
           "symbol": "audit",
           "line": 903,
-          "sha256": "da9d16a4caa52b849285b1e95d770ae066c198e6479520d266e0fb17bd9857be"
+          "sha256": "4849ccbadd50ea99d43b0777fac00650f2050245e5e6d900182886d3cbddac47"
         },
         {
           "id": "rank",
@@ -323,7 +357,7 @@
           "reason": "Alias/title/id matching that orders query hits",
           "symbol": "rank",
           "line": 1198,
-          "sha256": "da9d16a4caa52b849285b1e95d770ae066c198e6479520d266e0fb17bd9857be"
+          "sha256": "4849ccbadd50ea99d43b0777fac00650f2050245e5e6d900182886d3cbddac47"
         },
         {
           "id": "ci",
@@ -341,7 +375,7 @@
           "symbol": "diagram_review",
           "reason": "Bounded changed-file candidates through existing diagram source IDs",
           "line": 1024,
-          "sha256": "da9d16a4caa52b849285b1e95d770ae066c198e6479520d266e0fb17bd9857be"
+          "sha256": "4849ccbadd50ea99d43b0777fac00650f2050245e5e6d900182886d3cbddac47"
         },
         {
           "id": "section-review",
@@ -350,7 +384,7 @@
           "symbol": "section_reviews",
           "reason": "Existing rule evidence drift and retained explicit Git review baseline",
           "line": 1924,
-          "sha256": "da9d16a4caa52b849285b1e95d770ae066c198e6479520d266e0fb17bd9857be"
+          "sha256": "4849ccbadd50ea99d43b0777fac00650f2050245e5e6d900182886d3cbddac47"
         },
         {
           "id": "record-review",
@@ -359,7 +393,7 @@
           "symbol": "record_review",
           "reason": "Explicit committed evidence review receipt; never an automatic rebuild acknowledgement",
           "line": 1944,
-          "sha256": "da9d16a4caa52b849285b1e95d770ae066c198e6479520d266e0fb17bd9857be"
+          "sha256": "4849ccbadd50ea99d43b0777fac00650f2050245e5e6d900182886d3cbddac47"
         },
         {
           "id": "diagram-reviews",
@@ -368,7 +402,7 @@
           "symbol": "diagram_reviews",
           "reason": "Receipts on opted-in diagrams, reported by check --reviews and never a navigation gate",
           "line": 1934,
-          "sha256": "da9d16a4caa52b849285b1e95d770ae066c198e6479520d266e0fb17bd9857be"
+          "sha256": "4849ccbadd50ea99d43b0777fac00650f2050245e5e6d900182886d3cbddac47"
         },
         {
           "id": "context",
@@ -376,8 +410,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "context_lines",
           "reason": "Fresh project context with file co-owners, task tie refusal, rule sources and next pages",
-          "line": 2650,
-          "sha256": "da9d16a4caa52b849285b1e95d770ae066c198e6479520d266e0fb17bd9857be"
+          "line": 2664,
+          "sha256": "4849ccbadd50ea99d43b0777fac00650f2050245e5e6d900182886d3cbddac47"
         },
         {
           "id": "observer",
