@@ -3607,7 +3607,7 @@
     },
     {
       "id": "project-record",
-      "title": "Find open work, retrospectives, known failures and the release handoff",
+      "title": "Find open work, retrospectives, past failures and the release handoff",
       "kind": "plan",
       "aliases": [
         "roadmap",
@@ -3616,7 +3616,7 @@
         "acceptance criteria of open work",
         "retrospective",
         "three-stage retrospective",
-        "known failures",
+        "past failures",
         "failure attribution",
         "release handoff",
         "未完成项",
@@ -3628,6 +3628,9 @@
       ],
       "docs": [
         "docs/wiki/sdd-roadmap.md#未完成项",
+        "docs/wiki/sdd-roadmap.md#三步回顾",
+        "docs/wiki/sdd-roadmap.md#第二次三步回顾",
+        "docs/wiki/sdd-roadmap.md#第三次三步回顾",
         "docs/wiki/sdd-roadmap.md#第四次三步回顾",
         "docs/wiki/known-failures.md",
         "docs/wiki/release-approval-handoff.md"
