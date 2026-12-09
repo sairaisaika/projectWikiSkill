@@ -54,6 +54,13 @@ class CommandsAreDataTests(unittest.TestCase):
             spawned.append(argv)
             return real_run(argv, *args, **kwargs)
 
+        real_popen = wiki.subprocess.Popen
+
+        def recording_popen(argv, *args, **kwargs):
+            # subprocess.run starts its process through Popen, so a real Git query passes here too.
+            spawned.append(argv)
+            return real_popen(argv, *args, **kwargs)
+
         refused = AssertionError('the helper started a process outside its fixed Git queries')
         tasks = str(REPO / 'evals/tasks.json')
         invocations = [
@@ -62,11 +69,12 @@ class CommandsAreDataTests(unittest.TestCase):
             ('list',), ('task',), ('context', 'retry bound'), ('context', '--file', 'src/recovery.py'),
             ('evaluate', '--tasks', tasks), ('eval', '--tasks', tasks), ('terms',),
             ('locate', '--file', 'src/recovery.py', '--symbol', 'retry_delay'),
+            ('context', '--file', 'src/recovery.py', '--history'),
             ('review', 'recovery', 'bounded-retry', '--revision', 'a' * 40),
         ]
         scripts = str(REPO / 'project-wiki/scripts')  # `terms` imports its sibling module, as it does when run as a script
         with mock.patch.object(wiki.subprocess, 'run', side_effect=recording_run), \
-                mock.patch.object(wiki.subprocess, 'Popen', side_effect=refused), \
+                mock.patch.object(wiki.subprocess, 'Popen', side_effect=recording_popen), \
                 mock.patch('os.system', side_effect=refused), mock.patch('os.popen', side_effect=refused), \
                 mock.patch.object(sys, 'path', [scripts, *sys.path]):
             for arguments in invocations:
@@ -76,6 +84,9 @@ class CommandsAreDataTests(unittest.TestCase):
         # route, the file exists. The patches above additionally catch a start that failed to run it.
         self.assertFalse(self.marker.exists(), 'a recorded check command was executed')
         self.assertTrue(all(isinstance(argv, list) and argv[:1] == ['git'] for argv in spawned), spawned)
+        # Only the helper's fixed read-only queries: each call names exactly one of these Git commands.
+        queries = {'rev-parse', 'log', 'ls-files', 'show', 'cat-file'}
+        self.assertTrue(all(len([part for part in argv if part in queries]) == 1 for argv in spawned), spawned)
 
     def test_the_recorded_command_is_still_reported_as_text(self):
         self.assertEqual(self.run_helper('build')[0], 0)
