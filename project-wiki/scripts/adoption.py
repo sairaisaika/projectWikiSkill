@@ -565,8 +565,19 @@ def write(wiki, root, drafts, manifest):
                                 'routes (rules, tests, impact, review date) and add them by hand.'}
         result = dict(manifest, routes=[*manifest['routes'], *drafts])
     target = wiki.local(root, MANIFEST)
+    previous = target.read_bytes() if target.is_file() else None
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n')
+    try:
+        # Each draft was checked alone; the manifest as a whole must load too, or the write is undone.
+        wiki.load(root)
+    except (ValueError, OSError) as error:
+        if previous is None:
+            target.unlink()
+        else:
+            target.write_bytes(previous)
+        return 1, {'valid': False, 'error_code': 'write_rejected',
+                   'error': f'{error}; the manifest was put back as it was.'}
     return 0, {'written': MANIFEST, 'routes_added': [row['id'] for row in drafts],
                'min_structural_score': result.get('quality', {}).get('min_structural_score', DEFAULT_FLOOR),
                'next': 'Run build, then adopt again for what is still missing. Derived routes carry no rule and '

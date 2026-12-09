@@ -244,6 +244,43 @@ class WriteTheDraft(AdoptionCase):
         self.assertEqual((code, report['error_code']), (1, 'nothing_to_write'))
         self.assertEqual([row['id'] for row in wiki.load(self.root)['routes']], ['pricing'])
 
+    def fail_second_load(self):
+        real, calls = wiki.load, []
+
+        def load(root):
+            calls.append(root)
+            if len(calls) > 1:
+                raise wiki.Invalid('Duplicate route id: wiki-overview')
+            return real(root)
+        return patch.object(wiki, 'load', side_effect=load)
+
+    def test_a_new_manifest_the_helper_would_reject_is_removed_again(self):
+        with self.fail_second_load():
+            code, report = self.adopt('--write')
+        self.assertEqual((code, report['error_code']), (1, 'write_rejected'))
+        self.assertIn('Duplicate route id', report['error'])
+        self.assertFalse((self.root / 'docs/wiki/routes.json').exists())
+
+    def test_an_append_the_helper_would_reject_puts_the_manifest_back_byte_for_byte(self):
+        self.adopt('--write')
+        target = self.root / 'docs/wiki/routes.json'
+        before = target.read_bytes()
+        (self.root / 'wiki/second.md').write_text('# Second\n\n`src/scheduler.py` runs `tick`.\n', encoding='utf-8')
+        with self.fail_second_load():
+            code, report = self.adopt('--write')
+        self.assertEqual((code, report['error_code']), (1, 'write_rejected'))
+        self.assertEqual(target.read_bytes(), before)
+
+    def test_a_draft_never_reuses_the_id_of_an_existing_route(self):
+        self.adopt('--write', '--file', 'src/orphan.py')
+        target = self.root / 'docs/wiki/routes.json'
+        manifest = json.loads(target.read_text(encoding='utf-8'))
+        manifest['routes'][0]['id'] = 'wiki-overview'
+        target.write_text(json.dumps(manifest), encoding='utf-8')
+        code, report = self.adopt('--write')
+        self.assertEqual((code, report['routes_added']), (0, ['wiki-overview-2']))
+        self.assertEqual([row['id'] for row in wiki.load(self.root)['routes']], ['wiki-overview', 'wiki-overview-2'])
+
     def test_write_with_nothing_to_bind_creates_no_file(self):
         (self.root / 'wiki/overview.md').unlink()
         code, report = self.adopt('--write')

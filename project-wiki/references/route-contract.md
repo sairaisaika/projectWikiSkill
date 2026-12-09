@@ -463,7 +463,10 @@ because a derived route scores below the default. That floor is a way to start, 
 a passing grade: while it stands, `check` accepts routes with no rule, and the
 `quality-floor` item stays open until the project raises it. A schema 1 manifest is
 refused with `schema_1_manifest`, and a draft the helper does not accept is named
-with `draft_rejected`; in both cases nothing is written. It adds to an existing manifest only when each
+with `draft_rejected`; in both cases nothing is written. After writing, the whole
+manifest is loaded once more; if that fails the file is put back as it was and the
+answer is `write_rejected`. A created manifest takes the directory name as
+`project`; change it to the project's own name. It adds to an existing manifest only when each
 draft meets that manifest's floor, and otherwise prints the drafts for completion
 by hand. Limits: a binding shows that a named declaration exists once in the cited
 file, not that the text about it is true; a needle is a line, so when the declaring

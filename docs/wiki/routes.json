@@ -2444,7 +2444,7 @@
           "JSON with manifest, doc_roots, pages, checklist (id, state, summary, next, total, items) and draft; with --file also files and draft_routes; with --write the routes added and the quality floor"
         ],
         "errors": [
-          "Exit 1 with error_code invalid_input, invalid_manifest, schema_1_manifest, nothing_to_write, draft_rejected, below_quality_floor or survey_failed"
+          "Exit 1 with error_code invalid_input, invalid_manifest, schema_1_manifest, nothing_to_write, draft_rejected, below_quality_floor, write_rejected or survey_failed"
         ],
         "compatibility": "Adds a subcommand. Other commands change only in the next_step text of the missing-manifest answer.",
         "failure_modes": {
@@ -2477,7 +2477,7 @@
         },
         {
           "id": "write-keeps-existing-routes",
-          "statement": "adopt --write creates the manifest or appends routes for pages and files that had none. It never alters an existing route and refuses a manifest whose quality floor a derived route does not meet.",
+          "statement": "adopt --write creates the manifest or appends routes for pages and files that had none. It never alters an existing route, refuses a manifest whose quality floor a derived route does not meet, and puts the file back when the manifest as a whole no longer loads.",
           "source_ids": [
             "write"
           ],
