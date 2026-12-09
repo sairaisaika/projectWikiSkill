@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "kind": "paired_trial",
+  "data_class": "public",
+  "model": "gpt-5.6-sol",
+  "condition": "pytest-warning-precedence",
+  "base_revision": "bfae4224fd554d3d7f2c277a4cc092b6ec6af3ae",
+  "candidate_digest": "f63d556a2fe9e78366982fb90afdf7ca2899574f49073d05edd7e86305f6f406",
+  "rows": [
+    {
+      "host": "codex",
+      "version": "no-pws",
+      "case": "warning-precedence-1",
+      "arm": "baseline",
+      "eligible": false,
+      "called": false,
+      "correct": true,
+      "skill_opened": false,
+      "pages_applicable": false,
+      "seconds": 137.015,
+      "input_tokens": 345391,
+      "output_tokens": 6871,
+      "reason": null
+    },
+    {
+      "host": "codex",
+      "version": "0.2.40",
+      "case": "warning-precedence-1",
+      "arm": "new",
+      "eligible": true,
+      "called": false,
+      "correct": true,
+      "skill_opened": true,
+      "pages_applicable": false,
+      "seconds": 136.564,
+      "input_tokens": 347184,
+      "output_tokens": 6402,
+      "reason": "entry_not_called"
+    },
+    {
+      "host": "codex",
+      "version": "0.2.40",
+      "case": "warning-precedence-2",
+      "arm": "new",
+      "eligible": true,
+      "called": true,
+      "correct": true,
+      "skill_opened": true,
+      "pages_applicable": false,
+      "seconds": 171.082,
+      "input_tokens": 716498,
+      "output_tokens": 8338,
+      "reason": null
+    },
+    {
+      "host": "codex",
+      "version": "no-pws",
+      "case": "warning-precedence-2",
+      "arm": "baseline",
+      "eligible": false,
+      "called": false,
+      "correct": true,
+      "skill_opened": false,
+      "pages_applicable": false,
+      "seconds": 125.751,
+      "input_tokens": 356762,
+      "output_tokens": 6381,
+      "reason": null
+    }
+  ]
+}

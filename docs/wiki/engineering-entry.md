@@ -42,6 +42,9 @@ table when you already know the area.
 | Which failure classes recur and who fixed them | — | [known-failures.md](known-failures.md) |
 | The generated route index (do not edit by hand) | — | [route-index.md](route-index.md) |
 
+For product direction, proposed requirements, and phased acceptance, see the
+[SDD roadmap](sdd-roadmap.md).
+
 ## Maintenance
 
 For incident symptoms and technical contract changes, use the shipped

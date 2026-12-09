@@ -132,6 +132,10 @@ these six engineering kinds. Use them when data warrants it, name units, source,
 period and uncertainty, and keep their data verification separate. Do not invent
 a seventh engineering kind or force a chart onto a relationship question.
 
+For delivery order, prerequisites, and downstream rechecks, use a
+[milestone dependency graph](page-status.md#milestone-dependency-graph)
+beside the existing plan rows. It belongs to the planning view.
+
 ## Optional mechanical authoring declaration
 
 For schema-2 helper adopters, put the decision on the existing route, not in a

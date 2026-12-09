@@ -200,6 +200,17 @@ current PR head separately before making a merge decision.
 - **Declared prefix**: `capture` and `prepare` may omit `--native-argv` when the checkout commits `.project-wiki/native-router.json` (`argv`, `runtime_inputs`, optional `note`; `declared_native_router`). The declaration is appended to the runtime inputs, so editing it makes saved captures stale; extra `--runtime-input` values are added, an explicit `--native-argv` wins, and `--allow-native-execution` is still required. `prepare` prints `NATIVE PREFIX: …` when it used the declaration. `capture-return` still takes argv explicitly.
 - **Never**: takes argv from wiki text, copies native stderr (only its byte count), truncates, or overwrites `--output` (exclusive create).
 
+For review handoffs, read the current owner rule and its cited source before
+capturing. Add a governing source outside the planned changes with
+`--runtime-input PATH` alongside the normal router inputs. Keep `--files` and
+the work packet's `--allow-file` list tied to the approved task. The runtime
+input adds a freshness check for those bytes and grants no edit authorization.
+Record the capture hash and approved repository-relative governing files in
+the private handoff when the receiver needs to verify coverage. Before sending
+an export as current, run `wiki.py context` and the relevant contract test.
+Use a separate, authorized maintenance step to rebuild a stale index. See the
+[same-revision acceptance case](sdd-roadmap.md#bind-governing-evidence-outside-the-edit-scope).
+
 ## workflow-delegate
 
 `workflow.py start` and `delegate` produce a `wiki-work-packet`.
@@ -277,6 +288,174 @@ reading views are described above, with legacy packet views retained below.
 - **Narrow packet text**: packet `feature`/`impact` with `--format text` prints `narrow_text_projection`, not the whole `task_view`. It keeps the selected `native_context` (every satellite, unregistered flag and native limits) and `expansion` unchanged, plus task id, access, freshness, `current_inputs_checked`, path bases, wiki root, root, base, each peer's captured root/availability/head (a missing head is `unknown`; nothing is re-observed), `access_scope` (packet metadata-not-sandbox limits, `edit_scope_file_count`, and for impact `selected_file_writable`, which is false for read-only review) and the read-only baseline status fields. The other envelope keys are listed once in `not_repeated`; its readers are exact commands built from the same show argv (resolved packet path, selected path, snapshot mode) and quoted with `context_reading.shell_command`: the packet index with `--format text` (bounded) and this view with `--format json`. The concatenated text is therefore a projection, not the JSON object. `--format json` is unchanged, byte for byte. Paging, cursors and the byte/line limits are the existing `text_page`; a cursor from the earlier full-envelope text fails as a changed cursor. Lifecycle delivery names this command but keeps its own deferred keys pointing at `all`/`summary`, not at impact text. Guarded by `test_packet_narrow_text_is_a_compact_projection_and_json_stays_complete`.
 - **Capture record text**: capture `feature`/`impact` text (the default for prepared `bounded-v1` captures; explicit `--format text` for older ones) is `capture_record_text`, not indented JSON of `capture_view`. Its first lines name the selected record and state that a raw capture is not a task packet: no task, owner, access mode, edit scope or capability is recorded, so the view grants no permission and marks no file writable. It then gives freshness and `current_inputs_checked`, root, Wiki root and the captured base head, each captured peer's root/availability/head (a missing head is `unknown`; nothing is re-observed) and the shared `PATH_BASES` text the packet views also use. The selected record follows with every key in saved order; a non-empty list of objects (satellites, card sections) prints one exact compact-JSON line per item, and other values print as exact compact JSON, so the record reconstructs exactly and is never reduced to matching anchors. Native and capture limits follow, then exact summary and `--format json` reader commands quoted with `shell_command`. `--format json`, the capture bytes, `all`, packet views and `text_page` paging/budgets are unchanged; a cursor from the earlier JSON-shaped text fails as a changed cursor. Guarded by `CaptureRecordTextTests` in `test_reading_flow.py`.
 - **Implemented candidate**: packet index puts native_index first and omitted candidates first inside it. `prepare` defaults to a compact scope index: declared files/owners precede broad candidates, while query-only views start with actual matched cards; candidate counts remain early and the complete inventory uses explicit bounded continuation. Behavioral coverage is in `tests/test_context_reading.py`; installation/adoption is separate.
+
+
+### Plan for the optional observation interface
+
+Proposed on 2026-11-30 from main revision 2fbe0d1. The reader is an optional
+surface for inspecting evidence. The CLI remains the entry point for producing
+a capture and works with the reader closed or absent.
+See the [milestone dependency graph](sdd-roadmap.md#里程碑依赖图) for the prerequisites
+to the viewer and service decisions.
+
+#### Validate demand before implementation
+
+[PR #14](https://github.com/sairaisaika/projectWikiSkill/pull/14) records a pilot
+worker missing co-owners because the short native command buried them and
+file-first preparation was cumbersome. [Issue #16](https://github.com/sairaisaika/projectWikiSkill/issues/16)
+records a terminology gap during a copy change. Both point to friction during
+work. [PR #15](https://github.com/sairaisaika/projectWikiSkill/pull/15) tests the
+report against synthetic tasks. Demand for a separate evidence viewer remains
+unverified.
+
+Start with a real task that a PWS user already needs to complete, such as
+reviewing a proposed change or deciding whether a saved capture can still be
+used. Have someone who did not design the viewer try it with the current CLI.
+Record which decision they needed to make, where the evidence was hard to
+retrieve, and what they did next. If the existing offline report is relevant,
+let them try it on the same evidence. Keep private artifacts local and retain
+only a de-identified result the user agrees to share.
+
+Proceed with a viewer slice when an observed decision remains hard with the
+CLI and the existing report, and a minimal view helps the reviewer complete it
+correctly. Try a second real task before treating the problem as recurring. If
+the issue is easier to fix at the CLI or still lacks a real example, keep the
+viewer at proposed. A local service also needs a repeated workflow that a
+static report cannot handle.
+
+On 2026-12-02 an independent Claude reader reviewed the actual #15 draft
+decision with the public CLI, Git and CI evidence, then read the existing
+offline report. The difficult step was tying the tested runtime to the PR
+head. The PR description now records the verified relationship. The report
+helped identify the scope and comparability of the trials and exposed a
+false missing-Skill advisory for uninstalled controls. The existing
+observer now distinguishes that control, a correct refusal, and a first
+attempt awaiting Plan approval. This walkthrough establishes one agent
+review on a real PR. It leaves the saved-capture viewer and service at
+proposed pending a real user decision that the current CLI and observer
+cannot support. [Walkthrough and evidence](https://github.com/sairaisaika/projectWikiSkill/blob/feebbe5b9ad6094b88503591a65e16c33af0178e/evals/reports/project-context-20261129.md#maintainer-review-walkthrough-2026-12-02)
+
+The stage-three checkpoint used the local integration at `98b7d9c` and
+rechecked public main at `2fbe0d1`. A second decision walkthrough replayed
+the public [#17 correction](https://github.com/sairaisaika/projectWikiSkill/pull/17)
+in a disposable checkout. After rebuilding the index, the existing
+`context --file` showed all five declared owners, flagged
+`workflow-capture / exact-impact` for review, and directed the maintainer
+to `check --reviews`. That command kept current and previously reviewed
+locations and identified the changed evidence. The CLI was sufficient to
+decide that the rule still needed explicit review.
+
+The offline observer also regenerated both scopes from the actual Claude
+trial, keeping the 18 first attempts, one missing answer, and the scored
+retry distinct. This verifies the local OBS-2 path on the integration.
+The new viewer and service remain proposed. Their next decision depends
+on a recurring review task that the CLI and the offline report cannot
+already support, with a demonstrated benefit from a minimal view.
+
+A follow-up probe reproduced the 21-owner wide handoff and the 12-owner
+single-record review from the published reading reports. An offline HTML
+prototype and a compact text control both showed the decision evidence. The
+remaining CLI gap was freshness below the first part of a wide summary.
+Local candidate `1f4da51` moves the captured revision and freshness into
+that first part while preserving the complete owner list and JSON exports.
+The prototype remains evidence for this decision. An independent reviewer
+workflow that needs the browser view has yet to be observed.
+
+| ID | Outcome | Lands in | Depends on | State | Evidence |
+|---|---|---|---|---|---|
+| OBS-1 | Open a saved capture and see its provenance, currentness and every declared owner. | Existing capture and show interfaces plus the observer's optional capture section. | Verify the detached scope and privacy contract on the exact candidate. | Verified locally, ready for review | Local `ca5f482` retained owner scope and a selected review target in #9 and #15 handoffs. |
+| OBS-2 | Import sanitized evaluations and understand adoption and accuracy for each scope. | The observation record import and its scoped overview. | Validate the report contract and settle PR #15 admission on an exact current-main candidate. | proposed | [PR #15](https://github.com/sairaisaika/projectWikiSkill/pull/15) has an offline aggregate report prototype and paired trial results. |
+| OBS-3 | Reopen an existing local report on demand when a browser launch or refresh needs a server. | Optional loopback serving command for an explicitly selected report. | Verify OBS-1 and OBS-2 and observe a need that static HTML cannot meet. | proposed | Static HTML is the first acceptance target. Serving remains a separate decision. |
+
+#### OBS-1 pilot specification
+
+A maintainer who receives a saved capture summary needs to recover the selected
+files, every declared Wiki owner, the recorded revision, and the freshness
+reported when the CLI exported it. The read should work from one local HTML
+file, including when the reviewer is offline or lacks the original checkout.
+The export is optional and uses the existing observer and
+`workflow.py show --view summary --format json` projection.
+
+| Check | Acceptance |
+|---|---|
+| OBS-1A · scope | The offline page preserves each file's complete owner list. Unregistered scope and a capture with no selected files are distinct. |
+| OBS-1B · freshness | Current at export, historical, and unchecked snapshot each have an explicit label. Reopening the file performs no fresh check. |
+| OBS-1C · input and privacy | Render only the captured revision, check result, native exit status, and relative scope. Escape text, reject malformed scope, and exclude root paths and page bodies. |
+| OBS-1D · compatibility | The existing CLI and aggregate observer work on their own. The combined page still shows each imported observation scope. Run a browser handoff against the same exported summary and record what improved. |
+
+Acceptance of the optional feature still needs the independent reviewer task
+above. The pilot can establish whether a detached browser handoff adds value.
+
+Local candidate `0ce9142` implements this pilot in the existing observer.
+The browser reached all 21 and 12 owners from isolated HTML files and retained
+the current-at-export, historical and unchecked states. The combined page kept
+the two existing Claude observation scopes. In a guided detached comparison,
+Claude recovered the required provenance and owner counts from both the CLI
+text and HTML. Evidence is at local commit `978d380`. That trial used
+synthetic handoff shapes. The public PR review acceptance follows below.
+
+#### OBS-1 release-readiness acceptance
+
+Use two current public review tasks, with a fixed candidate and recorded PR
+heads, to test a detached handoff. The reviewer must recover selected-file
+ownership and decide whether to use the supplied evidence or request a fresh
+capture. Scope is the files named in the handoff. Final approval and semantic
+verification use their existing review process.
+
+| Case | Fixture and expected decision |
+|---|---|
+| Rule review / #9 | Capture the changed rule-review entry and its regression file at the checked draft head. Recover every declared owner page. Read the export as a scope record from that revision and verify current inputs before approval. |
+| Context observer / #15 | Record scope before the latest review changes, then re-export from the checkout at the later head. Recover every recorded owner and the earlier SHA. Flag the historical scope and request a new capture before relying on the owner list. |
+| Delivery | Ask an independent Claude Code reviewer the same questions with an exported CLI control and the offline view in separate sessions. Score both cases on owner completeness, exact revision, freshness and the next decision. Preserve missing observations separately. |
+| OBS-1E · detached identity | When the operator explicitly selects a label recorded by `prepare --observed-revision`, the HTML keeps that label and its resolved SHA after renaming or copying the file. It shows whether the captured SHA differs from the selected target. The resolved revision is a caller observation. Current PR state still needs a live check. |
+
+Generate both arms from the same CLI projection and keep the detached
+reader's folder limited to the handoff. The browser view passes on its own
+when it opens without the checkout and preserves the expected evidence and
+decision. A repeated workflow that needs live refresh or shared state
+would be new evidence for M4-S. Keep source, report output and review results
+in the existing owner and evidence records.
+
+The first independent comparison passed the owner, revision and triage
+questions in both arms. Its HTML reader needed the filenames to associate
+the exports with the PRs. Local `ca5f482` fixes that gap by displaying one
+explicitly selected revision observation. Chromium and a second Claude
+session recovered both targets and the correct revision match after the
+files were renamed. Both handoffs were practical as static files. M4-S
+remains proposed pending a repeated need for refresh or shared state.
+
+#### Data flow and evidence
+
+- The user explicitly produces a capture using the existing CLI. Native
+  execution retains its reviewed inputs and opt-in. The viewer consumes the
+  JSON from [task views](#task-views), preserving the CLI's capture identity,
+  revision, selected scope, parallel owners and freshness result. Ask the CLI to
+  revalidate current inputs explicitly. Offline reads name the CLI's recorded
+  state at export time, including whether the CLI checked the inputs.
+- Keep capture created, evidence still current, source or Wiki opened, and
+  agent actually used the Wiki as distinct observations. A valid capture or an
+  open browser tab establishes only its own stage. Import witnessed use and
+  correctness only as explicitly supplied aggregate observations. Show coverage
+  alongside scored ratios and distinguish observed zero, unmeasured, inapplicable,
+  and host blocked. Compare costs only within jointly correct pairs.
+- Treat capture contents as private local input. The offline reader writes to
+  the user's chosen directory outside worktrees. An explicitly exported aggregate
+  excludes absolute paths, raw conversations, logs, and private project content.
+  Collection stays off by default and the data stays local. Browser views escape
+  report data and render it as text.
+- If an on-demand server is approved, it binds to loopback and serves just the
+  selected output until explicitly stopped. The reader's first delivery is a
+  local file, so CLI-only users retain their existing workflow.
+
+#### Acceptance and proactive checks
+
+| Check | Passing evidence |
+|---|---|
+| Real workflow | A reviewer outside the implementation team uses current tooling on an existing task. Record the decision, where the evidence was hard to retrieve, and whether the proposed view changed the outcome. |
+| Capture pairing and failure states | A synthetic two-owner task shows both owners and the next read. Repeat after modifying the index, a declared source, or the optional term declaration. The CLI and reader agree on freshness. Old captures and snapshot-only reads retain the saved content and label. Include ambiguity and unregistered cases. |
+| Rendering and aggregation | Import tool-blocked and scorable records in both orders against the same fixture. Both scopes remain identifiable. Partial coverage, observed zero, unmeasured, inapplicable and pairs with incompatible evidence stay distinct. Confirm representative HTML and Unicode in a browser. |
+| Privacy and optional use | Run the same CLI task with the viewer absent and with its output selected. Capture and route results match. Exercise malformed input, source text that looks like HTML, path confinement, and sanitized export. Keep synthetic evidence in the public repository. |
+| Agent trial | First verify a real read-only file probe on a usable host. Run the same unprompted cases against old and exact integrated new entry in fresh sessions and score owners, rules, source evidence and safe refusals. No new correctness regression is the first gate. Invocation, file reads, time and context counts are reported with their own denominators. |
 
 ## capture-return
 
@@ -489,6 +668,43 @@ initialization and a unique origin in the host's reported plugin list.
 `multiple_initializations` when the launch cannot be attributed to the
 inspected package. The transcript identifies the load by path and version.
 The integrity check reads the selected package's current bytes.
+
+### Plan for a diagnosable plugin ecosystem
+
+Proposed on 2026-12-01. Start with the existing canonical Skill and CLI,
+the host manifests, the doctor and the project's own Wiki. Keep a working
+Skill-only path throughout. Track support and failure evidence by host and
+version, from installation through actual use.
+
+| ID | Outcome | Lands in | Depends on | State | Evidence |
+|---|---|---|---|---|---|
+| ECO-1 | A user can find and install the appropriate release for their host, verify what loaded, and return to a previous version. | Existing package builder, host manifests, install instructions, and doctor. | A clean-profile install and rollback on one supported host. Expand the matrix as each host is observed. | proposed | [Packaging](#packaging) and [host adapters](#host-manifests). |
+| ECO-2 | A user can tell what failed, what action can recover it, and whether recovery worked. | Existing doctor, Wiki status/find, capture reader, and owning troubleshooting pages. | One real failure walkthrough using the existing CLI. Add the smallest missing diagnostic at its owning layer. | proposed | [Known failures](known-failures.md), [capture evidence](#task-views), and [PR #17](https://github.com/sairaisaika/projectWikiSkill/pull/17) freshness regressions. |
+| ECO-3 | Projects can adopt native routing and maintain their own rules using a tested example, and share reproducible feedback. | Existing Skill guidance, native router declaration, synthetic fixtures, and repository issue intake. | A real project task and a maintainer or reader outside the implementation team. | proposed | [Native routing pilot](https://github.com/sairaisaika/projectWikiSkill/pull/14) and [terminology gap](https://github.com/sairaisaika/projectWikiSkill/issues/16). |
+
+#### Error discovery and recovery
+
+The first diagnostic path starts from a symptom. Check the relevant layer with
+the existing tool and show the observed result, the relevant version or input,
+the next safe action, and the command to verify recovery. Standardize new reason
+codes at the owning CLI when a real task exposes a gap. Preserve the existing
+evidence boundaries and JSON consumers.
+
+| Symptom or injected fault | First check | Recovery acceptance |
+|---|---|---|
+| Wrong or modified package | Doctor checks package identity, provenance and payload. | Inspect a damaged test copy, then verify the selected known-good package using the same check. |
+| Install, load, or hook outcome uncertain | Obtain the specific host evidence or run a harmless read-only task in a clean profile. | Show observed install, load, explicit trust, hook execution and actual use individually. Mark unchecked stages unverified. |
+| Source, index, or capture out of date | Use Wiki status or the capture reader to identify the failed freshness check. | Change one fixture input, observe refusal or a historical label, then verify the reviewed rebuild or new capture. |
+| Competing owners, unregistered file, or wrong answer despite green checks | Compare the native owner declarations, cited source and actual answer. | Preserve ties, label unknown ownership and retain the missed answer as a regression. |
+| Report looks healthier than the evidence | Replay a small aggregate with observed zero, missing samples and known ineligible attempts. | A reader can recover the in-scope denominator and identify unknown data and host blockers. |
+
+Exercise these cases with deliberate faults during release verification. Turn
+a new support incident into a small sanitized regression once the owning layer
+is known. Start from one real task before expanding diagnostics or adding a
+viewer. A CLI-only user can perform the same checks. The
+[optional observation interface](#plan-for-the-optional-observation-interface)
+can surface these results after its real-task demand check. Shared examples use
+synthetic data, and private receipts and logs stay local.
 
 ## host-manifests
 
