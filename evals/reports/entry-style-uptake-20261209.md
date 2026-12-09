@@ -68,8 +68,9 @@ Failed calls because `python` was not on the path: agents 1, hook 5.
   Read; one of them (t6) also ran three searches.
   The hook reached the same use; on this sample it added nothing over `AGENTS.md`.
 - Reads fell from 5.0 to 0.5 or 0.8 per question.
-- No token saving is shown. Totals differ by less than 6 percent and are dominated by fixed context that every turn
-  carries. Tool output was a quarter lower with `AGENTS.md` and not lower with the hook.
+- No token saving is shown. Totals differ by less than 6 percent. A session on the same host that only answers "ok"
+  reported about $0.19, close to the cost of a whole question here, so most of a session's tokens are context
+  that every turn carries. Tool output was a quarter lower with `AGENTS.md` and not lower with the hook.
 - No accuracy difference is shown: every arm answered every question correctly. The repository is small and the
   questions were written by someone who knows this wiki, so four or five searches were enough without it.
 - One run per cell, one model, one repository, substring scoring, sub-agents disallowed. One hook-arm session

@@ -15,8 +15,8 @@ text to stdout). Then:
   entry_style_trial.py run BASE OUT [--model MODEL] [--jobs N] [--only ARM:TASK]
   entry_style_trial.py score OUT [--rows]
 
-`run` starts one real headless Claude Code session per question and arm and stores its event stream. It spends
-usage on the signed-in account. `score` reads the stored streams. Nothing is judged by a model: use of the wiki is
+`run` starts one real headless Claude Code session per question and arm and stores its event stream. It needs
+the `claude` command on the path, signed in, and spends usage on that account. `score` reads the stored streams. Nothing is judged by a model: use of the wiki is
 read from the recorded tool calls and correctness from fixed substrings of the final answer.
 """
 import concurrent.futures
