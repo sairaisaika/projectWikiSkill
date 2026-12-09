@@ -75,6 +75,16 @@ commitment drives the decision.
   that outcome or a stated gate. Label dotted arrows with the change that calls
   for a downstream recheck. Work with independent prerequisites can proceed in
   parallel.
+- Before starting work, read the selected row, its prerequisite evidence, and
+  the cited owner sections. When a milestone changes, follow outgoing links to
+  the affected rows. On acceptance, record the checked revision or receipt on
+  the owner page and update the graph if dependencies changed.
+- A short plan can stay as rows. Add the graph when it saves a reader from
+  reconstructing dependencies across the plan or several Wiki pages.
+
+Four practices from one reader trial on one graph, with language-model readers. Try
+them and check the result on your own graph:
+
 - Say in the legend that a dotted arrow runs from the side that changes to the side
   that is rechecked, and that no arrow applies in reverse. Name the subject in every
   label: "when M1 changes the host entry, recheck M3", and for a solid arrow what the
@@ -89,12 +99,6 @@ commitment drives the decision.
 - Try the graph on a fresh reader before relying on it: state one change, and ask
   what waits, what can continue and what is rechecked under which condition. Write
   the expected answer from the arrows first.
-- Before starting work, read the selected row, its prerequisite evidence, and
-  the cited owner sections. When a milestone changes, follow outgoing links to
-  the affected rows. On acceptance, record the checked revision or receipt on
-  the owner page and update the graph if dependencies changed.
-- A short plan can stay as rows. Add the graph when it saves a reader from
-  reconstructing dependencies across the plan or several Wiki pages.
 
 ## Retirement ledger: old implementations awaiting removal
 

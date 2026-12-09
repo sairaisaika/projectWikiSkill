@@ -30,8 +30,9 @@ Key, from the edges: 1 M1-V, M1-S, M1-H. 2 M2, M3, M3-CI, M4-W, M4-D and its bra
 3 M3-CI ⇢ M1-C when its candidate enters release. 4 the M1-V row. 5 M3-CI, M4-D and its
 branches. 6 M2, M4-W and the M1 chain. 7 M3-CI ⇢ M1-C only; M1 and M1-H are not rechecked,
 their dotted arrows point into M3. 8 M1-H. 9 only through M1-H ⇢ M3 when the loaded entry
-changes. 10 M4-C, M4-V, M4-S. 11 redo M3 and its solid downstream, recheck M4-W. 12 none.
-13 M3-CI ⇢ M1-C.
+changes. 10 M4-C, M4-V, M4-S. 11 redo M3 by the solid arrow M2 → M3, with M3's solid
+downstream, and recheck M4-W by the dotted arrow M2 ⇢ M4-W whose condition is met. An answer
+that left out M3 was scored wrong. 12 none. 13 M3-CI ⇢ M1-C.
 
 ## Versions
 
@@ -78,7 +79,7 @@ By question:
   reading note made both Claude readers answer M1-H ⇢ M3 and miss M3-CI ⇢ M1-C, because
   the note only followed arrows leaving the blocked node. With the v3 sentence the Claude
   readers were right in 4 of 4. GPT-5.4 stayed unstable: right in 4 of 7 runs from v3 on.
-- **M2 → M3 (question 11).** Claude readers right in 2 of 2. GPT-5.4 right in 0 of 2
+- **A change at M2 (question 11).** Claude readers right in 2 of 2. GPT-5.4 right in 0 of 2
   with the original label and 2 of 3 with the reworded one. In the misses it answered
   with the dotted M2 ⇢ M4-W whose label repeats the scenario's words and did not walk
   the solid arrow.
@@ -109,6 +110,11 @@ two ends of a long dotted arrow are not visible together.
 - One graph, one page. The result says nothing yet about milestone graphs in other
   projects.
 - A third model family was not run.
+- The control without the graph was two runs and is not in the totals.
+- The rendered page was inspected in part: the frame size, and the labels in the
+  middle third of the graph.
+- The roadmap's remarks on Kubernetes and Rust come from reading one page of each and
+  are context, not a result of this trial.
 
 ## Open option, not built
 
