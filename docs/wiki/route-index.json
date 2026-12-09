@@ -228,7 +228,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#wiki-helper",
             "baseline": {
-              "revision": "3264d959af8274716773ad2af7a2440dc8bfd6df",
+              "revision": "3f8359a331b7044761a8cae6b1f6a68958fe6594",
               "statement_sha256": "e34857e6ff762af697ae41d92d429d0215bacfe405a09d9c62ce0186c9ffce68",
               "targets": [
                 {
@@ -236,7 +236,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "wiki-helper",
-                  "sha256": "35edd6d30d25385d3fd784fe8e4ed75659a67bd44ebc89feb3bba417a8b74cc8",
+                  "sha256": "0714cc308518916f1934110b3e9626abb57b95ec6b67e45cf005f5e81f353e57",
                   "line": 13,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -246,7 +246,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "run_check",
                   "sha256": "7e428f814a7e8282cfb783acb7499ef324726d2e5a1670244ba5a6296e3ce7d7",
-                  "line": 2411,
+                  "line": 2538,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -255,7 +255,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "run_build",
                   "sha256": "7d186edcff2e139c4b32352d5a9276e70db69ded296032ab308413c502f0544f",
-                  "line": 2399,
+                  "line": 2526,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
