@@ -157,7 +157,12 @@ using the Skill have separate evidence in the work-machine matrix.
 ### 里程碑依赖图
 
 图用来决定先查哪条验收、哪些工作可以并行，以及改动后要复验哪里。
-实线是前置结果或带条件的分支。虚线表示相邻工作在标注的改动发生时需要复验。
+实线从前置指向依赖它的工作，标注是所需的结果或分支条件。虚线从发生改动的一方指向需要复验的一方，
+标注写的是起点一方的改动。箭头不反向生效：指向某个里程碑的箭头，不会因为这个里程碑自己变了而触发。
+
+某个里程碑变了或被卡住时这样读：先沿它发出的实线一直走到头，这些是要等待或重做的下游；
+再看它和这些下游发出的虚线，标注的条件成立时复验箭头指向的一方；其余没有被走到的里程碑可以并行。
+被卡住的工作恢复时，还要看这段时间里并行推进的里程碑有没有虚线指向被卡住的那一步、它的上游或它的下游，条件成立就在箭头指向的那一步复核。
 按节点 ID 查下表的责任页和证据。 [Wiki 计划画法](../../project-wiki/references/page-status.md#milestone-dependency-graph)
 
 ```mermaid
@@ -177,35 +182,38 @@ flowchart TD
     M4V["M4-V 最小离线查看器"]
     M4S["M4-S 按需本地服务"]
 
-    M2 -->|"联合验收规则复核和入口"| M3
+    M2 -->|"M3 的联合验收用到 M2 的规则复核结果"| M3
     M1 -->|"核对两条候选的预览、产物和回退"| M1C
     M1C -->|"合入后核对实际 main 的 push CI 和回执"| M1B
     M1B -->|"读回已批准的 beta 提交"| M1V
     M1V -->|"实际加载与回退通过，保留原 ZIP"| M1S
     M1S -->|"授权按宿主选择正式渠道"| M1H
-    M1 -.->|"宿主入口或 Skill 行为变化时复验"| M3
-    M1H -.->|"实际加载的入口变化时复验"| M3
+    M1 -.->|"M1 改了宿主入口或 Skill 行为时，复验 M3"| M3
+    M1H -.->|"M1-H 实际加载的入口变了时，复验 M3"| M3
     M3 -->|"提交精确候选"| M3CI
-    M3CI -.->|"同一候选进入发行时复核托管预览和回执"| M1C
-    M2 -.->|"证据绑定或行为复核变更时复验"| M4W
-    M3 -->|"复用 CLI 和观察台证据"| M4D
+    M3CI -.->|"M3-CI 的候选进入发行时，在 M1-C 复核托管预览和回执"| M1C
+    M2 -.->|"M2 改了证据绑定或行为复核时，复验 M4-W"| M4W
+    M3 -->|"M4-D 复用 M3 的 CLI 和观察台证据"| M4D
     M4D -->|"缺口可由 CLI 修复"| M4C
     M4D -->|"反复卡住且最小视图有效"| M4V
     M4V -->|"静态视图仍卡住重复刷新"| M4S
 ```
 
+下表多数行写于 [#65](https://github.com/sairaisaika/projectWikiSkill/pull/65) 把 #19 到 #61 整条栈合入 main（2026-12-08，`bf382d5`）之前，行里提到的草稿 PR 现在都已合并或关闭。
+带「2026-12-09 核对」的行已对照当前 main 更新；没有这个标记的行仍是合入前的记录，使用前先核对。
+
 | ID | 回到 Wiki | 当前证据与下一步 |
 |---|---|---|
 | M1 | [插件生态计划](architecture.md#plan-for-a-diagnosable-plugin-ecosystem) · [Codex 宿主验收](#m1-codex-channel-selection-and-rollback) · [发布产物回执](#verified-ci-receipt-before-publication) · [三宿主候选横查](#review-three-host-acceptance-and-the-release-milestones) | 三台机器已通过临时配置的显式更新、回退与包核验。自动刷新和正式发行仍由各自验收覆盖。 [#19](https://github.com/sairaisaika/projectWikiSkill/pull/19) · [#23](https://github.com/sairaisaika/projectWikiSkill/pull/23) |
-| M1-C | [原候选范围](release-approval-handoff.md#两个候选终点) · [#58 扩展组合](#check-the-actual-navigation-pr-and-a-live-wrong-section) · [#59 诊断跟进](#withhold-skill-attribution-when-claude-reports-competing-origins) · [实际审批点](release-approval-handoff.md#实际审批点) · [0.2.41 完整合入谱系](#verify-the-0241-release-against-original-pr-parents) · [保留 #15 独立审查的发行演练](#rehearse-distribution-with-the-observer-pr-held) | 原候选可停在 #51 或 #52。若选择扩展范围，另纳入 #53、#54、#55 和 #58。#59 是 #58 的可选后续，纳入时需新回执。扩展候选含 47 个已开 PR head，需要整体审批。独立发行候选含 11 个已开 PR head。按所选范围锁定预览树、合入后 main 的 CI、ZIP 和回执。#56 可单独先处理。 |
-| M1-B | [首发产物审核](#first-artifact-promotion-verification) · [首个 beta 写入回读](#first-beta-write-readback) · [#48 新产物验收](#preserve-byte-for-byte-installed-source-during-ordinary-wiki-reads) | #48 精确预览产物通过临时 Git 仓首次 beta 写入和回读，#49 文档产物保持同一包字节。正式首发等待批准合入后的 main 产物、回执和渠道写入。 |
+| M1-C | [原候选范围](release-approval-handoff.md#两个候选终点) · [#58 扩展组合](#check-the-actual-navigation-pr-and-a-live-wrong-section) · [#59 诊断跟进](#withhold-skill-attribution-when-claude-reports-competing-origins) · [实际审批点](release-approval-handoff.md#实际审批点) · [0.2.41 完整合入谱系](#verify-the-0241-release-against-original-pr-parents) · [保留 #15 独立审查的发行演练](#rehearse-distribution-with-the-observer-pr-held) | 原候选可停在 #51 或 #52。若选择扩展范围，另纳入 #53、#54、#55 和 #58。#59 是 #58 的可选后续，纳入时需新回执。扩展候选含 47 个已开 PR head，需要整体审批。独立发行候选含 11 个已开 PR head。按所选范围锁定预览树、合入后 main 的 CI、ZIP 和回执。#56 可单独先处理。 **2026-12-09 核对：** [#65](https://github.com/sairaisaika/projectWikiSkill/pull/65) 已把整条栈合入 main，候选范围不再需要在几个草稿 PR 之间选择，候选就是 main 上的某个提交。仍待做的是为首发选定这个提交，并锁定它的 push CI、ZIP 和回执。 |
+| M1-B | [首发产物审核](#first-artifact-promotion-verification) · [首个 beta 写入回读](#first-beta-write-readback) · [#48 新产物验收](#preserve-byte-for-byte-installed-source-during-ordinary-wiki-reads) | #48 精确预览产物通过临时 Git 仓首次 beta 写入和回读，#49 文档产物保持同一包字节。正式首发等待批准合入后的 main 产物、回执和渠道写入。 **2026-12-09 核对：** 仓库没有发布、标签或渠道分支，首发仍在等批准，见[未完成项](#未完成项)第 5 项。 |
 | M1-V | [实际审批点](release-approval-handoff.md#实际审批点) · [用户回退与渠道修复](release-approval-handoff.md#回退与渠道修复) · [0.2.41 三宿主验收](#review-three-host-acceptance-and-the-release-milestones) | 取得正式 beta 回执后，在授权的原生配置验证同一来源的加载、Wiki 使用和回退，再晋级 stable。现有 0.2.41 证据来自隔离 Git 市场。Windows 同会话验收已补齐。 |
 | M1-S | [历史和并发](#compare-both-channel-heads-in-the-receiver) · [#48 同包晋级与保留回执](#preserve-byte-for-byte-installed-source-during-ordinary-wiki-reads) | #48 在临时仓按固定 beta 提交晋级到 stable，拒绝同版本的其他源码或产物。Windows、macOS、Ubuntu 的 Claude 隔离配置通过原生回退。正式写入等待授权和实际渠道回读。 |
 | M1-H | [#58 原生迁移演练](#rehearse-the-exact-approved-preview-package-through-native-catalogs) · [#49 原生自动更新和重载](#verify-one-continuous-automatic-update-and-reload-path) · [#58 DSH 独立迁移](#rehearse-the-exact-preview-in-dsh-standalone) · [工作配置清点](#audit-the-three-working-profiles-before-migration) · [0.2.41 工作配置差距](#review-three-host-acceptance-and-the-release-milestones) | 保留既有三平台隔离验证、Windows DSH 独立路径和默认配置盘点。正式渠道获授权后，逐台比较实际启用的来源、版本和包字节，用真实新会话读 Wiki，并保留原版本回退记录。 |
-| M2 | [规则复核验收](#m2-rule-review-and-recovery-trial) · [PWS 自身规则的真实改动](#pws-return-scope-source-coverage) | #9 单独对 main 的 CI 通过。使用 #36 的实际源码改动在 Windows、macOS、Ubuntu 复验规则绑定和恢复。Claude 独立复核了绑定范围及旧回执的处理。 [#9](https://github.com/sairaisaika/projectWikiSkill/pull/9) · [#36](https://github.com/sairaisaika/projectWikiSkill/pull/36) |
+| M2 | [规则复核验收](#m2-rule-review-and-recovery-trial) · [PWS 自身规则的真实改动](#pws-return-scope-source-coverage) | #9 单独对 main 的 CI 通过。使用 #36 的实际源码改动在 Windows、macOS、Ubuntu 复验规则绑定和恢复。Claude 独立复核了绑定范围及旧回执的处理。 [#9](https://github.com/sairaisaika/projectWikiSkill/pull/9) · [#36](https://github.com/sairaisaika/projectWikiSkill/pull/36) **2026-12-09 核对：** #9 和 #36 已合入。之后增加了过期时点名、对照基线树和图的回执，见[改动后的规则与图复核信号](#改动后的规则与图复核信号)和[图的回执](#图的回执)。这些改动按虚线触发了 M4-W 的复验，结果记在这两节。 |
 | M3 | [混合范围宿主验收](#m3-mixed-context-host-trial) · [原生文档入口复验](#native-documentation-entry-recovery) · [精确引用与宿主预检](#verify-exact-native-source-and-test-references) · [批量引用与回答复验](#batch-exact-references-and-measure-answer-handoff) · [恢复交接三阶段横查](#three-stage-review-of-operational-consumers-and-navigation) | 旧版与集成候选在同一 Ubuntu Claude Code 宿主完成复测，保留并列 owner 和拒绝推断的证据。原六题结果见固定修订的 [阶段检查](https://github.com/sairaisaika/projectWikiSkill/blob/8dca4d5dd8baaa9718e79a3c191546021b775fd8/evals/reports/sdd-stage-checkpoint-20261202.md#claude-code-native-acceptance)。 |
-| M3-CI | [维护与 CI](engineering-entry.md#maintenance) · [候选终点 CI](release-approval-handoff.md#两个候选终点) · [托管组合预览](#verify-the-candidate-on-its-hosted-push-sha) · [#58 精确 CI](#check-the-actual-navigation-pr-and-a-live-wrong-section) | [#15 原预览 CI](https://github.com/sairaisaika/projectWikiSkill/actions/runs/47082245173) 在 `7ab1f9e` 通过六项矩阵。新导航与卫生组合 `ca8cbea` 已通过专用分支验证。#58 对 #55 的精确 PR 预览 `505cf24` 通过三平台六组测试与打包。选定范围合入实际 main 后检查对应的 push CI。 |
-| M4-W | [Wiki 正文画图试点](#m4-w-wiki-diagram-authoring) · [现有图表规范](../../project-wiki/references/diagram-framework.md) | 单条箭头试点见 [#63](https://github.com/sairaisaika/projectWikiSkill/pull/63)。调用边漂移可检测，阅读成本没有收益。里程碑图等试点合入并补齐真实仓库记录后再验证。 |
+| M3-CI | [维护与 CI](engineering-entry.md#maintenance) · [候选终点 CI](release-approval-handoff.md#两个候选终点) · [托管组合预览](#verify-the-candidate-on-its-hosted-push-sha) · [#58 精确 CI](#check-the-actual-navigation-pr-and-a-live-wrong-section) | [#15 原预览 CI](https://github.com/sairaisaika/projectWikiSkill/actions/runs/47082245173) 在 `7ab1f9e` 通过六项矩阵。新导航与卫生组合 `ca8cbea` 已通过专用分支验证。#58 对 #55 的精确 PR 预览 `505cf24` 通过三平台六组测试与打包。选定范围合入实际 main 后检查对应的 push CI。 **2026-12-09 核对：** 整条栈已合入。此后每次合入都检查 main 的 push CI，以六项矩阵实际执行并通过为准，被平台取消而未执行的任务重跑后再判断。 |
+| M4-W | [Wiki 正文画图试点](#m4-w-wiki-diagram-authoring) · [现有图表规范](../../project-wiki/references/diagram-framework.md) | 单条箭头试点见 [#63](https://github.com/sairaisaika/projectWikiSkill/pull/63)。调用边漂移可检测，阅读成本没有收益。 **2026-12-09 核对：** #63 已合入。本页里程碑图的读者验证见[里程碑图的读者验证](#里程碑图的读者验证)。真实仓库的调用边记录仍缺，见[未完成项](#未完成项)第 9 项。 |
 | M4-D | [验证查看器需求](architecture.md#validate-demand-before-implementation) | 实际评审与两种交接规模的复刻均已有记录。确认新的评审决定是否仍卡在现有工具。 |
 | M4-C | [保存的上下文视图](architecture.md#task-views) · [图表审计](#diagram-inventory-follow-up) · [改名后的图表范围](#distinguish-diagram-declarations-after-a-source-move) · [正文链接诊断](#inspect-literal-authored-destinations-at-the-restore-handoff) | 候选修订 `1f4da51` 已验证首屏同时给出 21 个 owner、来源和时效。[#36](https://github.com/sairaisaika/projectWikiSkill/pull/36) 让原路径和新路径进入收尾复核。[#50](https://github.com/sairaisaika/projectWikiSkill/pull/50) 让图表别名和标题使用同一审查范围，并保留旧路径的缺口。 |
 | M4-V | [离线查看器交付验收](architecture.md#obs-1-release-readiness-acceptance) · [离线交接中的复核状态](#review-status-in-the-offline-handoff) | [#21](https://github.com/sairaisaika/projectWikiSkill/pull/21) at `8dca4d5` passed independent Claude review. All six [CI jobs](https://github.com/sairaisaika/projectWikiSkill/actions/runs/47082298092) checked out preview `e58b5a6`, whose tree matches the stack on main `2fbe0d1`. |
@@ -230,6 +238,39 @@ GPT-5.4 会话多读三份路由文件，约 3 万输入 token，答案相同。
 缺项写明）。提交前查现有实现和 owner，合入前锁定 head 与 main 并检查精确合入树，
 发布判断以该版本安装和使用证据为准。把复现样例与负责修复的层一起留下。
 详细安装和诊断计划仍由[插件生态计划](architecture.md#plan-for-a-diagnosable-plugin-ecosystem)维护。
+
+### 里程碑图的读者验证
+
+**状态：2026-12-09 已用语言模型读者验证，部分通过。还没有人类读者作答。** 对应 SDD-07 和未完成项第 7 项，是 M4-W 验收表的最后一行。
+完整记录见[读者测试报告](../../evals/reports/milestone-graph-reader-trial-20261209.md)。
+
+做法：把上面这一节原样交给新开的只读会话，给出一次依赖变化，问哪些工作被卡住、哪些可以并行、
+要按什么条件复验谁。标准答案先从图的箭头推出并写下，再让读者作答。读者是 Claude Sonnet、
+Claude Haiku 和经 DSH 的 GPT-5.4。对照组拿到的材料去掉了图，其余不变。
+
+| 观察 | 结果 |
+|---|---|
+| 去掉图 | 对照只有两次作答，两位读者都答不出依赖关系。一位说明材料不足，一位猜测并答错 |
+| 原图，虚线的方向 | 5 次作答里 4 次读反：把情景里「宿主入口行为变了」对上 M1 到 M3 那条虚线的标注，当成触发了它，或认为 M1 要复验 |
+| 改图例和虚线标注后 | 图例写明虚线从发生改动的一方指向要复验的一方、箭头不反向生效，每条虚线的标注写出主语。方向一题 15 次作答全部正确 |
+| 加读图步骤后出现的退步 | 第一版步骤只沿被卡住的里程碑发出的箭头走，两位 Claude 读者因此漏掉了并行工作指回等待链的那条虚线。补一句后 Claude 读者 4 次全对 |
+| 仍不稳定的地方 | 补上那一句之后，GPT-5.4 在「恢复后要复验谁」上 7 次对 4 次；在「M2 变了要重做 M3」上 5 次对 2 次。出错时它拿情景里的词去对标注，没有沿实线走 |
+| 合计 | 原图 41 个答案对 32 个。修订后 155 个对 145 个，其中 Sonnet 29 对 28，Haiku 29 对 28，GPT-5.4 97 对 89 |
+
+同时发现表的内容过时：多数行写于整条 PR 栈合入 main 之前，行里的草稿 PR 已全部合并或关闭。
+已在表前注明，并把六行对照当前 main 更新、标上日期。别的项目也有同类问题：Kubernetes 社区的一个议题统计了约 133 个 KEP，只有 13 个标为已实现，其余停在更早的状态，尽管其中一些已经发布。Rust 的项目目标月报把没有汇报的目标直接写成「No detailed updates available.」。这里采用后一种做法：行内写核对日期，没写的行视为未核对。
+[KEP 状态议题](https://github.com/kubernetes/community/issues/4000) ·
+[Rust 项目目标 2025 年 9 月月报](https://blog.rust-lang.org/2025/11/19/Project-Goals-2025-September-Update/)
+
+GitHub 上这张图能渲染，宽 966 像素时高约 1919 像素，约两屏，一条长虚线的两端不能同时看到。标注清晰，查看的部分没有被裁切。
+
+限制：读者是语言模型，读的是 Mermaid 源码，没有人类读者作答。前九题在改措辞的过程中重复使用，
+提高的部分可能有一部分是贴合了题目。每格只有二到四次作答，GPT-5.4 同一份材料两次作答会不同。只测了这一张图。
+
+没有做的：在图旁加一张「某个里程碑变了，重做谁、复验谁」的查找表，能把沿箭头走变成查一行。
+它是同一组依赖的第二份表述，没有检查对照时会与图不一致，所以先不加。
+
+画法上的几条做法已写回[计划的画法规范](../../project-wiki/references/page-status.md#milestone-dependency-graph)，并注明来自这一次验证。
 
 ### M4-W Wiki diagram authoring
 
@@ -270,7 +311,7 @@ fixture 的重试时序图上声明 `next_action → retry_delay` 这一条调�
 `find` 现在在责任路由上直接给出调用行。
 
 托管 CI 的六项矩阵在 `ddb6e96` 全部通过，含三个系统上的 Python 3.10。改变缺边处理的
-`094dec0` 的托管结果待确认。尚未完成：没有真实项目声明过调用边；里程碑依赖图未开始。推广前先在基线还有余量的任务上复测阅读成本，并取得一个真实仓库的调用边记录。
+`094dec0` 的托管结果待确认。当时尚未完成：没有真实项目声明过调用边；里程碑依赖图未开始。里程碑依赖图已在 2026-12-09 用语言模型读者做过验证，部分通过，见[里程碑图的读者验证](#里程碑图的读者验证)。推广前先在基线还有余量的任务上复测阅读成本，并取得一个真实仓库的调用边记录。
 
 ### 改动后的规则与图复核信号
 
@@ -10528,17 +10569,17 @@ Claude documentation review (private session, not linked)
 
 ## 未完成项
 
-截至 2026-12-09，main 为 `9c01df4`。每项写明完成的判据。新发现的未完成项加到这里，完成后把结果和证据链接写回本行。
+截至 2026-12-09，main 为 `d7b914f`。各行里出现的其他提交号是那一项当时所在的提交。每项写明完成的判据。新发现的未完成项加到这里，完成后把结果和证据链接写回本行。
 
 | # | 未完成项 | 完成的判据 | 现状 |
 |---|---|---|---|
 | 1 | 图没有回执，只能靠编辑所在章节确认 | 图可以像规则一样记录在哪个提交核对过；基线对照承认有效的图回执；敷衍的章节编辑不再是唯一出路 | 已完成。[#69](https://github.com/sairaisaika/projectWikiSkill/pull/69) 已合入，见[图的回执](#图的回执)。合成 fixture 上验证过。本仓库的 Wiki 没有声明图，所以还没有在真实内容上用过，归入第 9 项 |
 | 2 | 本仓库 CI 的基线对照只报告不拦截 | 引用 `main` 的规则启用回执，或改绑到更窄的符号；之后把工作流里的步骤改为失败即拦截 | 未开始。一次 CLI 改动目前列出 3 到 4 条仍然成立的规则 |
 | 3 | 过期点名的测试没有覆盖「规则 id 重复且重复项在前」 | 补上这一种顺序 | 已完成。[#68](https://github.com/sairaisaika/projectWikiSkill/pull/68) 补上了这一种顺序。复审方实测：去掉跳过重复 id 的判断后，新用例会失败 |
-| 4 | 三个工作环境（Windows、macOS、Ubuntu）里实际安装的 PWS 要跟上 main | 各宿主实际加载的包与 main 同一提交生成的包逐字节一致，并各用一次真实新会话读到 Wiki | 2026-12-09 已更新到 `9c01df4`，三个环境里实际生效的安装与 main 生成的包内容一致，已安装的命令行带有 `review --diagram`。这次发现两处会让核对结论出错的情况，见[第二次三步回顾](#第二次三步回顾)。真实新会话的验证还没有覆盖全部环境。逐个环境的记录不在公开页面保存 |
+| 4 | 三个工作环境（Windows、macOS、Ubuntu）里实际安装的 PWS 要跟上 main | 各宿主实际加载的包与 main 同一提交生成的包逐字节一致，并各用一次真实新会话读到 Wiki | 2026-12-09 已更新到 `9c01df4`，三个环境里实际生效的安装与该提交生成的包内容一致，已安装的命令行带有 `review --diagram`。此后到 `d7b914f` 的合入只改了测试和文档，没有改动技能包。里程碑图读者验证这次改动修改了技能包里的画法规范，合入后要再更新一次。这次发现两处会让核对结论出错的情况，见[第二次三步回顾](#第二次三步回顾)。真实新会话的验证还没有覆盖全部环境。逐个环境的记录不在公开页面保存 |
 | 5 | 正式 beta 和 stable 没有发布 | 按 [发布交接](release-approval-handoff.md) 的审批点写入渠道并回读 | 等批准。与第 4 项分开：三台机器更新走本地包，不依赖正式发版 |
 | 6 | 本路线图只在一台机器的本地分支上 | 路线图进入 main，其他会话和机器能读到 | 已完成。2026-12-09 随本页进入 main。进入前去掉了 30 处私有会话链接和 1 处私有项目名，新增行里没有本机路径、主机名、邮箱或密钥 |
-| 7 | M4-W 的里程碑依赖图没有验证 | 按 [M4-W](#m4-w-wiki-diagram-authoring) 表中最后一行验收 | 未开始 |
+| 7 | M4-W 的里程碑依赖图没有验证 | 按 [M4-W](#m4-w-wiki-diagram-authoring) 表中最后一行验收 | 已用语言模型读者验证，部分通过，见[里程碑图的读者验证](#里程碑图的读者验证)。虚线方向读反的问题已改好。GPT-5.4 在两类题上仍不稳定。还缺人类读者作答，这一项因此没有关闭 |
 | 8 | 阅读成本没有在基线有余量的任务上测过 | 选一个无 PWS 对照组会答错或明显多读的任务，三组同题，分开报告正确率和 Wiki 税 | 未开始。现有 fixture 基线已贴近下限 |
 | 9 | 没有本仓库以外的真实项目用过调用边、过期点名和基线对照 | 一个真实仓库声明至少一条调用边并在一次真实改动上跑过基线对照，记录列出的条目里有几条确实需要改 | 未开始。试点项目的 main 上没有 `.project-wiki/` |
 | 10 | 被引用函数依赖的常量或辅助函数变了，若自己没被引用则看不到 | 给出一种不靠人工逐个引用的办法，或在规则写法里要求引用依赖并用检查提示遗漏 | 未开始。已写进契约的局限 |

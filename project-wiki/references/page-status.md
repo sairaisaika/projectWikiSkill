@@ -82,6 +82,24 @@ commitment drives the decision.
 - A short plan can stay as rows. Add the graph when it saves a reader from
   reconstructing dependencies across the plan or several Wiki pages.
 
+Four practices from one reader trial on one graph, with language-model readers. Try
+them and check the result on your own graph:
+
+- Say in the legend that a dotted arrow runs from the side that changes to the side
+  that is rechecked, and that no arrow applies in reverse. Name the subject in every
+  label: "when M1 changes the host entry, recheck M3", and for a solid arrow what the
+  dependent uses, "M3's acceptance uses M2's review result". A label that names only
+  a change is read as applying to whichever node the reader is thinking about.
+- Give the reader the walk beside the graph: follow the solid arrows leaving the
+  changed or blocked row to the end; then the dotted arrows leaving those rows; and
+  when blocked work resumes, the dotted arrows that point into its chain from work
+  that kept moving.
+- Write the date a row was last checked in the row. After a merge closes the pull
+  requests a row cites, treat an undated row as unchecked.
+- Try the graph on a fresh reader before relying on it: state one change, and ask
+  what waits, what can continue and what is rechecked under which condition. Write
+  the expected answer from the arrows first.
+
 ## Retirement ledger: old implementations awaiting removal
 
 Replaced code, flags, routes, columns, generated outputs and build products linger
