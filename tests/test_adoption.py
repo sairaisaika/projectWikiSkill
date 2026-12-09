@@ -3,10 +3,12 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import shutil
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('adoption_wiki', ROOT / 'project-wiki/scripts/wiki.py')
@@ -198,6 +200,50 @@ class WriteTheDraft(AdoptionCase):
         self.call('build')
         self.assertEqual(self.call('check')[0], 0)
 
+    def test_write_refuses_a_schema_1_manifest_by_name_and_leaves_it(self):
+        target = self.root / 'docs/wiki/routes.json'
+        target.parent.mkdir(parents=True)
+        kept = '{"schema_version": 1, "project": "old", "routes": []}\n'
+        target.write_text(kept, encoding='utf-8')
+        code, report = self.adopt('--write')
+        self.assertEqual((code, report['error_code']), (1, 'schema_1_manifest'))
+        self.assertEqual(target.read_text(encoding='utf-8'), kept)
+        code, report = self.adopt()
+        self.assertEqual((code, report['manifest']), (0, 'present'))
+
+    def test_a_draft_the_helper_rejects_is_named_and_nothing_is_written(self):
+        with patch.object(wiki, 'resolve_route', side_effect=wiki.Invalid('boom')):
+            code, report = self.adopt('--write')
+        self.assertEqual((code, report['error_code'], report['route']), (1, 'draft_rejected', 'wiki-overview'))
+        self.assertIn('boom', report['error'])
+        self.assertFalse((self.root / 'docs/wiki/routes.json').exists())
+
+    def test_a_manifest_link_that_leaves_the_project_is_not_written_through(self):
+        outside = self.root.parent / 'elsewhere.json'
+        kept = '{"schema_version": 2, "project": "outside", "quality": {"min_structural_score": 0}, "routes": []}\n'
+        outside.write_text(kept, encoding='utf-8')
+        (self.root / 'docs/wiki').mkdir(parents=True)
+        try:
+            os.symlink(outside, self.root / 'docs/wiki/routes.json')
+        except (OSError, NotImplementedError):
+            self.skipTest('cannot create a symbolic link here')
+        code, report = self.adopt('--write')
+        self.assertEqual(code, 1, report)
+        self.assertEqual(outside.read_text(encoding='utf-8'), kept)
+
+    def test_a_page_routed_only_by_a_section_reference_gets_no_second_route(self):
+        self.adopt('--write')
+        target = self.root / 'docs/wiki/routes.json'
+        manifest = json.loads(target.read_text(encoding='utf-8'))
+        manifest['routes'][0]['docs'] = ['wiki/overview.md#price-calculation']
+        manifest['routes'][0]['id'] = 'pricing'
+        target.write_text(json.dumps(manifest), encoding='utf-8')
+        code, report = self.adopt('--detail')
+        self.assertEqual(report['draft_routes'], [])
+        code, report = self.adopt('--write')
+        self.assertEqual((code, report['error_code']), (1, 'nothing_to_write'))
+        self.assertEqual([row['id'] for row in wiki.load(self.root)['routes']], ['pricing'])
+
     def test_write_with_nothing_to_bind_creates_no_file(self):
         (self.root / 'wiki/overview.md').unlink()
         code, report = self.adopt('--write')
@@ -330,7 +376,7 @@ class CompactByDefault(AdoptionCase):
         code, output = self.call('adopt')
         report = json.loads(output)
         self.assertNotIn('draft_routes', report)
-        self.assertEqual(report['draft'], {'routes': 1, 'sources': 2})
+        self.assertEqual(report['draft'], {'routes': 1, 'sources': 2, 'mention_bindings': 0})
         self.assertNotIn('pages', report)
         self.assertEqual(report['page_counts'], {'count': 2, 'bound': 2, 'unbound': 3, 'gone': 1})
 
@@ -381,6 +427,13 @@ class ShapesSeenInRealWikis(AdoptionCase):
         summary = self.item(report, 'cited-paths-exist')['summary']
         self.assertIn('2 cited paths', summary)
         self.assertIn('1 more start with a directory this project does not have', summary)
+        gone = self.item(report, 'cited-paths-exist')
+        self.assertEqual(gone['outside_project_total'], 1)
+        self.assertEqual(gone['outside_project'],
+                         [{'path': 'other-repo/app/config.ts', 'page': 'wiki/real.md', 'line': 3}])
+        _, brief = self.adopt()
+        self.assertNotIn('outside_project', self.item(brief, 'cited-paths-exist'))
+        self.assertEqual(self.item(brief, 'cited-paths-exist')['outside_project_total'], 1)
 
     def test_a_shortened_path_that_fits_two_files_is_unbound_and_says_why(self):
         self.put('src/a/gate.ts', 'export function open() {}\n')
@@ -399,6 +452,18 @@ class ShapesSeenInRealWikis(AdoptionCase):
                          [('src/once.ts', 'bound', None), ('src/server.ts', 'unbound', 'name_not_unique'),
                           ('src/once.ts', 'unbound', 'name_not_found')])
         self.assertEqual(wiki.resolve_source(self.root, {'path': 'src/once.ts', 'needle': rows[0]['needle']})['line'], 1)
+        self.assertEqual(rows[0]['match'], 'mention')
+        _, report = self.adopt('--detail')
+        self.assertEqual(report['draft']['mention_bindings'], 1)
+        source = next(s for r in report['draft_routes'] for s in r['sources'] if s['path'] == 'src/once.ts')
+        self.assertIn('not a recognised declaration', source['reason'])
+
+    def test_a_declared_name_is_not_marked_as_a_mention(self):
+        self.page('- `src/cart.ts » addItem`')
+        rows, report = self.citations()
+        self.assertNotIn('match', rows[0])
+        source = next(s for r in report['draft_routes'] if r['id'] == 'wiki-real' for s in r['sources'])
+        self.assertNotIn('mentions the name', source['reason'])
 
     def test_a_linked_picture_is_not_a_citation(self):
         self.put('wiki/img/flow.png', 'x')

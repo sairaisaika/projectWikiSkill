@@ -47,11 +47,14 @@ flowchart LR
   none when each draft meets the existing floor. An existing route is never altered.
 - **Binding.** A citation becomes a source only when the named declaration is found
   exactly once in the cited file. A plain mention of the name counts only when the
-  page itself wrote the binding (`path » name`, `path::name`).
+  page itself wrote the binding (`path » name`, `path::name`); such a source is
+  marked as a mention, because the line can be a use and not a definition.
 - **Missing paths.** An unresolved path with a directory is listed as missing only
-  when its first directory exists in the project. Others are counted as outside the
-  project. This came from a trial where sibling-repository paths and shortened paths
-  made up almost all of the first version's missing list.
+  when its first directory exists in the project. Others are kept apart as outside
+  the project, with a total and, under `--detail`, the list. This came from a trial
+  where sibling-repository paths and shortened paths made up almost all of the first
+  version's missing list. The cost is that a path whose directory moved below
+  another one lands in the lower-confidence list.
 - **Index pages.** A page that binds more than 150 declarations gets no route.
 - **Scope.** `--file PATH` limits the survey to pages that cite the file and offers a
   skeleton route from the file's public declarations when no page mentions it.
@@ -61,7 +64,8 @@ flowchart LR
 What it does not do: derive rules or review dates, bind a citation that gives only
 a path, read a project's own generated index, rewrite a route when its page later
 changes (the `routes-follow-pages` item reports it), or record that a file is left
-out on purpose. Field-level description:
+out on purpose. After the first `--write` the manifest is therefore a second
+artifact that is kept in line with the pages by hand. Field-level description:
 [routes derived by adopt](../../project-wiki/references/route-contract.md#routes-derived-by-adopt).
 
 ## File-first preparation and state reading

@@ -2444,7 +2444,7 @@
           "JSON with manifest, doc_roots, pages, checklist (id, state, summary, next, total, items) and draft; with --file also files and draft_routes; with --write the routes added and the quality floor"
         ],
         "errors": [
-          "Exit 1 with error_code invalid_input, invalid_manifest, nothing_to_write, below_quality_floor or survey_failed"
+          "Exit 1 with error_code invalid_input, invalid_manifest, schema_1_manifest, nothing_to_write, draft_rejected, below_quality_floor or survey_failed"
         ],
         "compatibility": "Adds a subcommand. Other commands change only in the next_step text of the missing-manifest answer.",
         "failure_modes": {
@@ -2487,7 +2487,7 @@
         },
         {
           "id": "one-declaration-or-unbound",
-          "statement": "A citation becomes a source only when the named declaration is found exactly once in the cited file. A plain mention of the name counts only when the page itself wrote the binding.",
+          "statement": "A citation becomes a source only when the named declaration is found exactly once in the cited file. A plain mention of the name counts only when the page itself wrote the binding, and is then marked as a mention.",
           "source_ids": [
             "bind"
           ],
@@ -2497,7 +2497,7 @@
         },
         {
           "id": "missing-needs-a-known-directory",
-          "statement": "An unresolved cited path with a directory is reported as missing only when its first directory exists in the project; otherwise it is counted as outside the project and not listed.",
+          "statement": "An unresolved cited path with a directory is reported as missing only when its first directory exists in the project; otherwise it is kept apart as outside the project and listed only with --detail.",
           "source_ids": [
             "path"
           ],

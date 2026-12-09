@@ -14,10 +14,12 @@ choice and must reuse native metadata rather than introduce hand-maintained copi
 are and takes the bindings they already state: `path » name`, `path::name`, or a
 path with a declaration named on the same line. From those it derives candidate
 routes; see [routes derived by adopt](route-contract.md#routes-derived-by-adopt).
-The pages stay the authored source. After `adopt --write`, the checklist item
-`routes-follow-pages` names each declaration a routed page cites that its route
-lacks, so the manifest is brought back in line with the pages and not edited as a
-second copy. It does not derive rules, review dates or bindings for a citation that
+The pages stay the authored source. The manifest written by `adopt --write` is a
+derived copy, and from then on it is a second artifact to keep: when a page later
+cites something new, the checklist item `routes-follow-pages` names the declaration
+the derived route lacks, and bringing the route back in line is done by hand. Weigh
+that upkeep before writing a manifest beside a wiki that already has its own index.
+It does not derive rules, review dates or bindings for a citation that
 gives only a path, and it leaves out a page that binds more than 150 declarations,
 which is an index of the project and not a topic. It does not run the project's
 own wiki tooling.

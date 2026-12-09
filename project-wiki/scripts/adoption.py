@@ -25,6 +25,7 @@ CODE_SUFFIXES = {'.py', '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.go', '.r
 # Linked pictures and documents are files, not code a route could bind.
 NOT_SOURCE_SUFFIXES = {'.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.ico', '.pdf'}
 DERIVED_MARK = ' by adopt; '
+MENTION_NOTE = 'the only line in the file that mentions the name, not a recognised declaration; '
 ITEM_LIMIT = 10
 ALIAS_LIMIT = 20
 SECTION_LIMIT = 8
@@ -186,16 +187,21 @@ class Resolver:
         mentions = [line for line in lines if short in line]
         pattern = re.compile(DECLARATION.format(name=re.escape(short)))
         declared = [(line, match) for line in mentions for match in [pattern.search(line)] if match]
+        mention = False
         if not declared and explicit:
-            # The page binds this name to this file itself; one mention is then the place it means.
+            # The page binds this name to this file itself. With no declaration recognised, the one line that
+            # mentions the name is where the page points; it is recorded as a mention, not as a declaration.
             word = re.compile(rf'(?<![\w$]){re.escape(short)}(?![\w$])')
             declared = [(line, match) for line in mentions for match in [word.search(line)] if match]
+            mention = True
         if len(declared) != 1:
             return None, 'name_not_found' if not declared else 'name_not_unique'
         line, match = declared[0]
+        # The first candidate takes one character past the match on purpose: `function add(` stays unique
+        # where `function add` would also be found inside `function addAll`.
         for needle in (line[match.start():match.end() + 1].strip(), match.group(0).strip(), line.strip()):
             if needle and sum(needle in other for other in lines) == 1:
-                return {'needle': needle}, None
+                return {'needle': needle, **({'match': 'mention'} if mention else {})}, None
         return None, 'name_not_unique'
 
     def skeleton(self, path):
@@ -228,7 +234,7 @@ def read_page(wiki, root, name, resolver):
     for anchor, index, _ in headings:
         anchor_at.setdefault(index, anchor)
     page_dir = posixpath.dirname(name)
-    title, section, aliases, citations, elsewhere = None, None, [], [], 0
+    title, section, aliases, citations, elsewhere = None, None, [], [], []
     for index, line in prose:
         heading = HEADING.match(line)
         if heading and index in anchor_at:
@@ -264,7 +270,7 @@ def read_page(wiki, root, name, resolver):
         for token, given, explicit in tokens:
             path, kind = resolver.path(token, page_dir, explicit=explicit)
             if kind == 'elsewhere':
-                elsewhere += 1
+                elsewhere.append({'path': path, 'page': name, 'line': index + 1})
             if path is None or kind == 'elsewhere' or (path, given) in seen:
                 continue
             seen.add((path, given))
@@ -315,8 +321,9 @@ def draft_route(page, taken):
     sources, ids, sections = [], set(), []
     for (path, selector), row in bound_sources(page).items():
         name = unique(slug(path.rsplit('/', 1)[-1] + '-' + selector[0][1]) or 'source', ids)
+        how = MENTION_NOTE if row.get('match') == 'mention' else ''
         sources.append({'id': name, 'role': 'implementation',
-                        'reason': f'Cited by {page["path"]} line {row["line"]}; derived by adopt, not reviewed',
+                        'reason': f'Cited by {page["path"]} line {row["line"]}; {how}derived by adopt, not reviewed',
                         'path': path, **dict(selector)})
         if row['section'] != page['path'] and row['section'] not in sections:
             sections.append(row['section'])
@@ -464,11 +471,17 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False):
          'declared exactly once in that file.', unbound)
     gone = [{'path': row['path'], 'page': page['path'], 'line': row['line'], 'section': row['section']}
             for page in selected for row in page['citations'] if row['state'] == 'gone']
-    outside = sum(page['elsewhere'] for page in selected)
+    outside = [row for page in selected for row in page['elsewhere']]
     item('cited-paths-exist', not gone,
          f'{len(gone)} cited paths are not in the working tree'
-         + (f'; {outside} more start with a directory this project does not have and were left out' if outside else ''),
+         + (f'; {len(outside)} more start with a directory this project does not have and are not counted as '
+            'missing' if outside else ''),
          'Open each citing line: correct the path, or revise the text if the code was moved or removed.', gone)
+    if outside:
+        # Lower confidence, not hidden: a path moved under another directory ends up here too.
+        checklist[-1]['outside_project_total'] = len(outside)
+        if detail:
+            checklist[-1]['outside_project'] = outside
     if manifest:
         interesting = [row for row in routes if not scoped or any(
             isinstance(s, dict) and s.get('path') in scoped for s in row.get('sources', []) or [])]
@@ -511,7 +524,9 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False):
              'Add one conditional line to AGENTS.md: before editing an unfamiliar file, run context --file PATH; '
              'keep it short and explore-first.')
     report['checklist'] = checklist
-    report['draft'] = {'routes': len(drafts), 'sources': sum(len(route['sources']) for route in drafts)}
+    report['draft'] = {'routes': len(drafts), 'sources': sum(len(route['sources']) for route in drafts),
+                       'mention_bindings': sum(MENTION_NOTE in source['reason']
+                                               for route in drafts for source in route['sources'])}
     if detail:
         report['draft_routes'] = drafts
     elif scoped:
@@ -526,13 +541,24 @@ def write(wiki, root, drafts, manifest):
     if not drafts:
         return 1, {'valid': False, 'error_code': 'nothing_to_write',
                    'error': 'No page cites a file together with a declaration that could be bound.'}
-    lowest = min(wiki.score(wiki.resolve_route(root, row, 2))['total'] for row in drafts)
+    if manifest is not None and manifest['schema_version'] != 2:
+        return 1, {'valid': False, 'error_code': 'schema_1_manifest',
+                   'error': 'adopt writes schema 2 routes only. Review and migrate the schema 1 manifest first; '
+                            'nothing was written.'}
+    scores = []
+    for row in drafts:
+        try:
+            scores.append(wiki.score(wiki.resolve_route(root, row, 2))['total'])
+        except (ValueError, OSError, SyntaxError, TypeError, KeyError) as error:
+            return 1, {'valid': False, 'error_code': 'draft_rejected', 'route': row['id'],
+                       'error': f'{error}; nothing was written.'}
+    lowest = min(scores)
     if manifest is None:
         result = {'schema_version': 2, 'project': root.name, 'quality': {'min_structural_score': DERIVED_FLOOR},
                   'routes': drafts}
     else:
         floor = manifest.get('quality', {}).get('min_structural_score', DEFAULT_FLOOR)
-        if manifest['schema_version'] != 2 or lowest < floor:
+        if lowest < floor:
             return 1, {'valid': False, 'error_code': 'below_quality_floor', 'min_structural_score': floor,
                        'draft_score': lowest, 'draft_routes': drafts,
                        'error': 'This manifest requires more than a derived route provides. Complete the draft '

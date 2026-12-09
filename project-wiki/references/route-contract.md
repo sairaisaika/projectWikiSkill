@@ -440,11 +440,15 @@ found exactly once in that file. For Python the declaration is an AST symbol; fo
 other languages it is the one line that declares the name, stored as a `needle`.
 When the page writes the binding itself (`path » name` or `path::name`) and no
 declaration is recognised, the single line that mentions the name is accepted.
+That line can be a use and not a definition: the citation carries `match: mention`,
+the derived source says so in its `reason`, and `draft.mention_bindings` counts them.
 Unbound citations are listed with a reason: `no_name_on_line`, `name_not_found`,
 `name_not_unique`, `path_not_unique` or `unreadable`. A shortened path resolves when
 exactly one file ends with it. An unresolved path with a directory is reported as
-missing only when its first directory exists in the project; the others are counted
-in the summary as outside the project.
+missing only when its first directory exists in the project. The others are not
+counted as missing: `outside_project_total` gives their number and `--detail` lists
+them under `outside_project`. A path whose directory was moved below another one
+ends up in that list, so read it when a move of that kind is likely.
 
 A derived route has `kind: behavior`, `evidence.implementation: unknown`, a
 `boundary` that says it was derived and not reviewed, the page and its citing
@@ -455,8 +459,11 @@ page mentions has no `docs`; its sources are the file's public top-level
 declarations, at most twelve.
 
 `adopt --write` sets `quality.min_structural_score` to 25 in a manifest it creates,
-because a derived route scores below the default; the `quality-floor` item stays
-open until the project raises it. It adds to an existing manifest only when each
+because a derived route scores below the default. That floor is a way to start, not
+a passing grade: while it stands, `check` accepts routes with no rule, and the
+`quality-floor` item stays open until the project raises it. A schema 1 manifest is
+refused with `schema_1_manifest`, and a draft the helper does not accept is named
+with `draft_rejected`; in both cases nothing is written. It adds to an existing manifest only when each
 draft meets that manifest's floor, and otherwise prints the drafts for completion
 by hand. Limits: a binding shows that a named declaration exists once in the cited
 file, not that the text about it is true; a needle is a line, so when the declaring

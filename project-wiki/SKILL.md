@@ -227,7 +227,8 @@ wrong is the work the checklist leaves to you; do it for the route you are in.
 
 A wiki with its own parser, indexes and gates keeps them as the authority; see
 [native wiki adoption](references/native-wiki-adoption.md). Its pages stay the
-authored source and the manifest follows them. A passing symbol-presence gate
+authored source. The manifest is a derived copy: `adopt` reports where it has
+fallen behind a page and does not repair it. A passing symbol-presence gate
 does not prove that a rule has a writer, a consumer or a deployed implementation.
 
 For a missing task route, use one targeted search and repair that route. Do not require
