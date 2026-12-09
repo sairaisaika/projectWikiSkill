@@ -557,7 +557,8 @@ bytes it scanned and prints JSON. It reads metadata only. `inventory` visits imm
 subtrees breadth-first, within an entry budget and a depth budget; a reached budget or an unreadable entry makes the
 status `partial` and marks the affected rows. Symlinks, reparse points and entries on another device are counted and
 not descended into, and `root_directory` rejects a filesystem root, a `..` path and a root whose own path contains a
-link. An excluded path is skipped before its metadata is read and its name is not printed. Allocated and reclaimable
+link. An excluded path is seen only as a name in its parent's listing: it is counted, never inspected itself or
+descended into, and its name is not printed; directories above a nested exclusion are inspected as usual. Allocated and reclaimable
 sizes are always `null`: the script does not say what is safe to remove. Usage and limits for a consumer project:
 [inventory storage without cleaning it](../../project-wiki/references/maintenance.md#inventory-storage-without-cleaning-it).
 

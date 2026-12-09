@@ -2621,7 +2621,7 @@
           "JSON: status, partial_reasons, apparent_bytes, counts, root_entries_complete and at most 25 ranked immediate children; allocated_bytes and reclaimable_bytes are always null"
         ],
         "errors": [
-          "argparse error, exit 2, for a root that cannot be inspected or an invalid --root or --exclude"
+          "argparse error, exit 2, for a root that cannot be inspected or an invalid --root or --exclude; the root check runs inside inventory, so its OSError and ValueError reach the same handler in main"
         ],
         "compatibility": "Standalone script; wiki.py and workflow.py do not import it.",
         "failure_modes": {
@@ -2663,7 +2663,7 @@
         },
         {
           "id": "excluded-names-stay-private",
-          "statement": "An excluded path is skipped before its metadata is read and its name is never printed.",
+          "statement": "An excluded path is seen only as a name in its parent's listing: it is counted, never inspected itself and never descended into, and its name is never printed. Directories above a nested exclusion are inspected as usual.",
           "source_ids": [
             "inventory",
             "exclusion",

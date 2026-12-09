@@ -12,6 +12,8 @@ Three checkouts of this repository at `e337cd8`, identical except for how the ag
 | agents | The repository's own `AGENTS.md` (five lines, ask the wiki first) and `CLAUDE.md` that includes it. |
 | hook | No `AGENTS.md`. A `UserPromptSubmit` hook prints: decide YES or NO whether the request is about where something lives, which rule or check governs it, or changing a file; if YES run `wiki.py find` or `context --file` first. |
 
+The runner, the exact prompts, the hook text, the tool lists and the scorer are in
+[`evals/entry_style_trial.py`](../entry_style_trial.py); its docstring says how to prepare the three checkouts.
 Each session was a real headless run of Claude Code 2.1.332 with the Sonnet alias, the project-wiki plugin
 installed at the same content as `e337cd8`, tools limited to Read, Grep, Glob, Skill and `python`/`python3`
 commands, sub-agents and edits disallowed. Every prompt ended with "Do not modify any file. Answer briefly with
@@ -54,13 +56,16 @@ Per question (wiki used / reads / tokens):
 | t6 | yes, through the skill / 5 / 284,083 | yes / 3 / 347,873 | yes / 0 / 238,917 |
 
 Distinct files opened with Read: description 1, 1, 2, 1, 2, 2; agents 0 in all six; hook 1, 0, 0, 1, 0, 0.
+Reported cost per session in dollars, t1 to t6: description 0.191, 0.173, 0.189, 0.172, 0.279, 0.224;
+agents 0.180, 0.175, 0.219, 0.174, 0.222, 0.205; hook 0.191, 0.181, 0.203, 0.173, 0.237, 0.044.
 Failed calls because `python` was not on the path: agents 1, hook 5.
 
 ## What this shows and what it does not
 
 - Without an entry cue the wiki was used in 2 of 6 sessions, and both of those prompts contain the word "wiki".
   None of the four plain location questions led to it.
-- With `AGENTS.md` all six sessions asked the wiki, and all six answered correctly without opening a file.
+- With `AGENTS.md` all six sessions asked the wiki, and all six answered correctly without opening a file with
+  Read; one of them (t6) also ran three searches.
   The hook reached the same use; on this sample it added nothing over `AGENTS.md`.
 - Reads fell from 5.0 to 0.5 or 0.8 per question.
 - No token saving is shown. Totals differ by less than 6 percent and are dominated by fixed context that every turn
@@ -70,4 +75,5 @@ Failed calls because `python` was not on the path: agents 1, hook 5.
 - One run per cell, one model, one repository, substring scoring, sub-agents disallowed. One hook-arm session
   reported a cost of $0.044 against about $0.2 for the others, so the cost column is noise at this size.
 
-The sessions' transcripts are not kept in the repository.
+The sessions' event streams are not kept in the repository, so the figures above cannot be recomputed from it;
+the trial can be run again with the script.
