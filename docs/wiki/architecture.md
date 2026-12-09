@@ -132,6 +132,19 @@ without selecting an owner. A mixed registered/unregistered request exits 1
 and retains the known owners. Missing helper manifests retain the native
 adoption guidance and exit 2.
 
+`context --file PATH --history [N]` adds the last N changes (default 3, at most
+10) to each of the first eight requested files, read from Git when asked and
+never stored. The default is the first-parent line, which on a merge-commit
+repository is one entry per merged pull request with its number and title;
+`--all-commits` lists the individual commits instead. Squash-style subjects
+ending in `(#N)` give the number too, and a revert is marked. The block sits
+after the owner summary and before the rules, is labelled as unverified author
+text, and caps each title and description. Without the flag `context` starts no
+process. When Git is missing, older than 2.45, or the directory is not a
+repository, one line says which; a shallow clone and an untracked file are
+named. A project without a manifest gets the same data as `file_history` in its
+JSON answer.
+
 The live projection requires a ready audit and current index. It supplies next
 pages, rule IDs linked to source IDs, resolved lines, and content hashes. Planned
 and proposed rules are labelled. For selected routes with opt-in review

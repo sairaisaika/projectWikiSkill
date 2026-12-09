@@ -193,9 +193,10 @@ class FileHistoryTests(unittest.TestCase):
         existing = [name for name in names if (self.root / name).is_file()]
         self.assertGreater(len(existing), 8, existing)
         arguments = [part for name in existing for part in ('--file', name)]
-        code, output = self.run_cli('context', *arguments, '--history', '1')
-        pages = output
-        self.assertIn(f'HISTORY: {len(existing) - 8} more files not shown; ask for at most 8 files at a time', pages + self.all_pages(arguments))
+        joined = self.all_pages(arguments)
+        self.assertIn(f'HISTORY: {len(existing) - 8} more files not shown; ask for at most 8 files at a time', joined)
+        self.assertIn(f'CHANGE {existing[7]}: ', joined)
+        self.assertNotIn(f'CHANGE {existing[8]}: ', joined)
 
     def all_pages(self, arguments):
         """Follow continuation cursors and return every page joined."""

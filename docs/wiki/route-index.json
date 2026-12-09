@@ -117,6 +117,13 @@
           "reason": "Fresh project context with file co-owners, task tie refusal, rule sources and next pages"
         },
         {
+          "id": "file-history",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "file_history",
+          "reason": "Recent changes to requested files, asked of Git at query time with fixed read-only queries"
+        },
+        {
           "id": "observer",
           "role": "implementation",
           "path": "project-wiki/scripts/context_report.py",
@@ -305,6 +312,16 @@
           "tests": [
             "tests/test_diagram_receipt.py"
           ]
+        },
+        {
+          "id": "history-is-read-not-stored",
+          "statement": "File history is read from Git only when --history is given, with fixed read-only queries, and is never stored; author-written text is labelled as unverified and capped.",
+          "source_ids": [
+            "file-history"
+          ],
+          "tests": [
+            "tests/test_file_history.py"
+          ]
         }
       ],
       "impact": [
@@ -321,7 +338,8 @@
         "tests/test_section_review.py",
         "tests/test_context_report.py",
         "tests/test_diagram_receipt.py",
-        "tests/test_commands_are_data.py"
+        "tests/test_commands_are_data.py",
+        "tests/test_file_history.py"
       ],
       "checks": [
         {
@@ -475,6 +493,15 @@
           "symbol": "context_lines",
           "reason": "Fresh project context with file co-owners, task tie refusal, rule sources and next pages",
           "line": 2773,
+          "sha256": "c3a24d6123c705aff9095d7e2e91faf9d0b0f9dbbf05d0f08bd5ad43b8fa6790"
+        },
+        {
+          "id": "file-history",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "file_history",
+          "reason": "Recent changes to requested files, asked of Git at query time with fixed read-only queries",
+          "line": 1538,
           "sha256": "c3a24d6123c705aff9095d7e2e91faf9d0b0f9dbbf05d0f08bd5ad43b8fa6790"
         },
         {
