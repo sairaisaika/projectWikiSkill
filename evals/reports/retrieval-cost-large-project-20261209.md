@@ -5,7 +5,8 @@ cheaper than working from the code alone, and is the answer as good?
 
 ## Setup
 
-A copy of a large private TypeScript project (about 3,700 source files, 248 wiki pages in its own shape).
+A copy of a large private TypeScript project (several thousand source files, 248 wiki pages in its own shape;
+the page and route counts are the ones already given in this repository's roadmap).
 Nothing was written to the project itself, and its name, questions and answers are not in this repository.
 Three copies, identical except for:
 
@@ -28,8 +29,19 @@ search before the trial:
 - **Flows, 6 questions.** Each asks for an end-to-end chain of nine steps across at least three directories,
   with some links that are not imports (a table, an RPC name, a path string, an event or configuration key).
 
-A point lookup is correct when the answer names the defining file and the symbol. A flow is complete when four in
-five of its steps are named by symbol or file. Recall is the share of expected dependent files or steps named.
+Scoring is by case-sensitive substring of the session's final answer, with no tokenising:
+
+- A point lookup, with or without dependent files, is **correct** when the answer contains the symbol and the
+  defining file's path or its last two path segments.
+- A flow is **complete** when at least four in five of its steps are present; a step is present when the answer
+  contains its symbol, or its file's path or last two segments.
+- **Recall** is the share of expected dependent files (by path or last two segments) or flow steps present.
+
+A wrong location named beside the right one is not detected by this rule. The columns mean: **Read, Grep, Glob
+calls** are tool uses with those names; **files opened with Read** are distinct paths passed to Read, so a file seen
+only in Grep output is not counted; a **wiki call** is a shell command whose text contains `wiki.py`; **tool
+output** is the length of every tool result as serialised JSON; **tokens** are input, output, cache-creation and
+cache-read tokens the session reported, and **tokens without cache reads** leave the last of those out.
 All ten defining files of the point lookups are sources in the derived manifest, four with the exact symbol.
 Of the 54 flow steps, 38 are in files the manifest has as a source.
 
@@ -37,7 +49,7 @@ Of the 54 flow steps, 38 are in files the manifest has as a source.
 
 Point lookups, one run per question and arm:
 
-| Model | Arm | Correct | Recall | Read, Grep, Glob calls | Files opened | Tool output | Tokens | Tokens without cache reads | Cost | Seconds |
+| Model | Arm | Correct | Recall | Read, Grep, Glob calls | Files opened with Read | Tool output | Tokens | Tokens without cache reads | Cost | Seconds |
 |---|---|---|---|---|---|---|---|---|---|---|
 | Sonnet | code | 10 of 10 | 1.00 | 6.4 | 1.7 | 21,870 chars | 280,708 | 35,717 | $0.180 | 29.8 |
 | Sonnet | pages | 10 of 10 | 1.00 | 5.9 | 1.4 | 24,299 chars | 283,322 | 37,137 | $0.186 | 30.4 |
@@ -48,7 +60,7 @@ Point lookups, one run per question and arm:
 
 Flows, two runs per question and arm with Sonnet (12 sessions per arm) and one with Haiku (6 per arm):
 
-| Model | Arm | Complete | Recall | Read, Grep, Glob calls | Files opened | Tool output | Tokens | Tokens without cache reads | Cost | Seconds |
+| Model | Arm | Complete | Recall | Read, Grep, Glob calls | Files opened with Read | Tool output | Tokens | Tokens without cache reads | Cost | Seconds |
 |---|---|---|---|---|---|---|---|---|---|---|
 | Sonnet | code | 12 of 12 | 0.98 | 8.8 | 3.4 | 75,840 chars | 514,511 | 58,684 | $0.312 | 49.1 |
 | Sonnet | pages | 12 of 12 | 0.97 | 6.9 | 3.2 | 78,210 chars | 532,849 | 63,122 | $0.331 | 50.6 |
@@ -57,30 +69,43 @@ Flows, two runs per question and arm with Sonnet (12 sessions per arm) and one w
 | Haiku | pages | 6 of 6 | 0.98 | 13.5 | 7.8 | 115,020 chars | 999,023 | 97,417 | $0.064 | 56.6 |
 | Haiku | pws | 6 of 6 | 0.96 | 5.8 | 3.2 | 96,950 chars | 908,573 | 87,608 | $0.042 | 60.6 |
 
-The pws arm also made 1.7 to 2.0 `wiki.py` calls per question. In the Sonnet flow runs, taking each question and
+The pws arm also made `wiki.py` calls: 1.9 per point lookup with Sonnet and 1.8 with Haiku, 1.7 per flow with
+Sonnet and 2.0 with Haiku. Timed separately on that manifest, three times each: `find` took 4.2 seconds,
+`context --file` 4.3 to 4.4 seconds, and `query --limit 5 --json` 0.16 seconds with 41,791 bytes of output.
+In the Sonnet flow runs, taking each question and
 repetition as a pair, the pws arm used fewer tokens than the code arm in 9 of 12 pairs and cost less in 10 of 12.
 
 ## What this shows and what it does not
 
 - **Point lookups: no saving.** Working from code alone, both models answered every question correctly with six
   to eight searches and two or three opened files in 20 to 30 seconds. An agent does not read a large project as
-  a whole to answer such a question, so there is little to save. With the manifest the calls and opened files
+  a whole to answer such a question, so there is little to save. With the manifest the search calls and the files opened with Read
   fell to a quarter or a third, tool output was a third lower with Sonnet and 5 percent lower with Haiku, total tokens
   were 4 percent higher with Sonnet and 15 percent higher with Haiku, and the sessions were 6 to 9 seconds slower.
 - **Flows across many files: a saving with Sonnet.** Total tokens were 13 percent lower than from code alone,
   tokens without cache reads 18 percent lower, cost 18 percent lower, tool output 23 percent lower, at the same
   duration. With Haiku the differences were 5 percent in tokens and 9 percent in cost on six questions, which
   one run per cell cannot separate from chance.
-- **No difference in answer quality.** Every arm answered every question; recall was 0.94 to 1.00 and within
-  0.02 between arms. No arm produced a wrong location, so the cost of guessing wrong and repairing it later did
-  not occur and was not measured. That needs a task that edits code.
-- **Pages without a route index and an entry cue did not help.** In three of the four combinations of model and
-  question type that arm cost more than code alone.
-- **The saving is bounded by fixed context.** A session that only answers "ok" reported about $0.19 on the same
-  host, close to the cost of a whole point lookup; most tokens of a session are the context every turn carries.
+- **No difference in answer quality under this scoring.** Every session met the rule above; recall was 0.94 to
+  1.00 and, for a given model and question type, within 0.02 between arms. No session failed to name the right
+  location, so the cost of guessing wrong and repairing it later did not show up and was not measured. That
+  needs a task that edits code.
+- **Pages without a route index and an entry cue showed no benefit on this sample.** In three of the four
+  combinations of model and question type that arm cost more than code alone; with Haiku on point lookups it
+  cost slightly less.
+- **The saving is probably bounded by fixed context.** One separate session on the same host that only answered
+  "ok" reported about $0.19, close to the cost of a whole point lookup. That is a single observation and its
+  record is not kept here.
 - **Bias in the questions.** The dependent files of the point lookups were defined by search, so search finds
   all of them by construction. The questions ask what code can answer. Nothing here tests what only a wiki holds:
   why a rule exists, what must not change, what is deployed.
+- **The pws arm changes three things at once**: the manifest, its built index and the entry file. This trial
+  cannot say how much each contributes; the entry-style trial showed separately that without a cue the wiki is
+  mostly not used.
+- **How the questions were made favours search.** They were written from code alone, so they are answerable
+  from code; questions for which a wiki's own organisation matters most are under-represented.
+- **The prompts were instrumented.** Each asked for file path and symbol and for verification first, which is
+  not how every user asks.
 - **Size.** One project, two models, 16 questions, one or two runs per cell, substring scoring. The pws arm's
   entry file asked for `query --json`, whose output is long; a shorter form was not tried, to avoid tuning the
   arm on the same questions.
