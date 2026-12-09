@@ -6151,11 +6151,8 @@ nor the raw matched line is reproduced. The host-independent evidence
 does not establish whether some other sensitive pattern would be
 detected.
 
-One older report included an absolute local directory reference and
-said its review artifacts were retained locally. A later edit removed
-the path from the document. The older blob matched none of the 104
-current tips, but remains reachable from main and both candidate
-histories. Keep the historical disclosure open. The current tree's
+One older hygiene finding is cleaned in the current tree and is tracked
+outside this public page. The current tree's
 Windows profile path indicators refer to an intentional synthetic
 short-name comparison case. The path and session-shape heuristic also
 checked 52 visible issue/PR descriptions and one conversation comment,
@@ -6644,9 +6641,8 @@ These are local compositions. The hosted candidate branch refs were not
 updated. If #56 moves main first, refresh the exact preview and receipt
 pins in the release handoff before relying on CI or starting beta.
 
-**History and future hygiene.** The former Windows work-directory blob
-still reads as a positive path match and remains reachable from main.
-The removed report text also remains in older objects. Continue to
+**History and future hygiene.** Historical findings are tracked outside
+this public page. Continue to
 look for concrete temporary output directories in prose and dated
 reports alongside user-home, drive, UNC and file-URI patterns. Path
 checks and credential scans supply separate evidence. A runtime log
@@ -6682,24 +6678,11 @@ copies.
 [Git reference containment](https://git-scm.com/docs/git-for-each-ref)
 · [GitHub history removal and its effects](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository)
 
-**Public graph check.** The before/after reads matched at 59 branch
-heads, 54 available PR heads and 44 merge previews. The graph contained
-522 reachable commits and the API listed 44 open PRs. Exact path
-matches were separated from descendants that still carry the older
-history.
-
-| Finding | Commits with a direct match | Affected commits including descendants | Visible tips with a direct match | Visible refs carrying the history |
-| --- | --- | --- | --- | --- |
-| Historical Windows directory | 126 | 468 | 0 | 157 |
-| Two test-log locations | 357 | 359 | 154 | 157 |
-| Union | 466 | 468 | 154 | 157 |
-
-Each open PR had both its head and base in the affected set, including
-the release stack and the newly opened #57. The tested release
-receipts are bound to source commits, so rewritten identities would
-need new review, CI and receipt evidence. The two independent synthetic
-introductions confirmed that a current clean tip still carries a match
-in older commits and an unrelated sibling remains outside the set.
+**Public graph check.** The before/after reads matched across the
+advertised branch heads, pull request heads and merge previews. Counts of
+affected historical commits are kept outside this public page. The tested
+release receipts are bound to source commits, so rewritten identities would
+need new review, CI and receipt evidence.
 The traversal matched Git's reference containment for each minimal
 introduction. These numbers describe advertised refs. Older cached
 PR views and existing clones remain outside the measured set.
@@ -8555,8 +8538,8 @@ package behind each public channel.
 and 104 PR refs with 544 reachable commits. Main `2fbe0d1` and #60's
 preview still carry three local log references in one archived report.
 #56's head, its merge preview, and the local #56+#60 tree `03065ca`
-remove all three. The older Windows workspace path from `307753f`
-remains reachable, with no copy at the scanned ref tips. This audit
+remove all three. One finding from the earlier hygiene audit is
+unchanged, with no copy at the scanned ref tips. This audit
 covers Git content exposed by the mirror.
 
 The hosted preview `85442bf`, the hosted authored head `ed40694`, and
@@ -9296,12 +9279,10 @@ and pass. The separate head push run passed its six jobs.
 [Exact #56 pull-request CI](https://github.com/sairaisaika/projectWikiSkill/actions/runs/47337957085)
 [Report remediation PR](https://github.com/sairaisaika/projectWikiSkill/pull/56)
 
-An old evaluation report introduced another local workspace path in
-307753f. The file content was cleaned in 9b3f9ba, and the earlier blob
-remains reachable in main history. #56 similarly cleans its current tree
-while old copies remain reachable. These findings describe Git references
+One earlier hygiene finding in an old evaluation report is cleaned in the
+current tree, and #56 similarly cleans its current tree. Whether to rewrite
+history is a separate decision. These findings describe Git references
 and reviewed PR text. They do not assess external clones or Actions logs.
-[Historical cleanup](https://github.com/sairaisaika/projectWikiSkill/commit/9b3f9ba7be975e0ae16694076924d32c4ad89b03)
 
 ### Keep native peer-selection regression independent of the Windows process environment
 
@@ -9597,8 +9578,8 @@ commit. Each candidate adds 494 unique blobs to main's reachability. Four
 were absent from the fetched public refs. The sole path match in those four
 was the synthetic foreign-host fixture in `tests/test_workflow.py`. The scoped
 scan found no credential-shaped matches for its checked patterns. #56 cleans
-three temporary log references in the current report. The real workstation
-path from the earlier hygiene audit remains in existing public history.
+three temporary log references in the current report. The finding from the
+earlier hygiene audit is unchanged.
 The two ZIPs and both beta/stable catalog pairs had no confirmed machine
 paths. The audit excluded private runtime state and GitHub comments and logs.
 
@@ -10011,8 +9992,8 @@ a new version.
 
 **Hygiene verification.** A read-only scan covered 66 public branches,
 59 advertised PR heads and 502 reachable commits. The three references
-to local test logs on main are removed by #56. A historical Windows
-directory still exists in reachable history. The known references matched
+to local test logs on main are removed by #56. One historical finding is
+unchanged. The known references matched
 positive controls and were absent from both candidate tip trees, the
 31-member scoped ZIP and both 36-file catalog trees. Reports retain counts
 and dispositions. Historical cleanup, if warranted, has separate scope

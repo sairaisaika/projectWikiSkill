@@ -132,8 +132,7 @@ stable 晋级都拒绝。恢复 #51 字节的撤销提交也不能以同版本�
 [路径专项验收](sdd-roadmap.md#remove-machine-local-log-locations-from-the-published-report)
 最新公开镜像复查在 48 个开放 PR 中找到 47 个继承同一报告。#56 的 head
 和 GitHub 合入预览树均已移除这三处，PR 的六个作业均检出 e3e25d7 并通过。
-更早的一处工作区路径仍能从
-307753f 读到，当前文件已清理。
+更早的一处卫生发现在当前文件中已清理。
 [公开分支和历史复查](sdd-roadmap.md#rescan-public-git-history-and-open-prs-for-machine-paths)
 
 最新导航候选与 #56 的组合在本地矩阵发现 Windows 3.10 长路径下的文本预算
@@ -215,7 +214,7 @@ Windows、macOS、Ubuntu 重建得到相同的已验 ZIP 和各自来源绑定�
 Claude 复核后已扫描将进入 main 的 149 个提交及 494 个 blob。快照中
 有 4 个 blob 未见于已读取的公开 refs，唯一的路径命中属于合成测试。
 这次产物和提交范围内没有确认的实际本机路径。旧日志由 #56 清理，
-更早的工作区路径仍在现有公开历史。照现有审批流程核对正式合入范围及
+更早的一处卫生发现没有变化。照现有审批流程核对正式合入范围及
 版本改动，写入后用实际 main 的 CI、包和回执推进 beta。
 [原父提交、卫生和渠道证据](sdd-roadmap.md#verify-the-0241-release-against-original-pr-parents)
 · Claude 复核（私有会话，未链接）
@@ -314,8 +313,7 @@ Windows 和 macOS 对新 ZIP 与两份市场回执重建一致，包内 CLI 已�
 内容使用新版本。#56 可优先合入的顺序已在本地实跑，最终源码提交仍须读回。
 
 最新卫生检查确认 #56 处理当前 main 的三处本机日志引用。两份候选源码树、
-独立发行的 ZIP 和两份市场目录均无本次确认的路径命中。旧 Windows 目录
-仍可从既有 Git 历史读到。
+独立发行的 ZIP 和两份市场目录均无本次确认的路径命中。
 [完整验收、反例和 Claude 复核](sdd-roadmap.md#rehearse-distribution-with-the-observer-pr-held)
 
 ## 实际审批点
