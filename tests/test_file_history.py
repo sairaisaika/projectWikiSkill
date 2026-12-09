@@ -174,11 +174,26 @@ class FileHistoryTests(unittest.TestCase):
         def old_git(argv, *args, **kwargs):
             if '--no-lazy-fetch' in argv:
                 return subprocess.CompletedProcess(argv, 129, b'', b'unknown option: --no-lazy-fetch')
+            if '--version' in argv:
+                return subprocess.CompletedProcess(argv, 0, b'git version 2.39.2\n', b'')
             return real(argv, *args, **kwargs)
 
         with mock.patch.object(wiki.subprocess, 'run', side_effect=old_git):
             code, lines, output = self.history('--file', RECOVERY, '--history')
         self.assertIn('HISTORY: unavailable (Git 2.45 or newer is needed)', lines)
+
+    def test_a_recent_git_that_refuses_the_safe_query_is_not_called_old(self):
+        real = wiki.subprocess.run
+
+        def refusing(argv, *args, **kwargs):
+            if '--no-lazy-fetch' in argv:
+                return subprocess.CompletedProcess(argv, 128, b'', b'fatal: refused for another reason')
+            return real(argv, *args, **kwargs)
+
+        with mock.patch.object(wiki.subprocess, 'run', side_effect=refusing):
+            code, lines, output = self.history('--file', RECOVERY, '--history')
+        self.assertIn('HISTORY: unavailable (Git refused the read-only query)', lines)
+        self.assertNotIn('2.45', ' '.join(lines))
 
     def test_a_shallow_clone_is_named(self):
         shallow = self.top / 'shallow'
@@ -256,6 +271,13 @@ class FileHistoryTests(unittest.TestCase):
         self.assertEqual((merged['pull_request'], merged['title']), (5, 'Merge pull request #5 from someone/branch'))
         wrapped = wiki.history_entry('a' * 40, '2026-01-01', 'Fix the bound (#8)', 'First line\nsecond line.\n\nSecond paragraph.\n\nSigned-off-by: Someone <s@example.invalid>')
         self.assertEqual((wrapped['pull_request'], wrapped['title'], wrapped['description']), (8, 'Fix the bound', 'First line second line.'))
+
+    def test_a_trailer_block_is_left_out_whole_and_prose_with_a_colon_is_kept(self):
+        folded = wiki.history_entry('a' * 40, '2026-01-01', 'Subject',
+                                    'Reviewed-by: Someone\n  <someone@example.invalid>\nSigned-off-by: Other <other@example.invalid>')
+        self.assertNotIn('description', folded)
+        prose = wiki.history_entry('a' * 40, '2026-01-01', 'Subject', 'Note: the limit counts retries\nafter the first send.')
+        self.assertEqual(prose['description'], 'Note: the limit counts retries after the first send.')
 
     def test_history_needs_a_file(self):
         code, output = self.run_cli('context', 'retry bound', '--history')

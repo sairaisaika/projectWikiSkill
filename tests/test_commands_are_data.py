@@ -84,6 +84,9 @@ class CommandsAreDataTests(unittest.TestCase):
         # route, the file exists. The patches above additionally catch a start that failed to run it.
         self.assertFalse(self.marker.exists(), 'a recorded check command was executed')
         self.assertTrue(all(isinstance(argv, list) and argv[:1] == ['git'] for argv in spawned), spawned)
+        # Only the helper's fixed read-only queries: each call names exactly one of these Git commands.
+        queries = {'rev-parse', 'log', 'ls-files', 'show', 'cat-file'}
+        self.assertTrue(all(len([part for part in argv if part in queries]) == 1 for argv in spawned), spawned)
 
     def test_the_recorded_command_is_still_reported_as_text(self):
         self.assertEqual(self.run_helper('build')[0], 0)

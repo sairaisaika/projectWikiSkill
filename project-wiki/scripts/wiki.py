@@ -1494,6 +1494,7 @@ HISTORY_NOTE = ('Titles and descriptions are quoted from commit authors in Git h
 HISTORY_UNAVAILABLE = {
     'git_missing': 'Git is not installed or cannot be started',
     'git_too_old': 'Git 2.45 or newer is needed',
+    'git_refused': 'Git refused the read-only query',
     'not_a_repository': 'not a Git repository',
     'timeout': 'Git did not answer in time',
     'invalid_input': 'the requested file paths are not valid project-relative paths',
@@ -1517,10 +1518,12 @@ def quoted_author_text(value, limit):
 
 
 def history_entry(commit, date, subject, body):
-    # Bodies are hard-wrapped, so a paragraph is the unit; trailer lines such as Co-Authored-By are left out.
-    paragraphs = [[line.strip() for line in block.split('\n') if line.strip() and not COMMIT_TRAILER.match(line.strip())]
-                  for block in body.split('\n\n')]
-    prose = [' '.join(lines) for lines in paragraphs if lines]
+    # Bodies are hard-wrapped, so a paragraph is the unit. A trailer block such as Co-Authored-By lines,
+    # with their folded continuation lines, is left out whole; prose that merely contains a colon is kept.
+    paragraphs = [[line for line in block.split('\n') if line.strip()] for block in body.split('\n\n')]
+    prose = [' '.join(line.strip() for line in lines) for lines in paragraphs
+             if lines and not (COMMIT_TRAILER.match(lines[0].strip())
+                               and all(COMMIT_TRAILER.match(line.strip()) or line[:1] in ' \t' for line in lines))]
     number, title, description = None, subject, prose[0] if prose else ''
     merged = MERGE_SUBJECT.match(subject)
     if merged:
@@ -1540,8 +1543,12 @@ def file_history(root, names, count, all_commits=False):
     report = {'status': 'ok', 'mode': 'all commits' if all_commits else 'first-parent', 'note': HISTORY_NOTE, 'files': []}
     try:
         if history_git(root, 'rev-parse', '--is-inside-work-tree')[0]:
-            usable = history_git(root, 'rev-parse', '--is-inside-work-tree', safe=False)[0] == 0
-            return dict(report, status='unavailable', reason='git_too_old' if usable else 'not_a_repository')
+            if history_git(root, 'rev-parse', '--is-inside-work-tree', safe=False)[0]:
+                return dict(report, status='unavailable', reason='not_a_repository')
+            # The repository answers without the safe options: say "too old" only when the version says so.
+            version = re.search(r'git version (\d+)\.(\d+)', history_git(root, '--version', safe=False)[1])
+            old = version is not None and (int(version.group(1)), int(version.group(2))) < (2, 45)
+            return dict(report, status='unavailable', reason='git_too_old' if old else 'git_refused')
         report['shallow'] = history_git(root, 'rev-parse', '--is-shallow-repository')[1].strip() == 'true'
         for name in names[:HISTORY_FILE_LIMIT]:
             # -z ends each commit with NUL, which a message cannot contain; the hash and date come first,
