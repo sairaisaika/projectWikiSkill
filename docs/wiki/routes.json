@@ -2449,7 +2449,7 @@
         "compatibility": "Adds a subcommand. Other commands change only in the next_step text of the missing-manifest answer.",
         "failure_modes": {
           "returned": [
-            "A --docs, --exclude or --file argument that points outside the project, an unreadable or schema 1 manifest under --write, nothing bindable to write, a draft the helper rejects, or a manifest whose floor a draft does not meet become a JSON error, exit 1. A path cited inside a page that leaves the project is not an error: it is ignored or listed under outside_project"
+            "Exit 1 with a JSON error for: a --docs, --exclude or --file argument that points outside the project (invalid_input); a manifest that does not load (invalid_manifest); under --write, a schema 1 manifest that loads but is not written to (schema_1_manifest), nothing bindable (nothing_to_write), a draft the helper rejects (draft_rejected), a manifest whose floor a draft does not meet (below_quality_floor), or a combined manifest that no longer loads (write_rejected). A path cited inside a page that leaves the project is not an error: it is ignored or listed under outside_project"
           ],
           "thrown": [
             "run_adopt reports ValueError, OSError, SyntaxError, TypeError and KeyError as survey_failed, exit 1. Any other exception type would propagate; none identified in review"
@@ -2550,6 +2550,258 @@
       },
       "kind": "interface",
       "reviewed_at": "2026-12-09"
+    },
+    {
+      "id": "storage-inventory",
+      "title": "Read-only storage inventory of a selected project (storage_inventory.py)",
+      "aliases": [
+        "storage inventory",
+        "storage_inventory",
+        "disk usage of a project",
+        "what takes space",
+        "apparent bytes",
+        "project grew past its budget",
+        "存储盘点",
+        "占用空间",
+        "项目体积"
+      ],
+      "sources": [
+        {
+          "id": "cli",
+          "role": "declaration",
+          "path": "project-wiki/scripts/storage_inventory.py",
+          "reason": "--root, --max-entries, --max-depth, --exclude",
+          "needle": "parser.add_argument(\"--root\", required=True"
+        },
+        {
+          "id": "inventory",
+          "role": "implementation",
+          "path": "project-wiki/scripts/storage_inventory.py",
+          "reason": "The scan: budgets, skips, partial markers and the ranked rows",
+          "symbol": "inventory"
+        },
+        {
+          "id": "root",
+          "role": "implementation",
+          "path": "project-wiki/scripts/storage_inventory.py",
+          "reason": "Rejects a filesystem root, a .. path, and a root whose path contains a link",
+          "symbol": "root_directory"
+        },
+        {
+          "id": "link",
+          "role": "implementation",
+          "path": "project-wiki/scripts/storage_inventory.py",
+          "reason": "What counts as a link: a symlink or a Windows reparse point",
+          "symbol": "is_link"
+        },
+        {
+          "id": "exclusion",
+          "role": "implementation",
+          "path": "project-wiki/scripts/storage_inventory.py",
+          "reason": "Accepted spelling of an excluded path",
+          "symbol": "exclusion"
+        },
+        {
+          "id": "main",
+          "role": "caller",
+          "path": "project-wiki/scripts/storage_inventory.py",
+          "reason": "Turns OSError and ValueError into argparse errors without printing the path",
+          "symbol": "main"
+        }
+      ],
+      "docs": [
+        "docs/wiki/architecture.md#storage_inventorypy-summary",
+        "project-wiki/references/maintenance.md#inventory-storage-without-cleaning-it"
+      ],
+      "interface": {
+        "inputs": [
+          "storage_inventory.py --root DIR [--max-entries N] [--max-depth N] [--exclude RELATIVE/PATH]..."
+        ],
+        "outputs": [
+          "JSON: status, partial_reasons, apparent_bytes, counts, root_entries_complete and at most 25 ranked immediate children; allocated_bytes and reclaimable_bytes are always null"
+        ],
+        "errors": [
+          "Exit 2 through parser.error when the root path check fails (a filesystem root, a .. path, a link or a non-directory in the root path, or a root or ancestor whose metadata cannot be read) and when inventory rejects an --exclude value; both are checked inside inventory. --max-entries and --max-depth are checked when arguments are parsed. A root that passes the path check but cannot be listed is not an error: the result is partial"
+        ],
+        "compatibility": "Standalone script; wiki.py and workflow.py do not import it.",
+        "failure_modes": {
+          "returned": [
+            "An unreadable or changed entry, a root that cannot be listed, a reached entry budget or a depth cut-off make the status partial with a reason. A row is marked partial when its own subtree was cut short; root_entries_complete says whether the root listing itself finished"
+          ],
+          "thrown": [
+            "None identified in review: OSError and ValueError from the root path check reach the handlers in main and exit 2; an OSError while listing the root or inspecting an entry is caught inside the scan and reported as partial"
+          ],
+          "unsupported": [
+            "Allocated or reclaimable size",
+            "Deciding what is safe to remove",
+            "A consistent snapshot of a tree that changes during the scan"
+          ]
+        }
+      },
+      "rules": [
+        {
+          "id": "reads-metadata-within-budgets",
+          "statement": "The inventory reads metadata only and stops at its entry and depth budgets; a scan that hit a budget or an unreadable entry reports status partial with the reason, marks a row whose own subtree was cut short, and reports through root_entries_complete whether the root listing itself finished.",
+          "source_ids": [
+            "inventory"
+          ],
+          "tests": [
+            "tests/test_storage_inventory.py"
+          ]
+        },
+        {
+          "id": "links-are-not-followed",
+          "statement": "Symlinks, reparse points and entries on another device are counted and not descended into, and a root whose own path contains a link is rejected.",
+          "source_ids": [
+            "inventory",
+            "root",
+            "link"
+          ],
+          "tests": [
+            "tests/test_storage_inventory.py"
+          ]
+        },
+        {
+          "id": "excluded-names-stay-private",
+          "statement": "An excluded path is seen only as a name in its parent's listing: it is counted, never inspected itself and never descended into, and its name is never printed. Directories above a nested exclusion are inspected as usual.",
+          "source_ids": [
+            "inventory",
+            "exclusion",
+            "main"
+          ],
+          "tests": [
+            "tests/test_storage_inventory.py"
+          ]
+        }
+      ],
+      "impact": [
+        "references/maintenance.md quotes the command line and the result fields; changing either changes that page."
+      ],
+      "tests": [
+        "tests/test_storage_inventory.py"
+      ],
+      "checks": [
+        {
+          "command": "python -m unittest discover -s tests -v",
+          "scope": "Temporary directories; no real project tree and no cloud or network storage."
+        }
+      ],
+      "boundary": "Sizes are apparent bytes of scanned names. The script cleans nothing and grants no cleanup authority.",
+      "unknowns": [
+        "Behaviour on same-device mounts inside the root is documented as included, not tested."
+      ],
+      "evidence": {
+        "implementation": "implemented",
+        "observations": [
+          {
+            "level": "source",
+            "reference": "project-wiki/scripts/storage_inventory.py",
+            "claim": "inventory, root_directory, is_link, exclusion and main exist as named.",
+            "revision": "e337cd8 working tree",
+            "observed_at": "2026-12-09"
+          }
+        ]
+      },
+      "kind": "interface",
+      "reviewed_at": "2026-12-09"
+    },
+    {
+      "id": "project-record",
+      "title": "Find open work, retrospectives, past failures and the release handoff",
+      "kind": "plan",
+      "aliases": [
+        "roadmap",
+        "open items",
+        "what is left to do",
+        "acceptance criteria of open work",
+        "retrospective",
+        "three-stage retrospective",
+        "past failures",
+        "failure attribution",
+        "release handoff",
+        "未完成项",
+        "路线图",
+        "三步回顾",
+        "回顾",
+        "已知失败",
+        "发布交接"
+      ],
+      "docs": [
+        "docs/wiki/sdd-roadmap.md#未完成项",
+        "docs/wiki/sdd-roadmap.md#三步回顾",
+        "docs/wiki/sdd-roadmap.md#第二次三步回顾",
+        "docs/wiki/sdd-roadmap.md#第三次三步回顾",
+        "docs/wiki/sdd-roadmap.md#第四次三步回顾",
+        "docs/wiki/known-failures.md",
+        "docs/wiki/release-approval-handoff.md"
+      ],
+      "plan": {
+        "outcomes": [
+          "A reader finds what is still open, how each item is accepted, and what went wrong before."
+        ],
+        "dependencies": [
+          "The roadmap table is updated in the same change that finishes or discovers an item."
+        ],
+        "interfaces": [
+          "The open-items table, the retrospectives, the failure attribution table and the release handoff."
+        ],
+        "deliverables": [
+          "One row per open item with its acceptance criterion and current state."
+        ],
+        "exit_evidence": [
+          "Each finished row links the pull request or section that holds its evidence."
+        ],
+        "unknowns": [
+          "Rows describe the state at their date; later merges can make a row stale until it is edited."
+        ]
+      },
+      "boundary": "A record of work and lessons. It does not state how the helper behaves; the behaviour routes do.",
+      "reviewed_at": "2026-12-09",
+      "evidence": {
+        "implementation": "planned",
+        "observations": []
+      },
+      "rules": [
+        {
+          "id": "open-work-lives-in-one-table",
+          "statement": "New unfinished work is added to the open-items table with an acceptance criterion, and its result is written back to the same row.",
+          "source_ids": [],
+          "proposed": true
+        }
+      ],
+      "impact": [
+        "Agents entering the repository are sent here by AGENTS.md for open work."
+      ],
+      "checks": [
+        {
+          "command": "python project-wiki/scripts/wiki.py find --root . \"three-stage retrospective\"",
+          "scope": "Navigation only; it does not check that a row is current."
+        }
+      ],
+      "interface": {
+        "inputs": [
+          "A question about open work, a past failure or a release step."
+        ],
+        "outputs": [
+          "The section of the roadmap, failure record or handoff that holds it."
+        ],
+        "errors": [
+          "An item that was never recorded is not found."
+        ],
+        "compatibility": "Pages only; no command reads them.",
+        "failure_modes": {
+          "returned": [
+            "A stale row answers with an older state."
+          ],
+          "thrown": [],
+          "unsupported": [
+            "Deciding priority between open items."
+          ]
+        }
+      },
+      "unknowns": [
+        "Whether every merged change updated its row has not been audited."
+      ]
     }
   ]
 }
