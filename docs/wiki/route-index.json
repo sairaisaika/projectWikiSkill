@@ -3465,7 +3465,7 @@
           "JSON: status, partial_reasons, apparent_bytes, counts, root_entries_complete and at most 25 ranked immediate children; allocated_bytes and reclaimable_bytes are always null"
         ],
         "errors": [
-          "argparse error, exit 2, for a root that cannot be inspected or an invalid --root or --exclude; the root check runs inside inventory, so its OSError and ValueError reach the same handler in main"
+          "Exit 2 through parser.error for a root that cannot be inspected and for a --root or --exclude value that inventory rejects; these are checked inside inventory, not when arguments are parsed. --max-entries and --max-depth are checked when arguments are parsed"
         ],
         "compatibility": "Standalone script; wiki.py and workflow.py do not import it.",
         "failure_modes": {
@@ -3473,7 +3473,7 @@
             "An unreadable or changed entry, a reached entry budget or a depth cut-off make the status partial and mark the affected rows"
           ],
           "thrown": [
-            "None identified in review: OSError and ValueError from the scan are turned into argparse errors"
+            "None identified in review: OSError and ValueError from the root check reach the handlers in main and exit 2; an OSError on an entry below the root is caught inside the scan and reported as partial"
           ],
           "unsupported": [
             "Allocated or reclaimable size",

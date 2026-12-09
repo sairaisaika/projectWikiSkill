@@ -73,7 +73,8 @@ Failed calls because `python` was not on the path: agents 1, hook 5.
 - No accuracy difference is shown: every arm answered every question correctly. The repository is small and the
   questions were written by someone who knows this wiki, so four or five searches were enough without it.
 - One run per cell, one model, one repository, substring scoring, sub-agents disallowed. One hook-arm session
-  reported a cost of $0.044 against about $0.2 for the others, so the cost column is noise at this size.
+  reported a cost of $0.044 against about $0.2 for the others; with one run per cell the cost column cannot
+  separate the arms.
 
 The sessions' event streams are not kept in the repository, so the figures above cannot be recomputed from it;
 the trial can be run again with the script.
