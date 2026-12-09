@@ -60,11 +60,14 @@ class CommandsAreDataTests(unittest.TestCase):
             ('audit',), ('build',), ('check',), ('check', '--reviews'), ('check', '--base-root', str(self.base)),
             ('status',), ('find', 'retry bound'), ('find', 'retry bound', '--json'), ('query', 'retry bound'),
             ('list',), ('task',), ('context', 'retry bound'), ('context', '--file', 'src/recovery.py'),
-            ('evaluate', '--tasks', tasks), ('eval', '--tasks', tasks),
+            ('evaluate', '--tasks', tasks), ('eval', '--tasks', tasks), ('terms',),
+            ('review', 'recovery', 'bounded-retry', '--revision', 'a' * 40),
         ]
+        scripts = str(REPO / 'project-wiki/scripts')  # `terms` imports its sibling module, as it does when run as a script
         with mock.patch.object(wiki.subprocess, 'run', side_effect=recording_run), \
                 mock.patch.object(wiki.subprocess, 'Popen', side_effect=refused), \
-                mock.patch('os.system', side_effect=refused), mock.patch('os.popen', side_effect=refused):
+                mock.patch('os.system', side_effect=refused), mock.patch('os.popen', side_effect=refused), \
+                mock.patch.object(sys, 'path', [scripts, *sys.path]):
             for arguments in invocations:
                 with self.subTest(command=' '.join(arguments[:2])):
                     self.run_helper(*arguments)
