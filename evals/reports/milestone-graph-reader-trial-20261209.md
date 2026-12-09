@@ -66,6 +66,11 @@ of the three v5 runs, so it was right in 0 of 2 and then 2 of 3.
 Totals: on the original section 32 of 41 answers were right. On the revised versions
 145 of 155 were right; by reader, Sonnet 28 of 29, Haiku 28 of 29, GPT-5.4 89 of 97.
 
+A third model family was added after the first report. Gemini, in its signed-in web app
+at the default mode, got the v5 legend, reading note and graph without the node table,
+so question 4 was not asked. One run: 12 of 12 right, including questions 3, 7 and 11.
+This run is not in the totals above because its material was shorter.
+
 By question:
 
 - **Direction of a dotted arrow (question 7).** Original: right in 1 of 5 runs. The
@@ -109,7 +114,7 @@ two ends of a long dotted arrow are not visible together.
 - Two to four runs per cell. GPT-5.4 answers varied between runs on the same text.
 - One graph, one page. The result says nothing yet about milestone graphs in other
   projects.
-- A third model family was not run.
+- The third model family is a single run on a shorter material without the node table.
 - The control without the graph was two runs and is not in the totals.
 - The rendered page was inspected in part: the frame size, and the labels in the
   middle third of the graph.
