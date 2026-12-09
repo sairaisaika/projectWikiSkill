@@ -362,7 +362,8 @@ reason and the next step. `context` prints `DIAGRAM REVIEW REQUIRED: ROUTE / PAT
 and stays `CONTEXT CURRENT`. Unlike a rule receipt, a diagram receipt that needs
 review does not close any of them or change their exit code: a drawing is a
 projection of the route, and one stale drawing should not stop a reader from
-reaching the owner.
+reaching the owner. The exit code of `status` reports whether navigation is open,
+so it stays 0 here; `check --reviews` is the gate for receipts.
 
 A receipt says the drawing and its cited sources were as recorded at that commit and
 that someone ran the command. It does not read the drawing's meaning.

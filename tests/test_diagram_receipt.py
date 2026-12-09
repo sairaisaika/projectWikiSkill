@@ -138,9 +138,12 @@ class DiagramReceiptTests(unittest.TestCase):
 
     def test_a_diagram_that_needs_review_leaves_find_open(self):
         self.assertEqual(self.call('build')[0], 0)
+        self.assertEqual(self.call('check', '--reviews')[0], 1)
         code, found = self.call('find', 'retry bound', '--json')
         self.assertEqual(code, 0, found)
         self.assertTrue(found['determinable'])
+        self.assertEqual(found['owner']['route_id'], 'recovery')
+        self.assertEqual([item['status'] for item in found['diagram_reviews']['diagrams']], ['needs_review'])
 
     def text(self, *args):
         output = io.StringIO()
@@ -148,7 +151,7 @@ class DiagramReceiptTests(unittest.TestCase):
             code = wiki.main([*args, '--root', str(self.head)])
         return code, output.getvalue()
 
-    def test_status_reports_a_diagram_that_needs_review_and_stays_open(self):
+    def test_status_reports_opted_in_diagrams_only_and_stays_open_while_one_needs_review(self):
         self.assertEqual(self.call('build')[0], 0)
         code, status = self.call('status')
         self.assertEqual((code, status['find_gate']), (0, 'open'), status)
@@ -158,6 +161,13 @@ class DiagramReceiptTests(unittest.TestCase):
         self.assertEqual(self.call('build')[0], 0)
         code, status = self.call('status')
         self.assertEqual((code, status['diagram_reviews']['diagrams'][0]['status']), (0, 'reviewed'), status)
+        manifest = self.manifest()
+        del self.diagram(manifest, STATE)['review']
+        self.save(manifest)
+        self.assertEqual(self.call('build')[0], 0)
+        code, status = self.call('status')
+        self.assertEqual(code, 0, status)
+        self.assertNotIn('diagram_reviews', status)
 
     def test_find_shows_the_review_state_of_the_owning_routes_diagrams_only(self):
         self.assertEqual(self.call('build')[0], 0)
@@ -187,13 +197,6 @@ class DiagramReceiptTests(unittest.TestCase):
         self.assertEqual(self.record()[0], 0)
         self.assertEqual(self.call('build')[0], 0)
         self.assertNotIn('DIAGRAM REVIEW REQUIRED', self.text('context', 'retry bound')[1])
-
-    def test_a_route_without_opted_in_diagrams_reports_no_diagram_reviews_in_status(self):
-        manifest = self.manifest()
-        del self.diagram(manifest, STATE)['review']
-        self.save(manifest)
-        self.assertEqual(self.call('build')[0], 0)
-        self.assertNotIn('diagram_reviews', self.call('status')[1])
 
     def test_prose_around_the_diagram_can_change_without_staling_the_receipt(self):
         self.assertEqual(self.record()[0], 0)
