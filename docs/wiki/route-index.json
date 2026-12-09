@@ -19,7 +19,10 @@
         "wiki 检查",
         "规则待复核",
         "索引过时与规则待复核",
-        "section evidence review"
+        "section evidence review",
+        "PWS SDD roadmap",
+        "PWS 未来方向",
+        "规格驱动开发"
       ],
       "sources": [
         {
@@ -111,6 +114,7 @@
         "docs/wiki/architecture.md#wiki-helper",
         "docs/wiki/architecture.md#read-only-project-context",
         "docs/wiki/architecture.md#offline-capture-review",
+        "docs/wiki/sdd-roadmap.md#product-direction",
         "docs/wiki/invariants.md#wiki-helper-wikipy",
         "project-wiki/references/route-contract.md#field-semantics",
         "project-wiki/references/route-contract.md#opt-in-section-evidence-review"
@@ -872,7 +876,9 @@
         "capture impact text",
         "--view current",
         "current section",
-        "当前状态 读取"
+        "当前状态 读取",
+        "观察台计划",
+        "local observation interface plan"
       ],
       "sources": [
         {
@@ -1004,6 +1010,7 @@
       ],
       "docs": [
         "docs/wiki/architecture.md#task-views",
+        "docs/wiki/architecture.md#plan-for-the-optional-observation-interface",
         "docs/wiki/architecture.md#path-kinds",
         "project-wiki/references/collaboration-workflow.md#reading-when-the-worker-cannot-invoke-git",
         "docs/wiki/architecture.md#file-first-preparation-and-state-reading",
@@ -2456,7 +2463,10 @@
         "pws-sync --check",
         "offline package comparison",
         "claude_cache_markers_present",
-        "只读同步检查"
+        "只读同步检查",
+        "插件生态计划",
+        "插件错误发现",
+        "diagnosable plugin ecosystem"
       ],
       "sources": [
         {
@@ -2513,7 +2523,8 @@
         "docs/wiki/architecture.md#doctor",
         "docs/wiki/invariants.md#packaging-and-doctor-package_pluginpy-plugin_doctorpy",
         "docs/wiki/architecture.md#release-gate-and-offline-comparison",
-        "docs/wiki/release-channel-plan.md#distribution-contract"
+        "docs/wiki/release-channel-plan.md#distribution-contract",
+        "docs/wiki/architecture.md#plan-for-a-diagnosable-plugin-ecosystem"
       ],
       "interface": {
         "inputs": [
@@ -2959,6 +2970,7 @@
           "title": "Packet views and snapshot-only reading (show)",
           "docs": [
             "docs/wiki/architecture.md#task-views",
+            "docs/wiki/architecture.md#plan-for-the-optional-observation-interface",
             "docs/wiki/architecture.md#path-kinds",
             "project-wiki/references/collaboration-workflow.md#reading-when-the-worker-cannot-invoke-git",
             "docs/wiki/architecture.md#file-first-preparation-and-state-reading",

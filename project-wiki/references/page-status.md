@@ -61,6 +61,27 @@ for a feature on the page that owns the feature, as rows:
   keep the row as a dated one-line history entry, so the plan does not become a second
   description of the system.
 
+### Milestone dependency graph
+
+In a plan with several outcomes or owners, put a small milestone diagram beside
+the plan rows before implementation. Draw the outcomes that change a decision
+about starting work, handing it off, or accepting it. A Mermaid flowchart works
+when the questions are ordering and dependencies. Use dates when a real calendar
+commitment drives the decision.
+
+- Use the plan row IDs as node labels. Link each ID to its owning section, and put
+  the exit check and its evidence on that row.
+- Draw solid arrows from prerequisite to dependent when the dependent needs
+  that outcome or a stated gate. Label dotted arrows with the change that calls
+  for a downstream recheck. Work with independent prerequisites can proceed in
+  parallel.
+- Before starting work, read the selected row, its prerequisite evidence, and
+  the cited owner sections. When a milestone changes, follow outgoing links to
+  the affected rows. On acceptance, record the checked revision or receipt on
+  the owner page and update the graph if dependencies changed.
+- A short plan can stay as rows. Add the graph when it saves a reader from
+  reconstructing dependencies across the plan or several Wiki pages.
+
 ## Retirement ledger: old implementations awaiting removal
 
 Replaced code, flags, routes, columns, generated outputs and build products linger
