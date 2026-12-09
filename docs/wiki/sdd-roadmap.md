@@ -588,9 +588,9 @@ whereas the nine unchanged Wiki files belong to the consumer fixture.
 | Host qualification | Evidence and remaining acceptance |
 |---|---|
 | Ubuntu Claude CLI 2.1.332 | Authenticated native install, automatic cache update with opt-in, guided use of B in a fresh session, and explicit rollback with fresh use of A. Repeat against the approved real channel in its selected profile. |
-| Windows Claude CLI 2.1.280 | CLI is signed out. Earlier native disposable install, update and rollback results still apply. |
+| Windows Claude CLI 2.1.280 | No model session was available in the CLI. Earlier native disposable install, update and rollback results still apply. |
 | Windows Claude Desktop Code | Fresh authenticated sessions found the selected local directory catalog. Two guided sessions used the exact preview's Skill, including after a fixture source edit. One unprompted session used native reads without invoking PWS. See the [exact-candidate and drift trial](#windows-claude-desktop-exact-candidate-and-drift-trial). |
-| macOS Claude CLI 2.1.276 | CLI is signed out. Earlier native disposable lifecycle results still apply. A fresh authenticated run in the chosen host remains open. |
+| macOS Claude CLI 2.1.276 | No model session was available in the CLI. Earlier native disposable lifecycle results still apply. A fresh authenticated run in the chosen host remains open. |
 
 [Draft #27](https://github.com/sairaisaika/projectWikiSkill/pull/27) at
 `b822a4d` gives the active-cache case a fixed reason and a count while
@@ -633,8 +633,8 @@ the no-hooks `6864915` CI candidate. A fresh session invoked the Skill and
 its helper, read `docs/wiki/interfaces.md`, and correctly distinguished
 `None` for an unavailable client from `[]` for empty article data. The
 default Ubuntu plugin settings and fixture Wiki hashes matched before and
-after. This verifies the scoped review configuration. The Windows and
-macOS terminal clients are signed out. First-channel default acceptance
+after. This verifies the scoped review configuration. No model session was available in the Windows and
+macOS terminal clients. First-channel default acceptance
 remains open.
 
 The Windows Claude desktop app's fresh local Code session listed the
@@ -646,7 +646,7 @@ and `src/recovery.py`. It cited `next_action` and `retry_delay` and correctly
 reported `failed, exhausted` at attempt 2. The 22 fixture file hashes were
 unchanged. This was a guided check of the valid existing `0.2.39` package,
 whose doctor report found no included hooks.
-The separate terminal CLI still reported signed out. The local package
+The separate terminal CLI still had no model session available. The local package
 returned `different` against the pinned #28 preview despite sharing its
 version. Keep native stable and beta setup tied to the approved catalogs.
 
@@ -1093,8 +1093,7 @@ catalog at `0.2.39`. Comparing it against the exact #26 CI artifact returned
 `different` despite the same numeric version. Of the 25 candidate Skill
 files, 10 match the installed receipt, 13 differ and 2 are missing from the
 installed inventory. This identifies concrete preparation for M1-H.
-The installed profile was only read, and the terminal client reported
-signed out.
+The installed profile was only read.
 The inventory check against the independently logged #26 receipt inspected
 eight native caches or standalone copies across Windows, macOS and Ubuntu.
 Two had a different package receipt. Six were invalid targets for the
@@ -2311,7 +2310,7 @@ The Windows PWS worktree now has a native local-scope install of the
 receipt-pinned `0.2.40` candidate at `dacc9c8`. The package check returned
 `same`, the old user plugin is masked in this worktree, and the user
 settings and tracked repository files stayed unchanged. The local
-settings are excluded from Git. The Windows CLI is signed out.
+settings are excluded from Git. No model session was available in the Windows CLI.
 
 The dedicated Ubuntu Claude review profile also uses `0.2.40`. Its
 authenticated guided session loaded the pinned `pws-beta` catalog,
@@ -2342,7 +2341,7 @@ The session records showed zero shell or edit calls.
 On physical macOS, Claude Code `2.1.276` installed the same candidate in
 a disposable profile. Its installed package matched the receipt and the
 packaged CLI rejected source drift and recovered both owners. The normal
-macOS Claude CLI profile was signed out and its user-scope installation
+macOS Claude CLI profile had no model session available and its user-scope installation
 remains on `0.2.39`. Ubuntu retains separate authenticated guided-use and
 prior passive-update evidence. This variation qualifies distinct host
 capabilities and leaves native auto-refresh and actual default-profile
@@ -10030,8 +10029,8 @@ tests installed, updated and rolled back through a disposable Git
 marketplace. Each verified 36 catalog files and 31 installed ZIP
 members, traced the active install to its pinned receipt, and ran its
 packaged query to `public-api`. Both rejected readiness after the fixture
-source was edited and recovered after byte restoration. The CLI accounts
-were logged out, so these two runs establish operator use of the
+source was edited and recovered after byte restoration. No model session was available in the CLIs,
+so these two runs establish operator use of the
 installed package. The Ubuntu Claude Code run of the same ZIP includes
 an authenticated model turn.
 
@@ -10056,9 +10055,9 @@ bytes and receipts. This finding concerns the test catalog producer.
 | Scoped 0.2.41 | Native install, update and rollback | Authenticated model used its packaged query and governing Wiki |
 | --- | --- | --- |
 | Windows Codex | Passed | Passed |
-| Windows Claude Code CLI | Passed | Unverified, CLI signed out |
+| Windows Claude Code CLI | Passed | Unverified, no CLI model session |
 | macOS Codex | Passed | Passed with the test login shell's Python path corrected |
-| macOS Claude Code CLI | Passed | Unverified, CLI signed out |
+| macOS Claude Code CLI | Passed | Unverified, no CLI model session |
 | Ubuntu Claude Code CLI | Passed | Passed |
 | Ubuntu Codex | Unverified for this ZIP | Unverified for this ZIP |
 
