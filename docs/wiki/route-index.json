@@ -3210,10 +3210,10 @@
         "compatibility": "Adds a subcommand. Other commands change only in the next_step text of the missing-manifest answer.",
         "failure_modes": {
           "returned": [
-            "A path outside the project, an unreadable manifest, nothing bindable to write, or a manifest whose floor a draft does not meet become a JSON error, exit 1"
+            "A --docs, --exclude or --file argument that points outside the project, an unreadable or schema 1 manifest under --write, nothing bindable to write, a draft the helper rejects, or a manifest whose floor a draft does not meet become a JSON error, exit 1. A path cited inside a page that leaves the project is not an error: it is ignored or listed under outside_project"
           ],
           "thrown": [
-            "Exceptions outside the caught ValueError, OSError, SyntaxError, TypeError and KeyError propagate; none identified in review"
+            "run_adopt reports ValueError, OSError, SyntaxError, TypeError and KeyError as survey_failed, exit 1. Any other exception type would propagate; none identified in review"
           ],
           "unsupported": [
             "Deriving rules or review dates",
