@@ -2,7 +2,7 @@
 """Source-backed wiki navigation and measurable structural/routing acceptance.
 
 Python 3.10+, standard library only. Never executes recorded commands or project code.
-Only build writes generated indexes; explicit review records a rule receipt in routes.json.
+Only build writes generated indexes; explicit review records a rule or diagram receipt in routes.json.
 """
 from __future__ import annotations
 
@@ -1532,6 +1532,20 @@ def review_content(content, kind, selector):
         start = min([node.lineno, *[item.lineno for item in node.decorator_list]]) - 1
         end = node.end_lineno
         selected = '\n'.join(lines[start:end])
+    elif kind == 'diagram':
+        _, headings, blocks = markdown_scan(content)
+        first, last = -1, len(lines)
+        if selector:
+            bounds = diagram_section_bounds(headings, selector, last)
+            if bounds is None:
+                raise Invalid('Review diagram needs a unique ATX heading anchor')
+            first, last = bounds
+        inside = [(opening, closing) for opening, closing in blocks if first < opening < closing < last]
+        if not inside:
+            raise Invalid('Review diagram needs a closed nonempty Mermaid block in its declared section')
+        start = inside[0][0]
+        # Prose around the drawing is not part of what was checked against the sources.
+        selected = '\n\n'.join('\n'.join(lines[opening:closing + 1]) for opening, closing in inside)
     else:
         start = 0
         if kind == 'needle':
@@ -1551,10 +1565,36 @@ def review_targets(row, rule):
     if not text(section) or section not in row.get('docs', []) or not section.partition('#')[2]:
         raise Invalid('Review section must be an existing route docs reference with an anchor')
     path, _, anchor = section.partition('#')
-    targets = [{'key': 'section', 'kind': 'section', 'path': path, 'selector': anchor}]
-    ids = rule.get('source_ids')
+    targets = [{'key': 'section', 'kind': 'section', 'path': path, 'selector': anchor},
+               *review_source_targets(row, rule.get('source_ids'), 'rule')]
+    tests = rule.get('tests', [])
+    if not strings(tests) or len(set(tests)) != len(tests) or any('#' in p for p in tests):
+        raise Invalid('Review rule tests must be unique whole-file paths')
+    targets.extend({'key': 'test:' + p, 'kind': 'file', 'path': p, 'selector': ''} for p in tests)
+    return targets
+
+
+def diagram_review_targets(row, diagram):
+    """A diagram receipt binds its Mermaid blocks and each cited source; it has no statement or tests."""
+    config = diagram['review']
+    # An empty object is the opt-in before the first receipt; `baseline` is the only key review writes.
+    if not isinstance(config, dict) or any(key != 'baseline' for key in config):
+        raise Invalid('Diagram review supports an explicitly recorded baseline only')
+    if not text(diagram.get('path')):
+        raise Invalid('Diagram review needs the declared diagram path')
+    path, _, anchor = diagram['path'].partition('#')
+    return [{'key': 'diagram', 'kind': 'diagram', 'path': path, 'selector': anchor},
+            *review_source_targets(row, diagram.get('source_ids'), 'diagram')]
+
+
+def subject_targets(row, subject, diagram):
+    return diagram_review_targets(row, subject) if diagram else review_targets(row, subject)
+
+
+def review_source_targets(row, ids, owner):
+    targets = []
     if not strings(ids) or not ids or len(set(ids)) != len(ids):
-        raise Invalid('Review needs unique existing rule source_ids')
+        raise Invalid(f'Review needs unique existing {owner} source_ids')
     for source_id in ids:
         matches = [s for s in row.get('sources', []) if isinstance(s, dict) and s.get('id') == source_id]
         if len(matches) != 1:
@@ -1568,10 +1608,6 @@ def review_targets(row, rule):
         if kind == 'symbol' and not source['path'].endswith('.py'):
             raise Invalid('Review symbols use the existing Python AST contract; otherwise use a needle')
         targets.append({'key': 'source:' + source_id, 'kind': kind, 'path': source['path'], 'selector': source[kind]})
-    tests = rule.get('tests', [])
-    if not strings(tests) or len(set(tests)) != len(tests) or any('#' in p for p in tests):
-        raise Invalid('Review rule tests must be unique whole-file paths')
-    targets.extend({'key': 'test:' + p, 'kind': 'file', 'path': p, 'selector': ''} for p in tests)
     return targets
 
 
@@ -1594,9 +1630,9 @@ def review_problem(result, code, detail, next_action, **location):
     result['diagnostics'].append({'code': code, 'detail': detail, 'next': next_action, **location})
 
 
-def review_current(root, row, rule, result=None):
+def review_current(root, row, rule, result=None, diagram=False):
     targets = []
-    for target in review_targets(row, rule):
+    for target in subject_targets(row, rule, diagram):
         try:
             path = local(root, target['path'])
             declared = root / target['path']
@@ -1629,14 +1665,28 @@ def select_review_rule(manifest, route_id, rule_id):
     return row, rules[0]
 
 
-def committed_review_rule(root, revision, route_id, rule_id):
+def select_review_diagram(manifest, route_id, diagram_path):
+    if (not isinstance(manifest, dict) or type(manifest.get('schema_version')) is not int
+            or manifest['schema_version'] != 2 or not isinstance(manifest.get('routes'), list)):
+        raise Invalid('Diagram review is opt-in on existing schema 2 diagrams')
+    rows = [row for row in manifest['routes'] if isinstance(row, dict) and row.get('id') == route_id]
+    if len(rows) != 1 or not isinstance(rows[0].get('diagrams'), list):
+        raise Invalid('Review route must resolve uniquely')
+    row = rows[0]
+    diagrams = [item for item in row['diagrams'] if isinstance(item, dict) and item.get('path') == diagram_path]
+    if len(diagrams) != 1 or 'review' not in diagrams[0]:
+        raise Invalid('Review diagram must resolve uniquely by its declared path and explicitly opt in')
+    return row, diagrams[0]
+
+
+def committed_review_rule(root, revision, route_id, rule_id, *, diagram=False):
     if not isinstance(revision, str) or not re.fullmatch(r'[0-9a-f]{40}|[0-9a-f]{64}', revision):
         raise Invalid('Review revision must be a full Git commit ID')
     if review_git(root, 'rev-parse', '--verify', revision + '^{commit}').strip() != revision:
         raise ReviewHistoryUnavailable('Review commit is unavailable')
     prefix = review_git(root, 'rev-parse', '--show-prefix').rstrip('\n')
     manifest = json.loads(review_git(root, 'show', revision + ':' + prefix + 'docs/wiki/routes.json'))
-    return prefix, *select_review_rule(manifest, route_id, rule_id)
+    return prefix, *(select_review_diagram if diagram else select_review_rule)(manifest, route_id, rule_id)
 
 
 def review_git_path(prefix, path):
@@ -1646,16 +1696,17 @@ def review_git_path(prefix, path):
     return prefix + posix.as_posix()
 
 
-def reviewed_targets(root, row, rule):
+def reviewed_targets(root, row, rule, *, diagram=False):
     review = rule['review']
     baseline = review.get('baseline') if isinstance(review, dict) else None
     if not isinstance(baseline, dict):
         raise Invalid('Review receipt must be an object')
     revision = baseline.get('revision')
-    prefix, old_row, old_rule = committed_review_rule(root, revision, row['id'], rule['id'])
-    if baseline.get('statement_sha256') != review_digest(old_rule['statement']):
+    prefix, old_row, old_rule = committed_review_rule(root, revision, row['id'], rule['path' if diagram else 'id'],
+                                                      diagram=diagram)
+    if not diagram and baseline.get('statement_sha256') != review_digest(old_rule['statement']):
         raise Invalid('Review statement fingerprint does not match the rule in the reviewed commit')
-    expected = {target['key']: target for target in review_targets(old_row, old_rule)}
+    expected = {target['key']: target for target in subject_targets(old_row, old_rule, diagram)}
     prior = baseline.get('targets')
     if not isinstance(prior, list) or any(not isinstance(target, dict) for target in prior):
         raise Invalid('Review receipt has missing evidence')
@@ -1680,16 +1731,18 @@ def reviewed_targets(root, row, rule):
     return baseline, reviewed
 
 
-def rule_review(root, row, rule):
-    result = {'route_id': row['id'], 'rule_id': rule['id'], 'status': 'needs_review', 'reasons': [], 'diagnostics': []}
-    record = f'review {row["id"]} {rule["id"]} --revision FULL_COMMIT'
+def rule_review(root, row, rule, *, diagram=False):
+    subject = {'diagram': rule.get('path')} if diagram else {'rule_id': rule['id']}
+    result = {'route_id': row['id'], **subject, 'status': 'needs_review', 'reasons': [], 'diagnostics': []}
+    record = (f'review {row["id"]} --diagram "{rule.get("path")}" --revision FULL_COMMIT' if diagram
+              else f'review {row["id"]} {rule["id"]} --revision FULL_COMMIT')
     recheck = 'Rerun check --reviews.'
     try:
-        current = review_current(root, row, rule, result)
+        current = review_current(root, row, rule, result, diagram)
         result['current'] = [dict(t, locator=t['path'] + '#L' + str(t['line'])) for t in current]
     except REVIEW_ERRORS as error:
         review_problem(result, 'current_evidence_unavailable', 'Current evidence: ' + str(error),
-                       'Correct the selected rule bindings and rerun check --reviews.')
+                       f'Correct the selected {"diagram" if diagram else "rule"} bindings and rerun check --reviews.')
     config = rule['review']
     if isinstance(config, dict) and 'baseline' not in config:
         review_problem(result, 'review_not_recorded', 'No explicit review recorded',
@@ -1700,7 +1753,7 @@ def rule_review(root, row, rule):
         if isinstance(revision, str) and re.fullmatch(r'[0-9a-f]{40}|[0-9a-f]{64}', revision):
             result['recorded_revision'] = revision
         try:
-            baseline, reviewed = reviewed_targets(root, row, rule)
+            baseline, reviewed = reviewed_targets(root, row, rule, diagram=diagram)
             result['reviewed_revision'] = baseline['revision']
             result['reviewed'] = reviewed
         except ReviewHistoryUnavailable as error:
@@ -1722,20 +1775,21 @@ def rule_review(root, row, rule):
         fields = ['kind', 'selector', 'sha256'] + ([] if now['kind'] == 'symbol' else ['path'])
         if old is None or any(now[key] != old[key] for key in fields):
             result['reasons'].append(now['key'] + ' changed')
-    if baseline['statement_sha256'] != review_digest(rule['statement']):
+    if not diagram and baseline['statement_sha256'] != review_digest(rule['statement']):
         result['reasons'].append('rule statement changed')
     if result['reasons']:
         result['diagnostics'].append(
             {'code': 'bound_evidence_changed', 'detail': ', '.join(result['reasons']),
-             'next': f'Inspect the changed evidence and run the bound tests. '
-                     f'After review, run {record} and build. {recheck}'})
+             'next': ('Compare the drawing with the changed evidence. ' if diagram
+                      else 'Inspect the changed evidence and run the bound tests. ')
+                     + f'After review, run {record} and build. {recheck}'})
     result['status'] = 'needs_review' if result['reasons'] else 'reviewed'
     return result
 
 
 BASE_COMPARISON_NEXT = ('Compare each listed statement or diagram with the changed source and its tests. Then revise it in '
-                 'this change, or record a review receipt for the rule with wiki.py review. A diagram has no receipt: '
-                 'edit its section, for example the note that says what it was checked against.')
+                 'this change, or record a review receipt with wiki.py review for a rule or diagram that opted in. '
+                 'A diagram that did not opt in is acknowledged by an edit to its section.')
 
 
 def cited_digest(root, item):
@@ -1790,7 +1844,8 @@ def base_comparison(root, manifest, base_root):
     The caller supplies a checkout of the base revision. The head tree is already audited;
     the base tree is read source by source, so an unrelated defect there does not hide a
     change. Nothing is stored and the base tree is only read. A rule is acknowledged by a
-    revised statement or a current review receipt; a diagram by an edited section.
+    revised statement or a current review receipt; a diagram by an edited section or a
+    current review receipt.
     """
     result = {'status': 'compared', 'compared': {'rules': 0, 'diagrams': 0},
               'rules_to_review': [], 'diagrams_to_review': [], 'skipped_routes': []}
@@ -1860,7 +1915,8 @@ def base_comparison(root, manifest, base_root):
             result['compared']['diagrams'] += 1
             hits = changed(diagram.get('source_ids', []), old_diagrams[diagram['path']])
             section = cited_section_digest(base_root, diagram['path'])
-            if hits and section is not None and section == cited_section_digest(root, diagram['path']):
+            if (hits and section is not None and section == cited_section_digest(root, diagram['path'])
+                    and not ('review' in diagram and rule_review(root, row, diagram, diagram=True)['status'] == 'reviewed')):
                 result['diagrams_to_review'].append({'route_id': row['id'], 'diagram': diagram['path'], 'changed': hits})
     return result
 
@@ -1875,20 +1931,44 @@ def section_reviews(root, manifest, route_id=None):
             'scope': 'Explicit review receipts and bound content drift; not semantic correctness, executed tests or runtime proof'}
 
 
-def record_review(root, manifest, route_id, rule_id, revision, repository_url=None):
+def diagram_reviews(root, manifest, route_id=None):
+    """Receipts on opted-in diagrams. Shown by status, find and context and failed by check --reviews; they do not close find."""
+    records = [rule_review(root, row, diagram, diagram=True) for row in manifest['routes']
+               if route_id is None or row.get('id') == route_id
+               for diagram in (row.get('diagrams', []) if isinstance(row.get('diagrams', []), list) else [])
+               if isinstance(diagram, dict) and 'review' in diagram]
+    return {'ready': all(r['status'] == 'reviewed' for r in records), 'diagrams': records,
+            'scope': 'Mermaid blocks and cited sources as they were at the recorded commit; not whether the drawing is correct'}
+
+
+def record_review(root, manifest, route_id, rule_id, revision, repository_url=None, diagram=None):
     manifest_path = local(root, 'docs/wiki/routes.json')
     if manifest_path != root / 'docs/wiki/routes.json':
         raise Invalid('Review requires the declared manifest without aliases')
     original_manifest = manifest_path.read_bytes()
     if json.loads(original_manifest.decode('utf-8-sig')) != manifest:
         raise Invalid('Manifest changed during review; no receipt written')
-    row, rule = select_review_rule(manifest, route_id, rule_id)
-    current = review_current(root, row, rule)
-    # A dirty selected rule cannot be blessed under a commit that never contained it.
-    prefix, old_row, old_rule = committed_review_rule(root, revision, route_id, rule_id)
-    targets = review_targets(row, rule)
-    if old_rule['statement'] != rule['statement'] or review_targets(old_row, old_rule) != targets:
-        raise Invalid('Commit the reviewed rule and its selected bindings before recording its revision')
+    if (rule_id is None) == (diagram is None):
+        raise Invalid('Review records exactly one of a rule ID and --diagram')
+    drawn = diagram is not None
+    row, rule = select_review_diagram(manifest, route_id, diagram) if drawn else select_review_rule(manifest, route_id, rule_id)
+    current = review_current(root, row, rule, None, drawn)
+    if drawn and 'calls' in rule:
+        resolved = resolve_route(root, row, manifest['schema_version'])
+        edges = [edge for item in resolved['diagrams'] if item['path'] == diagram for edge in item.get('calls', [])]
+        if any(edge.get('status') != 'resolved' for edge in edges):
+            raise Invalid('Diagram has an unresolved call edge; redraw the arrow or update its calls entry, '
+                          'then commit before recording a review')
+    # A dirty selected rule or diagram cannot be blessed under a commit that never contained it.
+    try:
+        prefix, old_row, old_rule = committed_review_rule(root, revision, route_id, diagram if drawn else rule_id, diagram=drawn)
+    except ReviewHistoryUnavailable:
+        raise
+    except Invalid as error:
+        raise Invalid(f'{error} in the named commit. Commit the opt-in before recording its revision') from error
+    targets = subject_targets(row, rule, drawn)
+    if (not drawn and old_rule['statement'] != rule['statement']) or subject_targets(old_row, old_rule, drawn) != targets:
+        raise Invalid('Commit the reviewed rule or diagram and its selected bindings before recording its revision')
     recorded = []
     for target in current:
         git_path = review_git_path(prefix, target['path'])
@@ -1898,18 +1978,19 @@ def record_review(root, manifest, route_id, rule_id, revision, repository_url=No
             raise Invalid('Commit selected evidence before recording its reviewed revision')
         review_url(repository_url, revision, git_path, target['line'])
         recorded.append(dict(target, git_path=git_path))
-    rule['review']['baseline'] = {'revision': revision, 'statement_sha256': review_digest(rule['statement']),
+    rule['review']['baseline'] = {'revision': revision,
+                                 **({} if drawn else {'statement_sha256': review_digest(rule['statement'])}),
                                  'targets': recorded, 'repository_url': repository_url}
     with tempfile.TemporaryDirectory(prefix='.rule-review-', dir=manifest_path.parent) as staging:
         receipt = Path(staging) / manifest_path.name
         receipt.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n')
         receipt.chmod(stat.S_IMODE(manifest_path.stat().st_mode))
-        if review_current(root, row, rule) != current:
+        if review_current(root, row, rule, None, drawn) != current:
             raise Invalid('Selected evidence changed during review; no receipt written')
         if manifest_path.read_bytes() != original_manifest:
             raise Invalid('Manifest changed during review; no receipt written')
         receipt.replace(manifest_path)
-    return {'recorded': {'route_id': route_id, 'rule_id': rule_id, 'revision': revision},
+    return {'recorded': {'route_id': route_id, **({'diagram': diagram} if drawn else {'rule_id': rule_id}), 'revision': revision},
             'next': 'Review the receipt diff, then build to refresh generated locations; no authored prose or tests were edited'}
 
 
@@ -1986,7 +2067,9 @@ def find(root, manifest, question):
     cited = [rule for rule in row.get('rules', []) if rule.get('source_ids')]
     calls = [{'diagram': diagram['path'], 'call': f'{symbols[edge["from"]]} -> {symbols[edge["to"]]}', **edge}
              for diagram in row.get('diagrams', []) for edge in diagram.get('calls', [])]
-    return {'determinable': True, **review_fields, **({'diagram_calls': calls} if calls else {}), 'owner': {'route_id': row['id'], 'title': row['title'], 'kind': row.get('kind'),
+    drawn = diagram_reviews(root, manifest, row['id'])
+    return {'determinable': True, **review_fields, **({'diagram_calls': calls} if calls else {}),
+            **({'diagram_reviews': drawn} if drawn['diagrams'] else {}), 'owner': {'route_id': row['id'], 'title': row['title'], 'kind': row.get('kind'),
                                             'implementation': evidence.get('implementation'), 'reviewed_at': row.get('reviewed_at')},
             'sections': row.get('docs', []),
             'evidence': {'locations': [{'path': item['path'], 'line': item['line'], 'role': item['role'], 'sha256': item['sha256'],
@@ -2038,6 +2121,10 @@ def find_text(result):
               for edge in result.get('diagram_calls', [])]
     lines.append(f'  match: {match["score"]} vs runner-up {match["runner_up"] or "none"} {match["runner_up_score"] or ""} of {match["candidate_count"]} candidates')
     lines.extend(review_text(result.get('section_reviews', {})))
+    for item in result.get('diagram_reviews', {}).get('diagrams', []):
+        lines.append(f'  diagram review: {item["diagram"]} {item["status"]}')
+        lines.extend('    reason: ' + reason for reason in item['reasons'])
+        lines.extend('    next: ' + action for action in dict.fromkeys(issue['next'] for issue in item['diagnostics']))
     reviews = result.get('rule_reviews', {})
     unrecorded = reviews.get('declared', 0) - reviews.get('opted_in', 0)
     if unrecorded:
@@ -2275,14 +2362,16 @@ def main(argv=None):
             sub.add_argument('--ledger', type=Path, default=None,
                              help='Opt-in: explicit local JSONL of vetted synthetic/public witnessed trials; any defect rejects the whole file')
         if command == 'check':
-            sub.add_argument('--reviews', action='store_true', help='Fail if any opted-in rule lacks a current explicit review')
+            sub.add_argument('--reviews', action='store_true',
+                             help='Fail if any opted-in rule or diagram lacks a current explicit review')
             sub.add_argument('--base-root', type=Path,
                              help='Checkout of the base revision: fail on a rule or diagram left unchanged while a source it cites changed')
             sub.add_argument('--authored-page', action='append', default=[], metavar='PATH',
                              help='Report literal Markdown link issues on this page without changing readiness (repeatable)')
         if command == 'review':
             sub.add_argument('route_id')
-            sub.add_argument('rule_id')
+            sub.add_argument('rule_id', nargs='?')
+            sub.add_argument('--diagram', help='Record the receipt for this declared diagram path instead of a rule')
             sub.add_argument('--revision', required=True)
             sub.add_argument('--repository-url', help='Explicit HTTPS repository URL for GitHub-compatible immutable blob links; never inferred from remotes')
         if command == 'task':
@@ -2358,7 +2447,7 @@ def main(argv=None):
             return 0
         manifest = load(root)
         if args.command == 'review':
-            emit(record_review(root, manifest, args.route_id, args.rule_id, args.revision, args.repository_url))
+            emit(record_review(root, manifest, args.route_id, args.rule_id, args.revision, args.repository_url, args.diagram))
             return 0
         if args.command == 'context':
             return print_context(root, manifest, args)
@@ -2370,12 +2459,14 @@ def main(argv=None):
             navigation = find_gate(root, manifest)
             gate = navigation
             reviews = section_reviews(root, manifest)
+            drawn = diagram_reviews(root, manifest)
             if gate is None and not reviews['ready']:
                 gate = {'reason': 'needs_review', 'detail': 'At least one opted-in rule needs explicit evidence review'}
             emit({'wiki': 'present', 'schema_version': manifest['schema_version'], 'project': manifest['project'],
                   'route_count': len(manifest['routes']), 'find_gate': 'open' if gate is None else 'closed',
                   **({'closed_reason': gate['reason'], 'detail': gate['detail']} if gate else {}),
                   **({'section_reviews': reviews, 'navigation_gate': navigation_view(navigation)} if reviews['rules'] else {}),
+                  **({'diagram_reviews': drawn} if drawn['diagrams'] else {}),
                   'measurement': NOT_MEASURED + '; opt in with eval --ledger <vetted.jsonl>',
                   'scope': 'structure and drift, not semantic truth or runtime acceptance'})
             return 0 if gate is None else 1
@@ -2421,6 +2512,7 @@ def main(argv=None):
                 report.update(section_reviews=reviews, navigation_gate=navigation_view(invalid_wiki_gate(report)))
             emit({**report, **authored})
             return 1
+        drawn = diagram_reviews(root, manifest) if args.command == 'check' and args.reviews else None
         current = snapshot(root, manifest)
         if args.command == 'build':
             carried = carried_over_rules(index_staleness(root, current)[1], current)
@@ -2440,13 +2532,14 @@ def main(argv=None):
         compared = base_comparison(root, manifest, args.base_root.resolve()) if args.base_root else None
         if compared and (compared['rules_to_review'] or compared['diagrams_to_review']):
             compared['next'] = BASE_COMPARISON_NEXT
-        ready = (not stale and (reviews is None or reviews['ready']) and not (calls and calls['unresolved'])
-                 and not (compared and 'next' in compared))
+        ready = (not stale and (reviews is None or reviews['ready']) and (drawn is None or drawn['ready'])
+                 and not (calls and calls['unresolved']) and not (compared and 'next' in compared))
         emit({'valid': True, 'snapshot_stale': stale, 'ready': ready,
               **({'base_comparison': compared} if compared is not None else {}),
               **authored,
               **({'diagram_calls': calls} if calls else {}),
               **({'section_reviews': reviews} if reviews is not None else {}),
+              **({'diagram_reviews': drawn} if drawn and drawn['diagrams'] else {}),
               **({'navigation_gate': navigation_view(STALE_INDEX_GATE if stale else None)}
                  if reviews and reviews['rules'] else {}),
               'route_count': len(current['routes']), 'structural_minimum': report['structural_minimum'],
@@ -2601,6 +2694,14 @@ def context_lines(root, manifest, question, files):
         for route_id, rule_ids in pending.items():
             lines.extend(f'RULE REVIEW REQUIRED: {route_id} / {rule_id}' for rule_id in rule_ids)
         lines.append('NEXT READ: run wiki.py check --reviews for the bound evidence and recovery steps.')
+    # A drawing that needs review is named for the reader; it does not make the context partial.
+    drawn = [(row['id'], item['diagram']) for row in chosen
+             if any(isinstance(diagram, dict) and 'review' in diagram for diagram in row.get('diagrams', []))
+             for item in diagram_reviews(root, manifest, row['id'])['diagrams'] if item['status'] == 'needs_review']
+    if drawn:
+        lines.extend(f'DIAGRAM REVIEW REQUIRED: {route_id} / {path}' for route_id, path in drawn)
+        if not pending:
+            lines.append('NEXT READ: run wiki.py check --reviews for the bound evidence and recovery steps.')
 
     for row in chosen:
         lines.extend('NEXT READ: ' + section + f' [{row["id"]}]' for section in row.get('docs', []))

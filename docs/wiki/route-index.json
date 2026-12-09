@@ -89,6 +89,13 @@
           "reason": "Explicit committed evidence review receipt; never an automatic rebuild acknowledgement"
         },
         {
+          "id": "diagram-reviews",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "diagram_reviews",
+          "reason": "Receipts on opted-in diagrams, reported by check --reviews and never a navigation gate"
+        },
+        {
           "id": "context",
           "role": "implementation",
           "path": "project-wiki/scripts/wiki.py",
@@ -208,6 +215,17 @@
           "tests": [
             "tests/test_section_review.py"
           ]
+        },
+        {
+          "id": "diagram-receipt-leaves-find-open",
+          "statement": "A diagram review receipt binds the Mermaid blocks of its section and its cited sources; one that needs review fails check --reviews and never closes find.",
+          "source_ids": [
+            "diagram-reviews",
+            "record-review"
+          ],
+          "tests": [
+            "tests/test_diagram_receipt.py"
+          ]
         }
       ],
       "impact": [
@@ -222,7 +240,8 @@
         "tests/test_context_reading.py",
         "tests/test_diagram_lifecycle.py",
         "tests/test_section_review.py",
-        "tests/test_context_report.py"
+        "tests/test_context_report.py",
+        "tests/test_diagram_receipt.py"
       ],
       "checks": [
         {
@@ -267,8 +286,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "argparse subcommands query|task|list|audit|build|check|evaluate|find|status|eval|context and exit codes; opt-in review receipts",
           "symbol": "main",
-          "line": 2250,
-          "sha256": "7602637643116ca0e8f8b2fc90ef459bf94a1236a421ea5f75b4feda40f12b31"
+          "line": 2337,
+          "sha256": "da9d16a4caa52b849285b1e95d770ae066c198e6479520d266e0fb17bd9857be"
         },
         {
           "id": "route",
@@ -277,7 +296,7 @@
           "reason": "Validates one schema 1/2 route record, its sources, docs, rules and evidence",
           "symbol": "resolve_route",
           "line": 763,
-          "sha256": "7602637643116ca0e8f8b2fc90ef459bf94a1236a421ea5f75b4feda40f12b31"
+          "sha256": "da9d16a4caa52b849285b1e95d770ae066c198e6479520d266e0fb17bd9857be"
         },
         {
           "id": "locate",
@@ -286,7 +305,7 @@
           "reason": "Exactly one Python symbol or needle match per source; no first-match fallback",
           "symbol": "resolve_source",
           "line": 263,
-          "sha256": "7602637643116ca0e8f8b2fc90ef459bf94a1236a421ea5f75b4feda40f12b31"
+          "sha256": "da9d16a4caa52b849285b1e95d770ae066c198e6479520d266e0fb17bd9857be"
         },
         {
           "id": "audit",
@@ -295,7 +314,7 @@
           "reason": "Per-route structural score against min_structural_score; readiness",
           "symbol": "audit",
           "line": 903,
-          "sha256": "7602637643116ca0e8f8b2fc90ef459bf94a1236a421ea5f75b4feda40f12b31"
+          "sha256": "da9d16a4caa52b849285b1e95d770ae066c198e6479520d266e0fb17bd9857be"
         },
         {
           "id": "rank",
@@ -304,7 +323,7 @@
           "reason": "Alias/title/id matching that orders query hits",
           "symbol": "rank",
           "line": 1198,
-          "sha256": "7602637643116ca0e8f8b2fc90ef459bf94a1236a421ea5f75b4feda40f12b31"
+          "sha256": "da9d16a4caa52b849285b1e95d770ae066c198e6479520d266e0fb17bd9857be"
         },
         {
           "id": "ci",
@@ -322,7 +341,7 @@
           "symbol": "diagram_review",
           "reason": "Bounded changed-file candidates through existing diagram source IDs",
           "line": 1024,
-          "sha256": "7602637643116ca0e8f8b2fc90ef459bf94a1236a421ea5f75b4feda40f12b31"
+          "sha256": "da9d16a4caa52b849285b1e95d770ae066c198e6479520d266e0fb17bd9857be"
         },
         {
           "id": "section-review",
@@ -330,8 +349,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "section_reviews",
           "reason": "Existing rule evidence drift and retained explicit Git review baseline",
-          "line": 1868,
-          "sha256": "7602637643116ca0e8f8b2fc90ef459bf94a1236a421ea5f75b4feda40f12b31"
+          "line": 1924,
+          "sha256": "da9d16a4caa52b849285b1e95d770ae066c198e6479520d266e0fb17bd9857be"
         },
         {
           "id": "record-review",
@@ -339,8 +358,17 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "record_review",
           "reason": "Explicit committed evidence review receipt; never an automatic rebuild acknowledgement",
-          "line": 1878,
-          "sha256": "7602637643116ca0e8f8b2fc90ef459bf94a1236a421ea5f75b4feda40f12b31"
+          "line": 1944,
+          "sha256": "da9d16a4caa52b849285b1e95d770ae066c198e6479520d266e0fb17bd9857be"
+        },
+        {
+          "id": "diagram-reviews",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "diagram_reviews",
+          "reason": "Receipts on opted-in diagrams, reported by check --reviews and never a navigation gate",
+          "line": 1934,
+          "sha256": "da9d16a4caa52b849285b1e95d770ae066c198e6479520d266e0fb17bd9857be"
         },
         {
           "id": "context",
@@ -348,8 +376,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "context_lines",
           "reason": "Fresh project context with file co-owners, task tie refusal, rule sources and next pages",
-          "line": 2557,
-          "sha256": "7602637643116ca0e8f8b2fc90ef459bf94a1236a421ea5f75b4feda40f12b31"
+          "line": 2650,
+          "sha256": "da9d16a4caa52b849285b1e95d770ae066c198e6479520d266e0fb17bd9857be"
         },
         {
           "id": "observer",
