@@ -16,6 +16,7 @@ spec.loader.exec_module(wiki)
 
 STATE = 'docs/wiki/engineering-contracts.md#recovery-state'
 SEQUENCE = 'docs/wiki/engineering-contracts.md#recovery-sequence'
+FLOW = 'docs/wiki/project-views.md#flow'
 PAGE = 'docs/wiki/engineering-contracts.md'
 MOVED = [('def next_action(', 'def _exhausted(attempt):\n    return retry_delay(attempt) is None\n\n\ndef next_action('),
          ("event == 'retry' and retry_delay(attempt) is None", "event == 'retry' and _exhausted(attempt)")]
@@ -144,6 +145,31 @@ class DiagramReceiptTests(unittest.TestCase):
         self.assertTrue(found['determinable'])
         self.assertEqual(found['owner']['route_id'], 'recovery')
         self.assertEqual([item['status'] for item in found['diagram_reviews']['diagrams']], ['needs_review'])
+        code, shown = self.text('find', 'retry bound')
+        self.assertEqual(code, 0, shown)
+        self.assertTrue(shown.startswith('OWNER recovery:'), shown)
+        self.assertNotIn('NOT DETERMINABLE', shown)
+
+    def test_check_reviews_covers_opted_in_diagrams_of_every_route_and_find_only_its_own(self):
+        manifest = self.manifest()
+        row = next(row for row in manifest['routes'] if row['id'] == 'public-api')
+        next(item for item in row['diagrams'] if item['path'] == FLOW)['review'] = {}
+        self.save(manifest)
+        revision = self.commit()
+        code, report = self.reviews()
+        self.assertEqual(code, 1, report)
+        self.assertEqual(sorted((item['route_id'], item['diagram'], item['status']) for item in report['diagram_reviews']['diagrams']),
+                         [('public-api', FLOW, 'needs_review'), ('recovery', STATE, 'needs_review')])
+        self.assertEqual(self.record(revision=revision)[0], 0)
+        code, report = self.reviews()
+        self.assertEqual(code, 1, report)
+        self.assertEqual({item['diagram']: item['status'] for item in report['diagram_reviews']['diagrams']},
+                         {FLOW: 'needs_review', STATE: 'reviewed'})
+        self.assertEqual(self.call('review', 'public-api', '--diagram', FLOW, '--revision', revision)[0], 0)
+        code, report = self.reviews()
+        self.assertEqual(code, 0, report)
+        found = self.call('find', 'retry bound', '--json')[1]
+        self.assertEqual([item['diagram'] for item in found['diagram_reviews']['diagrams']], [STATE])
 
     def text(self, *args):
         output = io.StringIO()
