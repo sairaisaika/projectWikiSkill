@@ -263,7 +263,68 @@
             "tests/test_skill_package.py"
           ],
           "review": {
-            "section": "docs/wiki/architecture.md#wiki-helper"
+            "section": "docs/wiki/architecture.md#wiki-helper",
+            "baseline": {
+              "revision": "3264d959af8274716773ad2af7a2440dc8bfd6df",
+              "statement_sha256": "e34857e6ff762af697ae41d92d429d0215bacfe405a09d9c62ce0186c9ffce68",
+              "targets": [
+                {
+                  "key": "section",
+                  "kind": "section",
+                  "path": "docs/wiki/architecture.md",
+                  "selector": "wiki-helper",
+                  "sha256": "35edd6d30d25385d3fd784fe8e4ed75659a67bd44ebc89feb3bba417a8b74cc8",
+                  "line": 13,
+                  "git_path": "docs/wiki/architecture.md"
+                },
+                {
+                  "key": "source:check-command",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/wiki.py",
+                  "selector": "run_check",
+                  "sha256": "7e428f814a7e8282cfb783acb7499ef324726d2e5a1670244ba5a6296e3ce7d7",
+                  "line": 2411,
+                  "git_path": "project-wiki/scripts/wiki.py"
+                },
+                {
+                  "key": "source:build-command",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/wiki.py",
+                  "selector": "run_build",
+                  "sha256": "7d186edcff2e139c4b32352d5a9276e70db69ded296032ab308413c502f0544f",
+                  "line": 2399,
+                  "git_path": "project-wiki/scripts/wiki.py"
+                },
+                {
+                  "key": "source:ci",
+                  "kind": "needle",
+                  "path": ".github/workflows/check.yml",
+                  "selector": "wiki.py check --root evals/fixture-project",
+                  "sha256": "ab1baf3f78c2157cb449b40e211587ca6fc14f4612f727ffd59b78b4105b69c5",
+                  "line": 24,
+                  "git_path": ".github/workflows/check.yml"
+                },
+                {
+                  "key": "test:tests/test_wiki.py",
+                  "kind": "file",
+                  "path": "tests/test_wiki.py",
+                  "selector": "",
+                  "sha256": "682bf33bd99cba7f09045c88adb3bc113b0ee46f42f02140d48ad134bc920b42",
+                  "line": 1,
+                  "git_path": "tests/test_wiki.py"
+                },
+                {
+                  "key": "test:tests/test_skill_package.py",
+                  "kind": "file",
+                  "path": "tests/test_skill_package.py",
+                  "selector": "",
+                  "sha256": "3bd343f57a7a4106725807a053ef73fda7b3fc00fac93c57966688dbb78cdb72",
+                  "line": 1,
+                  "git_path": "tests/test_skill_package.py"
+                }
+              ],
+              "repository_url": "https://github.com/sairaisaika/projectWikiSkill"
+            }
           }
         },
         {
@@ -1791,7 +1852,59 @@
             "tests/test_release_sync.py"
           ],
           "review": {
-            "section": "docs/wiki/architecture.md#release-gate-and-offline-comparison"
+            "section": "docs/wiki/architecture.md#release-gate-and-offline-comparison",
+            "baseline": {
+              "revision": "3264d959af8274716773ad2af7a2440dc8bfd6df",
+              "statement_sha256": "03709e614292ee9265644805d86be9c6649e8cd268eea749ac829881d9166345",
+              "targets": [
+                {
+                  "key": "section",
+                  "kind": "section",
+                  "path": "docs/wiki/architecture.md",
+                  "selector": "release-gate-and-offline-comparison",
+                  "sha256": "1022d8cf71a394a236beff139ef15906f0875fc9995a70c001a52ae676b25e8b",
+                  "line": 518,
+                  "git_path": "docs/wiki/architecture.md"
+                },
+                {
+                  "key": "source:release-ci",
+                  "kind": "symbol",
+                  "path": "scripts/release_plugin.py",
+                  "selector": "guard",
+                  "sha256": "cad4d2e4f48ec23ce971d2cc63aa701c4083423a5ed48b907ca9b6c44088584a",
+                  "line": 222,
+                  "git_path": "scripts/release_plugin.py"
+                },
+                {
+                  "key": "source:release-ci-pin",
+                  "kind": "needle",
+                  "path": ".github/workflows/check.yml",
+                  "selector": "PWS_CI_RECEIPT_SHA256:",
+                  "sha256": "ab1baf3f78c2157cb449b40e211587ca6fc14f4612f727ffd59b78b4105b69c5",
+                  "line": 131,
+                  "git_path": ".github/workflows/check.yml"
+                },
+                {
+                  "key": "source:release",
+                  "kind": "symbol",
+                  "path": "scripts/release_plugin.py",
+                  "selector": "run_github",
+                  "sha256": "00444e7969a356d4e719d85beaddbb14004cfe81f79192d36127d1934f0bb05a",
+                  "line": 316,
+                  "git_path": "scripts/release_plugin.py"
+                },
+                {
+                  "key": "test:tests/test_release_sync.py",
+                  "kind": "file",
+                  "path": "tests/test_release_sync.py",
+                  "selector": "",
+                  "sha256": "ed0e0753e2dc96b54cb09cd1c8279947b949b4d5f1cad1e09caf9fd0bf1d268e",
+                  "line": 1,
+                  "git_path": "tests/test_release_sync.py"
+                }
+              ],
+              "repository_url": "https://github.com/sairaisaika/projectWikiSkill"
+            }
           }
         }
       ],
