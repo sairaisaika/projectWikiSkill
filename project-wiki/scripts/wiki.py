@@ -2,7 +2,8 @@
 """Source-backed wiki navigation and measurable structural/routing acceptance.
 
 Python 3.10+, standard library only. Never executes recorded commands or project code.
-Only build writes generated indexes; explicit review records a rule or diagram receipt in routes.json.
+Only build writes generated indexes; explicit review records a rule or diagram receipt in routes.json;
+explicit adopt --write creates routes.json or adds routes for pages and files that had none.
 """
 from __future__ import annotations
 
@@ -21,6 +22,7 @@ import runpy
 import sys
 import subprocess
 import tempfile
+from types import SimpleNamespace
 from urllib.parse import quote, unquote, urlsplit
 
 
@@ -2507,6 +2509,17 @@ def build_parser():
     selector.add_argument('--needle', help='Literal text that occurs on exactly one line')
     locate.add_argument('--revision', help='Full local Git commit for verified permalinks')
     locate.add_argument('--repository-url', help='Explicit HTTPS repository URL for verified permalinks')
+    adopt = commands.add_parser('adopt', help='Survey an existing wiki and list what the manifest form still lacks')
+    adopt.add_argument('--root', type=Path, default=Path.cwd())
+    adopt.add_argument('--docs', action='append', default=[], metavar='DIR',
+                       help='Documentation directory to read instead of the default search; repeatable')
+    adopt.add_argument('--exclude', action='append', default=[], metavar='PATH',
+                       help='Page or directory to leave out, for example a generated index; repeatable')
+    adopt.add_argument('--file', action='append', default=[], metavar='PATH',
+                       help='Limit the survey to pages that cite this file; repeatable')
+    adopt.add_argument('--detail', action='store_true', help='List every citation and the full draft routes')
+    adopt.add_argument('--write', action='store_true',
+                       help='Create docs/wiki/routes.json from the draft, or add routes for pages that have none')
     return parser
 
 
@@ -2550,10 +2563,23 @@ def run_check(root, manifest, args, report, current, reviews, drawn, authored):
     return 0 if ready else 1
 
 
+def run_adopt(root, args):
+    """adopt: survey an existing wiki; only --write touches the manifest, and never an existing route."""
+    adoption = runpy.run_path(str(Path(__file__).with_name('adoption.py')))
+    try:
+        code, result = adoption['run'](SimpleNamespace(**globals()), root, args)
+    except (ValueError, OSError, SyntaxError, TypeError, KeyError) as error:
+        code, result = 1, {'valid': False, 'error_code': 'survey_failed', 'error': str(error)}
+    emit(result)
+    return code
+
+
 def main(argv=None):
     require_supported_python()
     args = build_parser().parse_args(argv)
     root = args.root.resolve()
+    if args.command == 'adopt':
+        return run_adopt(root, args)
     try:
         if args.command == 'locate':
             if (args.revision is None) != (args.repository_url is None):
@@ -2680,9 +2706,10 @@ def main(argv=None):
         result = {
             'valid': False, 'error_code': 'helper_manifest_missing', 'error': str(error),
             'native_markers': [name for name in marker_paths if project_file_exists(root, name)],
-            'next_step': ('Read the project entry/native-wiki-adoption guide. For native JSON routes use workflow.py '
-                          'prepare with explicit --files, reviewed --native-argv prefix and --runtime-input plus '
-                          'execution opt-in. Do not create a second manifest merely to satisfy this helper.'),
+            'next_step': ('Run wiki.py adopt to see which existing pages already cite code and what the manifest form '
+                          'still lacks; add --file PATH to scope it to this task. A project that runs its own wiki '
+                          'router keeps it: use workflow.py prepare with explicit --files, a reviewed --native-argv '
+                          'prefix and --runtime-input plus execution opt-in, and see the native-wiki-adoption guide.'),
             'reference': 'references/native-wiki-adoption.md', 'native_execution': 'not performed',
         }
         if args.command in ('find', 'status', 'context'):

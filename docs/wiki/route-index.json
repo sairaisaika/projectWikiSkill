@@ -384,8 +384,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "argparse subcommands query|task|list|audit|build|check|evaluate|find|status|eval|context and exit codes; opt-in review receipts; dispatch only, the parser is build_parser and build/check live in run_build/run_check",
           "symbol": "main",
-          "line": 2553,
-          "sha256": "7e00124ccc98fa7a5ad30bed04032dbd64fea30afb63a84fe9b81b50b4def3fb"
+          "line": 2577,
+          "sha256": "609e22aef8b21f90fa1799779d6ec1b6e6026c169c298416105288d180b95fbf"
         },
         {
           "id": "build-command",
@@ -393,8 +393,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "run_build",
           "reason": "The only step that writes the generated route index",
-          "line": 2513,
-          "sha256": "7e00124ccc98fa7a5ad30bed04032dbd64fea30afb63a84fe9b81b50b4def3fb"
+          "line": 2526,
+          "sha256": "609e22aef8b21f90fa1799779d6ec1b6e6026c169c298416105288d180b95fbf"
         },
         {
           "id": "check-command",
@@ -402,8 +402,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "run_check",
           "reason": "Compares the stored index with current sources and reports; contains no write",
-          "line": 2525,
-          "sha256": "7e00124ccc98fa7a5ad30bed04032dbd64fea30afb63a84fe9b81b50b4def3fb"
+          "line": 2538,
+          "sha256": "609e22aef8b21f90fa1799779d6ec1b6e6026c169c298416105288d180b95fbf"
         },
         {
           "id": "route",
@@ -411,8 +411,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "Validates one schema 1/2 route record, its sources, docs, rules and evidence",
           "symbol": "resolve_route",
-          "line": 763,
-          "sha256": "7e00124ccc98fa7a5ad30bed04032dbd64fea30afb63a84fe9b81b50b4def3fb"
+          "line": 765,
+          "sha256": "609e22aef8b21f90fa1799779d6ec1b6e6026c169c298416105288d180b95fbf"
         },
         {
           "id": "locate",
@@ -420,8 +420,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "Exactly one Python symbol or needle match per source; no first-match fallback",
           "symbol": "resolve_source",
-          "line": 263,
-          "sha256": "7e00124ccc98fa7a5ad30bed04032dbd64fea30afb63a84fe9b81b50b4def3fb"
+          "line": 265,
+          "sha256": "609e22aef8b21f90fa1799779d6ec1b6e6026c169c298416105288d180b95fbf"
         },
         {
           "id": "audit",
@@ -429,8 +429,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "Per-route structural score against min_structural_score; readiness",
           "symbol": "audit",
-          "line": 903,
-          "sha256": "7e00124ccc98fa7a5ad30bed04032dbd64fea30afb63a84fe9b81b50b4def3fb"
+          "line": 905,
+          "sha256": "609e22aef8b21f90fa1799779d6ec1b6e6026c169c298416105288d180b95fbf"
         },
         {
           "id": "rank",
@@ -438,8 +438,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "Alias/title/id matching that orders query hits",
           "symbol": "rank",
-          "line": 1198,
-          "sha256": "7e00124ccc98fa7a5ad30bed04032dbd64fea30afb63a84fe9b81b50b4def3fb"
+          "line": 1200,
+          "sha256": "609e22aef8b21f90fa1799779d6ec1b6e6026c169c298416105288d180b95fbf"
         },
         {
           "id": "ci",
@@ -456,8 +456,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "diagram_review",
           "reason": "Bounded changed-file candidates through existing diagram source IDs",
-          "line": 1024,
-          "sha256": "7e00124ccc98fa7a5ad30bed04032dbd64fea30afb63a84fe9b81b50b4def3fb"
+          "line": 1026,
+          "sha256": "609e22aef8b21f90fa1799779d6ec1b6e6026c169c298416105288d180b95fbf"
         },
         {
           "id": "section-review",
@@ -465,8 +465,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "section_reviews",
           "reason": "Existing rule evidence drift and retained explicit Git review baseline",
-          "line": 2034,
-          "sha256": "7e00124ccc98fa7a5ad30bed04032dbd64fea30afb63a84fe9b81b50b4def3fb"
+          "line": 2036,
+          "sha256": "609e22aef8b21f90fa1799779d6ec1b6e6026c169c298416105288d180b95fbf"
         },
         {
           "id": "record-review",
@@ -474,8 +474,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "record_review",
           "reason": "Explicit committed evidence review receipt; never an automatic rebuild acknowledgement",
-          "line": 2054,
-          "sha256": "7e00124ccc98fa7a5ad30bed04032dbd64fea30afb63a84fe9b81b50b4def3fb"
+          "line": 2056,
+          "sha256": "609e22aef8b21f90fa1799779d6ec1b6e6026c169c298416105288d180b95fbf"
         },
         {
           "id": "diagram-reviews",
@@ -483,8 +483,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "diagram_reviews",
           "reason": "Receipts on opted-in diagrams, reported by check --reviews and never a navigation gate",
-          "line": 2044,
-          "sha256": "7e00124ccc98fa7a5ad30bed04032dbd64fea30afb63a84fe9b81b50b4def3fb"
+          "line": 2046,
+          "sha256": "609e22aef8b21f90fa1799779d6ec1b6e6026c169c298416105288d180b95fbf"
         },
         {
           "id": "context",
@@ -492,8 +492,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "context_lines",
           "reason": "Fresh project context with file co-owners, task tie refusal, rule sources and next pages",
-          "line": 2784,
-          "sha256": "7e00124ccc98fa7a5ad30bed04032dbd64fea30afb63a84fe9b81b50b4def3fb"
+          "line": 2811,
+          "sha256": "609e22aef8b21f90fa1799779d6ec1b6e6026c169c298416105288d180b95fbf"
         },
         {
           "id": "file-history",
@@ -501,8 +501,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "file_history",
           "reason": "Recent changes to requested files, asked of Git at query time with fixed read-only queries",
-          "line": 1541,
-          "sha256": "7e00124ccc98fa7a5ad30bed04032dbd64fea30afb63a84fe9b81b50b4def3fb"
+          "line": 1543,
+          "sha256": "609e22aef8b21f90fa1799779d6ec1b6e6026c169c298416105288d180b95fbf"
         },
         {
           "id": "observer",
@@ -3105,6 +3105,295 @@
         "New host state without a fresh host receipt."
       ],
       "locations": []
+    },
+    {
+      "id": "existing-wiki-adoption",
+      "title": "Survey an existing wiki and derive routes from it (wiki.py adopt)",
+      "aliases": [
+        "adopt",
+        "adopt an existing wiki",
+        "existing wiki",
+        "convert existing documentation",
+        "normalize an existing wiki",
+        "gap checklist",
+        "checklist of what is missing",
+        "skeleton route",
+        "derived route",
+        "bootstrap a wiki from code",
+        "已有wiki规范化",
+        "接入已有wiki",
+        "规范化",
+        "缺项清单",
+        "从代码起骨架"
+      ],
+      "sources": [
+        {
+          "id": "cli",
+          "role": "declaration",
+          "path": "project-wiki/scripts/wiki.py",
+          "reason": "adopt subcommand and its flags",
+          "needle": "commands.add_parser('adopt'"
+        },
+        {
+          "id": "run",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "reason": "Loads adoption.py, passes the helper functions in and prints the result",
+          "symbol": "run_adopt"
+        },
+        {
+          "id": "survey",
+          "role": "implementation",
+          "path": "project-wiki/scripts/adoption.py",
+          "reason": "Builds the checklist and the draft routes; contains no write",
+          "symbol": "survey"
+        },
+        {
+          "id": "path",
+          "role": "implementation",
+          "path": "project-wiki/scripts/adoption.py",
+          "reason": "Decides whether a cited token is a file here, a shortened path, missing or outside the project",
+          "symbol": "Resolver.path"
+        },
+        {
+          "id": "bind",
+          "role": "implementation",
+          "path": "project-wiki/scripts/adoption.py",
+          "reason": "Accepts a name only when it is declared exactly once in the cited file",
+          "symbol": "Resolver._bind"
+        },
+        {
+          "id": "draft",
+          "role": "implementation",
+          "path": "project-wiki/scripts/adoption.py",
+          "reason": "Shape of a route derived from a page",
+          "symbol": "draft_route"
+        },
+        {
+          "id": "skeleton",
+          "role": "implementation",
+          "path": "project-wiki/scripts/adoption.py",
+          "reason": "Shape of a route derived from a file no page mentions",
+          "symbol": "skeleton_route"
+        },
+        {
+          "id": "write",
+          "role": "implementation",
+          "path": "project-wiki/scripts/adoption.py",
+          "reason": "The only place adopt writes: create the manifest or append drafts",
+          "symbol": "write"
+        },
+        {
+          "id": "missing-manifest",
+          "role": "consumer",
+          "path": "project-wiki/scripts/wiki.py",
+          "reason": "The answer every other command gives without a manifest names adopt as the next step",
+          "needle": "'next_step': ('Run wiki.py adopt to see which existing pages already cite code"
+        }
+      ],
+      "docs": [
+        "docs/wiki/architecture.md#existing-wiki-adoption",
+        "project-wiki/references/route-contract.md#routes-derived-by-adopt",
+        "project-wiki/references/native-wiki-adoption.md",
+        "docs/wiki/sdd-roadmap.md#把已有的-wiki-变成清单形态"
+      ],
+      "interface": {
+        "inputs": [
+          "adopt [--docs DIR]... [--exclude PATH]... [--file PATH]... [--detail] [--write]"
+        ],
+        "outputs": [
+          "JSON with manifest, doc_roots, pages, checklist (id, state, summary, next, total, items) and draft; with --file also files and draft_routes; with --write the routes added and the quality floor"
+        ],
+        "errors": [
+          "Exit 1 with error_code invalid_input, invalid_manifest, nothing_to_write, below_quality_floor or survey_failed"
+        ],
+        "compatibility": "Adds a subcommand. Other commands change only in the next_step text of the missing-manifest answer.",
+        "failure_modes": {
+          "returned": [
+            "A path outside the project, an unreadable manifest, nothing bindable to write, or a manifest whose floor a draft does not meet become a JSON error, exit 1"
+          ],
+          "thrown": [
+            "Exceptions outside the caught ValueError, OSError, SyntaxError, TypeError and KeyError propagate; none identified in review"
+          ],
+          "unsupported": [
+            "Deriving rules or review dates",
+            "Binding a citation that gives only a path",
+            "Reading a project's own generated index or running its wiki tooling",
+            "Rewriting a route when its page later changes",
+            "Recording a deliberate omission"
+          ]
+        }
+      },
+      "rules": [
+        {
+          "id": "survey-writes-nothing",
+          "statement": "Without --write, adopt changes no file.",
+          "source_ids": [
+            "run",
+            "survey"
+          ],
+          "tests": [
+            "tests/test_adoption.py"
+          ]
+        },
+        {
+          "id": "write-keeps-existing-routes",
+          "statement": "adopt --write creates the manifest or appends routes for pages and files that had none. It never alters an existing route and refuses a manifest whose quality floor a derived route does not meet.",
+          "source_ids": [
+            "write"
+          ],
+          "tests": [
+            "tests/test_adoption.py"
+          ]
+        },
+        {
+          "id": "one-declaration-or-unbound",
+          "statement": "A citation becomes a source only when the named declaration is found exactly once in the cited file. A plain mention of the name counts only when the page itself wrote the binding.",
+          "source_ids": [
+            "bind"
+          ],
+          "tests": [
+            "tests/test_adoption.py"
+          ]
+        },
+        {
+          "id": "missing-needs-a-known-directory",
+          "statement": "An unresolved cited path with a directory is reported as missing only when its first directory exists in the project; otherwise it is counted as outside the project and not listed.",
+          "source_ids": [
+            "path"
+          ],
+          "tests": [
+            "tests/test_adoption.py"
+          ]
+        },
+        {
+          "id": "derived-routes-claim-nothing",
+          "statement": "A derived route carries no rule and no review date and marks its implementation evidence unknown.",
+          "source_ids": [
+            "draft",
+            "skeleton"
+          ],
+          "tests": [
+            "tests/test_adoption.py"
+          ]
+        }
+      ],
+      "impact": [
+        "The missing-manifest answer of every wiki.py command names adopt; renaming the command or its flags changes that text, SKILL.md and the references.",
+        "Derived routes feed build, find and context like authored ones, so their shape must keep passing resolve_route."
+      ],
+      "tests": [
+        "tests/test_adoption.py"
+      ],
+      "checks": [
+        {
+          "command": "python -m unittest discover -s tests -v",
+          "scope": "Offline synthetic projects in temporary directories; no installed host and no real consumer project."
+        }
+      ],
+      "boundary": "Reads Markdown pages and source text. It does not run a project's own wiki tooling and cannot tell whether a page's prose is true.",
+      "unknowns": [
+        "Whether agents run the checklist unprompted has not been measured.",
+        "The trials on two real projects ran on copies; neither project has adopted the manifest.",
+        "No reading-cost saving has been measured for derived routes."
+      ],
+      "evidence": {
+        "implementation": "implemented",
+        "observations": [
+          {
+            "level": "source",
+            "reference": "project-wiki/scripts/adoption.py",
+            "claim": "survey, Resolver.path, Resolver._bind, draft_route, skeleton_route and write exist as named.",
+            "revision": "d613fb3 working tree",
+            "observed_at": "2026-12-09"
+          }
+        ]
+      },
+      "kind": "interface",
+      "reviewed_at": "2026-12-09",
+      "locations": [
+        {
+          "id": "cli",
+          "role": "declaration",
+          "path": "project-wiki/scripts/wiki.py",
+          "reason": "adopt subcommand and its flags",
+          "needle": "commands.add_parser('adopt'",
+          "line": 2512,
+          "sha256": "609e22aef8b21f90fa1799779d6ec1b6e6026c169c298416105288d180b95fbf"
+        },
+        {
+          "id": "run",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "reason": "Loads adoption.py, passes the helper functions in and prints the result",
+          "symbol": "run_adopt",
+          "line": 2566,
+          "sha256": "609e22aef8b21f90fa1799779d6ec1b6e6026c169c298416105288d180b95fbf"
+        },
+        {
+          "id": "survey",
+          "role": "implementation",
+          "path": "project-wiki/scripts/adoption.py",
+          "reason": "Builds the checklist and the draft routes; contains no write",
+          "symbol": "survey",
+          "line": 364,
+          "sha256": "7db3fd27f8e8b9acdb30dc293a82ee7339b7e2276d8bad7a00f915bb8d1166af"
+        },
+        {
+          "id": "path",
+          "role": "implementation",
+          "path": "project-wiki/scripts/adoption.py",
+          "reason": "Decides whether a cited token is a file here, a shortened path, missing or outside the project",
+          "symbol": "Resolver.path",
+          "line": 133,
+          "sha256": "7db3fd27f8e8b9acdb30dc293a82ee7339b7e2276d8bad7a00f915bb8d1166af"
+        },
+        {
+          "id": "bind",
+          "role": "implementation",
+          "path": "project-wiki/scripts/adoption.py",
+          "reason": "Accepts a name only when it is declared exactly once in the cited file",
+          "symbol": "Resolver._bind",
+          "line": 171,
+          "sha256": "7db3fd27f8e8b9acdb30dc293a82ee7339b7e2276d8bad7a00f915bb8d1166af"
+        },
+        {
+          "id": "draft",
+          "role": "implementation",
+          "path": "project-wiki/scripts/adoption.py",
+          "reason": "Shape of a route derived from a page",
+          "symbol": "draft_route",
+          "line": 313,
+          "sha256": "7db3fd27f8e8b9acdb30dc293a82ee7339b7e2276d8bad7a00f915bb8d1166af"
+        },
+        {
+          "id": "skeleton",
+          "role": "implementation",
+          "path": "project-wiki/scripts/adoption.py",
+          "reason": "Shape of a route derived from a file no page mentions",
+          "symbol": "skeleton_route",
+          "line": 333,
+          "sha256": "7db3fd27f8e8b9acdb30dc293a82ee7339b7e2276d8bad7a00f915bb8d1166af"
+        },
+        {
+          "id": "write",
+          "role": "implementation",
+          "path": "project-wiki/scripts/adoption.py",
+          "reason": "The only place adopt writes: create the manifest or append drafts",
+          "symbol": "write",
+          "line": 524,
+          "sha256": "7db3fd27f8e8b9acdb30dc293a82ee7339b7e2276d8bad7a00f915bb8d1166af"
+        },
+        {
+          "id": "missing-manifest",
+          "role": "consumer",
+          "path": "project-wiki/scripts/wiki.py",
+          "reason": "The answer every other command gives without a manifest names adopt as the next step",
+          "needle": "'next_step': ('Run wiki.py adopt to see which existing pages already cite code",
+          "line": 2709,
+          "sha256": "609e22aef8b21f90fa1799779d6ec1b6e6026c169c298416105288d180b95fbf"
+        }
+      ]
     }
   ],
   "task_maps": [

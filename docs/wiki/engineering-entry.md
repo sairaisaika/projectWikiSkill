@@ -21,6 +21,7 @@ table when you already know the area.
 | If you need to know… | Route id | Page |
 |---|---|---|
 | How routes.json is validated, queried, indexed, checked or evaluated | `wiki-helper` | [architecture.md#wiki-helper](architecture.md#wiki-helper) |
+| How an existing wiki in its own shape is surveyed and turned into routes | `existing-wiki-adoption` | [architecture.md#existing-wiki-adoption](architecture.md#existing-wiki-adoption) |
 | How native wiki context becomes a `native-wiki-capture` | `workflow-capture` | [architecture.md#workflow-capture](architecture.md#workflow-capture) |
 | How a task packet is started, scoped, made read-only or delegated | `workflow-delegate` | [architecture.md#workflow-delegate](architecture.md#workflow-delegate) |
 | What `show` renders, and what `--snapshot-only` skips | `task-views` | [architecture.md#task-views](architecture.md#task-views) |

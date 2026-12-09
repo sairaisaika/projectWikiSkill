@@ -79,7 +79,8 @@ If the output says `RULE REVIEW REQUIRED`, read the current owner and cited
 evidence, then use `check --reviews` for recovery steps. Leave review receipts
 to an explicit maintainer review.
 For `unregistered`, report unknown ownership and read the project entry for
-shared rules and file placement. For `helper_manifest_missing`, read the
+shared rules and file placement. For `helper_manifest_missing`, run `adopt` to see
+what the existing pages already bind, and read the
 `native_doc_candidates` when present, or the project's own documentation entry.
 Those paths are unverified entry candidates. Follow the project's documented
 links to the guide, API reference, source and tests while keeping PWS ownership
@@ -208,9 +209,25 @@ that coordination protocol is actually needed; existing project gates stay nativ
   reading, implementation, native projections and return; use the evolution guide
   below before changing structure or treating a missed rule as agent noncompliance.
 
-For an established wiki with its own parser, indexes and gates, first use
-[native wiki adoption](references/native-wiki-adoption.md). Audit its actual
-representation before proposing another manifest. A passing symbol-presence gate
+For a project that already has pages in its own shape, run `adopt` before writing
+anything. It reads the existing pages, binds what they already cite, and lists what
+the manifest form still lacks, each item with its next step. Work the items the
+current task touches, not the whole list:
+
+```sh
+PYTHON "<skill-dir>/scripts/wiki.py" adopt --root "<project-root>" --file "src/billing/invoice.py"
+```
+
+`adopt --write` creates `docs/wiki/routes.json` from the bindable citations, or adds
+routes for pages and files that had none; it never changes an existing route. A file
+no page mentions gets a skeleton route from its own public declarations. A derived
+route carries no rule and no review date. Writing the rule a reader must not get
+wrong is the work the checklist leaves to you; do it for the route you are in.
+`--detail` prints every citation and the full draft; without it the answer stays short.
+
+A wiki with its own parser, indexes and gates keeps them as the authority; see
+[native wiki adoption](references/native-wiki-adoption.md). Its pages stay the
+authored source and the manifest follows them. A passing symbol-presence gate
 does not prove that a rule has a writer, a consumer or a deployed implementation.
 
 For a missing task route, use one targeted search and repair that route. Do not require

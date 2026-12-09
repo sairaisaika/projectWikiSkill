@@ -14,7 +14,7 @@ summaries). Rationale and dated evidence live in
 
 `project-wiki/scripts/wiki.py` validates and navigates a project's route manifest.
 
-- **CLI**: `query|task|list|audit|build|check|evaluate|find|status|eval|review|context`. Missing this helper’s manifest returns actionable adoption guidance and exit 2, without invoking a native router or creating a manifest. A malformed existing manifest still fails. Every command takes `--root PATH` (default: cwd). `query QUESTION [--limit {1..5}] [--json]` (limit defaults to 2). `task [TASK_ID]`. `evaluate --tasks PATH`.
+- **CLI**: `query|task|list|audit|build|check|evaluate|find|status|eval|review|context`, and `adopt`, which does not need a manifest (see [existing-wiki-adoption](#existing-wiki-adoption)). Missing this helper’s manifest returns exit 2 and a next step that names `adopt`, without invoking a native router or creating a manifest. A malformed existing manifest still fails. Every command takes `--root PATH` (default: cwd). `query QUESTION [--limit {1..5}] [--json]` (limit defaults to 2). `task [TASK_ID]`. `evaluate --tasks PATH`.
 - **Terminal CLI (v0)**: optional `find QUESTION [--json]` returns route owner and evidence only when the audit and on-disk index are current and a unique candidate resolves. `status` reports that source-only gate by default; opted-in rule reviews additionally check their retained Git evidence, never installation or runtime state. `eval --tasks PATH [--ledger PATH.jsonl]` separates deterministic fixture reachability from supplied cold discovery and explicit use. The optional `required_routes` case field names exactly two required top-two routes; legacy `expected_routes` remains alternatives. Vetted synthetic/public ledger inputs are strictly bounded and rejected whole on defects without echoing path or values. Probe validation requires a routing-agreeing cold discovery and both negative controls; it is not semantic proof. Time savings are not measured in v0. No telemetry, hooks, capture or network are involved.
 - **Inputs**: `<root>/docs/wiki/routes.json` (`schema_version` 1 or 2; see [route-contract.md](../../project-wiki/references/route-contract.md)) and the source files and Markdown anchors it references.
 - **Outputs**: `build` writes `docs/wiki/route-index.json` and `route-index.md`. `build` and `check` print the audit report and exit 1 when the audit is not ready (nothing is written). Otherwise `check` reports `snapshot_stale` and exits 1 when the index is stale. `audit` exits 1 when not ready. `query` exits 1 when a hit carries a warning. `evaluate` exits 1 below its thresholds.
@@ -22,6 +22,47 @@ summaries). Rationale and dated evidence live in
 - **Diagram review (opt-in)**: a declared diagram with `source_ids` opts in with `"review": {}`. `review ROUTE --diagram PATH --revision FULL_COMMIT` records a baseline receipt for the Mermaid blocks of its section and each cited source, verified against Git like a rule receipt. `check --reviews` reports `diagram_reviews` and fails while one needs review; `check --base-root` accepts a current receipt in place of an edit to the section. `status`, `find` and `context` show a diagram receipt that needs review and stay open. See the [diagram receipt contract](../../project-wiki/references/route-contract.md#review-receipt-on-a-diagram).
 - **Review recovery** uses `navigation_gate` to show whether an opted-in route can navigate and `section_reviews.rules[].diagnostics` to show why a rule needs review and how to recheck it. Follow both diagnostics when both are closed. Use the resolved current and immutable historical locators to recover missing evidence. The CLI reports semantic validation as unverified. See the [public PR replay](../../evals/reports/2026-11-22-section-review.md#public-maintenance-replay).
 - **Never**: executes recorded commands or project code. Only `build` writes generated indexes and explicit `review` updates rule or diagram receipts; opt-in review reads use fixed Git object/revision queries, not project-supplied commands.
+
+## existing-wiki-adoption
+
+`wiki.py adopt` reads a project's existing Markdown pages in their own shape and
+reports what the manifest form still lacks. The code is `project-wiki/scripts/adoption.py`;
+`run_adopt` in `wiki.py` loads it and passes the helper's own functions in, so
+page scanning, source resolution and scoring are the same ones `check` uses.
+
+```mermaid
+flowchart LR
+    pages[Existing pages] --> read[read_page: citations outside fences]
+    tree[Working tree] --> resolver[Resolver: path and declaration]
+    read --> resolver
+    resolver --> survey[survey: checklist and drafts]
+    manifest[routes.json if present] --> survey
+    survey --> report[JSON report]
+    survey -->|--write only| write[write: create or append]
+    write --> manifest
+```
+
+- **Read-only by default.** Without `--write` no file changes. `--write` creates the
+  manifest with a quality floor of 25, or appends routes for pages and files that had
+  none when each draft meets the existing floor. An existing route is never altered.
+- **Binding.** A citation becomes a source only when the named declaration is found
+  exactly once in the cited file. A plain mention of the name counts only when the
+  page itself wrote the binding (`path » name`, `path::name`).
+- **Missing paths.** An unresolved path with a directory is listed as missing only
+  when its first directory exists in the project. Others are counted as outside the
+  project. This came from a trial where sibling-repository paths and shortened paths
+  made up almost all of the first version's missing list.
+- **Index pages.** A page that binds more than 150 declarations gets no route.
+- **Scope.** `--file PATH` limits the survey to pages that cite the file and offers a
+  skeleton route from the file's public declarations when no page mentions it.
+- **Output size.** The default answer carries counts and the first ten items of each
+  list; `--detail` carries every citation and the full drafts.
+
+What it does not do: derive rules or review dates, bind a citation that gives only
+a path, read a project's own generated index, rewrite a route when its page later
+changes (the `routes-follow-pages` item reports it), or record that a file is left
+out on purpose. Field-level description:
+[routes derived by adopt](../../project-wiki/references/route-contract.md#routes-derived-by-adopt).
 
 ## File-first preparation and state reading
 
