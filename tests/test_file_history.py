@@ -269,7 +269,9 @@ class FileHistoryTests(unittest.TestCase):
         self.assertEqual((entry.get('pull_request'), entry['title'], entry['revert']), (None, '(#12)', False))
         merged = wiki.history_entry('a' * 40, '2026-01-01', 'Merge pull request #5 from someone/branch', '')
         self.assertEqual((merged['pull_request'], merged['title']), (5, 'Merge pull request #5 from someone/branch'))
-        wrapped = wiki.history_entry('a' * 40, '2026-01-01', 'Fix the bound (#8)', 'First line\nsecond line.\n\nSecond paragraph.\n\nSigned-off-by: Someone <s@example.invalid>')
+        longer = wiki.history_entry('a' * 40, '2026-01-01', 'Merge pull request #5 from someone/branch and more words', 'Not a title')
+        self.assertEqual((longer.get('pull_request'), longer['title']), (None, 'Merge pull request #5 from someone/branch and more words'))
+        wrapped =wiki.history_entry('a' * 40, '2026-01-01', 'Fix the bound (#8)', 'First line\nsecond line.\n\nSecond paragraph.\n\nSigned-off-by: Someone <s@example.invalid>')
         self.assertEqual((wrapped['pull_request'], wrapped['title'], wrapped['description']), (8, 'Fix the bound', 'First line second line.'))
 
     def test_a_trailer_block_is_left_out_whole_and_prose_with_a_colon_is_kept(self):

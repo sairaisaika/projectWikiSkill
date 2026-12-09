@@ -1525,7 +1525,7 @@ def history_entry(commit, date, subject, body):
              if lines and not (COMMIT_TRAILER.match(lines[0].strip())
                                and all(COMMIT_TRAILER.match(line.strip()) or line[:1] in ' \t' for line in lines))]
     number, title, description = None, subject, prose[0] if prose else ''
-    merged = MERGE_SUBJECT.match(subject)
+    merged = MERGE_SUBJECT.fullmatch(subject)
     if merged:
         # GitHub writes the pull request title as the first body line of its merge commit.
         number, title, description = int(merged.group(1)), prose[0] if prose else subject, prose[1] if len(prose) > 1 else ''

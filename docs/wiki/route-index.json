@@ -385,7 +385,7 @@
           "reason": "argparse subcommands query|task|list|audit|build|check|evaluate|find|status|eval|context and exit codes; opt-in review receipts; dispatch only, the parser is build_parser and build/check live in run_build/run_check",
           "symbol": "main",
           "line": 2553,
-          "sha256": "4e70446d46aaec794d7371101a59a4898816d2df9e73f97faeccde55e4277aa5"
+          "sha256": "7e00124ccc98fa7a5ad30bed04032dbd64fea30afb63a84fe9b81b50b4def3fb"
         },
         {
           "id": "build-command",
@@ -394,7 +394,7 @@
           "symbol": "run_build",
           "reason": "The only step that writes the generated route index",
           "line": 2513,
-          "sha256": "4e70446d46aaec794d7371101a59a4898816d2df9e73f97faeccde55e4277aa5"
+          "sha256": "7e00124ccc98fa7a5ad30bed04032dbd64fea30afb63a84fe9b81b50b4def3fb"
         },
         {
           "id": "check-command",
@@ -403,7 +403,7 @@
           "symbol": "run_check",
           "reason": "Compares the stored index with current sources and reports; contains no write",
           "line": 2525,
-          "sha256": "4e70446d46aaec794d7371101a59a4898816d2df9e73f97faeccde55e4277aa5"
+          "sha256": "7e00124ccc98fa7a5ad30bed04032dbd64fea30afb63a84fe9b81b50b4def3fb"
         },
         {
           "id": "route",
@@ -412,7 +412,7 @@
           "reason": "Validates one schema 1/2 route record, its sources, docs, rules and evidence",
           "symbol": "resolve_route",
           "line": 763,
-          "sha256": "4e70446d46aaec794d7371101a59a4898816d2df9e73f97faeccde55e4277aa5"
+          "sha256": "7e00124ccc98fa7a5ad30bed04032dbd64fea30afb63a84fe9b81b50b4def3fb"
         },
         {
           "id": "locate",
@@ -421,7 +421,7 @@
           "reason": "Exactly one Python symbol or needle match per source; no first-match fallback",
           "symbol": "resolve_source",
           "line": 263,
-          "sha256": "4e70446d46aaec794d7371101a59a4898816d2df9e73f97faeccde55e4277aa5"
+          "sha256": "7e00124ccc98fa7a5ad30bed04032dbd64fea30afb63a84fe9b81b50b4def3fb"
         },
         {
           "id": "audit",
@@ -430,7 +430,7 @@
           "reason": "Per-route structural score against min_structural_score; readiness",
           "symbol": "audit",
           "line": 903,
-          "sha256": "4e70446d46aaec794d7371101a59a4898816d2df9e73f97faeccde55e4277aa5"
+          "sha256": "7e00124ccc98fa7a5ad30bed04032dbd64fea30afb63a84fe9b81b50b4def3fb"
         },
         {
           "id": "rank",
@@ -439,7 +439,7 @@
           "reason": "Alias/title/id matching that orders query hits",
           "symbol": "rank",
           "line": 1198,
-          "sha256": "4e70446d46aaec794d7371101a59a4898816d2df9e73f97faeccde55e4277aa5"
+          "sha256": "7e00124ccc98fa7a5ad30bed04032dbd64fea30afb63a84fe9b81b50b4def3fb"
         },
         {
           "id": "ci",
@@ -457,7 +457,7 @@
           "symbol": "diagram_review",
           "reason": "Bounded changed-file candidates through existing diagram source IDs",
           "line": 1024,
-          "sha256": "4e70446d46aaec794d7371101a59a4898816d2df9e73f97faeccde55e4277aa5"
+          "sha256": "7e00124ccc98fa7a5ad30bed04032dbd64fea30afb63a84fe9b81b50b4def3fb"
         },
         {
           "id": "section-review",
@@ -466,7 +466,7 @@
           "symbol": "section_reviews",
           "reason": "Existing rule evidence drift and retained explicit Git review baseline",
           "line": 2034,
-          "sha256": "4e70446d46aaec794d7371101a59a4898816d2df9e73f97faeccde55e4277aa5"
+          "sha256": "7e00124ccc98fa7a5ad30bed04032dbd64fea30afb63a84fe9b81b50b4def3fb"
         },
         {
           "id": "record-review",
@@ -475,7 +475,7 @@
           "symbol": "record_review",
           "reason": "Explicit committed evidence review receipt; never an automatic rebuild acknowledgement",
           "line": 2054,
-          "sha256": "4e70446d46aaec794d7371101a59a4898816d2df9e73f97faeccde55e4277aa5"
+          "sha256": "7e00124ccc98fa7a5ad30bed04032dbd64fea30afb63a84fe9b81b50b4def3fb"
         },
         {
           "id": "diagram-reviews",
@@ -484,7 +484,7 @@
           "symbol": "diagram_reviews",
           "reason": "Receipts on opted-in diagrams, reported by check --reviews and never a navigation gate",
           "line": 2044,
-          "sha256": "4e70446d46aaec794d7371101a59a4898816d2df9e73f97faeccde55e4277aa5"
+          "sha256": "7e00124ccc98fa7a5ad30bed04032dbd64fea30afb63a84fe9b81b50b4def3fb"
         },
         {
           "id": "context",
@@ -493,7 +493,7 @@
           "symbol": "context_lines",
           "reason": "Fresh project context with file co-owners, task tie refusal, rule sources and next pages",
           "line": 2784,
-          "sha256": "4e70446d46aaec794d7371101a59a4898816d2df9e73f97faeccde55e4277aa5"
+          "sha256": "7e00124ccc98fa7a5ad30bed04032dbd64fea30afb63a84fe9b81b50b4def3fb"
         },
         {
           "id": "file-history",
@@ -502,7 +502,7 @@
           "symbol": "file_history",
           "reason": "Recent changes to requested files, asked of Git at query time with fixed read-only queries",
           "line": 1541,
-          "sha256": "4e70446d46aaec794d7371101a59a4898816d2df9e73f97faeccde55e4277aa5"
+          "sha256": "7e00124ccc98fa7a5ad30bed04032dbd64fea30afb63a84fe9b81b50b4def3fb"
         },
         {
           "id": "observer",
