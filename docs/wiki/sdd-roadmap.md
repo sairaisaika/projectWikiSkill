@@ -207,7 +207,7 @@ flowchart TD
 | M3-CI | [维护与 CI](engineering-entry.md#maintenance) · [候选终点 CI](release-approval-handoff.md#两个候选终点) · [托管组合预览](#verify-the-candidate-on-its-hosted-push-sha) · [#58 精确 CI](#check-the-actual-navigation-pr-and-a-live-wrong-section) | [#15 原预览 CI](https://github.com/sairaisaika/projectWikiSkill/actions/runs/47082245173) 在 `7ab1f9e` 通过六项矩阵。新导航与卫生组合 `ca8cbea` 已通过专用分支验证。#58 对 #55 的精确 PR 预览 `505cf24` 通过三平台六组测试与打包。选定范围合入实际 main 后检查对应的 push CI。 |
 | M4-W | [Wiki 正文画图试点](#m4-w-wiki-diagram-authoring) · [现有图表规范](../../project-wiki/references/diagram-framework.md) | 单条箭头试点见 [#63](https://github.com/sairaisaika/projectWikiSkill/pull/63)。调用边漂移可检测，阅读成本没有收益。里程碑图等试点合入并补齐真实仓库记录后再验证。 |
 | M4-D | [验证查看器需求](architecture.md#validate-demand-before-implementation) | 实际评审与两种交接规模的复刻均已有记录。确认新的评审决定是否仍卡在现有工具。 |
-| M4-C | [保存的上下文视图](architecture.md#task-views) · [图表审计](#diagram-inventory-follow-up) · [改名后的图表范围](#distinguish-diagram-declarations-after-a-source-move) · [正文链接诊断](#inspect-literal-authored-destinations-at-the-restore-handoff) | 本地 `1f4da51` 已验证首屏同时给出 21 个 owner、来源和时效。[#36](https://github.com/sairaisaika/projectWikiSkill/pull/36) 让原路径和新路径进入收尾复核。[#50](https://github.com/sairaisaika/projectWikiSkill/pull/50) 让图表别名和标题使用同一审查范围，并保留旧路径的缺口。 |
+| M4-C | [保存的上下文视图](architecture.md#task-views) · [图表审计](#diagram-inventory-follow-up) · [改名后的图表范围](#distinguish-diagram-declarations-after-a-source-move) · [正文链接诊断](#inspect-literal-authored-destinations-at-the-restore-handoff) | 候选修订 `1f4da51` 已验证首屏同时给出 21 个 owner、来源和时效。[#36](https://github.com/sairaisaika/projectWikiSkill/pull/36) 让原路径和新路径进入收尾复核。[#50](https://github.com/sairaisaika/projectWikiSkill/pull/50) 让图表别名和标题使用同一审查范围，并保留旧路径的缺口。 |
 | M4-V | [离线查看器交付验收](architecture.md#obs-1-release-readiness-acceptance) · [离线交接中的复核状态](#review-status-in-the-offline-handoff) | [#21](https://github.com/sairaisaika/projectWikiSkill/pull/21) at `8dca4d5` passed independent Claude review. All six [CI jobs](https://github.com/sairaisaika/projectWikiSkill/actions/runs/47082298092) checked out preview `e58b5a6`, whose tree matches the stack on main `2fbe0d1`. |
 | M4-S | [M4-S demand check](#m4-s-demand-check) and [浏览器接入与数据流](architecture.md#data-flow-and-evidence) | The #15 head change was handled with an explicit fresh capture. Further service work depends on observed demand beyond that workflow. |
 
@@ -823,7 +823,7 @@ original catalog tree, ran the native marketplace upgrade again, and
 verified the whole A package receipt. The two platforms used the same
 sources and receipts: A from the #27 CI merge preview `db6313fc`, with
 receipt `465d472216ce32071980abc8cceda88bfcfb490770370c79906d96f2029d18e1`,
-and synthetic B from local source `a0f50a1`, with receipt
+and synthetic B from source `a0f50a1`, with receipt
 `a52b0d34dfa5390fc1ae5f21e941f80c1ddb760c4f5230af296408f4a68808cb`.
 The consumer Wiki stayed byte-identical.
 
@@ -1189,7 +1189,7 @@ share documentation and Wiki indexes. Integrating their exact draft heads
 in a disposable worktree required resolving only README and CHANGELOG.
 It preserved both the release instructions and context entry. The merged
 indexes already passed check, and rebuilding kept their bytes identical.
-On the local integration `8c8ed7e`, the two manifests routed to
+On the integration `8c8ed7e`, the two manifests routed to
 `packaging` and the observer test to `wiki-helper` in one context command.
 The detached HTML kept three declared owner pages for each selected
 file. The no-hooks candidate built, the pinned package comparison returned
@@ -8537,13 +8537,13 @@ package behind each public channel.
 **Source and package results.** A new public mirror exposed 64 branches
 and 104 PR refs with 544 reachable commits. Main `2fbe0d1` and #60's
 preview still carry three local log references in one archived report.
-#56's head, its merge preview, and the local #56+#60 tree `03065ca`
+#56's head, its merge preview, and the #56+#60 tree `03065ca`
 remove all three. One finding from the earlier hygiene audit is
 unchanged, with no copy at the scanned ref tips. This audit
 covers Git content exposed by the mirror.
 
 The hosted preview `85442bf`, the hosted authored head `ed40694`, and
-the local composition `ecdb7c6` each had 110 candidate files and 32
+the composition `ecdb7c6` each had 110 candidate files and 32
 inner ZIP members. The archive integrity check and UTF-8 decode passed.
 The path and raw-record filename checks found only the conventional
 Homebrew bin path in each copy of the shared Skill instructions. The
@@ -9627,7 +9627,7 @@ no confirmed machine paths on the follow-up scan. The corrected beta plan
 is ready against an empty local receiver and rejects a receiver with the
 earlier 0.2.41 source. Both controls leave refs intact.
 
-The review patch is staged locally as `645774c5d42253f3454199367e1c708a347e498a`
+The review patch is staged as `645774c5d42253f3454199367e1c708a347e498a`
 on the current #61 head, where the exact narrow packet test and the Wiki
 check pass. Replaying that follow-up as an original second parent before
 the version patch gives two exact corrected endpoints, `7e1ed01` and
@@ -10353,7 +10353,7 @@ offline capture changes. The revised test failed on that exact
 source. The previous fix and regression applied without displacing
 the added cases. The observer edit made the governing index stale.
 Rebuilding refreshed the registered observer and its evidence.
-The local continuation `6f67e6b` projects tree
+The continuation `6f67e6b` projects tree
 `f053cfddddbd13450971ef177bddf80766a4be0f` on main `2fbe0d1`.
 
 **Archive verification.** Windows and a fresh macOS checkout built
