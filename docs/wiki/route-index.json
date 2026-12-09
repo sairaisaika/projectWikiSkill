@@ -3465,15 +3465,15 @@
           "JSON: status, partial_reasons, apparent_bytes, counts, root_entries_complete and at most 25 ranked immediate children; allocated_bytes and reclaimable_bytes are always null"
         ],
         "errors": [
-          "Exit 2 through parser.error for a root that cannot be inspected and for a --root or --exclude value that inventory rejects; these are checked inside inventory, not when arguments are parsed. --max-entries and --max-depth are checked when arguments are parsed"
+          "Exit 2 through parser.error when the root path check fails (a filesystem root, a .. path, a link or a non-directory in the root path, or a root or ancestor whose metadata cannot be read) and when inventory rejects an --exclude value; both are checked inside inventory. --max-entries and --max-depth are checked when arguments are parsed. A root that passes the path check but cannot be listed is not an error: the result is partial"
         ],
         "compatibility": "Standalone script; wiki.py and workflow.py do not import it.",
         "failure_modes": {
           "returned": [
-            "An unreadable or changed entry, a reached entry budget or a depth cut-off make the status partial and mark the affected rows"
+            "An unreadable or changed entry, a root that cannot be listed, a reached entry budget or a depth cut-off make the status partial with a reason. A row is marked partial when its own subtree was cut short; root_entries_complete says whether the root listing itself finished"
           ],
           "thrown": [
-            "None identified in review: OSError and ValueError from the root check reach the handlers in main and exit 2; an OSError on an entry below the root is caught inside the scan and reported as partial"
+            "None identified in review: OSError and ValueError from the root path check reach the handlers in main and exit 2; an OSError while listing the root or inspecting an entry is caught inside the scan and reported as partial"
           ],
           "unsupported": [
             "Allocated or reclaimable size",
@@ -3485,7 +3485,7 @@
       "rules": [
         {
           "id": "reads-metadata-within-budgets",
-          "statement": "The inventory reads metadata only and stops at its entry and depth budgets; a scan that hit a budget or an unreadable entry reports status partial and marks the rows it affects.",
+          "statement": "The inventory reads metadata only and stops at its entry and depth budgets; a scan that hit a budget or an unreadable entry reports status partial with the reason, marks a row whose own subtree was cut short, and reports through root_entries_complete whether the root listing itself finished.",
           "source_ids": [
             "inventory"
           ],

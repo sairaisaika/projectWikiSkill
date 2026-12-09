@@ -555,7 +555,9 @@ context stamp or a design-first wiki change, and passes on its own defects. Full
 `project-wiki/scripts/storage_inventory.py` ranks the immediate children of one selected directory by the apparent
 bytes it scanned and prints JSON. It reads metadata only. `inventory` visits immediate children first and then
 subtrees breadth-first, within an entry budget and a depth budget; a reached budget or an unreadable entry makes the
-status `partial` and marks the affected rows. Symlinks, reparse points and entries on another device are counted and
+status `partial` with a reason. A row is marked when its own subtree was cut short, and `root_entries_complete` says
+whether the root listing itself finished. A root that passes the path check but cannot be listed gives a partial
+result, not an error. Symlinks, reparse points and entries on another device are counted and
 not descended into, and `root_directory` rejects a filesystem root, a `..` path and a root whose own path contains a
 link. An excluded path is seen only as a name in its parent's listing: it is counted, never inspected itself or
 descended into, and its name is not printed; directories above a nested exclusion are inspected as usual. Allocated and reclaimable

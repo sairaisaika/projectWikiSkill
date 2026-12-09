@@ -63,7 +63,7 @@ Failed calls because `python` was not on the path: agents 1, hook 5.
 ## What this shows and what it does not
 
 - Without an entry cue the wiki was used in 2 of 6 sessions, and both of those prompts contain the word "wiki".
-  None of the four plain location questions led to it.
+  In this sample none of the four sessions on a plain location question used it.
 - With `AGENTS.md` all six sessions asked the wiki, and all six answered correctly without opening a file with
   Read; one of them (t6) also ran three searches.
   The hook reached the same use; on this sample it added nothing over `AGENTS.md`.
