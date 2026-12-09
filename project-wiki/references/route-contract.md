@@ -193,14 +193,16 @@ listed, `check` exits 1. An entry leaves the list when the change also
 
 - revises the rule `statement` in more than whitespace, or
 - records a current review receipt for an opted-in rule (see below), or
-- for a diagram, edits the Wiki section that holds it. A diagram reference with no
-  heading section, such as a whole page, an inline anchor or an image file, is
-  compared as the whole target.
+- for a diagram, edits the Wiki section that holds it, or records a current review
+  receipt for an opted-in diagram (see
+  [Review receipt on a diagram](#review-receipt-on-a-diagram)). A diagram reference
+  with no heading section, such as a whole page, an inline anchor or an image file,
+  is compared as the whole target.
 
 The flag is the opt-in. Without it `check` is unchanged. The comparison itself runs no
 Git and writes nothing; the caller creates the base checkout. Receipts keep their own
 Git verification, so CI must have the receipt's commit: in a shallow clone an
-acknowledged rule is listed again.
+acknowledged rule or diagram is listed again.
 
 These states do not fail `check`, because the change under review cannot cause them:
 
@@ -214,9 +216,9 @@ treated as new. A diagram whose target is missing in the base tree is not listed
 Limits. A changed docstring or decorator on a cited definition lists its rules, as
 does any statement change that leaves behavior the same. Only cited sources are compared: a constant or helper that a cited function uses is not
 seen unless it is cited too, and a rule's `tests` files are not compared. A diagram
-with no `source_ids` is not compared. A diagram has no receipt, so its acknowledgement
-is an edit to its section. The comparison says the cited text changed, not that the
-statement is now wrong.
+with no `source_ids` is not compared. A diagram that did not opt in to review is
+acknowledged only by an edit to its section. The comparison says the cited text
+changed, not that the statement is now wrong.
 
 ## Opt-in section evidence review
 
@@ -314,6 +316,49 @@ not fresh. Receipts are review records, not signatures or semantic/runtime proof
 The opt-in pilot runs on isolated copies of the public offline fixture in
 `tests/test_section_review.py`; the shipped fixture's normal route behavior remains
 unchanged. Projects choose their own small set of rules and PR check invocation.
+
+### Review receipt on a diagram
+
+A declared diagram can record the same kind of receipt. Use it when a cited function
+changes and the drawing was compared and still holds, so there is nothing true to
+edit in its section. On an existing schema 2 diagram that has `source_ids`, add:
+
+```json
+"review": {}
+```
+
+Commit the opt-in and the compared content, then record the full commit ID and
+rebuild:
+
+```sh
+python project-wiki/scripts/wiki.py review --root . ROUTE --diagram "docs/wiki/page.md#anchor" --revision FULL_COMMIT
+python project-wiki/scripts/wiki.py build --root .
+python project-wiki/scripts/wiki.py check --root . --reviews
+```
+
+`review` takes either a rule ID or `--diagram` with the diagram's declared `path`,
+never both. The receipt is written under that diagram in `routes.json` and is
+verified against Git in the same way as a rule receipt. It fingerprints:
+
+- every closed Mermaid block in the diagram's declared section, or on the whole page
+  when the path has no anchor. Prose around the blocks is left out, so a wording fix
+  in the section keeps the receipt current while an edited drawing does not;
+- each source in the diagram's `source_ids`, with the boundaries listed above.
+
+A diagram has no statement and no tests, so the receipt records neither.
+`review` refuses a diagram that has no `source_ids`, has no closed Mermaid block in
+its section, did not opt in at the named commit, or declares a `calls` edge that is
+currently unresolved.
+
+`check --reviews` reports opted-in diagrams under `diagram_reviews.diagrams[]` with
+the same `status`, `reasons` and `diagnostics` as rules, and exits 1 while one needs
+review. `check --base-root` stops listing a diagram whose receipt is current. Plain
+`check` does not read diagram receipts. Unlike a rule receipt, a diagram receipt
+that needs review does not close `find` or `status`: a drawing is a projection of
+the route, and one stale drawing should not stop a reader from reaching the owner.
+
+A receipt says the drawing and its cited sources were as recorded at that commit and
+that someone ran the command. It does not read the drawing's meaning.
 
 ## Authored Markdown links
 

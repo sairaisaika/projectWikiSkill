@@ -208,6 +208,16 @@ the declaration. A passing edge says the call exists, not that its behavior is
 unchanged; that remains with the bound tests and rule review. Diagrams without
 `calls` are unaffected.
 
+### Optional review receipt on a declared diagram
+
+When a cited source changes and the drawing still holds after comparison, a diagram
+with `source_ids` can opt in with `"review": {}` and record a receipt:
+`wiki.py review ROUTE --diagram "page.md#anchor" --revision FULL_COMMIT`. The receipt
+binds the Mermaid blocks of the declared section and each cited source to that
+commit. `check --reviews` reports it and `check --base-root` accepts a current one
+in place of an edit to the section. An unresolved `calls` edge blocks recording. See
+[the field contract](route-contract.md#review-receipt-on-a-diagram).
+
 ## Change review and finish
 
 From the actual reviewed diff, pass selected repository-relative changed paths to

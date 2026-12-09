@@ -133,6 +133,13 @@
           "reason": "Explicit committed evidence review receipt; never an automatic rebuild acknowledgement"
         },
         {
+          "id": "diagram-reviews",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "diagram_reviews",
+          "reason": "Receipts on opted-in diagrams, reported by check --reviews and never a navigation gate"
+        },
+        {
           "id": "context",
           "role": "implementation",
           "path": "project-wiki/scripts/wiki.py",
@@ -252,6 +259,17 @@
           "tests": [
             "tests/test_section_review.py"
           ]
+        },
+        {
+          "id": "diagram-receipt-leaves-find-open",
+          "statement": "A diagram review receipt binds the Mermaid blocks of its section and its cited sources; one that needs review fails check --reviews and never closes find.",
+          "source_ids": [
+            "diagram-reviews",
+            "record-review"
+          ],
+          "tests": [
+            "tests/test_diagram_receipt.py"
+          ]
         }
       ],
       "impact": [
@@ -266,7 +284,8 @@
         "tests/test_context_reading.py",
         "tests/test_diagram_lifecycle.py",
         "tests/test_section_review.py",
-        "tests/test_context_report.py"
+        "tests/test_context_report.py",
+        "tests/test_diagram_receipt.py"
       ],
       "checks": [
         {
