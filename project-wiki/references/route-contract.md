@@ -195,9 +195,9 @@ listed, `check` exits 1. An entry leaves the list when the change also
 - records a current review receipt for an opted-in rule (see below), or
 - for a diagram, edits the Wiki section that holds it, or records a current review
   receipt for an opted-in diagram (see
-  [Review receipt on a diagram](#review-receipt-on-a-diagram)). A diagram reference
-  with no heading section, such as a whole page, an inline anchor or an image file,
-  is compared as the whole target.
+  [Review receipt on a diagram](route-contract.md#review-receipt-on-a-diagram)).
+  A diagram reference with no heading section, such as a whole page, an inline
+  anchor or an image file, is compared as the whole target.
 
 The flag is the opt-in. Without it `check` is unchanged. The comparison itself runs no
 Git and writes nothing; the caller creates the base checkout. Receipts keep their own
@@ -353,9 +353,16 @@ currently unresolved.
 `check --reviews` reports opted-in diagrams under `diagram_reviews.diagrams[]` with
 the same `status`, `reasons` and `diagnostics` as rules, and exits 1 while one needs
 review. `check --base-root` stops listing a diagram whose receipt is current. Plain
-`check` does not read diagram receipts. Unlike a rule receipt, a diagram receipt
-that needs review does not close `find` or `status`: a drawing is a projection of
-the route, and one stale drawing should not stop a reader from reaching the owner.
+`check` does not read diagram receipts.
+
+`status`, a determinable `find` and `context` show the state without gating on it.
+`status` and `find --json` carry `diagram_reviews`; for `find` it holds only the
+owning route's diagrams. Text `find` prints `diagram review: PATH STATUS` with the
+reason and the next step. `context` prints `DIAGRAM REVIEW REQUIRED: ROUTE / PATH`
+and stays `CONTEXT CURRENT`. Unlike a rule receipt, a diagram receipt that needs
+review does not close any of them or change their exit code: a drawing is a
+projection of the route, and one stale drawing should not stop a reader from
+reaching the owner.
 
 A receipt says the drawing and its cited sources were as recorded at that commit and
 that someone ran the command. It does not read the drawing's meaning.

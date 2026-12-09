@@ -1577,7 +1577,8 @@ def review_targets(row, rule):
 def diagram_review_targets(row, diagram):
     """A diagram receipt binds its Mermaid blocks and each cited source; it has no statement or tests."""
     config = diagram['review']
-    if not isinstance(config, dict) or set(config) - {'baseline'}:
+    # An empty object is the opt-in before the first receipt; `baseline` is the only key review writes.
+    if not isinstance(config, dict) or any(key != 'baseline' for key in config):
         raise Invalid('Diagram review supports an explicitly recorded baseline only')
     if not text(diagram.get('path')):
         raise Invalid('Diagram review needs the declared diagram path')
@@ -1930,9 +1931,10 @@ def section_reviews(root, manifest, route_id=None):
             'scope': 'Explicit review receipts and bound content drift; not semantic correctness, executed tests or runtime proof'}
 
 
-def diagram_reviews(root, manifest):
-    """Receipts on opted-in diagrams. Reported by check --reviews; they do not close find."""
+def diagram_reviews(root, manifest, route_id=None):
+    """Receipts on opted-in diagrams. Shown by status, find and context and failed by check --reviews; they do not close find."""
     records = [rule_review(root, row, diagram, diagram=True) for row in manifest['routes']
+               if route_id is None or row.get('id') == route_id
                for diagram in (row.get('diagrams', []) if isinstance(row.get('diagrams', []), list) else [])
                if isinstance(diagram, dict) and 'review' in diagram]
     return {'ready': all(r['status'] == 'reviewed' for r in records), 'diagrams': records,
@@ -2065,7 +2067,9 @@ def find(root, manifest, question):
     cited = [rule for rule in row.get('rules', []) if rule.get('source_ids')]
     calls = [{'diagram': diagram['path'], 'call': f'{symbols[edge["from"]]} -> {symbols[edge["to"]]}', **edge}
              for diagram in row.get('diagrams', []) for edge in diagram.get('calls', [])]
-    return {'determinable': True, **review_fields, **({'diagram_calls': calls} if calls else {}), 'owner': {'route_id': row['id'], 'title': row['title'], 'kind': row.get('kind'),
+    drawn = diagram_reviews(root, manifest, row['id'])
+    return {'determinable': True, **review_fields, **({'diagram_calls': calls} if calls else {}),
+            **({'diagram_reviews': drawn} if drawn['diagrams'] else {}), 'owner': {'route_id': row['id'], 'title': row['title'], 'kind': row.get('kind'),
                                             'implementation': evidence.get('implementation'), 'reviewed_at': row.get('reviewed_at')},
             'sections': row.get('docs', []),
             'evidence': {'locations': [{'path': item['path'], 'line': item['line'], 'role': item['role'], 'sha256': item['sha256'],
@@ -2117,6 +2121,10 @@ def find_text(result):
               for edge in result.get('diagram_calls', [])]
     lines.append(f'  match: {match["score"]} vs runner-up {match["runner_up"] or "none"} {match["runner_up_score"] or ""} of {match["candidate_count"]} candidates')
     lines.extend(review_text(result.get('section_reviews', {})))
+    for item in result.get('diagram_reviews', {}).get('diagrams', []):
+        lines.append(f'  diagram review: {item["diagram"]} {item["status"]}')
+        lines.extend('    reason: ' + reason for reason in item['reasons'])
+        lines.extend('    next: ' + action for action in dict.fromkeys(issue['next'] for issue in item['diagnostics']))
     reviews = result.get('rule_reviews', {})
     unrecorded = reviews.get('declared', 0) - reviews.get('opted_in', 0)
     if unrecorded:
@@ -2451,12 +2459,14 @@ def main(argv=None):
             navigation = find_gate(root, manifest)
             gate = navigation
             reviews = section_reviews(root, manifest)
+            drawn = diagram_reviews(root, manifest)
             if gate is None and not reviews['ready']:
                 gate = {'reason': 'needs_review', 'detail': 'At least one opted-in rule needs explicit evidence review'}
             emit({'wiki': 'present', 'schema_version': manifest['schema_version'], 'project': manifest['project'],
                   'route_count': len(manifest['routes']), 'find_gate': 'open' if gate is None else 'closed',
                   **({'closed_reason': gate['reason'], 'detail': gate['detail']} if gate else {}),
                   **({'section_reviews': reviews, 'navigation_gate': navigation_view(navigation)} if reviews['rules'] else {}),
+                  **({'diagram_reviews': drawn} if drawn['diagrams'] else {}),
                   'measurement': NOT_MEASURED + '; opt in with eval --ledger <vetted.jsonl>',
                   'scope': 'structure and drift, not semantic truth or runtime acceptance'})
             return 0 if gate is None else 1
@@ -2684,6 +2694,14 @@ def context_lines(root, manifest, question, files):
         for route_id, rule_ids in pending.items():
             lines.extend(f'RULE REVIEW REQUIRED: {route_id} / {rule_id}' for rule_id in rule_ids)
         lines.append('NEXT READ: run wiki.py check --reviews for the bound evidence and recovery steps.')
+    # A drawing that needs review is named for the reader; it does not make the context partial.
+    drawn = [(row['id'], item['diagram']) for row in chosen
+             if any(isinstance(diagram, dict) and 'review' in diagram for diagram in row.get('diagrams', []))
+             for item in diagram_reviews(root, manifest, row['id'])['diagrams'] if item['status'] == 'needs_review']
+    if drawn:
+        lines.extend(f'DIAGRAM REVIEW REQUIRED: {route_id} / {path}' for route_id, path in drawn)
+        if not pending:
+            lines.append('NEXT READ: run wiki.py check --reviews for the bound evidence and recovery steps.')
 
     for row in chosen:
         lines.extend('NEXT READ: ' + section + f' [{row["id"]}]' for section in row.get('docs', []))
