@@ -261,7 +261,10 @@
           "tests": [
             "tests/test_wiki.py",
             "tests/test_skill_package.py"
-          ]
+          ],
+          "review": {
+            "section": "docs/wiki/architecture.md#wiki-helper"
+          }
         },
         {
           "id": "review-survives-rebuild",
@@ -1786,7 +1789,10 @@
           ],
           "tests": [
             "tests/test_release_sync.py"
-          ]
+          ],
+          "review": {
+            "section": "docs/wiki/architecture.md#release-gate-and-offline-comparison"
+          }
         }
       ],
       "impact": [

@@ -13,6 +13,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # A review receipt is verified against the commit it names, so that commit must be present.
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
@@ -21,15 +24,18 @@ jobs:
       - run: python project-wiki/scripts/wiki.py check --root evals/fixture-project
       - run: python project-wiki/scripts/wiki.py evaluate --root evals/fixture-project --tasks evals/tasks.json
       - run: python project-wiki/scripts/wiki.py check --root .
-      - name: Report Wiki statements left unchanged while a cited source changed
-        # Report only for now: the list goes to the job summary and does not fail the job.
+      - name: Keep recorded review receipts current
+        # A rule that opted in to a receipt closes find for its route once its evidence changes.
+        run: python project-wiki/scripts/wiki.py check --root . --reviews
+      - name: Fail when a Wiki statement is left unchanged while a cited source changed
+        # A listed rule or diagram is acknowledged by revising it or by a current review receipt.
+        # See docs/wiki/engineering-entry.md, section Maintenance. The list also goes to the job summary.
         if: github.event_name == 'pull_request' && matrix.os == 'ubuntu-latest' && matrix.python == '3.13'
-        continue-on-error: true
         shell: bash
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          git cat-file -e "$BASE_SHA^{commit}" || git fetch --no-tags origin "$BASE_SHA"
           git worktree add --detach "$RUNNER_TEMP/pws-base" "$BASE_SHA"
           status=0
           python project-wiki/scripts/wiki.py check --root . --base-root "$RUNNER_TEMP/pws-base" > "$RUNNER_TEMP/base-comparison.json" || status=$?

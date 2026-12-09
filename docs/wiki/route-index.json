@@ -217,7 +217,10 @@
           "tests": [
             "tests/test_wiki.py",
             "tests/test_skill_package.py"
-          ]
+          ],
+          "review": {
+            "section": "docs/wiki/architecture.md#wiki-helper"
+          }
         },
         {
           "id": "review-survives-rebuild",
@@ -365,8 +368,8 @@
           "path": ".github/workflows/check.yml",
           "reason": "CI runs check/evaluate on the fixture and check on this repo",
           "needle": "wiki.py check --root evals/fixture-project",
-          "line": 21,
-          "sha256": "8099e895ee74418904adc5f0ea0f83d6e89057d395063ec732a5ab07cf7934d5"
+          "line": 24,
+          "sha256": "58925ac52737d5b018a656d1ce516b94f550278589af69917f5969fa5058ab71"
         },
         {
           "id": "diagram-review",
@@ -2361,7 +2364,10 @@
           ],
           "tests": [
             "tests/test_release_sync.py"
-          ]
+          ],
+          "review": {
+            "section": "docs/wiki/architecture.md#release-gate-and-offline-comparison"
+          }
         }
       ],
       "impact": [
@@ -2486,8 +2492,8 @@
           "path": ".github/workflows/check.yml",
           "reason": "Supplies the candidate job's release receipt digest to the default-disabled publisher",
           "needle": "PWS_CI_RECEIPT_SHA256:",
-          "line": 125,
-          "sha256": "8099e895ee74418904adc5f0ea0f83d6e89057d395063ec732a5ab07cf7934d5"
+          "line": 131,
+          "sha256": "58925ac52737d5b018a656d1ce516b94f550278589af69917f5969fa5058ab71"
         },
         {
           "id": "promotion",
