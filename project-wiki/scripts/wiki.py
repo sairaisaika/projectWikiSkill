@@ -1544,10 +1544,14 @@ def file_history(root, names, count, all_commits=False):
             return dict(report, status='unavailable', reason='git_too_old' if usable else 'not_a_repository')
         report['shallow'] = history_git(root, 'rev-parse', '--is-shallow-repository')[1].strip() == 'true'
         for name in names[:HISTORY_FILE_LIMIT]:
-            listing = history_git(root, 'log', *(() if all_commits else ('--first-parent',)), f'-n{count}',
-                                  '--format=%H%x1f%cs%x1f%s%x1f%b%x1e', '--', name)[1]
-            fields = [record.strip('\n').split('\x1f', 3) for record in listing.split('\x1e') if record.strip()]
-            commits = [history_entry(*parts) for parts in fields if len(parts) == 4]
+            # -z ends each commit with NUL, which a message cannot contain; the hash and date come first,
+            # so text an author wrote can never be read as another commit's identity.
+            listing = history_git(root, 'log', '-z', *(() if all_commits else ('--first-parent',)), f'-n{count}',
+                                  '--format=%H%x1f%cs%x1f%s%x1f%b', '--', name)[1]
+            fields = [record.strip('\n').split('\x1f', 3) for record in listing.split('\x00') if record.strip()]
+            commits = [history_entry(*parts) for parts in fields
+                       if len(parts) == 4 and re.fullmatch(r'[0-9a-f]{40}|[0-9a-f]{64}', parts[0])
+                       and re.fullmatch(r'\d{4}-\d{2}-\d{2}', parts[1])]
             status = 'ok'
             if not commits:
                 status = 'no_commits' if history_git(root, 'ls-files', '--error-unmatch', '--', name)[0] == 0 else 'untracked'
@@ -2897,7 +2901,6 @@ def print_context(root, manifest, args):
             seen += len(line) + 1
         lines[at:at] = history
         query_args += [f'--history={args.history}', *(['--all-commits'] if args.all_commits else [])]
-        identity = json.dumps([str(root), question, args.file, args.history, args.all_commits])
     command = [sys.executable, str(Path(__file__).resolve()), 'context', '--root', str(root), *query_args]
     reading = runpy.run_path(str(Path(__file__).with_name('context_reading.py')))
     # Reserve room for Windows newline translation in the existing byte budget.

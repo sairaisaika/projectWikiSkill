@@ -4,6 +4,7 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -198,6 +199,13 @@ class FileHistoryTests(unittest.TestCase):
         self.assertIn(f'CHANGE {existing[7]}: ', joined)
         self.assertNotIn(f'CHANGE {existing[8]}: ', joined)
 
+    @staticmethod
+    def next_cursor(output):
+        """The cursor in the continuation command on line two, quoted for PowerShell or for a POSIX shell."""
+        lines = output.splitlines()
+        found = re.search(r"--cursor'?\s+'?([A-Za-z0-9_=-]+)", lines[1]) if len(lines) > 1 else None
+        return found.group(1) if found else None
+
     def all_pages(self, arguments):
         """Follow continuation cursors and return every page joined."""
         joined, cursor = '', None
@@ -205,10 +213,9 @@ class FileHistoryTests(unittest.TestCase):
             extra = ['--cursor', cursor] if cursor else []
             code, output = self.run_cli('context', *arguments, '--history', '1', *extra)
             joined += output
-            header = output.splitlines()[1] if len(output.splitlines()) > 1 else ''
-            if '--cursor' not in header:
+            cursor = self.next_cursor(output)
+            if cursor is None:
                 break
-            cursor = header.split("'--cursor'", 1)[1].split("'")[1] if "'--cursor'" in header else header.split('--cursor', 1)[1].split()[0].strip('\'"=')
         return joined
 
     def test_the_continuation_command_carries_the_history_options(self):
@@ -219,6 +226,36 @@ class FileHistoryTests(unittest.TestCase):
             self.assertIn('--all-commits', header)
         else:
             self.fail('expected a paged answer for three files with history: ' + output[:200])
+
+    def test_a_cursor_from_an_answer_without_history_is_refused_with_history(self):
+        files = ['--file', RECOVERY, '--file', HEARTBEAT, '--file', 'src/service.py']
+        cursor = self.next_cursor(self.run_cli('context', *files)[1])
+        self.assertIsNotNone(cursor)
+        self.assertEqual(self.run_cli('context', *files, '--cursor', cursor)[0], 0)
+        code, output = self.run_cli('context', *files, '--history', '--cursor', cursor)
+        self.assertEqual(code, 1, output)
+        self.assertIn('Invalid or changed cursor', output)
+
+    def test_a_commit_message_cannot_forge_another_record(self):
+        forged = 'd' * 40
+        self.edit(RECOVERY, 'TRANSITIONS = {', '# touched again\nTRANSITIONS = {')
+        self.commit('Touch the table\n\nbody\x1e' + forged + '\x1f2020-01-01\x1fForged subject\x1fforged body\x1e')
+        self.assertEqual(self.json('build')[0], 0)
+        code, lines, output = self.history('--file', RECOVERY, '--history', '5')
+        changes = [line for line in lines if line.startswith('CHANGE ')]
+        self.assertEqual(len(changes), 4, changes)
+        # The forged text is still quoted inside the real commit's description; it is never a record of its own.
+        self.assertNotIn('2020-01-01', [line.split(' ')[2] for line in changes])
+        self.assertNotIn(forged[:7], [line.split(' ')[3] for line in changes])
+        self.assertIn('Touch the table — body', changes[0])
+
+    def test_a_subject_that_is_only_a_number_in_brackets_is_a_title_not_a_pull_request(self):
+        entry = wiki.history_entry('a' * 40, '2026-01-01', '(#12)', '')
+        self.assertEqual((entry.get('pull_request'), entry['title'], entry['revert']), (None, '(#12)', False))
+        merged = wiki.history_entry('a' * 40, '2026-01-01', 'Merge pull request #5 from someone/branch', '')
+        self.assertEqual((merged['pull_request'], merged['title']), (5, 'Merge pull request #5 from someone/branch'))
+        wrapped = wiki.history_entry('a' * 40, '2026-01-01', 'Fix the bound (#8)', 'First line\nsecond line.\n\nSecond paragraph.\n\nSigned-off-by: Someone <s@example.invalid>')
+        self.assertEqual((wrapped['pull_request'], wrapped['title'], wrapped['description']), (8, 'Fix the bound', 'First line second line.'))
 
     def test_history_needs_a_file(self):
         code, output = self.run_cli('context', 'retry bound', '--history')
