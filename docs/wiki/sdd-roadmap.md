@@ -10647,7 +10647,7 @@ Claude documentation review (private session, not linked)
 | # | 未完成项 | 完成的判据 | 现状 |
 |---|---|---|---|
 | 1 | 图没有回执，只能靠编辑所在章节确认 | 图可以像规则一样记录在哪个提交核对过；基线对照承认有效的图回执；敷衍的章节编辑不再是唯一出路 | 已完成。[#69](https://github.com/sairaisaika/projectWikiSkill/pull/69) 已合入，见[图的回执](#图的回执)。合成 fixture 上验证过。本仓库的 Wiki 没有声明图，所以还没有在真实内容上用过，归入第 9 项 |
-| 2 | 本仓库 CI 的基线对照只报告不拦截 | 引用 `main` 的规则启用回执，或改绑到更窄的符号；之后把工作流里的步骤改为失败即拦截 | 已完成。[#72](https://github.com/sairaisaika/projectWikiSkill/pull/72) 缩小了绑定，[#73](https://github.com/sairaisaika/projectWikiSkill/pull/73) 把基线对照和回执有效性在本仓库 CI 里改为拦截，2026-12-09 合入 main（`4cbd53e`），合入后 main 的 CI 六项全部执行并通过。见[让基线对照能够拦截](#让基线对照能够拦截先缩小绑定)。另外四条引用其他脚本 `main` 的规则没有改绑 |
+| 2 | 本仓库 CI 的基线对照只报告不拦截 | 引用 `main` 的规则启用回执，或改绑到更窄的符号；之后把工作流里的步骤改为失败即拦截 | 已完成。[#72](https://github.com/sairaisaika/projectWikiSkill/pull/72) 缩小了绑定，[#73](https://github.com/sairaisaika/projectWikiSkill/pull/73) 把基线对照和回执有效性在本仓库 CI 里改为拦截，2026-12-09 合入 main（`4cbd53e`），合入后 [main 的这次 CI](https://github.com/sairaisaika/projectWikiSkill/actions/runs/48248436154) 六个矩阵任务全部执行并通过。见[让基线对照能够拦截](#让基线对照能够拦截先缩小绑定)。另外四条引用其他脚本 `main` 的规则没有改绑 |
 | 3 | 过期点名的测试没有覆盖「规则 id 重复且重复项在前」 | 补上这一种顺序 | 已完成。[#68](https://github.com/sairaisaika/projectWikiSkill/pull/68) 补上了这一种顺序。复审方实测：去掉跳过重复 id 的判断后，新用例会失败 |
 | 4 | 三个工作环境（Windows、macOS、Ubuntu）里实际安装的 PWS 要跟上 main | 各宿主实际加载的包与 main 同一提交生成的包逐字节一致，并各用一次真实新会话读到 Wiki | 2026-12-09 已更新到 `ac1071b`，三个环境里实际生效的安装与该提交生成的包内容一致，已安装的 `wiki.py` 是拆分 `main` 之后的版本。此后到 `4cbd53e` 的合入没有改动技能包。这次发现两处会让核对结论出错的情况，见[第二次三步回顾](#第二次三步回顾)。真实新会话的验证还没有覆盖全部环境。逐个环境的记录不在公开页面保存 |
 | 5 | 正式 beta 和 stable 没有发布 | 按 [发布交接](release-approval-handoff.md) 的审批点写入渠道并回读 | 等批准。与第 4 项分开：三台机器更新走本地包，不依赖正式发版 |
