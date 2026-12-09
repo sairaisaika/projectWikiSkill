@@ -61,6 +61,7 @@ class CommandsAreDataTests(unittest.TestCase):
             ('status',), ('find', 'retry bound'), ('find', 'retry bound', '--json'), ('query', 'retry bound'),
             ('list',), ('task',), ('context', 'retry bound'), ('context', '--file', 'src/recovery.py'),
             ('evaluate', '--tasks', tasks), ('eval', '--tasks', tasks), ('terms',),
+            ('locate', '--file', 'src/recovery.py', '--symbol', 'retry_delay'),
             ('review', 'recovery', 'bounded-retry', '--revision', 'a' * 40),
         ]
         scripts = str(REPO / 'project-wiki/scripts')  # `terms` imports its sibling module, as it does when run as a script
@@ -71,6 +72,8 @@ class CommandsAreDataTests(unittest.TestCase):
             for arguments in invocations:
                 with self.subTest(command=' '.join(arguments[:2])):
                     self.run_helper(*arguments)
+        # The marker does not depend on which API started a process: if the canary ran by any
+        # route, the file exists. The patches above additionally catch a start that failed to run it.
         self.assertFalse(self.marker.exists(), 'a recorded check command was executed')
         self.assertTrue(all(isinstance(argv, list) and argv[:1] == ['git'] for argv in spawned), spawned)
 

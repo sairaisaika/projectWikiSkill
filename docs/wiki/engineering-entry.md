@@ -47,6 +47,20 @@ For product direction, proposed requirements, and phased acceptance, see the
 
 ## Maintenance
 
+A pull request fails CI when a Wiki rule or declared diagram is left unchanged while a
+source it cites changed since the base revision. The step is
+`wiki.py check --root . --base-root <base checkout>` on one matrix cell, and the list is
+in the job summary. For each listed entry, compare it with the changed source and its
+tests, then either revise it in the same pull request or record a review receipt:
+add `"review": {"section": "<one of the route's docs with an anchor>"}` to the rule (or
+`"review": {}` to a diagram), commit, run
+`python project-wiki/scripts/wiki.py review --root . ROUTE RULE --revision <that commit>`,
+run `build`, and commit the receipt. Receipts are verified against the commit they
+name, so merge with a merge commit, not a squash. CI also runs `check --root . --reviews`:
+once a rule has a receipt, a later change to its section, cited sources or tests needs a
+new receipt in the same pull request, because a stale receipt closes `find` for that route. Details:
+[comparing against a base tree](../../project-wiki/references/route-contract.md#comparing-against-a-base-tree).
+
 For incident symptoms and technical contract changes, use the shipped
 [evidence-to-contract path](../../project-wiki/references/engineering-depth.md#debug-from-evidence-to-a-technical-contract);
 its acceptance case is the [offline fixture owner](../../evals/fixture-project/docs/wiki/interfaces.md#diagnostic-evidence).
