@@ -1,0 +1,597 @@
+"""Read an existing wiki in its own shape and report what the manifest form still lacks.
+
+The survey is read-only. It derives candidate routes from what the pages already
+cite: a page that names a file together with a declaration found exactly once in
+that file yields a source binding. Nothing is guessed: a citation that cannot be
+bound that way is listed with the reason. For a file that no page mentions, a
+scoped survey offers a skeleton route from the file's own public declarations.
+Only ``--write`` creates or extends ``docs/wiki/routes.json``, and it never
+changes a route that is already there.
+"""
+from __future__ import annotations
+
+import ast
+import json
+import os
+import posixpath
+import re
+
+MANIFEST = 'docs/wiki/routes.json'
+GENERATED_PAGES = {'docs/wiki/route-index.md'}
+SKIPPED_DIRECTORIES = {'node_modules', '__pycache__', 'venv', 'env', 'dist', 'build', 'target', 'out',
+                       'coverage', 'vendor', 'site-packages'}
+CODE_SUFFIXES = {'.py', '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.go', '.rs', '.java', '.kt', '.swift',
+                 '.rb', '.php', '.cs', '.c', '.h', '.cc', '.cpp', '.hpp', '.sh', '.sql', '.vue', '.svelte'}
+# Linked pictures and documents are files, not code a route could bind.
+NOT_SOURCE_SUFFIXES = {'.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.ico', '.pdf'}
+DERIVED_MARK = ' by adopt; '
+MENTION_NOTE = 'the only line in the file that mentions the name, not a recognised declaration; '
+ITEM_LIMIT = 10
+ALIAS_LIMIT = 20
+SECTION_LIMIT = 8
+SKELETON_LIMIT = 12
+# A page that binds more declarations than this is an index of the project, not a topic to route.
+INDEX_LIMIT = 150
+# Below what any derived route scores, so a manifest created here builds; the helper's default is 85.
+DERIVED_FLOOR = 25
+DEFAULT_FLOOR = 85
+WALK_NOTE = ('Counted from the working tree, skipping dot-directories and common dependency or build '
+             'directories; ignore rules are not read, and a deliberate omission cannot be recorded yet.')
+SCOPE = ('Derived from what the pages cite. A binding shows that a named declaration exists once in the cited '
+         'file, not that the text about it is true.')
+
+SPAN = re.compile(r'(?<!`)`([^`\n]+)`(?!`)')
+LINK = re.compile(r'\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)')
+HEADING = re.compile(r'^(#{1,6})\s+(.+?)(?:\s+#+)?\s*$')
+KEYWORDS = re.compile(r'^>\s*(?:关键词|Keywords?)\s*[:：]\s*(.+?)\s*$', re.I)
+PATH = r'(?:\./)?[\w@.()\[\]$+-]+(?:/[\w@.()\[\]$+ -]+)*\.[A-Za-z0-9]{1,8}'
+NAME = r'[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*'
+BOUND_SPAN = re.compile(rf'^({PATH})\s*(?:»|::|#(?!L\d)|:(?!\d))\s*({NAME})(?:\(\))?$')
+PATH_SPAN = re.compile(rf'^({PATH})(?::\d+(?:-\d+)?|#L\d+(?:-L?\d+)?)?$')
+NAME_SPAN = re.compile(rf'^({NAME})(?:\(\))?$')
+DECLARATION = (r'(?:\b(?:function\*?|class|interface|type|enum|const|let|var|def|func|fn|struct|trait|namespace)\s+{name}\b'
+               r'|(?i:\bcreate\s+(?:or\s+replace\s+)?(?:table|function|view|materialized\s+view|policy|index|unique\s+index'
+               r'|trigger|type)\s+(?:if\s+not\s+exists\s+)?(?:\w+\.)?"?){name}\b'
+               r'|^\s*(?:(?:export|default|public|private|protected|static|async|readonly|abstract|override)\s+)*{name}\s*[(=:<])')
+EXPORTED = re.compile(r'^export\s+(?:default\s+)?(?:async\s+)?(?:function\*?|class|const|let|var|interface|type|enum)\s+'
+                      r'([A-Za-z_$][\w$]*)')
+ENTRY_FILES = ('AGENTS.md', 'CLAUDE.md')
+UNBOUND_ORDER = ('path_not_unique', 'name_not_unique', 'name_not_found', 'unreadable')
+
+
+class ManifestUnreadable(Exception):
+    pass
+
+
+def slug(value):
+    return re.sub(r'[^a-z0-9]+', '-', value.lower()).strip('-')
+
+
+def unique(base, taken):
+    name, count = base, 1
+    while name in taken:
+        count += 1
+        name = f'{base}-{count}'
+    taken.add(name)
+    return name
+
+
+def project_files(root):
+    """Regular files below the root, without dot-directories and dependency or build output."""
+    names = []
+    for folder, directories, files in os.walk(root):
+        directories[:] = sorted(d for d in directories if not d.startswith('.') and d not in SKIPPED_DIRECTORIES)
+        base = posixpath.relpath(folder.replace(os.sep, '/'), str(root).replace(os.sep, '/'))
+        for name in sorted(files):
+            names.append(name if base == '.' else f'{base}/{name}')
+    return names
+
+
+def relative(wiki, root, name):
+    return posixpath.normpath(wiki.local(root, name).relative_to(root).as_posix())
+
+
+def doc_roots(wiki, root, requested):
+    if requested:
+        return [relative(wiki, root, name) for name in requested]
+    def pages_in(name):
+        folder = root / name
+        return folder.is_dir() and any(
+            page.relative_to(root).as_posix() not in GENERATED_PAGES for page in wiki.native_markdown_pages(folder)[0])
+    found = [name for name in ('docs/wiki', 'wiki') if pages_in(name)]
+    return found or [name for name in ('docs', 'doc') if pages_in(name)][:1]
+
+
+def excluded(path, patterns):
+    return any(path == item or path.startswith(item.rstrip('/') + '/') for item in patterns)
+
+
+class Resolver:
+    """Decide what a cited token refers to, without reading outside the project."""
+
+    def __init__(self, wiki, root, files):
+        self.wiki, self.root = wiki, root
+        self.files = set(files)
+        self.by_name = {}
+        for name in files:
+            self.by_name.setdefault(name.rsplit('/', 1)[-1], []).append(name)
+        self.sources, self.lines, self.bound, self.present = {}, {}, {}, {}
+        try:
+            self.top = {entry.name for entry in root.iterdir()}
+        except OSError:
+            self.top = set()
+
+    def exists(self, name):
+        if name in self.files:
+            return True
+        if name not in self.present:
+            try:
+                self.present[name] = self.wiki.local(self.root, name).is_file()
+            except (ValueError, OSError, RuntimeError):
+                self.present[name] = False
+        return self.present[name]
+
+    def path(self, token, page_dir, *, explicit):
+        """Return (path, kind): exact, shorthand, ambiguous, gone, elsewhere, or (None, None) for not a citation."""
+        token = token[2:] if token.startswith('./') else token
+        if token.endswith('.md') or '*' in token or posixpath.splitext(token)[1].lower() in NOT_SOURCE_SUFFIXES:
+            return None, None
+        candidates = [token] if '..' not in token.split('/') else []
+        joined = posixpath.normpath(posixpath.join(page_dir, token))
+        if not joined.startswith('..') and joined not in candidates:
+            candidates.append(joined)
+        for name in candidates:
+            if self.exists(name):
+                return name, 'exact'
+        if not candidates:
+            return None, None
+        tail = [name for name in self.by_name.get(token.rsplit('/', 1)[-1], []) if name.endswith('/' + token)]
+        if len(tail) == 1:
+            return tail[0], 'shorthand'
+        if tail:
+            return token, 'ambiguous'
+        if '/' not in token:
+            return (token, 'gone') if explicit else (None, None)
+        return token, 'gone' if token.split('/', 1)[0] in self.top else 'elsewhere'
+
+    def file_lines(self, path):
+        if path not in self.lines:
+            try:
+                self.lines[path] = self.wiki.physical_lines(
+                    self.wiki.read_source(self.wiki.local(self.root, path), path)['content'])
+            except (ValueError, OSError):
+                self.lines[path] = None
+        return self.lines[path]
+
+    def bind(self, path, name, *, explicit=False):
+        key = (path, name, explicit)
+        if key not in self.bound:
+            self.bound[key] = self._bind(path, name, explicit)
+        return self.bound[key]
+
+    def _bind(self, path, name, explicit):
+        """Return (selector, reason): a manifest selector when the name is declared exactly once."""
+        if path.endswith('.py'):
+            try:
+                found = self.wiki.resolve_source(self.root, {'path': path, 'symbol': name}, qualify_symbol=True,
+                                                 source_cache=self.sources)
+            except self.wiki.SourceUnavailable as error:
+                return None, 'name_not_found' if 'got 0' in str(error) else 'name_not_unique'
+            except (ValueError, OSError, SyntaxError):
+                return None, 'unreadable'
+            return {'symbol': found['symbol']}, None
+        lines = self.file_lines(path)
+        if lines is None:
+            return None, 'unreadable'
+        short = name.rsplit('.', 1)[-1]
+        mentions = [line for line in lines if short in line]
+        pattern = re.compile(DECLARATION.format(name=re.escape(short)))
+        declared = [(line, match) for line in mentions for match in [pattern.search(line)] if match]
+        mention = False
+        if not declared and explicit:
+            # The page binds this name to this file itself. With no declaration recognised, the one line that
+            # mentions the name is where the page points; it is recorded as a mention, not as a declaration.
+            word = re.compile(rf'(?<![\w$]){re.escape(short)}(?![\w$])')
+            declared = [(line, match) for line in mentions for match in [word.search(line)] if match]
+            mention = True
+        if len(declared) != 1:
+            return None, 'name_not_found' if not declared else 'name_not_unique'
+        line, match = declared[0]
+        # The first candidate takes one character past the match on purpose: `function add(` stays unique
+        # where `function add` would also be found inside `function addAll`.
+        for needle in (line[match.start():match.end() + 1].strip(), match.group(0).strip(), line.strip()):
+            if needle and sum(needle in other for other in lines) == 1:
+                return {'needle': needle, **({'match': 'mention'} if mention else {})}, None
+        return None, 'name_not_unique'
+
+    def skeleton(self, path):
+        """Public top-level declarations of one file, each declared exactly once."""
+        names = []
+        if path.endswith('.py'):
+            try:
+                tree = ast.parse((self.root / path).read_text(encoding='utf-8-sig'))
+            except (OSError, ValueError, SyntaxError):
+                return []
+            names = [node.name for node in tree.body
+                     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+                     and not node.name.startswith('_')]
+        else:
+            names = [found.group(1) for found in map(EXPORTED.match, self.file_lines(path) or []) if found]
+        rows = []
+        for name in dict.fromkeys(names):
+            selector, _ = self.bind(path, name)
+            if selector:
+                rows.append((name, selector))
+        return rows[:SKELETON_LIMIT]
+
+
+def read_page(wiki, root, name, resolver):
+    """Headings, aliases and the citations of one page; fenced text is never read as prose."""
+    content = (root / name).read_text(encoding='utf-8-sig', errors='replace')
+    prose = []
+    _, headings, _ = wiki.markdown_scan(content, on_prose=lambda index, line: prose.append((index, line)))
+    anchor_at = {}
+    for anchor, index, _ in headings:
+        anchor_at.setdefault(index, anchor)
+    page_dir = posixpath.dirname(name)
+    title, section, aliases, citations, elsewhere = None, None, [], [], []
+    for index, line in prose:
+        heading = HEADING.match(line)
+        if heading and index in anchor_at:
+            label = re.sub(r'[`*_]', '', heading.group(2)).strip()
+            if len(heading.group(1)) == 1 and title is None:
+                title = label
+            else:
+                section = f'{name}#{anchor_at[index]}'
+                if len(heading.group(1)) == 2:
+                    aliases.append(label)
+            continue
+        keywords = KEYWORDS.match(line)
+        if keywords:
+            aliases[:0] = [part.strip(' `') for part in re.split(r'[、,，;；]', keywords.group(1)) if part.strip(' `')]
+            continue
+        if '`' not in line and '](' not in line:
+            continue
+        spans = [match.group(1).strip() for match in SPAN.finditer(line)]
+        names = [found.group(1) for found in map(NAME_SPAN.match, spans) if found]
+        tokens = []
+        for span in spans:
+            bound = BOUND_SPAN.match(span)
+            plain = PATH_SPAN.match(span)
+            if bound:
+                tokens.append((bound.group(1), bound.group(2), True))
+            elif plain:
+                tokens.append((plain.group(1), None, False))
+        for target in LINK.findall(line):
+            target = target.split('#', 1)[0].split('?', 1)[0]
+            if target and '://' not in target and not target.startswith(('mailto:', '/')) and PATH_SPAN.match(target):
+                tokens.append((target, None, False))
+        seen = set()
+        for token, given, explicit in tokens:
+            path, kind = resolver.path(token, page_dir, explicit=explicit)
+            if kind == 'elsewhere':
+                elsewhere.append({'path': path, 'page': name, 'line': index + 1})
+            if path is None or kind == 'elsewhere' or (path, given) in seen:
+                continue
+            seen.add((path, given))
+            citations.append({'path': path, 'line': index + 1, 'section': section or name, 'kind': kind,
+                              **({'written_as': token} if kind == 'shorthand' else {}),
+                              **({'name': given} if given else {}), 'names': names})
+    return {'path': name, 'title': title or posixpath.basename(name)[:-3], 'aliases': aliases,
+            'citations': citations, 'elsewhere': elsewhere, 'resolved': False}
+
+
+def resolve_page(page, resolver):
+    """Decide the state of each citation; done only for the pages a survey reports on."""
+    if page['resolved']:
+        return page
+    for row in page['citations']:
+        kind, names = row.pop('kind'), row.pop('names')
+        if kind == 'gone':
+            row['state'] = 'gone'
+        elif kind == 'ambiguous':
+            row.update(state='unbound', reason='path_not_unique')
+        else:
+            given = row.get('name')
+            attempts = [resolver.bind(row['path'], candidate, explicit=bool(given))
+                        for candidate in ([given] if given else names)]
+            selector = next((found for found, _ in attempts if found), None)
+            if selector:
+                row.update(state='bound', **selector)
+            else:
+                reasons = [reason for _, reason in attempts]
+                row.update(state='unbound',
+                           reason=next((r for r in UNBOUND_ORDER if r in reasons), 'no_name_on_line'))
+    page['resolved'] = True
+    return page
+
+
+def bound_sources(page):
+    """Distinct (path, selector) pairs a page binds, with the first citing row."""
+    found = {}
+    for row in page['citations']:
+        if row['state'] == 'bound':
+            selector = tuple((key, row[key]) for key in ('symbol', 'needle') if key in row)
+            found.setdefault((row['path'], selector), row)
+    return found
+
+
+def draft_route(page, taken):
+    """One candidate route for one page, built only from citations that resolved."""
+    sources, ids, sections = [], set(), []
+    for (path, selector), row in bound_sources(page).items():
+        name = unique(slug(path.rsplit('/', 1)[-1] + '-' + selector[0][1]) or 'source', ids)
+        how = MENTION_NOTE if row.get('match') == 'mention' else ''
+        sources.append({'id': name, 'role': 'implementation',
+                        'reason': f'Cited by {page["path"]} line {row["line"]}; {how}derived by adopt, not reviewed',
+                        'path': path, **dict(selector)})
+        if row['section'] != page['path'] and row['section'] not in sections:
+            sections.append(row['section'])
+    if not sources or len(sources) > INDEX_LIMIT:
+        return None
+    aliases = [alias for alias in dict.fromkeys([page['title'], *page['aliases']]) if alias][:ALIAS_LIMIT]
+    return {'id': unique(slug(page['path'][:-3]) or 'page', taken), 'title': page['title'], 'aliases': aliases,
+            'kind': 'behavior',
+            'boundary': f'Derived from {page["path"]}{DERIVED_MARK}the boundary has not been reviewed.',
+            'evidence': {'implementation': 'unknown'},
+            'docs': [page['path'], *sections[:SECTION_LIMIT]], 'sources': sources}
+
+
+def skeleton_route(path, resolver, taken):
+    """A candidate route for a file no page mentions, from its own public declarations."""
+    rows = resolver.skeleton(path)
+    if not rows:
+        return None
+    ids = set()
+    stem = posixpath.splitext(path)[0]
+    return {'id': unique(slug(stem) or 'file', taken), 'title': path,
+            'aliases': list(dict.fromkeys([posixpath.basename(stem), path])), 'kind': 'behavior',
+            'boundary': f'Derived from the declarations in {path}{DERIVED_MARK}no page describes it yet and its '
+                        'purpose has not been reviewed.',
+            'evidence': {'implementation': 'unknown'},
+            'sources': [{'id': unique(slug(name) or 'source', ids), 'role': 'implementation',
+                         'reason': f'Public declaration in {path}; derived by adopt, not reviewed',
+                         'path': path, **selector} for name, selector in rows]}
+
+
+def entry_cue(root, roots):
+    """Where an agent entry file already points at the wiki, if it does."""
+    words = ['wiki.py', *roots]
+    for name in ENTRY_FILES:
+        try:
+            lines = (root / name).read_text(encoding='utf-8-sig', errors='replace').splitlines()
+        except OSError:
+            continue
+        for number, line in enumerate(lines, 1):
+            if any(word in line for word in words):
+                return {'file': name, 'line': number}
+    return None
+
+
+def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False):
+    roots = doc_roots(wiki, root, docs)
+    exclude = [relative(wiki, root, name) for name in exclude]
+    scoped = [relative(wiki, root, name) for name in files]
+    try:
+        manifest = wiki.load(root)
+    except wiki.MissingManifest:
+        manifest = None
+    except (ValueError, OSError) as error:
+        raise ManifestUnreadable(str(error)) from error
+    tree = project_files(root)
+    resolver = Resolver(wiki, root, tree)
+    names = sorted({page.relative_to(root).as_posix() for base in roots
+                    for page in wiki.native_markdown_pages(root / base)[0]} - GENERATED_PAGES)
+    pages = [read_page(wiki, root, name, resolver) for name in names if not excluded(name, exclude)]
+    routes = manifest['routes'] if manifest else []
+    routed_pages, routed_files, route_sources, derived_pages, named_tests = {}, {}, {}, {}, set()
+    for row in routes:
+        listed = [*(row.get('tests') or []), *(test for rule in row.get('rules') or [] if isinstance(rule, dict)
+                                               for test in rule.get('tests') or [])]
+        named_tests.update(re.split(r'#|::', test, maxsplit=1)[0] for test in listed if isinstance(test, str))
+        boundary = row.get('boundary')
+        if (isinstance(boundary, str) and boundary.startswith('Derived from ') and DERIVED_MARK in boundary
+                and isinstance(row.get('docs'), list) and row['docs'] and isinstance(row['docs'][0], str)):
+            derived_pages.setdefault(row['docs'][0].split('#', 1)[0], row['id'])
+        for ref in row.get('docs', []) if isinstance(row.get('docs'), list) else []:
+            if isinstance(ref, str):
+                routed_pages.setdefault(ref.split('#', 1)[0], row['id'])
+        for source in row.get('sources', []) if isinstance(row.get('sources'), list) else []:
+            if isinstance(source, dict) and isinstance(source.get('path'), str):
+                routed_files.setdefault(source['path'], []).append(row['id'])
+                route_sources.setdefault(row['id'], set()).add(
+                    (source['path'], tuple((key, source[key]) for key in ('symbol', 'needle') if key in source)))
+    cited_everywhere = {row['path'] for page in pages for row in page['citations'] if row['kind'] in ('exact', 'shorthand')}
+    report = {'manifest': 'present' if manifest else 'absent', 'doc_roots': roots}
+    selected = [page for page in pages if not scoped or any(row['path'] in scoped for row in page['citations'])]
+    for page in selected:
+        resolve_page(page, resolver)
+    taken = {row['id'] for row in routes}
+    drafts = [route for page in selected if page['path'] not in routed_pages
+              for route in [draft_route(page, taken)] if route]
+    drafted = {route['docs'][0] for route in drafts}
+    if scoped:
+        report['files'] = []
+        for name in scoped:
+            cited_by = [{'page': page['path'], 'line': row['line'], 'section': row['section']}
+                        for page in selected for row in page['citations'] if row['path'] == name]
+            owners = sorted(set(routed_files.get(name, [])))
+            state = 'routed' if owners else 'cited_not_routed' if cited_by else 'no_page_and_no_route'
+            report['files'].append({'path': name, 'cited_by': cited_by, 'routes': owners, 'state': state})
+            in_draft = any(source['path'] == name for route in drafts for source in route['sources'])
+            if not owners and not in_draft:
+                route = skeleton_route(name, resolver, taken)
+                if route:
+                    drafts.append(route)
+    if not scoped:
+        report['page_counts'] = {'count': len(pages), **{
+            state: sum(row['state'] == state for page in pages for row in page['citations'])
+            for state in ('bound', 'unbound', 'gone')}}
+    if detail:
+        report['pages'] = [{'path': page['path'], 'title': page['title'], 'route': routed_pages.get(page['path']),
+                            'citations': page['citations']} for page in selected]
+
+    checklist = []
+    def item(name, done, summary, next_step, rows=None):
+        row = {'id': name, 'state': 'done' if done else 'missing', 'summary': summary}
+        if not done:
+            row['next'] = next_step
+        if rows is not None:
+            row.update(total=len(rows), items=rows if detail else rows[:ITEM_LIMIT])
+        checklist.append(row)
+    if not scoped:
+        item('pages-exist', bool(pages), f'{len(pages)} wiki pages under {", ".join(roots) or "no documentation directory"}',
+             'Write an entry page from representative questions and current source; see the skill section "Create or repair".')
+    item('manifest', manifest is not None, MANIFEST + (' loads' if manifest else ' does not exist'),
+         'Run adopt --write to create it from the bindable citations, or scope it with --file for this task.')
+    unrouted = [{'page': page['path'], 'reason': (
+                    'draft_available' if page['path'] in drafted else
+                    'index_page' if len(bound_sources(page)) > INDEX_LIMIT else 'no_bindable_citation')}
+                for page in selected if page['path'] not in routed_pages]
+    item('pages-routed', not unrouted, f'{len(selected) - len(unrouted)} of {len(selected)} pages belong to a route',
+         'Pages with a draft are added by adopt --write. For the others, name a file together with one declaration '
+         f'the page explains, or add the route by hand. A page that binds more than {INDEX_LIMIT} declarations is '
+         'an index and gets no route.', unrouted)
+    lagging = [{'route': derived_pages[page['path']], 'page': page['path'], 'path': path, 'line': row['line'],
+                **dict(selector)}
+               for page in selected if page['path'] in derived_pages
+               for (path, selector), row in bound_sources(page).items()
+               if (path, selector) not in route_sources.get(derived_pages[page['path']], set())]
+    if manifest:
+        item('routes-follow-pages', not lagging,
+             f'{len(lagging)} declarations a page cites are missing from the route derived from it',
+             'Add the cited declaration to the route as a source, or remove the citation if the page no longer '
+             'depends on it. A route whose boundary a reviewer has rewritten is no longer compared.', lagging)
+    unbound = [{'path': row['path'], 'page': page['path'], 'line': row['line'], 'reason': row['reason'],
+                **({'name': row['name']} if 'name' in row else {})}
+               for page in selected for row in page['citations']
+               if row['state'] == 'unbound' and row['path'] not in routed_files]
+    item('citations-bound', not unbound, f'{len(unbound)} citations have no declaration that could be bound',
+         'On the citing line, name the declaration the text is about, for example `path » name`; a name must be '
+         'declared exactly once in that file.', unbound)
+    gone = [{'path': row['path'], 'page': page['path'], 'line': row['line'], 'section': row['section']}
+            for page in selected for row in page['citations'] if row['state'] == 'gone']
+    outside = [row for page in selected for row in page['elsewhere']]
+    item('cited-paths-exist', not gone,
+         f'{len(gone)} cited paths are not in the working tree'
+         + (f'; {len(outside)} more start with a directory this project does not have and are not counted as '
+            'missing' if outside else ''),
+         'Open each citing line: correct the path, or revise the text if the code was moved or removed.', gone)
+    if outside:
+        # Lower confidence, not hidden: a path moved under another directory ends up here too.
+        checklist[-1]['outside_project_total'] = len(outside)
+        if detail:
+            checklist[-1]['outside_project'] = outside
+    if manifest:
+        interesting = [row for row in routes if not scoped or any(
+            isinstance(s, dict) and s.get('path') in scoped for s in row.get('sources', []) or [])]
+        bare = [{'route': row['id']} for row in interesting if not row.get('rules')]
+        item('rules', not bare, f'{len(interesting) - len(bare)} of {len(interesting)} routes state at least one rule',
+             'Write the one statement a reader must not get wrong and bind it to source_ids; see references/route-contract.md.',
+             bare)
+    if not scoped:
+        code = [name for name in tree if posixpath.splitext(name)[1] in CODE_SUFFIXES]
+        groups = {}
+        for name in code:
+            groups.setdefault('/'.join(posixpath.dirname(name).split('/')[:2]) or '.', []).append(name)
+        uncovered = []
+        for directory, members in groups.items():
+            missing = [name for name in members
+                       if name not in cited_everywhere and name not in routed_files and name not in named_tests]
+            if missing:
+                uncovered.append({'directory': directory, 'files': len(members), 'uncited': len(missing),
+                                  'examples': missing[:3]})
+        uncovered.sort(key=lambda row: (-row['uncited'], row['directory']))
+        total = sum(row['uncited'] for row in uncovered)
+        item('code-covered', not uncovered, f'{total} of {len(code)} code files are named by no page, route source or route test',
+             'For the files a task touches, run adopt --file PATH: it offers a skeleton route from the file\'s own '
+             'declarations. Leave out on purpose what no reader needs to find.', uncovered)
+        checklist[-1]['note'] = WALK_NOTE
+        if manifest:
+            floor = manifest.get('quality', {}).get('min_structural_score', DEFAULT_FLOOR)
+            item('quality-floor', floor >= DEFAULT_FLOOR,
+                 f'quality.min_structural_score is {floor}; the helper\'s default is {DEFAULT_FLOOR}',
+                 'Raise it as routes gain rules, tests, impact and a review date; audit lists what each route lacks.')
+            try:
+                stale = wiki.index_staleness(root, wiki.snapshot(root, manifest))[0]
+                summary = 'The generated index ' + ('differs from the manifest and sources' if stale else 'is current')
+            except (ValueError, OSError, SyntaxError, TypeError, KeyError) as error:
+                stale, summary = True, f'The index cannot be compared: {error}'
+            item('index-current', not stale, summary, 'Run check to see what blocks the build, then build.')
+        cue = entry_cue(root, roots)
+        item('agent-entry', cue is not None,
+             f'{cue["file"]} line {cue["line"]} points at the wiki' if cue else 'No agent entry file points at the wiki',
+             'Add one conditional line to AGENTS.md: before editing an unfamiliar file, run context --file PATH; '
+             'keep it short and explore-first.')
+    report['checklist'] = checklist
+    report['draft'] = {'routes': len(drafts), 'sources': sum(len(route['sources']) for route in drafts),
+                       'mention_bindings': sum(MENTION_NOTE in source['reason']
+                                               for route in drafts for source in route['sources'])}
+    if detail:
+        report['draft_routes'] = drafts
+    elif scoped:
+        report['draft_routes'] = [{'id': route['id'], 'title': route['title'], 'docs': route.get('docs', []),
+                                   'sources': len(route['sources'])} for route in drafts]
+    report['scope'] = SCOPE
+    return report, drafts, manifest
+
+
+def write(wiki, root, drafts, manifest):
+    """Create the manifest, or add routes for pages and files that had none; never alter an existing route."""
+    if not drafts:
+        return 1, {'valid': False, 'error_code': 'nothing_to_write',
+                   'error': 'No page cites a file together with a declaration that could be bound.'}
+    if manifest is not None and manifest['schema_version'] != 2:
+        return 1, {'valid': False, 'error_code': 'schema_1_manifest',
+                   'error': 'adopt writes schema 2 routes only. Review and migrate the schema 1 manifest first; '
+                            'nothing was written.'}
+    scores = []
+    for row in drafts:
+        try:
+            scores.append(wiki.score(wiki.resolve_route(root, row, 2))['total'])
+        except (ValueError, OSError, SyntaxError, TypeError, KeyError) as error:
+            return 1, {'valid': False, 'error_code': 'draft_rejected', 'route': row['id'],
+                       'error': f'{error}; nothing was written.'}
+    lowest = min(scores)
+    if manifest is None:
+        result = {'schema_version': 2, 'project': root.name, 'quality': {'min_structural_score': DERIVED_FLOOR},
+                  'routes': drafts}
+    else:
+        floor = manifest.get('quality', {}).get('min_structural_score', DEFAULT_FLOOR)
+        if lowest < floor:
+            return 1, {'valid': False, 'error_code': 'below_quality_floor', 'min_structural_score': floor,
+                       'draft_score': lowest, 'draft_routes': drafts,
+                       'error': 'This manifest requires more than a derived route provides. Complete the draft '
+                                'routes (rules, tests, impact, review date) and add them by hand.'}
+        result = dict(manifest, routes=[*manifest['routes'], *drafts])
+    target = wiki.local(root, MANIFEST)
+    previous = target.read_bytes() if target.is_file() else None
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n')
+    try:
+        # Each draft was checked alone; the manifest as a whole must load too, or the write is undone.
+        wiki.load(root)
+    except (ValueError, OSError) as error:
+        if previous is None:
+            target.unlink()
+        else:
+            target.write_bytes(previous)
+        return 1, {'valid': False, 'error_code': 'write_rejected',
+                   'error': f'{error}; the manifest was put back as it was.'}
+    return 0, {'written': MANIFEST, 'routes_added': [row['id'] for row in drafts],
+               'min_structural_score': result.get('quality', {}).get('min_structural_score', DEFAULT_FLOOR),
+               'next': 'Run build, then adopt again for what is still missing. Derived routes carry no rule and '
+                       'no review date until someone writes them.'}
+
+
+def run(wiki, root, args):
+    try:
+        report, drafts, manifest = survey(wiki, root, docs=args.docs, exclude=args.exclude, files=args.file,
+                                          detail=args.detail)
+    except ManifestUnreadable as error:
+        return 1, {'valid': False, 'error_code': 'invalid_manifest', 'error': str(error)}
+    except wiki.Invalid as error:
+        return 1, {'valid': False, 'error_code': 'invalid_input', 'error': str(error)}
+    if not args.write:
+        return 0, report
+    return write(wiki, root, drafts, manifest)

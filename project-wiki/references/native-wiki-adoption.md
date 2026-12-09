@@ -10,6 +10,20 @@ wiki. Without that manifest, report the native audit results; do not call the wi
 invalid merely because `wiki.py` cannot ingest it. An adapter is a separate design
 choice and must reuse native metadata rather than introduce hand-maintained copies.
 
+`wiki.py adopt` is that adapter for Markdown pages. It reads the pages where they
+are and takes the bindings they already state: `path » name`, `path::name`, or a
+path with a declaration named on the same line. From those it derives candidate
+routes; see [routes derived by adopt](route-contract.md#routes-derived-by-adopt).
+The pages stay the authored source. The manifest written by `adopt --write` is a
+derived copy, and from then on it is a second artifact to keep: when a page later
+cites something new, the checklist item `routes-follow-pages` names the declaration
+the derived route lacks, and bringing the route back in line is done by hand. Weigh
+that upkeep before writing a manifest beside a wiki that already has its own index.
+It does not derive rules, review dates or bindings for a citation that
+gives only a path, and it leaves out a page that binds more than 150 declarations,
+which is an index of the project and not a topic. It does not run the project's
+own wiki tooling.
+
 When `context` returns `helper_manifest_missing`, it can list unverified
 `native_doc_candidates` for a common Sphinx layout. It checks for `index.rst`
 and `contents.rst` beside `conf.py` in `doc/`, `docs/`, or one directory below
