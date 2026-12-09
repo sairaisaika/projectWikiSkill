@@ -22,6 +22,8 @@ table when you already know the area.
 |---|---|---|
 | How routes.json is validated, queried, indexed, checked or evaluated | `wiki-helper` | [architecture.md#wiki-helper](architecture.md#wiki-helper) |
 | How an existing wiki in its own shape is surveyed and turned into routes | `existing-wiki-adoption` | [architecture.md#existing-wiki-adoption](architecture.md#existing-wiki-adoption) |
+| What the read-only storage inventory scans, skips and reports | `storage-inventory` | [architecture.md#storage_inventory.py-summary](architecture.md#storage_inventorypy-summary) |
+| What is still open, what went wrong before, and how a release is handed over | `project-record` | [sdd-roadmap.md#未完成项](sdd-roadmap.md#未完成项) |
 | How native wiki context becomes a `native-wiki-capture` | `workflow-capture` | [architecture.md#workflow-capture](architecture.md#workflow-capture) |
 | How a task packet is started, scoped, made read-only or delegated | `workflow-delegate` | [architecture.md#workflow-delegate](architecture.md#workflow-delegate) |
 | What `show` renders, and what `--snapshot-only` skips | `task-views` | [architecture.md#task-views](architecture.md#task-views) |

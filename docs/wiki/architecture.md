@@ -550,6 +550,17 @@ Optional Claude PreToolUse gate for `Edit|Write|MultiEdit`. It is active only in
 with `.project-wiki/edit-gate.json`. It blocks (exit 2) a locked path that lacks a fresh
 context stamp or a design-first wiki change, and passes on its own defects. Full contract: [hooks-and-gates.md#edit-gate](hooks-and-gates.md#edit-gate).
 
+## storage_inventory.py summary
+
+`project-wiki/scripts/storage_inventory.py` ranks the immediate children of one selected directory by the apparent
+bytes it scanned and prints JSON. It reads metadata only. `inventory` visits immediate children first and then
+subtrees breadth-first, within an entry budget and a depth budget; a reached budget or an unreadable entry makes the
+status `partial` and marks the affected rows. Symlinks, reparse points and entries on another device are counted and
+not descended into, and `root_directory` rejects a filesystem root, a `..` path and a root whose own path contains a
+link. An excluded path is skipped before its metadata is read and its name is not printed. Allocated and reclaimable
+sizes are always `null`: the script does not say what is safe to remove. Usage and limits for a consumer project:
+[inventory storage without cleaning it](../../project-wiki/references/maintenance.md#inventory-storage-without-cleaning-it).
+
 ## packaging
 
 > Release/check extension reviewed: 2026-11-21 against the candidate based on `68f6a6c`; other sections retain their prior scope.
