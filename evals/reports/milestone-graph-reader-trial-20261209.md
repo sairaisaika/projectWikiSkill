@@ -45,16 +45,22 @@ changes. 10 M4-C, M4-V, M4-S. 11 redo M3 and its solid downstream, recheck M4-W.
 
 ## Results
 
-Wrong answers per run, by question number. "—" means none.
+Wrong answers per run, by question number. "—" means a run with no wrong answer, and
+"·" separates runs. The last two columns count answers over all runs in the row.
 
-| Version | Questions | Claude Sonnet | Claude Haiku | GPT-5.4 runs |
-|---|---|---|---|---|
-| v1 | 1–7 for Sonnet and the first GPT-5.4 run, 1–9 for the others | — | 3, 7 | 5, 6, 7 · 7 · 5, 6, 7 |
-| v2 | 1–9 | 3 | 3 | — · — |
-| v3 | 1–9 | — | — | — · 3 |
-| v4 | 1–11 | — | — | 11 · 5, 6, 11 |
-| v5 | 1–13 | not run | not run | 3 · 3, 11 · — |
-| Control, no graph | 1–7 | 1 and 4 right; said the material was insufficient for most of the rest | not run | 4 right only, the rest guessed |
+| Version | Questions | Claude Sonnet | Claude Haiku | GPT-5.4 runs | Answers | Wrong |
+|---|---|---|---|---|---|---|
+| v1 | 1–7 for Sonnet and the first GPT-5.4 run, 1–9 for the others | — | 3, 7 | 5, 6, 7 · 7 · 5, 6, 7 | 7 + 9 + 7 + 9 + 9 = 41 | 0 + 2 + 3 + 1 + 3 = 9 |
+| v2 | 1–9 | 3 | 3 | — · — | 4 × 9 = 36 | 1 + 1 + 0 + 0 = 2 |
+| v3 | 1–9 | — | — | — · 3 | 4 × 9 = 36 | 0 + 0 + 0 + 1 = 1 |
+| v4 | 1–11 | — | — | 11 · 5, 6, 11 | 4 × 11 = 44 | 0 + 0 + 1 + 3 = 4 |
+| v5 | 1–13 | not run | not run | 3 · 3, 11 · — | 3 × 13 = 39 | 1 + 2 + 0 = 3 |
+| Control, no graph | 1–7 | 1 and 4 right; said the material was insufficient for most of the rest | not run | 4 right only, the rest guessed | not counted in the totals | |
+
+Revised versions v2 to v5 together: 36 + 36 + 44 + 39 = 155 answers, 2 + 1 + 4 + 3 = 10
+wrong. GPT-5.4 on v2 to v5: 18 + 18 + 22 + 39 = 97 answers, 0 + 1 + 4 + 3 = 8 wrong.
+Question 11 was asked in v4 and v5. GPT-5.4 got it wrong in both v4 runs and in the second
+of the three v5 runs, so it was right in 0 of 2 and then 2 of 3.
 
 Totals: on the original section 32 of 41 answers were right. On the revised versions
 145 of 155 were right; by reader, Sonnet 28 of 29, Haiku 28 of 29, GPT-5.4 89 of 97.
