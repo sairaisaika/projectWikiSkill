@@ -194,6 +194,9 @@ class DiagramReceiptTests(unittest.TestCase):
         self.assertNotIn('CONTEXT PARTIAL', shown)
         self.assertIn('DIAGRAM REVIEW REQUIRED: recovery / ' + STATE, shown)
         self.assertIn('check --reviews', shown)
+        code, by_file = self.text('context', '--file', 'src/recovery.py')
+        self.assertEqual(code, 0, by_file)
+        self.assertIn('DIAGRAM REVIEW REQUIRED: recovery / ' + STATE, by_file)
         self.assertEqual(self.record()[0], 0)
         self.assertEqual(self.call('build')[0], 0)
         self.assertNotIn('DIAGRAM REVIEW REQUIRED', self.text('context', 'retry bound')[1])
@@ -225,6 +228,57 @@ class DiagramReceiptTests(unittest.TestCase):
         self.assertEqual(code, 1, result)
         self.assertIn('source_ids', result['error'])
         self.assertNotIn('baseline', self.diagram(self.manifest(), STATE)['review'])
+
+    def test_an_opted_in_diagram_without_cited_sources_is_reported_and_never_reviewed(self):
+        manifest = self.manifest()
+        del self.diagram(manifest, STATE)['source_ids']
+        self.save(manifest)
+        self.commit()
+        code, record = self.state_review()
+        self.assertEqual((code, record['status'], record['diagnostics'][0]['code']),
+                         (1, 'needs_review', 'current_evidence_unavailable'))
+        self.assertIn('source_ids', record['reasons'][0])
+        self.assertEqual(self.listed(), [SEQUENCE, STATE])
+
+    def test_a_section_without_a_closed_mermaid_block_cannot_record_a_receipt(self):
+        self.edit(PAGE, '```mermaid\nstateDiagram-v2', '```text\nstateDiagram-v2')
+        revision = self.commit()
+        code, result = self.record(revision=revision)
+        self.assertEqual(code, 1, result)
+        self.assertIn('closed nonempty Mermaid block', result['error'])
+        self.assertNotIn('baseline', self.diagram(self.manifest(), STATE)['review'])
+
+    def test_a_recorded_block_that_is_no_longer_mermaid_needs_review(self):
+        self.assertEqual(self.record()[0], 0)
+        self.edit(PAGE, '```mermaid\nstateDiagram-v2', '```text\nstateDiagram-v2')
+        code, record = self.state_review()
+        self.assertEqual((code, record['status'], record['diagnostics'][0]['code']),
+                         (1, 'needs_review', 'current_evidence_unavailable'))
+
+    def test_a_diagram_declared_on_a_whole_page_binds_every_mermaid_block_on_it(self):
+        manifest = self.manifest()
+        self.diagram(manifest, STATE)['path'] = PAGE
+        self.save(manifest)
+        revision = self.commit()
+        code, result = self.call('review', 'recovery', '--diagram', PAGE, '--revision', revision)
+        self.assertEqual(code, 0, result)
+        target = self.diagram(self.manifest(), PAGE)['review']['baseline']['targets'][0]
+        self.assertEqual((target['key'], target['kind'], target['selector']), ('diagram', 'diagram', ''))
+        self.edit(PAGE, 'This projection omits the 19 ignored pairs;', 'This projection leaves out the 19 ignored pairs;')
+        self.assertEqual(self.reviews()[1]['diagram_reviews']['diagrams'][0]['status'], 'reviewed')
+        self.edit(PAGE, '  participant Caller\n', '  participant Caller as Client\n')
+        record = self.reviews()[1]['diagram_reviews']['diagrams'][0]
+        self.assertEqual((record['status'], record['reasons']), ('needs_review', ['diagram changed']))
+
+    def test_a_receipt_whose_commit_is_not_available_needs_review(self):
+        self.assertEqual(self.record()[0], 0)
+        manifest = self.manifest()
+        self.diagram(manifest, STATE)['review']['baseline']['revision'] = 'a' * 40
+        self.save(manifest)
+        code, record = self.state_review()
+        self.assertEqual((code, record['status'], record['diagnostics'][0]['code']),
+                         (1, 'needs_review', 'review_history_unavailable'))
+        self.assertEqual(self.listed(), [SEQUENCE, STATE])
 
     def test_a_diagram_that_did_not_opt_in_cannot_record_a_receipt(self):
         code, result = self.record(SEQUENCE)

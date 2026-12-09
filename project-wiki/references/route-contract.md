@@ -349,6 +349,10 @@ A diagram has no statement and no tests, so the receipt records neither.
 `review` refuses a diagram that has no `source_ids`, has no closed Mermaid block in
 its section, did not opt in at the named commit, or declares a `calls` edge that is
 currently unresolved.
+An opted-in diagram that cannot be fingerprinted, for example one that lost its
+`source_ids` or whose block is no longer a closed Mermaid block, is reported as
+`needs_review` with `current_evidence_unavailable`; it is never treated as reviewed.
+A receipt whose commit is not available locally reports `review_history_unavailable`.
 
 `check --reviews` reports opted-in diagrams under `diagram_reviews.diagrams[]` with
 the same `status`, `reasons` and `diagnostics` as rules, and exits 1 while one needs
