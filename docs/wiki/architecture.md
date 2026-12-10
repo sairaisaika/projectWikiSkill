@@ -62,7 +62,8 @@ flowchart LR
 - **Left out on purpose.** The root `left_out` lists files and directories, each with a
   reason, that no reader needs to find. `adopt` subtracts them from `code-covered`
   unless a page or a route refers to the file, and lists an entry that leaves nothing
-  out. Only `adopt` uses it; the loader checks its shape for every command.
+  out. `check --base-root` leaves its files out of the unrouted additions. The loader
+  checks its shape for every command.
 - **Binding.** A citation becomes a source only when the named declaration is found
   exactly once in the cited file. A plain mention of the name counts only when the
   page itself wrote the binding (`path » name`, `path::name`); such a source is
@@ -86,6 +87,13 @@ flowchart LR
 - **Duplicate notice.** `duplicate_notices` compares declarations added since a base tree
   with the implementations reuse rules name, by shared words in the two names, and
   `check --base-root` reports them as `reuse_notices` without changing its result.
+- **Unrouted additions.** `unrouted_additions` lists the code files a change added that
+  no route names as a source or a test and no `left_out` entry names; a file that only
+  moved is not new, and the move is settled before routes are looked at.
+  `check --base-root` reports them without changing its result, and says `incomplete`
+  when a directory could not be listed. It shares `named_test_files`, `sources_of`,
+  `left_out_names` and `as_listed` with the survey, so the two agree on what a route
+  names.
 - **Reuse rules in answers.** `reuse_matches` in `wiki.py` matches the question against
   reuse rules separately from route ranking and `query` prints up to three as `REUSE`
   lines, reviewed first.

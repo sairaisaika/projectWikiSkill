@@ -237,6 +237,13 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "candidate_terms",
           "reason": "The words a question and a route are compared by when no name matched"
+        },
+        {
+          "id": "unrouted-additions",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "unrouted_additions",
+          "reason": "Hands check the notice on code files a change added that no route names"
         }
       ],
       "docs": [
@@ -375,7 +382,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#wiki-helper",
             "baseline": {
-              "revision": "99d8b6368b65b99a236740d258c65bc8243eab08",
+              "revision": "649bcc622be869b3881338c8a8f80b6f7a010d82",
               "statement_sha256": "e34857e6ff762af697ae41d92d429d0215bacfe405a09d9c62ce0186c9ffce68",
               "targets": [
                 {
@@ -392,8 +399,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "run_check",
-                  "sha256": "dca9d33d7846268754c24451d9eef3685ff67fa9c230158a1113abdec02308d1",
-                  "line": 2761,
+                  "sha256": "e59cb89ddeb2b693f143aab2a7aa2dea5dd3c4bf535500e0411685f45a78283d",
+                  "line": 2779,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -402,7 +409,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "run_build",
                   "sha256": "7d186edcff2e139c4b32352d5a9276e70db69ded296032ab308413c502f0544f",
-                  "line": 2738,
+                  "line": 2750,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -2631,6 +2638,13 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "load",
           "reason": "Checks the shape of left_out for every command"
+        },
+        {
+          "id": "additions",
+          "role": "implementation",
+          "path": "project-wiki/scripts/adoption.py",
+          "symbol": "unrouted_additions",
+          "reason": "Lists code files added since the base tree that no route and no left_out entry names"
         }
       ],
       "docs": [
@@ -2679,7 +2693,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "f0e84b7f561614b59e1b1df04cbe64ce4eb1cfe9",
+              "revision": "87424803f75516a6113992b17fab34b891a716df",
               "statement_sha256": "8a955473694873f08a73e135fd4f0de045f03beeee280b4824fb9ac55cea69c6",
               "targets": [
                 {
@@ -2687,7 +2701,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "existing-wiki-adoption",
-                  "sha256": "90859c1e8986131a28e2064da649cf9a462115def0ef932ac03a52871ab454f7",
+                  "sha256": "a8be48a891167728a66340bb9f19cb7d45e53082224d2d3522f09486c7819b1c",
                   "line": 28,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -2697,7 +2711,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "run_adopt",
                   "sha256": "bc7e7b27a41aab0d689e15b07065a99b1bf3bf327618a74ba7ab103e4ea943f3",
-                  "line": 2802,
+                  "line": 2809,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -2705,8 +2719,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "survey",
-                  "sha256": "a648893915584cc0742e55e9dcd11d9233eef11a5755e23e39c10e418c53ff81",
-                  "line": 867,
+                  "sha256": "2f78ad651892d6a47e0e70b7932ef9b07e6728d03f13b075c9e0dea23399f8de",
+                  "line": 996,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -2735,7 +2749,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "f0e84b7f561614b59e1b1df04cbe64ce4eb1cfe9",
+              "revision": "87424803f75516a6113992b17fab34b891a716df",
               "statement_sha256": "0fff8b596d9113f052f1b5ced6117cc93ab21b7fc0fd1267a10354c7cc0c697c",
               "targets": [
                 {
@@ -2743,7 +2757,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "existing-wiki-adoption",
-                  "sha256": "90859c1e8986131a28e2064da649cf9a462115def0ef932ac03a52871ab454f7",
+                  "sha256": "a8be48a891167728a66340bb9f19cb7d45e53082224d2d3522f09486c7819b1c",
                   "line": 28,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -2753,7 +2767,7 @@
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "write",
                   "sha256": "b5dc1ac66acafc0ff27164c3af418867d627428fef513e89a874283c74936825",
-                  "line": 1122,
+                  "line": 1247,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -2792,7 +2806,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "c624d6503affdf90dd2e9512637406040ae78e0c",
+              "revision": "87424803f75516a6113992b17fab34b891a716df",
               "statement_sha256": "0786e98500020c8dd67964d10ba16883ce107eecf6d9c1cbff169d3c7c02d862",
               "targets": [
                 {
@@ -2800,7 +2814,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "existing-wiki-adoption",
-                  "sha256": "90859c1e8986131a28e2064da649cf9a462115def0ef932ac03a52871ab454f7",
+                  "sha256": "a8be48a891167728a66340bb9f19cb7d45e53082224d2d3522f09486c7819b1c",
                   "line": 28,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -2810,7 +2824,7 @@
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "Resolver.path",
                   "sha256": "175a3df0e48b9a74ee20dd29c0b403d3505b2f7442b52b05a8843ef821c142b9",
-                  "line": 167,
+                  "line": 176,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -2840,7 +2854,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "f0e84b7f561614b59e1b1df04cbe64ce4eb1cfe9",
+              "revision": "87424803f75516a6113992b17fab34b891a716df",
               "statement_sha256": "b2a93703ad4d81952c2ba490f5b0f042a1c37951fc996ff6a11b487c469970bd",
               "targets": [
                 {
@@ -2848,7 +2862,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "existing-wiki-adoption",
-                  "sha256": "90859c1e8986131a28e2064da649cf9a462115def0ef932ac03a52871ab454f7",
+                  "sha256": "a8be48a891167728a66340bb9f19cb7d45e53082224d2d3522f09486c7819b1c",
                   "line": 28,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -2858,7 +2872,7 @@
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "draft_route",
                   "sha256": "c92f724b3fe7f03f0ffdd438b6990c16ca788731d1cf4481658741a767bd4d8d",
-                  "line": 389,
+                  "line": 413,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -2867,7 +2881,7 @@
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "skeleton_route",
                   "sha256": "2e9dbbaaca01e6f06d353fca0e99f1bc78b8182dde2cce4b90d57f69bb595654",
-                  "line": 406,
+                  "line": 430,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -2916,7 +2930,62 @@
           ],
           "tests": [
             "tests/test_follow_pages.py"
-          ]
+          ],
+          "review": {
+            "section": "docs/wiki/architecture.md#existing-wiki-adoption",
+            "baseline": {
+              "revision": "87424803f75516a6113992b17fab34b891a716df",
+              "statement_sha256": "ae914da96462a0558f28312c2439727639d7a1a2e7537c8232488c8a06b78036",
+              "targets": [
+                {
+                  "key": "section",
+                  "kind": "section",
+                  "path": "docs/wiki/architecture.md",
+                  "selector": "existing-wiki-adoption",
+                  "sha256": "a8be48a891167728a66340bb9f19cb7d45e53082224d2d3522f09486c7819b1c",
+                  "line": 28,
+                  "git_path": "docs/wiki/architecture.md"
+                },
+                {
+                  "key": "source:write",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/adoption.py",
+                  "selector": "write",
+                  "sha256": "b5dc1ac66acafc0ff27164c3af418867d627428fef513e89a874283c74936825",
+                  "line": 1247,
+                  "git_path": "project-wiki/scripts/adoption.py"
+                },
+                {
+                  "key": "source:survey",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/adoption.py",
+                  "selector": "survey",
+                  "sha256": "2f78ad651892d6a47e0e70b7932ef9b07e6728d03f13b075c9e0dea23399f8de",
+                  "line": 996,
+                  "git_path": "project-wiki/scripts/adoption.py"
+                },
+                {
+                  "key": "source:derived-source",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/adoption.py",
+                  "selector": "derived_source",
+                  "sha256": "c128c8d8e3e4c7551b7459b7d070de0378768812c0d0e6bea8884a1c05058193",
+                  "line": 406,
+                  "git_path": "project-wiki/scripts/adoption.py"
+                },
+                {
+                  "key": "test:tests/test_follow_pages.py",
+                  "kind": "file",
+                  "path": "tests/test_follow_pages.py",
+                  "selector": "",
+                  "sha256": "f5296bc718326bb5131f9b30cc5e84ffd15493213a9c6844b0113088026529ec",
+                  "line": 1,
+                  "git_path": "tests/test_follow_pages.py"
+                }
+              ],
+              "repository_url": null
+            }
+          }
         },
         {
           "id": "left-out-needs-a-reason",
@@ -2927,6 +2996,62 @@
           ],
           "tests": [
             "tests/test_follow_pages.py"
+          ],
+          "review": {
+            "section": "docs/wiki/architecture.md#existing-wiki-adoption",
+            "baseline": {
+              "revision": "87424803f75516a6113992b17fab34b891a716df",
+              "statement_sha256": "d4ea34a439570997006026da13f8f84b6236919601cabe7a3860236d7d3cef30",
+              "targets": [
+                {
+                  "key": "section",
+                  "kind": "section",
+                  "path": "docs/wiki/architecture.md",
+                  "selector": "existing-wiki-adoption",
+                  "sha256": "a8be48a891167728a66340bb9f19cb7d45e53082224d2d3522f09486c7819b1c",
+                  "line": 28,
+                  "git_path": "docs/wiki/architecture.md"
+                },
+                {
+                  "key": "source:survey",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/adoption.py",
+                  "selector": "survey",
+                  "sha256": "2f78ad651892d6a47e0e70b7932ef9b07e6728d03f13b075c9e0dea23399f8de",
+                  "line": 996,
+                  "git_path": "project-wiki/scripts/adoption.py"
+                },
+                {
+                  "key": "source:manifest-load",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/wiki.py",
+                  "selector": "load",
+                  "sha256": "2d24e6abdc686001421de55d8b1515820bcc6fdaaa8046fde9cfb63124efb6da",
+                  "line": 113,
+                  "git_path": "project-wiki/scripts/wiki.py"
+                },
+                {
+                  "key": "test:tests/test_follow_pages.py",
+                  "kind": "file",
+                  "path": "tests/test_follow_pages.py",
+                  "selector": "",
+                  "sha256": "f5296bc718326bb5131f9b30cc5e84ffd15493213a9c6844b0113088026529ec",
+                  "line": 1,
+                  "git_path": "tests/test_follow_pages.py"
+                }
+              ],
+              "repository_url": null
+            }
+          }
+        },
+        {
+          "id": "unrouted-additions-never-block",
+          "statement": "check --base-root reports as unrouted_additions, without changing its result, the code files that are in the tree and not in the base tree and that no route names as a source or a test and no left_out entry names: up to ten by path, with the total. Test files are not listed. A file that only moved is not new: among readable regular code files that are not tests, each base file that is gone accounts for one added file with the same bytes, whether or not a route names it. When a directory cannot be listed the status is incomplete.",
+          "source_ids": [
+            "additions"
+          ],
+          "tests": [
+            "tests/test_unrouted_additions.py"
           ]
         }
       ],
@@ -2938,7 +3063,8 @@
         "tests/test_adoption.py",
         "tests/test_single_sources.py",
         "tests/test_reuse_notice.py",
-        "tests/test_follow_pages.py"
+        "tests/test_follow_pages.py",
+        "tests/test_unrouted_additions.py"
       ],
       "checks": [
         {

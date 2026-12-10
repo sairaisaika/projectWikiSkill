@@ -12,6 +12,7 @@ sources to a route adopt derived that nobody has reviewed.
 from __future__ import annotations
 
 import ast
+import hashlib
 import json
 import os
 import posixpath
@@ -88,6 +89,12 @@ IDENTIFIER = re.compile(r'[A-Za-z_$][\w$]*')
 NOTICE_NOTE = ('A notice, not blocking: a declaration added since the base resembles the implementation a reuse rule '
                'names, and its file does not use that implementation. Reuse or extend the original, or keep the new '
                'one if it does something different. Matched by shared words in the two names.')
+ADDITIONS_NOTE = ('A notice, not blocking: code files added since the base that no route names as a source or a test. '
+                  'Add each to the route it belongs to, run adopt --file PATH for a skeleton route, or record it '
+                  'under left_out in the manifest with its reason. Files the base already had are not listed here; '
+                  'adopt lists those no page cites under code-covered.')
+UNLISTED_NOTE = (' {count} director{plural} could not be listed, so files may be missing from this list or wrongly '
+                 'on it.')
 SHARED_MIN = 3
 UNBOUND_ORDER = ('path_not_unique', 'name_not_unique', 'name_not_found', 'unreadable')
 
@@ -109,10 +116,12 @@ def unique(base, taken):
     return name
 
 
-def project_files(root):
+def project_files(root, unlisted=None):
     """Regular files below the root, without dot-directories and dependency or build output."""
     names = []
-    for folder, directories, files in os.walk(root):
+    # A directory that cannot be listed is skipped by the walk; a caller that must not take the rest for the
+    # whole tree passes a list and finds the errors in it.
+    for folder, directories, files in os.walk(root, onerror=None if unlisted is None else unlisted.append):
         directories[:] = sorted(d for d in directories if not d.startswith('.') and d not in SKIPPED_DIRECTORIES)
         base = posixpath.relpath(folder.replace(os.sep, '/'), str(root).replace(os.sep, '/'))
         for name in sorted(files):
@@ -357,6 +366,21 @@ def sources_of(row):
 def declared(wiki, source):
     """(path, declared name) of a manifest source, reading only a selector that is a string."""
     return posixpath.normpath(source['path']), wiki.source_name(dict(selector_of(source)))
+
+
+def named_test_files(row):
+    """Files a route or one of its rules names as tests, without the test selector, in one spelling: a reference
+    may be written ./tests/a.py, and the resolver reads it as tests/a.py."""
+    rules = row.get('rules') if isinstance(row.get('rules'), list) else []
+    listed = [*(row.get('tests') if isinstance(row.get('tests'), list) else []),
+              *(test for rule in rules if isinstance(rule, dict) and isinstance(rule.get('tests'), list)
+                for test in rule['tests'])]
+    return {posixpath.normpath(re.split(r'#|::', test, maxsplit=1)[0]) for test in listed if isinstance(test, str)}
+
+
+def left_out_names(entry, name):
+    """Whether one left_out entry names a file: a path ending in a slash is a directory, any other one file."""
+    return name.startswith(entry['path']) if entry['path'].endswith('/') else name == entry['path']
 
 
 def derived_page(row):
@@ -706,7 +730,8 @@ class TreeReader:
     def __init__(self, wiki, root):
         self.wiki, self.root, self.folders = wiki, root, {}
 
-    def read(self, name):
+    def regular(self, name):
+        """(path, size) of a regular file below the root, or None."""
         folder = posixpath.dirname(name)
         if folder not in self.folders:
             try:
@@ -718,9 +743,37 @@ class TreeReader:
             return None
         path = home / posixpath.basename(name)
         try:
-            return path.read_bytes() if stat.S_ISREG(path.lstat().st_mode) else None
+            status = path.lstat()
         except OSError:
             return None
+        return (path, status.st_size) if stat.S_ISREG(status.st_mode) else None
+
+    def read(self, name):
+        found = self.regular(name)
+        try:
+            return found[0].read_bytes() if found else None
+        except OSError:
+            return None
+
+    def size(self, name):
+        found = self.regular(name)
+        return found[1] if found else None
+
+    def digest(self, name):
+        """(bytes read, SHA-256) of a regular file, read a piece at a time so that a large file is never held
+        whole; None for anything else."""
+        found = self.regular(name)
+        if not found:
+            return None
+        count, digest = 0, hashlib.sha256()
+        try:
+            with found[0].open('rb') as handle:
+                for piece in iter(lambda: handle.read(1 << 20), b''):
+                    count += len(piece)
+                    digest.update(piece)
+        except OSError:
+            return None
+        return count, digest.hexdigest()
 
 
 def duplicate_notices(wiki, root, base_root, manifest):
@@ -837,6 +890,82 @@ def duplicate_notices(wiki, root, base_root, manifest):
     return {'status': 'compared', 'total': len(candidates), 'notices': candidates[:NOTICE_LIMIT], 'note': NOTICE_NOTE}
 
 
+def as_listed(wiki, root, names, listed):
+    """Paths a manifest or a page names, in the spelling the tree lists them. On a file system that ignores case a
+    route may name SRC/a.py, resolve, and mean the listed src/a.py. A name takes a listed spelling only when the
+    two are one file: where case matters, SRC may be a link to another directory, and src/a.py a different file."""
+    folded, found = None, set()
+    for name in names:
+        if name not in listed:
+            try:
+                there = wiki.local(root, name)
+                there = there if there.is_file() else None
+            except (ValueError, OSError, RuntimeError):
+                there = None
+            if there is not None:
+                if folded is None:
+                    folded = {}
+                    for item in sorted(listed):
+                        folded.setdefault(item.casefold(), []).append(item)
+                for item in folded.get(name.casefold(), []):
+                    try:
+                        same = there.samefile(root / item)
+                    except OSError:
+                        same = False
+                    if same:
+                        name = item
+                        break
+        found.add(name)
+    return found
+
+
+def unrouted_additions(wiki, root, base_root, manifest):
+    """Code files added since the base tree that no route names as a source or a test and no left_out entry
+    names. A file that only moved is not new: among readable regular code files that are not tests, each base
+    file that went away accounts for one added file with the same bytes, the first by path, whether or not a
+    route names it. Test files are not listed. A notice; it never changes the result. The caller has already
+    refused a base root that is not a directory."""
+
+    def code(name):
+        return posixpath.splitext(name)[1] in CODE_SUFFIXES and not is_test(name)
+    unlisted = []
+    present, before = project_files(root, unlisted), set(project_files(base_root, unlisted))
+    listed = set(present)
+    added = sorted(name for name in present if name not in before and code(name))
+    removed = [name for name in before - listed if code(name)]
+    if added and removed:
+        # Nothing is opened unless a code file went away, and then only files whose size an added file has:
+        # those are hashed a piece at a time, so no file is held whole.
+        current, base, gone = TreeReader(wiki, root), TreeReader(wiki, base_root), {}
+        sizes = {current.size(name) for name in added} - {None}
+        for name in removed:
+            found = base.digest(name) if base.size(name) in sizes else None
+            if found:
+                gone[found] = gone.get(found, 0) + 1
+        lengths, kept = {length for length, _ in gone}, []
+        for name in added:
+            found = current.digest(name) if current.size(name) in lengths else None
+            if found and gone.get(found):
+                gone[found] -= 1
+            else:
+                kept.append(name)
+        added = kept
+    routes = [row for row in manifest['routes'] if isinstance(row, dict)]
+    named = {posixpath.normpath(source['path']) for row in routes for source in sources_of(row)}
+    for row in routes:
+        named |= named_test_files(row)
+    named = as_listed(wiki, root, named, listed)
+    entries = manifest.get('left_out', [])
+    fresh = [name for name in added
+             if name not in named and not any(left_out_names(entry, name) for entry in entries)]
+    note = ADDITIONS_NOTE if fresh else ''
+    if unlisted:
+        note = (note or 'A notice, not blocking.') + UNLISTED_NOTE.format(
+            count=len(unlisted), plural='y' if len(unlisted) == 1 else 'ies')
+    return {'status': 'incomplete' if unlisted else 'compared', 'total': len(fresh), 'files': fresh[:NOTICE_LIMIT],
+            **({'unlisted_directories': len(unlisted)} if unlisted else {}), **({'note': note} if note else {})}
+
+
 def single_source_route(candidate, taken):
     reference = f'{candidate["page"]}:{candidate["line"]}'
     title = re.sub(r'[`*_]', '', candidate['statement']).strip()[:80] or candidate['symbol']
@@ -882,10 +1011,7 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
     routes = manifest['routes'] if manifest else []
     routed_pages, routed_files, route_sources, derived_pages, named_tests = {}, {}, {}, {}, set()
     for row in routes:
-        listed = [*(row.get('tests') or []), *(test for rule in row.get('rules') or [] if isinstance(rule, dict)
-                                               for test in rule.get('tests') or [])]
-        # A reference may be spelled ./src/a.py; the resolver reads it as src/a.py, and so does this comparison.
-        named_tests.update(posixpath.normpath(re.split(r'#|::', test, maxsplit=1)[0]) for test in listed if isinstance(test, str))
+        named_tests.update(named_test_files(row))
         if derived_page(row):
             derived_pages.setdefault(derived_page(row), []).append(row['id'])
         for ref in row.get('docs', []) if isinstance(row.get('docs'), list) else []:
@@ -1051,12 +1177,11 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
         groups = {}
         for name in code:
             groups.setdefault('/'.join(posixpath.dirname(name).split('/')[:2]) or '.', []).append(name)
-        referred = cited_everywhere | set(routed_files) | named_tests
+        referred = as_listed(wiki, root, cited_everywhere | set(routed_files) | named_tests, set(tree))
         left, unused = set(), []
         entries = manifest.get('left_out', []) if manifest else []
         for entry in entries:
-            matched = [name for name in code
-                       if (name.startswith(entry['path']) if entry['path'].endswith('/') else name == entry['path'])]
+            matched = [name for name in code if left_out_names(entry, name)]
             apart = [name for name in matched if name not in referred]
             left.update(apart)
             if not apart:

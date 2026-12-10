@@ -504,6 +504,17 @@ class LeftOut(Case):
         self.assertEqual(self.covered()['left_out'], {'entries': 1, 'files': 0, 'unused': [
             {'path': 'src/orphan.py', 'why': 'a page or a route refers to every file it names'}]})
 
+    def test_a_file_a_route_names_in_another_case_stays_covered_where_the_file_system_ignores_case(self):
+        if not (self.root / 'SRC/ORPHAN.PY').is_file():
+            self.skipTest('this file system tells SRC from src')
+        manifest = self.manifest()
+        manifest['routes'][0]['sources'].append({'id': 'lonely', 'role': 'implementation', 'reason': 'By hand.',
+                                                 'path': 'SRC/Orphan.py', 'symbol': 'lonely'})
+        self.save(manifest)
+        self.leave_out(('src/orphan.py', 'A sample.'))
+        self.assertEqual(self.covered()['left_out'], {'entries': 1, 'files': 0, 'unused': [
+            {'path': 'src/orphan.py', 'why': 'a page or a route refers to every file it names'}]})
+
     def test_two_entries_that_leave_nothing_out_are_counted_in_the_plural(self):
         self.leave_out(('src/billing.py', 'Cited.'), ('tools/removed/', 'Gone.'))
         self.assertIn('2 left_out entries leave nothing out', self.covered()['summary'])

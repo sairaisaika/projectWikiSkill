@@ -445,6 +445,44 @@ both sessions that saw the rule as a `REUSE` line. Matching is by shared words, 
 request worded far from the rule finds nothing, and with hundreds of imported rules
 the right one was not among the first three; keep reuse rules few and reviewed.
 
+### A notice when a change adds code no route names
+
+With `check --base-root <dir>` the answer carries `unrouted_additions`: the code
+files that are in the tree and not in the base tree, and that no route names as a
+source or as a test, up to ten by path, with the total. It is a notice: it never
+changes `ready` or the exit code. Each listed file is new code no route names. Add
+it to the route it belongs to, run `adopt --file PATH` for a skeleton route, or
+record it under `left_out` with its reason.
+
+- A code file is one with a source suffix (`.py`, `.ts`, `.tsx`, `.go`, `.rs` and the
+  others `adopt` counts as code). Test files, dot-directories and dependency or build
+  directories are not listed.
+- Only whole files are compared, by path. A function added to a file the base already
+  had is not seen, and neither is a file the base already had and no route names:
+  `adopt` lists those that no page cites either under `code-covered`.
+- A file that only moved is not new. Among readable regular code files that are not
+  tests, each base file that is gone accounts for one added file with the same bytes,
+  the first by path, whether or not a route names that file. A file that moved and
+  changed is listed, and so is one that moved out of the tests.
+- A page that cites the file does not count; a route must name it, although a reader
+  may still reach the file through that page. Paths are compared in one spelling, so
+  `./src/a.py` in a source names `src/a.py`. Where the file system ignores case, a
+  source or test a route names in another case names the listed file, and only when
+  the two spellings are one file; a `left_out`
+  path is compared as written.
+- Both trees are listed by name. File contents are opened only for the move check:
+  when a code file is gone, the added and the gone files of equal size are hashed, a
+  piece at a time.
+- When a directory of either tree cannot be listed, `status` is `incomplete` instead
+  of `compared`, `unlisted_directories` counts them, and the note says that files may
+  be missing from the list or wrongly on it. The result of the check is still unchanged.
+
+Measured on the last merges of two real projects, with no route at all so that
+every added code file counts: of 20 merges of a Python project 16 listed nothing
+and the others 1, 6, 8 and 20 files; of 40 merges of a large TypeScript project 27
+listed nothing and the most was 5. On those trees, about 5,000 files, the notice took
+at most 0.15 s; that is a measurement, not a bound.
+
 ### A notice when a change adds something alike
 
 With `check --base-root <dir>` and at least one reuse rule, the answer carries

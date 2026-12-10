@@ -500,14 +500,21 @@ class WhenItDoesNotRun(NoticeCase):
         code, report = self.check(base=False)
         self.assertNotIn('reuse_notices', report)
 
-    def test_without_reuse_rules_the_tree_is_not_walked(self):
+    def test_without_reuse_rules_no_declaration_is_scanned(self):
+        # The notice on added files still lists the names in both trees; what must not run is the scan of contents.
         for root in (self.base, self.root):
             self.put('docs/wiki/routes.json', json.dumps(manifest(reuse=False)), root)
         self.put('src/invoices/InvoiceSummaryCard.tsx', 'export function InvoiceSummaryCard() {}\n')
-        with patch.object(wiki, 'runpy') as loader:
-            loader.run_path.side_effect = AssertionError('the adoption module was loaded')
+        load = wiki.runpy.run_path
+
+        def loaded(*args, **kwargs):
+            module = load(*args, **kwargs)
+            module['duplicate_notices'] = None  # calling it would raise
+            return module
+        with patch.object(wiki.runpy, 'run_path', side_effect=loaded):
             code, report = self.check()
         self.assertEqual(report['reuse_notices'], {'status': 'no_reuse_rules'})
+        self.assertEqual(report['unrouted_additions']['files'], ['src/invoices/InvoiceSummaryCard.tsx'])
 
 
 class NameResemblance(unittest.TestCase):
