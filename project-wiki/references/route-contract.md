@@ -492,7 +492,7 @@ or the exit code. Without a reuse rule nothing is scanned.
   read: not symbolic links, pipes or devices.
 
 Measured on current trees: in a TypeScript project of 3,334 source files, 11 files were
-read as they are, each because of a regular expression with a backtick in it, and of
+read as they are, each of them holding a regular expression with a backtick in it, and of
 6,286 lines that look like a declaration two were set aside, both text inside a
 template; in a Python project of about 390 files, parsing set aside three of about
 2,800, all three inside strings.
