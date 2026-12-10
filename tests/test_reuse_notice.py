@@ -250,6 +250,15 @@ class Notices(NoticeCase):
         self.assertEqual([(n['path'], n['line']) for n in self.notices()['notices']],
                          [('src/invoices/Help.tsx', 2), ('src/invoices/Open.tsx', 2)])
 
+    def test_a_file_read_plainly_counts_what_its_comments_hold(self):
+        # A stated limit of reading plainly: nothing is blanked, in the change and in the base alike.
+        commented = '/*' + chr(10) + 'export function InvoiceSummaryCard() {}' + chr(10) + '*/' + chr(10)
+        self.put('src/invoices/Mixed.tsx', commented + 'const Help = <p>Use the ` key</p>;' + chr(10))
+        self.put('src/admin/Mixed.tsx', commented.replace('Invoice', 'Admin') + 'const Help = <p>Use the ` key</p>;' + chr(10), self.base)
+        self.put('src/admin/Mixed.tsx', commented.replace('Invoice', 'Admin') + 'const Help = <p>Use the key</p>;' + chr(10)
+                 + 'export function AdminSummaryCard() {}' + chr(10))
+        self.assertEqual([(n['path'], n['line']) for n in self.notices()['notices']], [('src/invoices/Mixed.tsx', 2)])
+
     def test_jsx_text_is_read_as_code(self):
         # A stated limit: the scan does not know JSX, so text that looks like an export is reported.
         self.put('src/invoices/Sample.tsx',

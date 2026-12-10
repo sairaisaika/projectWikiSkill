@@ -467,7 +467,9 @@ or the exit code. Without a reuse rule nothing is scanned.
   rest of its line. A backtick or `/*` in one makes what follows it be read wrongly
   until the next backtick or `*/`, which can hide a declaration or report one written in
   a template; when the file then ends inside a template or a comment, the scan is known
-  to be wrong and the file is read as it is, without blanking.
+  to be wrong and the file is read as it is, without blanking. A declaration written in
+  a comment of such a file then counts: it is reported when the file is new, and when
+  the base file was such a file it makes a real addition of that name look old.
 - Two names resemble each other when they share at least two words of three or more
   letters and one of those is not a generic word such as panel, list, view or get.
   Words come from camel case, snake case and acronyms. A second declaration with the
