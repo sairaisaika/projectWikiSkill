@@ -61,8 +61,10 @@ SINGLE_SOURCE = re.compile(r'唯一|单一来源|统一用|统一走|统一使�
                            r'|single[- ]source|only implementation|must use|do not duplicate', re.I)
 DECLARING_SUFFIXES = {'.py', '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs'}
 PY_TOP = re.compile(r'^(?:async\s+)?(?:def|class)\s+([A-Za-z_]\w*)')
-JS_IMPORT = re.compile(r'^\s*import\s+(?:type\s+)?(?:([A-Za-z_$][\w$]*)\s*,?\s*)?(?:\{([^}]*)\})?\s*from\s+[\'"]')
-PY_IMPORT = re.compile(r'^\s*from\s+[\w.]+\s+import\s+\(?([\w\s,]+)\)?\s*$')
+# Named imports, also when the braces or parentheses span several lines. `import module` names no symbol.
+JS_IMPORT = re.compile(r'^[ \t]*import\s+(?:type\s+)?(?:([A-Za-z_$][\w$]*)\s*,?\s*)?(?:\{([^{}]*)\})?\s*from\s*[\'"]', re.M)
+PY_IMPORT = re.compile(r'^[ \t]*from\s+[\w.]+\s+import\s+(?:\(([^()]*)\)|([^\n(]+))', re.M)
+ALIAS = re.compile(r'\s+as\s+.*$', re.S)
 NAME_MIN = 6
 SHARED_MIN = 3
 UNBOUND_ORDER = ('path_not_unique', 'name_not_unique', 'name_not_found', 'unreadable')
@@ -428,16 +430,14 @@ def shared_exports(resolver, tree, index, covered):
         if posixpath.splitext(name)[1] not in DECLARING_SUFFIXES or is_test(name):
             continue
         imported = set()
-        for line in resolver.file_lines(name) or []:
-            js, py = JS_IMPORT.match(line), PY_IMPORT.match(line)
-            if js:
-                parts = [js.group(1) or '', *(js.group(2) or '').split(',')]
-            elif py:
-                parts = py.group(1).split(',')
-            else:
-                continue
-            for part in parts:
-                part = re.sub(r'^\s*type\s+', '', part).split(' as ')[0].strip()
+        content = '\n'.join(resolver.file_lines(name) or [])
+        if name.endswith('.py'):
+            groups = [found.group(1) or found.group(2) for found in PY_IMPORT.finditer(content)]
+        else:
+            groups = [','.join([found.group(1) or '', found.group(2) or '']) for found in JS_IMPORT.finditer(content)]
+        for group in groups:
+            for part in group.split(','):
+                part = ALIAS.sub('', re.sub(r'^\s*type\s+', '', re.sub(r'#.*', '', part))).strip()
                 if part:
                     imported.add(part)
         for symbol in imported:

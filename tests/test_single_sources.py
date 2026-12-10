@@ -92,6 +92,32 @@ class Candidates(SingleSourceCase):
         shared = self.item(report)['shared_exports']
         self.assertEqual(shared['items'], [{'path': 'src/lib/format.ts', 'symbol': 'formatAmount', 'importers': 3}])
 
+    def shared(self):
+        _, report = self.adopt('--detail')
+        return {(row['symbol'], row['importers']) for row in self.item(report)['shared_exports']['items']}
+
+    def test_an_aliased_or_multi_line_import_counts_as_an_importer(self):
+        (self.root / 'src/lib/money.ts').write_text('export function roundAmount(v) { return v; }\n', encoding='utf-8')
+        (self.root / 'src/pages/a.ts').write_text('import { roundAmount as round } from "../lib/money";\n', encoding='utf-8')
+        (self.root / 'src/pages/b.ts').write_text('import {\n  formatAmount,\n  roundAmount,\n} from "../lib/money";\n', encoding='utf-8')
+        (self.root / 'src/pages/c.ts').write_text('import type { Other }, { roundAmount } from "../lib/money";\n'
+                                                  'import Thing, { type Shape, roundAmount as r2 } from "../lib/money";\n', encoding='utf-8')
+        self.assertIn(('roundAmount', 3), self.shared())
+        self.assertIn(('formatAmount', 4), self.shared())
+
+    def test_python_imports_count_including_aliases_and_parentheses(self):
+        (self.root / 'tools/a.py').write_text('from tools.report import build_summary_table as table\n', encoding='utf-8')
+        (self.root / 'tools/b.py').write_text('from tools.report import (\n    build_summary_table,  # the table\n    other,\n)\n', encoding='utf-8')
+        (self.root / 'tools/c.py').write_text('from .report import build_summary_table, other\nimport tools.report\n', encoding='utf-8')
+        (self.root / 'docs/tools.md').unlink()
+        self.assertIn(('build_summary_table', 3), self.shared())
+
+    def test_a_module_import_alone_is_not_counted(self):
+        for name in ('a', 'b', 'c'):
+            (self.root / f'tools/{name}.py').write_text('import tools.report\n', encoding='utf-8')
+        (self.root / 'docs/tools.md').unlink()
+        self.assertNotIn('build_summary_table', {symbol for symbol, _ in self.shared()})
+
     def test_the_plain_survey_drafts_page_routes_not_single_source_routes(self):
         _, report = self.adopt('--detail')
         self.assertFalse(any(rule.get('reuse') for route in report['draft_routes'] for rule in route.get('rules', [])))

@@ -424,15 +424,17 @@ A rule may say that its route's capability has one implementation to reuse:
 ```
 
 `reuse` must be `true` when present, and the rule must name exactly one source: the
-implementation to reuse or extend. `derived_from` (`page.md:LINE`) marks a rule that
-`adopt` imported from the project's own page and nobody has reviewed.
+implementation to reuse or extend. `derived_from` (a Markdown path and line,
+`page.md:LINE`; the path is not checked against the tree) marks a rule that `adopt`
+imported from the project's own page and nobody has reviewed.
 
 `query` lists up to three reuse rules before its usual answer, as
 `REUSE path:line Name — statement`, reviewed rules first. They are matched to the
 question separately from route ranking, so they cannot change which route a question
 resolves to: a rule matches when its statement, its route's title or an alias shares
 an ASCII word of three or more letters, or a two-character piece of Han text, with
-the question. A piece shared by fewer rules counts for more, and a few common
+the question. Pieces are taken inside one unbroken run of Han characters, so
+punctuation or Latin letters between two characters break the piece. A piece shared by fewer rules counts for more, and a few common
 pieces (统一, 不要, 组件, 页面 and similar) do not count. `context --file` labels the
 owning route's reuse rules `REUSE RULE`. `--json` gives the matches as `reuse`.
 
@@ -508,7 +510,10 @@ implementation is the one to use (唯一, 统一用, 必须用, 只能用, singl
 do not duplicate and similar; a plain "reuse" is not enough) and name, in backticks,
 `path » name` or a name exported exactly once in the project. It also lists, without
 drafting anything, names that three or more other non-test files import and that no
-route source covers. `adopt --write --single-sources --accept NAME` records the named
+route source covers. Importers are counted from named imports in JavaScript,
+TypeScript and Python (`import { a as b } from`, `from m import a as b`, also across
+several lines); `import module` followed by `module.name`, re-exports, `require` and
+dynamic imports are not counted, so the number is a lower bound. `adopt --write --single-sources --accept NAME` records the named
 candidates as routes with a reuse rule marked `derived_from` its page line; without
 `--accept` nothing is written. On a large project such statements named about a
 thousand implementations; imported together they buried the relevant rule below

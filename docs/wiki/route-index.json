@@ -3550,7 +3550,7 @@
           "reason": "Builds the checklist and the draft routes; contains no write",
           "symbol": "survey",
           "line": 480,
-          "sha256": "9579c38806297dc3047bfe56227114a07dc3feda3d4a23e48c0748f05108d4ef"
+          "sha256": "9769d837c4ca6a92b307e57cd9f680302551ca1d3736c3a4758a06314ee5d080"
         },
         {
           "id": "path",
@@ -3558,8 +3558,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "reason": "Decides whether a cited token is a file here, a shortened path, missing or outside the project",
           "symbol": "Resolver.path",
-          "line": 143,
-          "sha256": "9579c38806297dc3047bfe56227114a07dc3feda3d4a23e48c0748f05108d4ef"
+          "line": 145,
+          "sha256": "9769d837c4ca6a92b307e57cd9f680302551ca1d3736c3a4758a06314ee5d080"
         },
         {
           "id": "bind",
@@ -3567,8 +3567,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "reason": "Accepts a name only when it is declared exactly once in the cited file",
           "symbol": "Resolver._bind",
-          "line": 181,
-          "sha256": "9579c38806297dc3047bfe56227114a07dc3feda3d4a23e48c0748f05108d4ef"
+          "line": 183,
+          "sha256": "9769d837c4ca6a92b307e57cd9f680302551ca1d3736c3a4758a06314ee5d080"
         },
         {
           "id": "draft",
@@ -3576,8 +3576,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "reason": "Shape of a route derived from a page",
           "symbol": "draft_route",
-          "line": 328,
-          "sha256": "9579c38806297dc3047bfe56227114a07dc3feda3d4a23e48c0748f05108d4ef"
+          "line": 330,
+          "sha256": "9769d837c4ca6a92b307e57cd9f680302551ca1d3736c3a4758a06314ee5d080"
         },
         {
           "id": "skeleton",
@@ -3585,8 +3585,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "reason": "Shape of a route derived from a file no page mentions",
           "symbol": "skeleton_route",
-          "line": 349,
-          "sha256": "9579c38806297dc3047bfe56227114a07dc3feda3d4a23e48c0748f05108d4ef"
+          "line": 351,
+          "sha256": "9769d837c4ca6a92b307e57cd9f680302551ca1d3736c3a4758a06314ee5d080"
         },
         {
           "id": "write",
@@ -3595,7 +3595,7 @@
           "reason": "The only place adopt writes: create the manifest or append drafts",
           "symbol": "write",
           "line": 672,
-          "sha256": "9579c38806297dc3047bfe56227114a07dc3feda3d4a23e48c0748f05108d4ef"
+          "sha256": "9769d837c4ca6a92b307e57cd9f680302551ca1d3736c3a4758a06314ee5d080"
         },
         {
           "id": "missing-manifest",
@@ -3612,8 +3612,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "symbol": "statement_candidates",
           "reason": "Reads Markdown for strong single-source wording that names one implementation",
-          "line": 385,
-          "sha256": "9579c38806297dc3047bfe56227114a07dc3feda3d4a23e48c0748f05108d4ef"
+          "line": 387,
+          "sha256": "9769d837c4ca6a92b307e57cd9f680302551ca1d3736c3a4758a06314ee5d080"
         },
         {
           "id": "shared",
@@ -3621,8 +3621,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "symbol": "shared_exports",
           "reason": "Counts importers of names exported once; lists, never drafts",
-          "line": 424,
-          "sha256": "9579c38806297dc3047bfe56227114a07dc3feda3d4a23e48c0748f05108d4ef"
+          "line": 426,
+          "sha256": "9769d837c4ca6a92b307e57cd9f680302551ca1d3736c3a4758a06314ee5d080"
         },
         {
           "id": "single-route",
@@ -3631,7 +3631,7 @@
           "symbol": "single_source_route",
           "reason": "Shape of an accepted single-source route and its derived reuse rule",
           "line": 453,
-          "sha256": "9579c38806297dc3047bfe56227114a07dc3feda3d4a23e48c0748f05108d4ef"
+          "sha256": "9769d837c4ca6a92b307e57cd9f680302551ca1d3736c3a4758a06314ee5d080"
         }
       ]
     },
