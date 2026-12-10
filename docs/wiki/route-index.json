@@ -238,7 +238,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#wiki-helper",
             "baseline": {
-              "revision": "523ec6dcd92b9b2400d35ddd341feccbb546c78b",
+              "revision": "9a2cadb2bb64b28458a71cb81d7cbc451d880d3a",
               "statement_sha256": "560a88f4b4345f1f7f815301779c2a45a02d4ec127f3240b0007085d8f69e4dc",
               "targets": [
                 {
@@ -246,7 +246,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "wiki-helper",
-                  "sha256": "0714cc308518916f1934110b3e9626abb57b95ec6b67e45cf005f5e81f353e57",
+                  "sha256": "aad461f3fffe6ebc23df5f84696b7298ed9fab14bfe6f744293bb449bbabea23",
                   "line": 13,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -256,7 +256,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "resolve_route",
                   "sha256": "a1b78dc5d77f7fe22e38ba70694fb1034586fc2efad4b111ca46db3d138f43bb",
-                  "line": 765,
+                  "line": 791,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -278,7 +278,7 @@
                   "git_path": "tests/test_commands_are_data.py"
                 }
               ],
-              "repository_url": "https://github.com/sairaisaika/projectWikiSkill"
+              "repository_url": null
             }
           }
         },
@@ -317,7 +317,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#wiki-helper",
             "baseline": {
-              "revision": "59718388fc1c544a60848046383b8ef680f6eb3b",
+              "revision": "9a2cadb2bb64b28458a71cb81d7cbc451d880d3a",
               "statement_sha256": "e34857e6ff762af697ae41d92d429d0215bacfe405a09d9c62ce0186c9ffce68",
               "targets": [
                 {
@@ -325,7 +325,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "wiki-helper",
-                  "sha256": "0714cc308518916f1934110b3e9626abb57b95ec6b67e45cf005f5e81f353e57",
+                  "sha256": "aad461f3fffe6ebc23df5f84696b7298ed9fab14bfe6f744293bb449bbabea23",
                   "line": 13,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -335,7 +335,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "run_check",
                   "sha256": "dca9d33d7846268754c24451d9eef3685ff67fa9c230158a1113abdec02308d1",
-                  "line": 2630,
+                  "line": 2680,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -344,7 +344,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "run_build",
                   "sha256": "7d186edcff2e139c4b32352d5a9276e70db69ded296032ab308413c502f0544f",
-                  "line": 2607,
+                  "line": 2657,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -375,7 +375,7 @@
                   "git_path": "tests/test_skill_package.py"
                 }
               ],
-              "repository_url": "https://github.com/sairaisaika/projectWikiSkill"
+              "repository_url": null
             }
           }
         },
