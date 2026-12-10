@@ -463,8 +463,11 @@ or the exit code. Without a reuse rule nothing is scanned.
   not parse gives no notice. In a JavaScript or TypeScript file with a candidate,
   comments, strings, template text and regular expression literals are blanked first,
   and code inside `${ }` of a template is kept. A slash is taken to open a regular
-  expression after an operator, an opening bracket, a comma, `=>` or a word such as
-  `return`, and only when the same line closes it.
+  expression after an operator, an opening bracket, a comma or a word such as `return`,
+  and only when the same line closes it; after a name, a number, a closing bracket, a
+  string, `++`, `--` or a `!` that follows a value it divides. That is decided from the
+  code before the slash, not by parsing, so an unusual sequence can still be read
+  wrongly.
 - JSX text is not recognised, so JSX text that looks like an export is reported. A quote
   or `//` in JSX text hides the rest of its line. A backtick or `/*` in it makes what
   follows be read wrongly until the next backtick or `*/`, which can hide a declaration
@@ -491,8 +494,8 @@ or the exit code. Without a reuse rule nothing is scanned.
 
 Measured on current trees: in a TypeScript project of 3,334 source files the scan closed
 every file, and of 6,286 lines that look like a declaration it set aside two, both text
-inside a template; in a Python project of about 380 files, parsing set aside three of
-about 2,750, all three inside strings.
+inside a template; in a Python project of about 390 files, parsing set aside three of
+about 2,800, all three inside strings.
 
 Measured on the history of one project: of seven commits that really wrote a second
 implementation, the notice names the duplicate in two, the two in which the new

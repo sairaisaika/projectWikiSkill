@@ -510,27 +510,35 @@ def blanked(text_):
     return ''.join(char if char in '\r\n' else ' ' for char in text_)
 
 
-# A slash after one of these starts a regular expression; after a name, a number or a closing bracket it divides.
-REGEX_AFTER = frozenset('(,=:[!&|?{;+-*%~^')
-REGEX_AFTER_WORD = re.compile(r'(?<![\w$.])(?:return|typeof|case|in|of|delete|void|throw|new|else|do|yield|await)\s*$')
+# A slash after one of these opens a regular expression; after a name, a number or a closing bracket it divides.
+REGEX_AFTER = frozenset('(,=:[&|?{;*%~^>')
+REGEX_AFTER_WORDS = frozenset('return typeof case in of delete void throw else do yield await'.split())
 VALUE_END = '"'  # stands for a string, template or regular expression that has just ended
 
 
-def regex_can_start(content, position, last, before):
-    """Whether a slash at `position` can open a regular expression, from the code that precedes it."""
-    if last in REGEX_AFTER or (last == '>' and before == '='):
-        return True
-    return bool(REGEX_AFTER_WORD.search(content, max(0, position - 24), position))
+def regex_can_start(last, before, keyword, postfix):
+    """Whether a slash can open a regular expression, from the code before it.
+
+    `last` and `before` are the last two significant characters, `keyword` says that `last` ends a word such
+    as `return`, and `postfix` that a `!` in `last` followed a value, as in TypeScript's `n!`.
+    """
+    if last in ('+', '-'):
+        return before != last  # after n++ or n-- a slash divides
+    if last == '!':
+        return not postfix
+    return keyword or last in REGEX_AFTER
 
 
 def regex_end(content, start):
     """Index after the regular expression literal that opens at `start`, or 0 when its line does not close it."""
-    ending = LINE_END.search(content, start)
-    stop = ending.start() if ending else len(content)
-    position, in_class = start + 1, False
-    while position < stop:
+    position, size, in_class = start + 1, len(content), False
+    while position < size:
         char = content[position]
+        if char in '\r\n':
+            break
         if char == '\\':
+            if content[position + 1:position + 2] in '\r\n':  # also true at the end of the text
+                break
             position += 2
             continue
         if char == '/' and not in_class:
@@ -543,17 +551,20 @@ def regex_end(content, start):
 def script_code(content):
     """JavaScript or TypeScript with comments, strings, template text and regular expressions blanked, line ends kept.
 
-    Code inside `${ }` of a template stays. A slash opens a regular expression after an operator, an opening
-    bracket, a comma, `=>` or a word such as `return`, and only when the same line closes it. JSX text is not
-    recognised: a quote or `//` in it blanks the rest of its line, and a backtick or `/*` in it makes what
-    follows be read wrongly until the next backtick or `*/`.
+    Code inside `${ }` of a template stays. A slash opens a regular expression where `regex_can_start` says
+    so and only when the same line closes it. JSX text is not recognised: a quote or `//` in it blanks the
+    rest of its line, and a backtick or `/*` in it makes what follows be read wrongly until the next backtick
+    or `*/`.
 
     Returns None when the text ends inside a template or a block comment. No valid file ends
     there, so the scan went wrong somewhere and what it blanked cannot be trusted.
     """
     out, position, size = [], 0, len(content)
     template, depths = False, []  # depths: open braces inside each enclosing ${ }
-    last = before = ''  # the last two significant characters of code, to tell a regular expression from a division
+    # What a slash needs to know about the code before it: the last two significant characters, the last name
+    # with where it ended and whether a dot led to it, and whether the last `!` followed a value.
+    last = before = word = ''
+    word_end, dotted, postfix = -1, False, False
     while position < size:
         char = content[position]
         following = content[position + 1] if position + 1 < size else ''
@@ -576,6 +587,8 @@ def script_code(content):
                 out.append(char if char in '\r\n' else ' ')
                 position += 1
             continue
+        name = last.isalnum() or last in ('_', '$')
+        keyword = name and not dotted and word in REGEX_AFTER_WORDS
         if char == '/' and following in '/*' and following:
             if following == '/':
                 ending = LINE_END.search(content, position)
@@ -586,7 +599,7 @@ def script_code(content):
                     return None
             out.append(blanked(content[position:end]))
             position = end
-        elif char == '/' and regex_can_start(content, position, last, before) and (end := regex_end(content, position)):
+        elif char == '/' and regex_can_start(last, before, keyword, postfix) and (end := regex_end(content, position)):
             out.append(blanked(content[position:end]))
             position = end
             before, last = last, VALUE_END
@@ -614,6 +627,14 @@ def script_code(content):
             if depths and char in '{}':
                 depths[-1] += 1 if char == '{' else -1
             if not char.isspace():
+                if char.isalnum() or char in ('_', '$'):
+                    if word_end == position:
+                        word += char
+                    else:
+                        word, dotted = char, last == '.'
+                    word_end = position + 1
+                elif char == '!':
+                    postfix = last == VALUE_END or last in (')', ']') or (name and not keyword)
                 before, last = last, char
             out.append(char)
             position += 1

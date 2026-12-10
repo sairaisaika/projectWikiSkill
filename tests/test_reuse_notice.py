@@ -258,6 +258,9 @@ class Notices(NoticeCase):
             'after_return': 'function has(s) { return /`/.test(s); }',
             'class_with_slash': 'const R = /[/`]/;',
             'escaped_slash': 'const R = /\\/`/;',
+            'after_return_and_a_comment': 'function has(s) { return /* note */ /`/.test(s); }',
+            'after_return_not': 'const ok = (s) => { return !/`/.test(s); };',
+            'after_not': 'const ok = !/`/.test(s);',
         })
 
     def test_a_slash_that_divides_or_closes_a_tag_is_not_a_regular_expression(self):
@@ -267,11 +270,36 @@ class Notices(NoticeCase):
             'after_string': 'const I = <img src="a.png"/>; const t = `x/y`;',
             'after_template': 'const n = `abc` / 2; const t = `x/y`;',
             'after_regex': 'const q = /a/ / 2; const t = `x/y`;',
+            'after_increment': 'let n = 3; const x = n++ / 2 + `x/y`;',
+            'after_decrement': 'let n = 3; const x = n-- / 2 + `x/y`;',
+            'after_non_null': 'const x = n! / 2 + `x/y`;',
+            'after_a_non_null_call': 'const x = f()! / 2 + `x/y`;',
+            'after_a_property_named_like_a_keyword': 'const x = o.return / 2 + `x/y`;',
         })
+
+    def test_a_long_line_of_regular_expressions_is_not_searched_again_for_each(self):
+        adoption = wiki.runpy.run_path(str(ROOT / 'project-wiki/scripts/adoption.py'))
+        real = adoption['LINE_END']
+
+        class Counting:
+            searches = 0
+
+            def search(self, *args):
+                Counting.searches += 1
+                return real.search(*args)
+
+            def split(self, *args):
+                return real.split(*args)
+        adoption['script_code'].__globals__['LINE_END'] = Counting()
+        line = 'const all = [' + ', '.join('/a`b/' for _ in range(2000)) + '];'
+        code = adoption['script_code'](line + chr(10) + 'export function InvoiceSummaryCard() {}' + chr(10))
+        self.assertEqual((Counting.searches, 'export function InvoiceSummaryCard' in code), (0, True))
 
     def test_a_regular_expression_ends_on_its_own_line(self):
         adoption = wiki.runpy.run_path(str(ROOT / 'project-wiki/scripts/adoption.py'))
-        self.assertEqual((adoption['regex_end']('x = /ab/g;', 4), adoption['regex_end']('x = /ab' + chr(10) + 'c/', 4)), (8, 0))
+        end = adoption['regex_end']
+        self.assertEqual((end('x = /ab/g;', 4), end('x = /ab' + chr(10) + 'c/', 4), end('x = /ab' + chr(92) + chr(10) + 'c/', 4)),
+                         (8, 0, 0))
 
     def test_a_file_the_scan_cannot_close_is_read_plainly(self):
         # A lone backtick in JSX text leaves the scan inside a template, and `/*` there inside a comment.
