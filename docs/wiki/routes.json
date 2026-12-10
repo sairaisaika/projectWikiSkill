@@ -382,7 +382,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#wiki-helper",
             "baseline": {
-              "revision": "99d8b6368b65b99a236740d258c65bc8243eab08",
+              "revision": "649bcc622be869b3881338c8a8f80b6f7a010d82",
               "statement_sha256": "e34857e6ff762af697ae41d92d429d0215bacfe405a09d9c62ce0186c9ffce68",
               "targets": [
                 {
@@ -399,8 +399,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "run_check",
-                  "sha256": "dca9d33d7846268754c24451d9eef3685ff67fa9c230158a1113abdec02308d1",
-                  "line": 2761,
+                  "sha256": "e59cb89ddeb2b693f143aab2a7aa2dea5dd3c4bf535500e0411685f45a78283d",
+                  "line": 2779,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -409,7 +409,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "run_build",
                   "sha256": "7d186edcff2e139c4b32352d5a9276e70db69ded296032ab308413c502f0544f",
-                  "line": 2738,
+                  "line": 2750,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -2693,7 +2693,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "f0e84b7f561614b59e1b1df04cbe64ce4eb1cfe9",
+              "revision": "649bcc622be869b3881338c8a8f80b6f7a010d82",
               "statement_sha256": "8a955473694873f08a73e135fd4f0de045f03beeee280b4824fb9ac55cea69c6",
               "targets": [
                 {
@@ -2701,7 +2701,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "existing-wiki-adoption",
-                  "sha256": "90859c1e8986131a28e2064da649cf9a462115def0ef932ac03a52871ab454f7",
+                  "sha256": "db7d4b8243d5e69e9f89d517c53d13e112712076e629ca08772d625e389409f2",
                   "line": 28,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -2711,7 +2711,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "run_adopt",
                   "sha256": "bc7e7b27a41aab0d689e15b07065a99b1bf3bf327618a74ba7ab103e4ea943f3",
-                  "line": 2802,
+                  "line": 2809,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -2719,8 +2719,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "survey",
-                  "sha256": "a648893915584cc0742e55e9dcd11d9233eef11a5755e23e39c10e418c53ff81",
-                  "line": 867,
+                  "sha256": "8561249ee406cf0ed3e06b925f5eaaa9819f22c3f0bce2494439a09272f33572",
+                  "line": 920,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -2749,7 +2749,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "f0e84b7f561614b59e1b1df04cbe64ce4eb1cfe9",
+              "revision": "649bcc622be869b3881338c8a8f80b6f7a010d82",
               "statement_sha256": "0fff8b596d9113f052f1b5ced6117cc93ab21b7fc0fd1267a10354c7cc0c697c",
               "targets": [
                 {
@@ -2757,7 +2757,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "existing-wiki-adoption",
-                  "sha256": "90859c1e8986131a28e2064da649cf9a462115def0ef932ac03a52871ab454f7",
+                  "sha256": "db7d4b8243d5e69e9f89d517c53d13e112712076e629ca08772d625e389409f2",
                   "line": 28,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -2767,7 +2767,7 @@
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "write",
                   "sha256": "b5dc1ac66acafc0ff27164c3af418867d627428fef513e89a874283c74936825",
-                  "line": 1122,
+                  "line": 1171,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -2806,7 +2806,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "c624d6503affdf90dd2e9512637406040ae78e0c",
+              "revision": "649bcc622be869b3881338c8a8f80b6f7a010d82",
               "statement_sha256": "0786e98500020c8dd67964d10ba16883ce107eecf6d9c1cbff169d3c7c02d862",
               "targets": [
                 {
@@ -2814,7 +2814,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "existing-wiki-adoption",
-                  "sha256": "90859c1e8986131a28e2064da649cf9a462115def0ef932ac03a52871ab454f7",
+                  "sha256": "db7d4b8243d5e69e9f89d517c53d13e112712076e629ca08772d625e389409f2",
                   "line": 28,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -2824,7 +2824,7 @@
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "Resolver.path",
                   "sha256": "175a3df0e48b9a74ee20dd29c0b403d3505b2f7442b52b05a8843ef821c142b9",
-                  "line": 167,
+                  "line": 171,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -2854,7 +2854,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "f0e84b7f561614b59e1b1df04cbe64ce4eb1cfe9",
+              "revision": "649bcc622be869b3881338c8a8f80b6f7a010d82",
               "statement_sha256": "b2a93703ad4d81952c2ba490f5b0f042a1c37951fc996ff6a11b487c469970bd",
               "targets": [
                 {
@@ -2862,7 +2862,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "existing-wiki-adoption",
-                  "sha256": "90859c1e8986131a28e2064da649cf9a462115def0ef932ac03a52871ab454f7",
+                  "sha256": "db7d4b8243d5e69e9f89d517c53d13e112712076e629ca08772d625e389409f2",
                   "line": 28,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -2872,7 +2872,7 @@
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "draft_route",
                   "sha256": "c92f724b3fe7f03f0ffdd438b6990c16ca788731d1cf4481658741a767bd4d8d",
-                  "line": 389,
+                  "line": 408,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -2881,7 +2881,7 @@
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "skeleton_route",
                   "sha256": "2e9dbbaaca01e6f06d353fca0e99f1bc78b8182dde2cce4b90d57f69bb595654",
-                  "line": 406,
+                  "line": 425,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -2932,7 +2932,59 @@
             "tests/test_follow_pages.py"
           ],
           "review": {
-            "section": "docs/wiki/architecture.md#existing-wiki-adoption"
+            "section": "docs/wiki/architecture.md#existing-wiki-adoption",
+            "baseline": {
+              "revision": "649bcc622be869b3881338c8a8f80b6f7a010d82",
+              "statement_sha256": "ae914da96462a0558f28312c2439727639d7a1a2e7537c8232488c8a06b78036",
+              "targets": [
+                {
+                  "key": "section",
+                  "kind": "section",
+                  "path": "docs/wiki/architecture.md",
+                  "selector": "existing-wiki-adoption",
+                  "sha256": "db7d4b8243d5e69e9f89d517c53d13e112712076e629ca08772d625e389409f2",
+                  "line": 28,
+                  "git_path": "docs/wiki/architecture.md"
+                },
+                {
+                  "key": "source:write",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/adoption.py",
+                  "selector": "write",
+                  "sha256": "b5dc1ac66acafc0ff27164c3af418867d627428fef513e89a874283c74936825",
+                  "line": 1171,
+                  "git_path": "project-wiki/scripts/adoption.py"
+                },
+                {
+                  "key": "source:survey",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/adoption.py",
+                  "selector": "survey",
+                  "sha256": "8561249ee406cf0ed3e06b925f5eaaa9819f22c3f0bce2494439a09272f33572",
+                  "line": 920,
+                  "git_path": "project-wiki/scripts/adoption.py"
+                },
+                {
+                  "key": "source:derived-source",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/adoption.py",
+                  "selector": "derived_source",
+                  "sha256": "c128c8d8e3e4c7551b7459b7d070de0378768812c0d0e6bea8884a1c05058193",
+                  "line": 401,
+                  "git_path": "project-wiki/scripts/adoption.py"
+                },
+                {
+                  "key": "test:tests/test_follow_pages.py",
+                  "kind": "file",
+                  "path": "tests/test_follow_pages.py",
+                  "selector": "",
+                  "sha256": "523d8009b14f2fdc390fa9a16c2419dca66b4fdd70a35b92d4622ec5e4ab201d",
+                  "line": 1,
+                  "git_path": "tests/test_follow_pages.py"
+                }
+              ],
+              "repository_url": null
+            }
           }
         },
         {
@@ -2946,7 +2998,50 @@
             "tests/test_follow_pages.py"
           ],
           "review": {
-            "section": "docs/wiki/architecture.md#existing-wiki-adoption"
+            "section": "docs/wiki/architecture.md#existing-wiki-adoption",
+            "baseline": {
+              "revision": "649bcc622be869b3881338c8a8f80b6f7a010d82",
+              "statement_sha256": "d4ea34a439570997006026da13f8f84b6236919601cabe7a3860236d7d3cef30",
+              "targets": [
+                {
+                  "key": "section",
+                  "kind": "section",
+                  "path": "docs/wiki/architecture.md",
+                  "selector": "existing-wiki-adoption",
+                  "sha256": "db7d4b8243d5e69e9f89d517c53d13e112712076e629ca08772d625e389409f2",
+                  "line": 28,
+                  "git_path": "docs/wiki/architecture.md"
+                },
+                {
+                  "key": "source:survey",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/adoption.py",
+                  "selector": "survey",
+                  "sha256": "8561249ee406cf0ed3e06b925f5eaaa9819f22c3f0bce2494439a09272f33572",
+                  "line": 920,
+                  "git_path": "project-wiki/scripts/adoption.py"
+                },
+                {
+                  "key": "source:manifest-load",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/wiki.py",
+                  "selector": "load",
+                  "sha256": "2d24e6abdc686001421de55d8b1515820bcc6fdaaa8046fde9cfb63124efb6da",
+                  "line": 113,
+                  "git_path": "project-wiki/scripts/wiki.py"
+                },
+                {
+                  "key": "test:tests/test_follow_pages.py",
+                  "kind": "file",
+                  "path": "tests/test_follow_pages.py",
+                  "selector": "",
+                  "sha256": "523d8009b14f2fdc390fa9a16c2419dca66b4fdd70a35b92d4622ec5e4ab201d",
+                  "line": 1,
+                  "git_path": "tests/test_follow_pages.py"
+                }
+              ],
+              "repository_url": null
+            }
           }
         },
         {
