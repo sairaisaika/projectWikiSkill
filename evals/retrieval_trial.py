@@ -24,6 +24,7 @@ import time
 from pathlib import Path
 
 SUFFIX = '\n\n请给出文件路径和符号名。回答前先对照源码核实你的答案。不要修改任何文件。'
+# Note: on a host whose own settings allow Bash, this list does not stop other shell commands; count them.
 ALLOWED = ['Read', 'Grep', 'Glob', 'Bash(python3 *)', 'Bash(python *)']
 DISALLOWED = ['Edit', 'Write', 'NotebookEdit', 'Agent', 'Task', 'Skill']
 
@@ -71,16 +72,20 @@ def read_session(path, task):
     named = sum(path in final or tail(path) in final for path in consumers)
     items = task.get('items') or []
     if items:
-        # A flow question: each step counts when its symbol or its file is named; complete means four in five.
+        # Each listed step or implementation counts when its symbol or its file is named.
         consumers = items
         named = sum(item['symbol'] in final or item['file'] in final or tail(item['file']) in final for item in items)
+    if task['kind'] in ('flow', 'duplicates'):
+        # A flow or a set of parallel implementations: complete means four in five are named.
         located = named >= 0.8 * len(items)
     else:
         located = task['symbol'] in final and (task['file'] in final or tail(task['file']) in final)
     fresh = sum(usage.get(key, 0) or 0 for key in ('input_tokens', 'output_tokens', 'cache_creation_input_tokens'))
-    return {'task': task['id'], 'kind': task['kind'], 'answered': bool(final), 'located': located,
+    return {'task': task['id'], 'kind': task['kind'], 'source': task.get('source'), 'answered': bool(final),
+            'located': located, 'symbol_named': task['symbol'] in final,
             'consumers': len(consumers), 'consumers_named': named, 'wiki_calls': wiki_calls,
             'tool_calls': len(tools), 'reads': sum(name in ('Read', 'Grep', 'Glob') for name in tools),
+            'shell_calls': sum(name == 'Bash' for name in tools) - wiki_calls,
             'files_opened': len(opened), 'tool_output_chars': output_chars,
             'tokens': fresh + (usage.get('cache_read_input_tokens', 0) or 0), 'tokens_without_cache_reads': fresh,
             'cost': cost, 'seconds': round(duration / 1000, 1) if duration else None}
@@ -95,7 +100,7 @@ def score(out, tasks, arms, show_rows):
     if show_rows:
         for row in rows:
             print(json.dumps(row, ensure_ascii=False))
-    print('arm        runs located recall wiki/run reads/run files/run out_chars/run tokens/run fresh_tok/run cost/run sec/run')
+    print('arm        runs located recall wiki/run reads/run shell/run files/run out_chars/run tokens/run fresh_tok/run cost/run sec/run')
     for arm in arms:
         mine = [row for row in rows if row['arm'] == arm]
         if not mine:
@@ -105,7 +110,7 @@ def score(out, tasks, arms, show_rows):
         wanted = sum(row['consumers'] for row in mine)
         recall = sum(row['consumers_named'] for row in mine) / wanted if wanted else 0
         print(f'{arm:10} {n:4} {sum(r["located"] for r in mine):7} {recall:6.2f} {mean("wiki_calls"):8.1f} '
-              f'{mean("reads"):9.1f} {mean("files_opened"):9.1f} {mean("tool_output_chars"):13.0f} '
+              f'{mean("reads"):9.1f} {mean("shell_calls"):9.1f} {mean("files_opened"):9.1f} {mean("tool_output_chars"):13.0f} '
               f'{mean("tokens"):10.0f} {mean("tokens_without_cache_reads"):13.0f} {mean("cost"):8.3f} {mean("seconds"):7.1f}')
 
 
