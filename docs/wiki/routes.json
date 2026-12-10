@@ -310,7 +310,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#wiki-helper",
             "baseline": {
-              "revision": "99d8b6368b65b99a236740d258c65bc8243eab08",
+              "revision": "20cb0fd4b74206d8874b90ebc8b15ad25e98db11",
               "statement_sha256": "560a88f4b4345f1f7f815301779c2a45a02d4ec127f3240b0007085d8f69e4dc",
               "targets": [
                 {
@@ -327,8 +327,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "resolve_route",
-                  "sha256": "a1b78dc5d77f7fe22e38ba70694fb1034586fc2efad4b111ca46db3d138f43bb",
-                  "line": 800,
+                  "sha256": "4c9a8b495f85fef35eb3d686a4617c1d30afba78da5fae418a5e22898ce7ee11",
+                  "line": 818,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -374,7 +374,41 @@
             "tests/test_wiki.py"
           ],
           "review": {
-            "section": "docs/wiki/architecture.md#wiki-helper"
+            "section": "docs/wiki/architecture.md#wiki-helper",
+            "baseline": {
+              "revision": "20cb0fd4b74206d8874b90ebc8b15ad25e98db11",
+              "statement_sha256": "4840edb957e667eb5e88d2db3521309aa6e292b9187be5580eea4e83520c8864",
+              "targets": [
+                {
+                  "key": "section",
+                  "kind": "section",
+                  "path": "docs/wiki/architecture.md",
+                  "selector": "wiki-helper",
+                  "sha256": "5427c6b18fc2353e6a5123365ee94f800c4c31fb53da7e225fd52d9d916ad1b6",
+                  "line": 13,
+                  "git_path": "docs/wiki/architecture.md"
+                },
+                {
+                  "key": "source:audit",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/wiki.py",
+                  "selector": "audit",
+                  "sha256": "a305ae9834dadc42cbed6aca79c6f0030cd310752462e5ddb96c4f3a8acea0ce",
+                  "line": 969,
+                  "git_path": "project-wiki/scripts/wiki.py"
+                },
+                {
+                  "key": "test:tests/test_wiki.py",
+                  "kind": "file",
+                  "path": "tests/test_wiki.py",
+                  "selector": "",
+                  "sha256": "682bf33bd99cba7f09045c88adb3bc113b0ee46f42f02140d48ad134bc920b42",
+                  "line": 1,
+                  "git_path": "tests/test_wiki.py"
+                }
+              ],
+              "repository_url": null
+            }
           }
         },
         {
@@ -2715,7 +2749,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "87424803f75516a6113992b17fab34b891a716df",
+              "revision": "20cb0fd4b74206d8874b90ebc8b15ad25e98db11",
               "statement_sha256": "8a955473694873f08a73e135fd4f0de045f03beeee280b4824fb9ac55cea69c6",
               "targets": [
                 {
@@ -2723,7 +2757,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "existing-wiki-adoption",
-                  "sha256": "a8be48a891167728a66340bb9f19cb7d45e53082224d2d3522f09486c7819b1c",
+                  "sha256": "77139c1cbf160300c6143509135b0d1e661365343915f05673607ad47b782229",
                   "line": 28,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -2733,7 +2767,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "run_adopt",
                   "sha256": "bc7e7b27a41aab0d689e15b07065a99b1bf3bf327618a74ba7ab103e4ea943f3",
-                  "line": 2809,
+                  "line": 2836,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -2771,7 +2805,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "87424803f75516a6113992b17fab34b891a716df",
+              "revision": "20cb0fd4b74206d8874b90ebc8b15ad25e98db11",
               "statement_sha256": "0fff8b596d9113f052f1b5ced6117cc93ab21b7fc0fd1267a10354c7cc0c697c",
               "targets": [
                 {
@@ -2779,7 +2813,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "existing-wiki-adoption",
-                  "sha256": "a8be48a891167728a66340bb9f19cb7d45e53082224d2d3522f09486c7819b1c",
+                  "sha256": "77139c1cbf160300c6143509135b0d1e661365343915f05673607ad47b782229",
                   "line": 28,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -2828,7 +2862,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "87424803f75516a6113992b17fab34b891a716df",
+              "revision": "20cb0fd4b74206d8874b90ebc8b15ad25e98db11",
               "statement_sha256": "0786e98500020c8dd67964d10ba16883ce107eecf6d9c1cbff169d3c7c02d862",
               "targets": [
                 {
@@ -2836,7 +2870,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "existing-wiki-adoption",
-                  "sha256": "a8be48a891167728a66340bb9f19cb7d45e53082224d2d3522f09486c7819b1c",
+                  "sha256": "77139c1cbf160300c6143509135b0d1e661365343915f05673607ad47b782229",
                   "line": 28,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -2876,7 +2910,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "87424803f75516a6113992b17fab34b891a716df",
+              "revision": "20cb0fd4b74206d8874b90ebc8b15ad25e98db11",
               "statement_sha256": "b2a93703ad4d81952c2ba490f5b0f042a1c37951fc996ff6a11b487c469970bd",
               "targets": [
                 {
@@ -2884,7 +2918,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "existing-wiki-adoption",
-                  "sha256": "a8be48a891167728a66340bb9f19cb7d45e53082224d2d3522f09486c7819b1c",
+                  "sha256": "77139c1cbf160300c6143509135b0d1e661365343915f05673607ad47b782229",
                   "line": 28,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -2956,7 +2990,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "87424803f75516a6113992b17fab34b891a716df",
+              "revision": "20cb0fd4b74206d8874b90ebc8b15ad25e98db11",
               "statement_sha256": "ae914da96462a0558f28312c2439727639d7a1a2e7537c8232488c8a06b78036",
               "targets": [
                 {
@@ -2964,7 +2998,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "existing-wiki-adoption",
-                  "sha256": "a8be48a891167728a66340bb9f19cb7d45e53082224d2d3522f09486c7819b1c",
+                  "sha256": "77139c1cbf160300c6143509135b0d1e661365343915f05673607ad47b782229",
                   "line": 28,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -3022,7 +3056,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "87424803f75516a6113992b17fab34b891a716df",
+              "revision": "20cb0fd4b74206d8874b90ebc8b15ad25e98db11",
               "statement_sha256": "d4ea34a439570997006026da13f8f84b6236919601cabe7a3860236d7d3cef30",
               "targets": [
                 {
@@ -3030,7 +3064,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "existing-wiki-adoption",
-                  "sha256": "a8be48a891167728a66340bb9f19cb7d45e53082224d2d3522f09486c7819b1c",
+                  "sha256": "77139c1cbf160300c6143509135b0d1e661365343915f05673607ad47b782229",
                   "line": 28,
                   "git_path": "docs/wiki/architecture.md"
                 },
