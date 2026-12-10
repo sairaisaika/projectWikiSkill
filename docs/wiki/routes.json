@@ -2573,7 +2573,7 @@
           "id": "write",
           "role": "implementation",
           "path": "project-wiki/scripts/adoption.py",
-          "reason": "The only place adopt writes: create the manifest or append drafts",
+          "reason": "The only place adopt writes: create the manifest, append drafts, or add sources to routes it derived",
           "symbol": "write"
         },
         {
@@ -2617,6 +2617,20 @@
           "path": "project-wiki/scripts/adoption.py",
           "symbol": "shared_name_words",
           "reason": "When two names count as alike"
+        },
+        {
+          "id": "derived-source",
+          "role": "implementation",
+          "path": "project-wiki/scripts/adoption.py",
+          "symbol": "derived_source",
+          "reason": "Writes one derived source the same way for a new route and for a followed one"
+        },
+        {
+          "id": "manifest-load",
+          "role": "contract",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "load",
+          "reason": "Checks the shape of left_out for every command"
         }
       ],
       "docs": [
@@ -2712,7 +2726,7 @@
         },
         {
           "id": "write-keeps-existing-routes",
-          "statement": "adopt --write creates the manifest or appends routes for pages and files that had none. It never alters an existing route, refuses a manifest whose quality floor a derived route does not meet, and puts the file back when the manifest as a whole no longer loads.",
+          "statement": "adopt --write creates the manifest or appends routes for pages and files that had none. Without --follow-pages it never alters an existing route. It refuses a manifest whose quality floor a derived route does not meet, and puts the file back when the manifest as a whole no longer loads.",
           "source_ids": [
             "write"
           ],
@@ -2809,6 +2823,29 @@
           "tests": [
             "tests/test_reuse_notice.py"
           ]
+        },
+        {
+          "id": "follow-adds-sources-only",
+          "statement": "adopt --write --follow-pages adds, to a route adopt derived that has no review date and whose boundary nobody rewrote, a source for each declaration its page binds and the route lacks. It removes no source and changes no other field. A route that does not resolve with the additions is named and left as it was, and the others are still written. Sources adopt derived that the page no longer cites are listed and kept.",
+          "source_ids": [
+            "write",
+            "survey",
+            "derived-source"
+          ],
+          "tests": [
+            "tests/test_follow_pages.py"
+          ]
+        },
+        {
+          "id": "left-out-needs-a-reason",
+          "statement": "A left_out entry is a project-relative file, or a directory ending in a slash, written once and with a reason; any other shape makes the manifest invalid. adopt subtracts the code files it names from code-covered unless a page, a route source or a route test refers to the file, and lists an entry that leaves nothing out without changing the state of the item.",
+          "source_ids": [
+            "survey",
+            "manifest-load"
+          ],
+          "tests": [
+            "tests/test_follow_pages.py"
+          ]
         }
       ],
       "impact": [
@@ -2818,7 +2855,8 @@
       "tests": [
         "tests/test_adoption.py",
         "tests/test_single_sources.py",
-        "tests/test_reuse_notice.py"
+        "tests/test_reuse_notice.py",
+        "tests/test_follow_pages.py"
       ],
       "checks": [
         {

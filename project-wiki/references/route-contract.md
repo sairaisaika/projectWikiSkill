@@ -526,12 +526,12 @@ lists all).
 | `pages-exist` | The documentation directory holds at least one page |
 | `manifest` | `docs/wiki/routes.json` loads |
 | `pages-routed` | Every page is named in some route's `docs` |
-| `routes-follow-pages` | Every declaration a page binds is a source of the route derived from it; a route whose `boundary` a reviewer has rewritten is no longer compared |
+| `routes-follow-pages` | Every declaration a page binds is a source of the route derived from it; a route whose `boundary` a reviewer has rewritten is no longer compared. Sources adopt derived that the page no longer cites are listed under `no_longer_cited` and do not change the state |
 | `citations-bound` | No citation of an existing file is left without a bound declaration |
 | `cited-paths-exist` | No cited path is missing from the working tree |
 | `rules` | Every route states at least one rule |
 | `single-sources` | Every implementation that the project's own pages call the one to use has a reuse rule |
-| `code-covered` | Every code file is named by a page, a route source or a route test |
+| `code-covered` | Every code file is named by a page, a route source or a route test, or is recorded under `left_out` |
 | `quality-floor` | `quality.min_structural_score` is at the default of 85 |
 | `index-current` | The generated index matches the manifest and sources |
 | `agent-entry` | `AGENTS.md` or `CLAUDE.md` points at the wiki |
@@ -572,7 +572,43 @@ draft meets that manifest's floor, and otherwise prints the drafts for completio
 by hand. Limits: a binding shows that a named declaration exists once in the cited
 file, not that the text about it is true; a needle is a line, so when the declaring
 line is rewritten the source stops resolving instead of being reported as changed;
-the manifest is not rewritten when a routed page later changes, only reported.
+without `--follow-pages` the manifest is not rewritten when a routed page later
+changes, only reported.
+
+`adopt --write --follow-pages` adds, to each route adopt derived, a source for every
+declaration its page binds and the route lacks. A route is followed when its
+`boundary` is still the derived one, its first `docs` entry is the page and it has
+no `reviewed_at`; a route with a review date is named under `not_followed`. Only
+`sources` grows: existing sources keep their ids and fields, a new one gets an id
+the route does not use yet, and no other field changes. Each followed route must
+resolve as a whole with the additions. One that does not is named under
+`not_followed` with the error, and with the ids of its sources the page no longer
+cites, and is left as it was; the other routes are still written. Nothing is
+removed: a rule, a diagram or a later edit may depend on a source the page stopped
+citing, and the manifest does not record who wrote which source. So after a rename
+the old source stays, the route does not resolve, and following it waits until
+someone removes that source. The survey reports under `follow` how many routes and
+sources following would add. With `--file`, only routes of the pages that cite the
+file are considered. `--follow-pages` needs `--write` and cannot be combined with
+`--single-sources`. Sections in `docs` are not followed.
+
+The optional root `left_out` records code that is kept out of the wiki on purpose:
+
+```json
+"left_out": [{"path": "tools/legacy/", "reason": "One-off migration scripts; nobody extends them."}]
+```
+
+`path` is a project-relative file, or a directory when it ends with `/`; it is
+compared literally, without patterns. `reason` is required. An entry of another
+shape, a path written twice, or one with a backslash, a colon, `.` or `..` makes the
+manifest invalid for every command. Only `adopt` uses the entries: the code files
+they name are subtracted from `code-covered` and counted in its summary, unless a
+page, a route source or a route test refers to the file, which then stays covered.
+An entry that leaves nothing out, because it matches no code file or because every
+file it names is referred to, is listed under `left_out.unused` with the reason. It
+does not change the state of the item. A directory entry keeps leaving out whatever
+is added below it later, so review the entries when the directory changes purpose.
+The generated index does not contain `left_out`.
 
 `single-sources` reads every Markdown file outside code fences for lines that say one
 implementation is the one to use (唯一, 统一用, 必须用, 只能用, single source, must use,

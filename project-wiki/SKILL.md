@@ -225,8 +225,12 @@ PYTHON "<skill-dir>/scripts/wiki.py" adopt --root "<project-root>" --file "src/b
 ```
 
 `adopt --write` creates `docs/wiki/routes.json` from the bindable citations, or adds
-routes for pages and files that had none; it never changes an existing route. A file
-no page mentions gets a skeleton route from its own public declarations. A derived
+routes for pages and files that had none. It changes an existing route only with
+`--follow-pages`: each route adopt derived, and nobody has reviewed, gains the
+declarations its page has come to cite. Nothing is removed, and a route left as it
+was is named with the reason. A file no page mentions gets a skeleton route from its
+own public declarations. Code no reader needs to find is recorded under `left_out`
+in the manifest, each path with its reason, and no longer counts as uncovered. A derived
 route carries no rule and no review date. Writing the rule a reader must not get
 wrong is the work the checklist leaves to you; do it for the route you are in.
 `--detail` prints every citation and the full draft; without it the answer stays short.
@@ -234,7 +238,8 @@ wrong is the work the checklist leaves to you; do it for the route you are in.
 A wiki with its own parser, indexes and gates keeps them as the authority; see
 [native wiki adoption](references/native-wiki-adoption.md). Its pages stay the
 authored source. The manifest is a derived copy: `adopt` reports where it has
-fallen behind a page and does not repair it. A passing symbol-presence gate
+fallen behind a page, and `adopt --write --follow-pages` adds what the page newly
+cites; removing what a page stopped citing stays with you. A passing symbol-presence gate
 does not prove that a rule has a writer, a consumer or a deployed implementation.
 
 For a missing task route, use one targeted search and repair that route. Do not require

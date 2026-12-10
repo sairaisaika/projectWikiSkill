@@ -136,6 +136,15 @@ def load(root):
         value = quality.get(key, default)
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not low <= value <= high:
             raise Invalid(f'Invalid quality.{key}')
+    left_out, written = manifest.get('left_out', []), set()
+    if not isinstance(left_out, list):
+        raise Invalid('left_out must be an array')
+    for entry in left_out:
+        path = entry.get('path') if isinstance(entry, dict) else None
+        if (not text(path) or not text(entry.get('reason')) or path in written or '\\' in path or ':' in path
+                or any(part in ('', '.', '..') for part in path.removesuffix('/').split('/'))):
+            raise Invalid('Each left_out entry needs a project-relative path, written once, and a reason')
+        written.add(path)
     policy = manifest.get('diagram_policy')
     if policy is not None:
         if not isinstance(policy, dict) or not text(policy.get('scope')):
@@ -2728,6 +2737,8 @@ def build_parser():
     adopt.add_argument('--detail', action='store_true', help='List every citation and the full draft routes')
     adopt.add_argument('--write', action='store_true',
                        help='Create docs/wiki/routes.json from the draft, or add routes for pages that have none')
+    adopt.add_argument('--follow-pages', action='store_true',
+                       help='With --write: add to each route adopt derived the declarations its page has come to cite')
     adopt.add_argument('--single-sources', action='store_true',
                        help='Draft reuse rules from the project\'s own statements that name the one implementation to use')
     adopt.add_argument('--accept', action='append', default=[], metavar='NAME',
@@ -2788,7 +2799,8 @@ def run_check(root, manifest, args, report, current, reviews, drawn, authored):
 
 
 def run_adopt(root, args):
-    """adopt: survey an existing wiki; only --write touches the manifest, and never an existing route."""
+    """adopt: survey an existing wiki; only --write touches the manifest, and an existing route only with
+    --follow-pages, which adds sources to routes adopt derived."""
     adoption = runpy.run_path(str(Path(__file__).with_name('adoption.py')))
     try:
         code, result = adoption['run'](SimpleNamespace(**globals()), root, args)
