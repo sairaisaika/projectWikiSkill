@@ -270,7 +270,7 @@ def reading_once(function):
     """For the length of one call, resolving routes resolves a cited path once, scans a page for its anchors once
     and reads a source file once, however many routes cite them: a file is taken as it was when the call first
     read it. Kept for this thread only and dropped when the call ends, so a later command sees a changed file.
-    Diagram call checks, review checks and reuse rules read on their own."""
+    Diagram checks, review checks and reuse rules read and scan on their own."""
     @functools.wraps(function)
     def wrapper(*args, **kwargs):
         if getattr(READING, 'state', None) is not None:

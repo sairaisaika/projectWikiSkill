@@ -425,7 +425,7 @@
         },
         {
           "id": "one-call-reads-once",
-          "statement": "Within one find, query or context call, resolving routes resolves a cited path once, scans a page once and reads a source file once, taking a file as it was when the call first read it; this is kept for the calling thread only and dropped when the call ends. Diagram call checks, review checks and reuse rules read on their own.",
+          "statement": "Within one find, query or context call, resolving routes resolves a cited path once, scans a page for its anchors once and reads a source file once, taking a file as it was when the call first read it; this is kept for the calling thread only and dropped when the call ends. Diagram checks, review checks and reuse rules read and scan on their own.",
           "source_ids": [
             "reading-once"
           ],
@@ -507,7 +507,7 @@
           "reason": "argparse subcommands query|task|list|audit|build|check|evaluate|find|status|eval|context and exit codes; opt-in review receipts; dispatch only, the parser is build_parser and build/check live in run_build/run_check",
           "symbol": "main",
           "line": 2733,
-          "sha256": "121e2ea2327a40afe809963e47aa51595385b704e41e86565a2a6485f5f759bf"
+          "sha256": "a3bdf40f0d4a1c3d77a73671f939846a8355459c521db0169474f6bee1e759c3"
         },
         {
           "id": "build-command",
@@ -516,7 +516,7 @@
           "symbol": "run_build",
           "reason": "The only step that writes the generated route index",
           "line": 2670,
-          "sha256": "121e2ea2327a40afe809963e47aa51595385b704e41e86565a2a6485f5f759bf"
+          "sha256": "a3bdf40f0d4a1c3d77a73671f939846a8355459c521db0169474f6bee1e759c3"
         },
         {
           "id": "check-command",
@@ -525,7 +525,7 @@
           "symbol": "run_check",
           "reason": "Compares the stored index with current sources and reports; contains no write",
           "line": 2693,
-          "sha256": "121e2ea2327a40afe809963e47aa51595385b704e41e86565a2a6485f5f759bf"
+          "sha256": "a3bdf40f0d4a1c3d77a73671f939846a8355459c521db0169474f6bee1e759c3"
         },
         {
           "id": "route",
@@ -534,7 +534,7 @@
           "reason": "Validates one schema 1/2 route record, its sources, docs, rules and evidence",
           "symbol": "resolve_route",
           "line": 799,
-          "sha256": "121e2ea2327a40afe809963e47aa51595385b704e41e86565a2a6485f5f759bf"
+          "sha256": "a3bdf40f0d4a1c3d77a73671f939846a8355459c521db0169474f6bee1e759c3"
         },
         {
           "id": "locate",
@@ -543,7 +543,7 @@
           "reason": "Exactly one Python symbol or needle match per source; no first-match fallback",
           "symbol": "resolve_source",
           "line": 299,
-          "sha256": "121e2ea2327a40afe809963e47aa51595385b704e41e86565a2a6485f5f759bf"
+          "sha256": "a3bdf40f0d4a1c3d77a73671f939846a8355459c521db0169474f6bee1e759c3"
         },
         {
           "id": "audit",
@@ -552,7 +552,7 @@
           "reason": "Per-route structural score against min_structural_score; readiness",
           "symbol": "audit",
           "line": 946,
-          "sha256": "121e2ea2327a40afe809963e47aa51595385b704e41e86565a2a6485f5f759bf"
+          "sha256": "a3bdf40f0d4a1c3d77a73671f939846a8355459c521db0169474f6bee1e759c3"
         },
         {
           "id": "rank",
@@ -561,7 +561,7 @@
           "reason": "Alias/title/id matching that orders query hits",
           "symbol": "rank",
           "line": 1250,
-          "sha256": "121e2ea2327a40afe809963e47aa51595385b704e41e86565a2a6485f5f759bf"
+          "sha256": "a3bdf40f0d4a1c3d77a73671f939846a8355459c521db0169474f6bee1e759c3"
         },
         {
           "id": "ci",
@@ -579,7 +579,7 @@
           "symbol": "diagram_review",
           "reason": "Bounded changed-file candidates through existing diagram source IDs",
           "line": 1067,
-          "sha256": "121e2ea2327a40afe809963e47aa51595385b704e41e86565a2a6485f5f759bf"
+          "sha256": "a3bdf40f0d4a1c3d77a73671f939846a8355459c521db0169474f6bee1e759c3"
         },
         {
           "id": "section-review",
@@ -588,7 +588,7 @@
           "symbol": "section_reviews",
           "reason": "Existing rule evidence drift and retained explicit Git review baseline",
           "line": 2173,
-          "sha256": "121e2ea2327a40afe809963e47aa51595385b704e41e86565a2a6485f5f759bf"
+          "sha256": "a3bdf40f0d4a1c3d77a73671f939846a8355459c521db0169474f6bee1e759c3"
         },
         {
           "id": "record-review",
@@ -597,7 +597,7 @@
           "symbol": "record_review",
           "reason": "Explicit committed evidence review receipt; never an automatic rebuild acknowledgement",
           "line": 2193,
-          "sha256": "121e2ea2327a40afe809963e47aa51595385b704e41e86565a2a6485f5f759bf"
+          "sha256": "a3bdf40f0d4a1c3d77a73671f939846a8355459c521db0169474f6bee1e759c3"
         },
         {
           "id": "diagram-reviews",
@@ -606,7 +606,7 @@
           "symbol": "diagram_reviews",
           "reason": "Receipts on opted-in diagrams, reported by check --reviews and never a navigation gate",
           "line": 2183,
-          "sha256": "121e2ea2327a40afe809963e47aa51595385b704e41e86565a2a6485f5f759bf"
+          "sha256": "a3bdf40f0d4a1c3d77a73671f939846a8355459c521db0169474f6bee1e759c3"
         },
         {
           "id": "context",
@@ -615,7 +615,7 @@
           "symbol": "context_lines",
           "reason": "Fresh project context with file co-owners, task tie refusal, rule sources and next pages",
           "line": 2973,
-          "sha256": "121e2ea2327a40afe809963e47aa51595385b704e41e86565a2a6485f5f759bf"
+          "sha256": "a3bdf40f0d4a1c3d77a73671f939846a8355459c521db0169474f6bee1e759c3"
         },
         {
           "id": "file-history",
@@ -624,7 +624,7 @@
           "symbol": "file_history",
           "reason": "Recent changes to requested files, asked of Git at query time with fixed read-only queries",
           "line": 1680,
-          "sha256": "121e2ea2327a40afe809963e47aa51595385b704e41e86565a2a6485f5f759bf"
+          "sha256": "a3bdf40f0d4a1c3d77a73671f939846a8355459c521db0169474f6bee1e759c3"
         },
         {
           "id": "observer",
@@ -651,7 +651,7 @@
           "symbol": "reuse_matches",
           "reason": "Matches a question to reuse rules apart from route ranking; reviewed first, at most three",
           "line": 1292,
-          "sha256": "121e2ea2327a40afe809963e47aa51595385b704e41e86565a2a6485f5f759bf"
+          "sha256": "a3bdf40f0d4a1c3d77a73671f939846a8355459c521db0169474f6bee1e759c3"
         },
         {
           "id": "reuse-terms",
@@ -660,7 +660,7 @@
           "symbol": "reuse_terms",
           "reason": "The words a reuse rule and a question are compared by",
           "line": 1278,
-          "sha256": "121e2ea2327a40afe809963e47aa51595385b704e41e86565a2a6485f5f759bf"
+          "sha256": "a3bdf40f0d4a1c3d77a73671f939846a8355459c521db0169474f6bee1e759c3"
         },
         {
           "id": "reuse-notices",
@@ -669,7 +669,7 @@
           "symbol": "reuse_notices",
           "reason": "Decides whether the notice scan runs: only with a base tree and at least one reuse rule",
           "line": 2682,
-          "sha256": "121e2ea2327a40afe809963e47aa51595385b704e41e86565a2a6485f5f759bf"
+          "sha256": "a3bdf40f0d4a1c3d77a73671f939846a8355459c521db0169474f6bee1e759c3"
         },
         {
           "id": "reading-once",
@@ -678,7 +678,7 @@
           "symbol": "reading_once",
           "reason": "Keeps what route resolution in one find, query or context call has resolved, scanned and read, for that call and thread only",
           "line": 269,
-          "sha256": "121e2ea2327a40afe809963e47aa51595385b704e41e86565a2a6485f5f759bf"
+          "sha256": "a3bdf40f0d4a1c3d77a73671f939846a8355459c521db0169474f6bee1e759c3"
         },
         {
           "id": "brief-matches",
@@ -687,7 +687,7 @@
           "symbol": "brief_matches",
           "reason": "The brief answer of query: routes, sections and source positions",
           "line": 1350,
-          "sha256": "121e2ea2327a40afe809963e47aa51595385b704e41e86565a2a6485f5f759bf"
+          "sha256": "a3bdf40f0d4a1c3d77a73671f939846a8355459c521db0169474f6bee1e759c3"
         }
       ]
     },
@@ -3634,7 +3634,7 @@
           "reason": "adopt subcommand and its flags",
           "needle": "commands.add_parser('adopt'",
           "line": 2652,
-          "sha256": "121e2ea2327a40afe809963e47aa51595385b704e41e86565a2a6485f5f759bf"
+          "sha256": "a3bdf40f0d4a1c3d77a73671f939846a8355459c521db0169474f6bee1e759c3"
         },
         {
           "id": "run",
@@ -3643,7 +3643,7 @@
           "reason": "Loads adoption.py, passes the helper functions in and prints the result",
           "symbol": "run_adopt",
           "line": 2722,
-          "sha256": "121e2ea2327a40afe809963e47aa51595385b704e41e86565a2a6485f5f759bf"
+          "sha256": "a3bdf40f0d4a1c3d77a73671f939846a8355459c521db0169474f6bee1e759c3"
         },
         {
           "id": "survey",
@@ -3706,7 +3706,7 @@
           "reason": "The answer every other command gives without a manifest names adopt as the next step",
           "needle": "'next_step': ('Run wiki.py adopt to see which existing pages already cite code",
           "line": 2871,
-          "sha256": "121e2ea2327a40afe809963e47aa51595385b704e41e86565a2a6485f5f759bf"
+          "sha256": "a3bdf40f0d4a1c3d77a73671f939846a8355459c521db0169474f6bee1e759c3"
         },
         {
           "id": "statements",

@@ -1,4 +1,4 @@
-"""What a lookup costs: the route resolver reads and scans each file once, and a brief answer holds places only."""
+"""What a lookup costs: resolving routes reads each source and scans each page for anchors once, and a brief answer holds places only."""
 from concurrent.futures import ThreadPoolExecutor
 import contextlib
 import importlib.util

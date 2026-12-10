@@ -469,7 +469,7 @@
         },
         {
           "id": "one-call-reads-once",
-          "statement": "Within one find, query or context call, resolving routes resolves a cited path once, scans a page once and reads a source file once, taking a file as it was when the call first read it; this is kept for the calling thread only and dropped when the call ends. Diagram call checks, review checks and reuse rules read on their own.",
+          "statement": "Within one find, query or context call, resolving routes resolves a cited path once, scans a page for its anchors once and reads a source file once, taking a file as it was when the call first read it; this is kept for the calling thread only and dropped when the call ends. Diagram checks, review checks and reuse rules read and scan on their own.",
           "source_ids": [
             "reading-once"
           ],
