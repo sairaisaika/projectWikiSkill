@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('follow_pages_wiki', ROOT / 'project-wiki/scripts/wiki.py')
@@ -18,6 +19,7 @@ FILES = {
     'src/billing.py': 'def total(cart):\n    return 1\n\n\ndef refund(order):\n    return 2\n',
     'src/shipping.py': 'def fee(parcel):\n    return 1\n\n\ndef track(parcel):\n    return 2\n',
     'src/orphan.py': 'def lonely():\n    return 0\n',
+    'src/cart.ts': 'export function addItem(cart: Cart) {\n  return cart;\n}\n',
     'tools/legacy/one.py': 'def one():\n    return 1\n',
     'tools/legacy/two.py': 'def two():\n    return 2\n',
     'tools/legacy2/three.py': 'def three():\n    return 3\n',
@@ -178,7 +180,7 @@ class FollowingPages(Case):
         before = self.target.read_bytes()
         code, result = self.adopt('--write', '--follow-pages')
         self.assertEqual((code, result['error_code']), (1, 'nothing_to_write'))
-        self.assertEqual([(row['route'], row['no_longer_cited']) for row in result['not_followed']],
+        self.assertEqual([(row['route'], row['no_longer_bound']) for row in result['not_followed']],
                          [('wiki-billing', ['billing-py-total'])])
         self.assertIn('does not resolve', result['not_followed'][0]['reason'])
         self.assertEqual(self.target.read_bytes(), before)
@@ -201,6 +203,112 @@ class FollowingPages(Case):
         self.assertNotIn('Traceback', json.dumps(result))
         self.assertEqual(self.manifest()['routes'][0]['sources'], 'src/billing.py')
 
+    def test_a_boundary_with_words_added_counts_as_taken_over(self):
+        self.append('wiki/billing.md', REFUND)
+        manifest = self.manifest()
+        manifest['routes'][0]['boundary'] += ' Refunds are intentionally outside this route.'
+        self.save(manifest)
+        before = self.target.read_bytes()
+        _, report = self.adopt()
+        self.assertEqual(report['follow'], {'routes': 0, 'sources': 0, 'not_followed': []})
+        self.assertEqual(self.item(report, 'routes-follow-pages')['state'], 'done')
+        code, result = self.adopt('--write', '--follow-pages')
+        self.assertEqual((code, result['error_code']), (1, 'nothing_to_write'))
+        self.assertEqual(self.target.read_bytes(), before)
+
+    def test_a_route_moved_to_another_page_is_not_followed_from_that_page(self):
+        self.append('wiki/shipping.md', TRACK)
+        manifest = self.manifest()
+        manifest['routes'][0]['docs'] = ['wiki/shipping.md']
+        self.save(manifest)
+        billing = self.route('wiki-billing')
+        code, result = self.adopt('--write', '--follow-pages')
+        self.assertEqual(code, 0, result)
+        self.assertEqual([row['route'] for row in result['routes_followed']], ['wiki-shipping'])
+        self.assertEqual(self.route('wiki-billing'), billing)
+
+    def test_two_routes_derived_from_one_page_are_both_followed(self):
+        manifest = self.manifest()
+        manifest['routes'].append(dict(manifest['routes'][0], id='wiki-billing-copy'))
+        self.save(manifest)
+        self.append('wiki/billing.md', REFUND)
+        _, report = self.adopt()
+        self.assertEqual(report['follow'], {'routes': 2, 'sources': 2, 'not_followed': []})
+        self.assertEqual(self.item(report, 'routes-follow-pages')['total'], 2)
+        code, result = self.adopt('--write', '--follow-pages')
+        self.assertEqual(code, 0, result)
+        self.assertEqual([row['route'] for row in result['routes_followed']], ['wiki-billing', 'wiki-billing-copy'])
+        self.assertEqual(self.names('wiki-billing-copy')[-1], ('src/billing.py', 'refund'))
+
+    def test_a_source_id_of_the_wrong_kind_names_its_route_and_the_others_are_followed(self):
+        self.append('wiki/billing.md', REFUND)
+        self.append('wiki/shipping.md', TRACK)
+        manifest = self.manifest()
+        manifest['routes'][0]['sources'][0]['id'] = []
+        self.save(manifest)
+        code, result = self.adopt('--write', '--follow-pages')
+        self.assertEqual(code, 0, result)
+        self.assertEqual([row['route'] for row in result['routes_followed']], ['wiki-shipping'])
+        self.assertEqual([row['route'] for row in result['not_followed']], ['wiki-billing'])
+        self.assertEqual(self.manifest()['routes'][0]['sources'][0]['id'], [])
+
+    def test_a_selector_of_the_wrong_kind_does_not_stop_the_survey(self):
+        manifest = self.manifest()
+        manifest['routes'][0]['sources'].append({'id': 'odd', 'role': 'implementation', 'reason': 'By hand.',
+                                                 'path': 'src/billing.py', 'symbol': ['refund']})
+        self.save(manifest)
+        code, report = self.adopt()
+        self.assertEqual(code, 0, report)
+        self.assertIn('checklist', report)
+
+    def test_the_survey_counts_only_what_a_write_would_add(self):
+        self.append('wiki/billing.md', REFUND)
+        self.append('wiki/shipping.md', TRACK)
+        manifest = self.manifest()
+        manifest['routes'][1]['sources'].append({'id': 'gone', 'role': 'implementation', 'reason': 'By hand.',
+                                                 'path': 'src/shipping.py', 'symbol': 'absent'})
+        self.save(manifest)
+        _, report = self.adopt()
+        self.assertEqual((report['follow']['routes'], report['follow']['sources']), (1, 1))
+        self.assertEqual([row['route'] for row in report['follow']['not_followed']], ['wiki-shipping'])
+        self.assertTrue(report['follow']['not_followed'][0]['reason'].startswith('does not resolve: '))
+        code, result = self.adopt('--write', '--follow-pages')
+        self.assertEqual(result['not_followed'], report['follow']['not_followed'])
+        self.assertEqual(len(result['routes_followed']), report['follow']['routes'])
+
+    def test_a_declaration_in_a_script_is_followed_by_its_line(self):
+        self.append('wiki/billing.md', '\nThe cart: `src/cart.ts » addItem`.\n')
+        code, result = self.adopt('--write', '--follow-pages')
+        self.assertEqual(code, 0, result)
+        added = self.route('wiki-billing')['sources'][-1]
+        self.assertEqual((added['path'], added['needle']), ('src/cart.ts', 'function addItem('))
+        self.assertEqual(self.call('build')[0], 0)
+
+    def test_a_source_whose_declaring_line_was_rewritten_is_listed_as_no_longer_bound(self):
+        self.append('wiki/billing.md', '\nThe cart: `src/cart.ts » addItem`.\n')
+        self.adopt('--write', '--follow-pages')
+        (self.root / 'src/cart.ts').write_text(FILES['src/cart.ts'].replace('addItem(', 'addItem ('), encoding='utf-8', newline='\n')
+        _, report = self.adopt()
+        follow = self.item(report, 'routes-follow-pages')
+        self.assertEqual([(row['source'], row['needle']) for row in follow['no_longer_bound']['items']],
+                         [('cart-ts-function-additem', 'function addItem(')])
+        self.assertEqual([row['route'] for row in report['follow']['not_followed']], ['wiki-billing'])
+
+    def test_a_followed_manifest_the_helper_would_reject_is_put_back_byte_for_byte(self):
+        self.append('wiki/billing.md', REFUND)
+        before = self.target.read_bytes()
+        real, calls = wiki.load, []
+
+        def load(root):
+            calls.append(root)
+            if len(calls) > 1:
+                raise wiki.Invalid('Duplicate route id: wiki-billing')
+            return real(root)
+        with patch.object(wiki, 'load', side_effect=load):
+            code, result = self.adopt('--write', '--follow-pages')
+        self.assertEqual((code, result['error_code']), (1, 'write_rejected'))
+        self.assertEqual(self.target.read_bytes(), before)
+
     def test_with_a_file_only_the_routes_of_pages_that_cite_it_are_followed(self):
         self.append('wiki/billing.md', REFUND)
         self.append('wiki/shipping.md', TRACK)
@@ -217,16 +325,16 @@ class FollowingPages(Case):
         _, report = self.adopt()
         follow = self.item(report, 'routes-follow-pages')
         self.assertEqual(follow['state'], 'done')
-        self.assertEqual(follow['no_longer_cited'], {'total': 1, 'items': [
+        self.assertEqual(follow['no_longer_bound'], {'total': 1, 'items': [
             {'route': 'wiki-billing', 'page': 'wiki/billing.md', 'source': 'billing-py-refund',
              'path': 'src/billing.py', 'symbol': 'refund'}]})
-        self.assertIn('; 1 source adopt derived is no longer cited by the page', follow['summary'])
+        self.assertIn('; 1 source adopt derived is no longer bound by its page', follow['summary'])
         before = self.target.read_bytes()
         code, result = self.adopt('--write', '--follow-pages')
         self.assertEqual((code, result['error_code']), (1, 'nothing_to_write'))
         self.assertEqual(self.target.read_bytes(), before)
 
-    def test_a_source_added_or_reworded_by_hand_is_not_listed_as_no_longer_cited(self):
+    def test_a_source_added_or_reworded_by_hand_is_not_listed_as_no_longer_bound(self):
         manifest = self.manifest()
         manifest['routes'][0]['sources'] += [
             {'id': 'refund', 'role': 'implementation', 'reason': 'Added by hand.', 'path': 'src/billing.py', 'symbol': 'refund'},
@@ -234,7 +342,7 @@ class FollowingPages(Case):
              'path': 'src/billing.py', 'symbol': 'refund'}]
         self.save(manifest)
         _, report = self.adopt()
-        self.assertEqual(self.item(report, 'routes-follow-pages')['no_longer_cited'], {'total': 0, 'items': []})
+        self.assertEqual(self.item(report, 'routes-follow-pages')['no_longer_bound'], {'total': 0, 'items': []})
 
     def test_one_route_that_lacks_two_declarations_is_one_route_and_two_sources(self):
         self.append('wiki/billing.md', REFUND + '\nTotals again: `src/shipping.py » track`.\n')
@@ -267,25 +375,25 @@ class LeftOut(Case):
     def test_before_anything_is_left_out_four_files_are_uncovered(self):
         row = self.covered()
         self.assertEqual(row['state'], 'missing')
-        self.assertIn('4 of 6 code files', row['summary'])
+        self.assertIn('5 of 7 code files', row['summary'])
         self.assertEqual(row['left_out'], {'entries': 0, 'files': 0, 'unused': []})
 
     def test_a_file_and_a_directory_left_out_are_subtracted(self):
         self.leave_out(('src/orphan.py', 'A sample.'), ('tools/legacy/', 'One-off scripts.'))
         row = self.covered()
-        self.assertIn('1 of 6 code files', row['summary'])
+        self.assertIn('2 of 7 code files', row['summary'])
         self.assertIn('3 left out on purpose', row['summary'])
-        self.assertEqual([(group['directory'], group['uncited']) for group in row['items']], [('tools/legacy2', 1)])
+        self.assertEqual([(group['directory'], group['uncited']) for group in row['items']], [('src', 1), ('tools/legacy2', 1)])
         self.assertEqual(row['left_out'], {'entries': 2, 'files': 3, 'unused': []})
 
     def test_when_everything_else_is_left_out_the_item_is_done(self):
-        self.leave_out(('src/orphan.py', 'A sample.'), ('tools/', 'Scripts.'))
+        self.leave_out(('src/orphan.py', 'A sample.'), ('src/cart.ts', 'A sample.'), ('tools/', 'Scripts.'))
         row = self.covered()
         self.assertEqual(row['state'], 'done')
-        self.assertIn('4 left out on purpose', row['summary'])
+        self.assertIn('5 left out on purpose', row['summary'])
 
     def test_an_entry_that_leaves_nothing_out_does_not_reopen_the_item(self):
-        self.leave_out(('src/orphan.py', 'A sample.'), ('tools/', 'Scripts.'), ('tools/removed/', 'Gone.'))
+        self.leave_out(('src/', 'Samples.'), ('tools/', 'Scripts.'), ('tools/removed/', 'Gone.'))
         row = self.covered()
         self.assertEqual((row['state'], len(row['left_out']['unused'])), ('done', 1))
 
@@ -311,13 +419,25 @@ class LeftOut(Case):
     def test_a_directory_with_some_files_a_page_cites_leaves_out_the_rest_and_is_not_listed(self):
         self.leave_out(('src/', 'Everything here.'))
         row = self.covered()
-        self.assertEqual(row['left_out'], {'entries': 1, 'files': 1, 'unused': []})
-        self.assertIn('3 of 6 code files', row['summary'])
+        self.assertEqual(row['left_out'], {'entries': 1, 'files': 2, 'unused': []})
+        self.assertIn('3 of 7 code files', row['summary'])
 
     def test_a_path_without_a_slash_at_the_end_names_one_file_and_not_what_starts_with_it(self):
         self.leave_out(('src/orphan', 'Meant the file, wrote less.'))
         row = self.covered()
         self.assertEqual(row['left_out'], {'entries': 1, 'files': 0, 'unused': [{'path': 'src/orphan', 'why': 'matches no code file'}]})
+
+    def test_a_file_a_route_names_with_a_leading_dot_stays_covered(self):
+        manifest = self.manifest()
+        manifest['routes'][0]['sources'].append({'id': 'lonely', 'role': 'implementation', 'reason': 'By hand.',
+                                                 'path': './src/orphan.py', 'symbol': 'lonely'})
+        manifest['routes'][0]['tests'] = ['./tools/legacy/one.py']
+        self.save(manifest)
+        self.leave_out(('src/orphan.py', 'A sample.'), ('tools/legacy/one.py', 'A script.'), ('tools/legacy/two.py', 'A script.'))
+        row = self.covered()
+        why = 'a page or a route refers to every file it names'
+        self.assertEqual(row['left_out'], {'entries': 3, 'files': 1, 'unused': [
+            {'path': 'src/orphan.py', 'why': why}, {'path': 'tools/legacy/one.py', 'why': why}]})
 
     def test_two_entries_that_leave_nothing_out_are_counted_in_the_plural(self):
         self.leave_out(('src/billing.py', 'Cited.'), ('tools/removed/', 'Gone.'))

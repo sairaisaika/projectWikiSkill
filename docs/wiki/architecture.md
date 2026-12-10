@@ -49,10 +49,12 @@ flowchart LR
   none when each draft meets the existing floor. Without `--follow-pages` an existing
   route is never altered.
 - **Following pages.** `--write --follow-pages` adds, to each route adopt derived that
-  has no review date and whose boundary nobody rewrote, a source for every declaration
-  its page binds and the route lacks. It removes nothing and changes no other field. A
-  route that does not resolve with the additions is named and left as it was; the
-  others are written. It was first written to stop at the first such route; replayed
+  has no review date and whose boundary is still word for word the one adopt wrote for
+  its first page, a source for every declaration its page binds and the route lacks. It
+  removes nothing and changes no other field. A route that does not resolve with the
+  additions is named and left as it was; the others are written. The survey resolves
+  the same candidates, so what it announces is what a write adds. It was first written
+  to stop at the first route that does not resolve; replayed
   on two steps of a real project's history that wrote nothing at all, because 2 of 172
   and 14 of 207 routes no longer resolved. Removal stays manual because the manifest
   does not record who wrote which source, and a diagram or rule may depend on one.

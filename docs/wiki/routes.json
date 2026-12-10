@@ -2641,10 +2641,10 @@
       ],
       "interface": {
         "inputs": [
-          "adopt [--docs DIR]... [--exclude PATH]... [--file PATH]... [--detail] [--write] [--single-sources [--accept NAME]...]"
+          "adopt [--docs DIR]... [--exclude PATH]... [--file PATH]... [--detail] [--write [--follow-pages]] [--single-sources [--accept NAME]...]"
         ],
         "outputs": [
-          "JSON with manifest, doc_roots, pages, checklist (id, state, summary, next, total, items) and draft; with --file also files and draft_routes; with --write the routes added and the quality floor"
+          "JSON with manifest, doc_roots, pages, checklist (id, state, summary, next, total, items), draft and follow (routes and sources a write with --follow-pages would add, and not_followed); with --file also files and draft_routes; with --write the routes added and the quality floor; with --follow-pages also routes_followed and not_followed"
         ],
         "errors": [
           "Exit 1 with error_code invalid_input, invalid_manifest, schema_1_manifest, nothing_to_write, draft_rejected, below_quality_floor, write_rejected or survey_failed"
@@ -2661,8 +2661,7 @@
             "Deriving rules or review dates",
             "Binding a citation that gives only a path",
             "Reading a project's own generated index or running its wiki tooling",
-            "Rewriting a route when its page later changes",
-            "Recording a deliberate omission"
+            "Removing a source, or changing any field other than sources, when a page later changes"
           ]
         }
       },
@@ -2872,7 +2871,7 @@
         },
         {
           "id": "follow-adds-sources-only",
-          "statement": "adopt --write --follow-pages adds, to a route adopt derived that has no review date and whose boundary nobody rewrote, a source for each declaration its page binds and the route lacks. It removes no source and changes no other field. A route that does not resolve with the additions is named and left as it was, and the others are still written. Sources adopt derived that the page no longer cites are listed and kept.",
+          "statement": "adopt --write --follow-pages adds, to a route adopt derived that has no review date and whose boundary is still word for word the one adopt wrote for the page it lists first, a source for each declaration its page binds and the route lacks. It removes no source and changes no other field. A route that does not resolve with the additions is named and left as it was, and the others are still written; the survey announces the same routes and sources. Sources adopt derived that their page no longer binds are listed and kept.",
           "source_ids": [
             "write",
             "survey",

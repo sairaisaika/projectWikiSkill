@@ -239,7 +239,7 @@ A wiki with its own parser, indexes and gates keeps them as the authority; see
 [native wiki adoption](references/native-wiki-adoption.md). Its pages stay the
 authored source. The manifest is a derived copy: `adopt` reports where it has
 fallen behind a page, and `adopt --write --follow-pages` adds what the page newly
-cites; removing what a page stopped citing stays with you. A passing symbol-presence gate
+cites; removing a source its page no longer binds stays with you. A passing symbol-presence gate
 does not prove that a rule has a writer, a consumer or a deployed implementation.
 
 For a missing task route, use one targeted search and repair that route. Do not require
