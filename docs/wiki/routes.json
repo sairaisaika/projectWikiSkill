@@ -2802,7 +2802,50 @@
             "tests/test_adoption.py"
           ],
           "review": {
-            "section": "docs/wiki/architecture.md#existing-wiki-adoption"
+            "section": "docs/wiki/architecture.md#existing-wiki-adoption",
+            "baseline": {
+              "revision": "04f3cee07610e724191b884b3244892a637955aa",
+              "statement_sha256": "b2a93703ad4d81952c2ba490f5b0f042a1c37951fc996ff6a11b487c469970bd",
+              "targets": [
+                {
+                  "key": "section",
+                  "kind": "section",
+                  "path": "docs/wiki/architecture.md",
+                  "selector": "existing-wiki-adoption",
+                  "sha256": "7513d2fbd8f7a5bc39e7ea9e1c1ec11226cf5c4842b2d3bb4f66faf7b43b4989",
+                  "line": 28,
+                  "git_path": "docs/wiki/architecture.md"
+                },
+                {
+                  "key": "source:draft",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/adoption.py",
+                  "selector": "draft_route",
+                  "sha256": "94f7eaf089a32e6b2e51f56a86a52897ade5d100df65ce07ddcd6cef0f6235c6",
+                  "line": 357,
+                  "git_path": "project-wiki/scripts/adoption.py"
+                },
+                {
+                  "key": "source:skeleton",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/adoption.py",
+                  "selector": "skeleton_route",
+                  "sha256": "2e9dbbaaca01e6f06d353fca0e99f1bc78b8182dde2cce4b90d57f69bb595654",
+                  "line": 374,
+                  "git_path": "project-wiki/scripts/adoption.py"
+                },
+                {
+                  "key": "test:tests/test_adoption.py",
+                  "kind": "file",
+                  "path": "tests/test_adoption.py",
+                  "selector": "",
+                  "sha256": "c701ec2d9d07e5140ae79733938b5fd3037b27e1e546f729171f54148882de7d",
+                  "line": 1,
+                  "git_path": "tests/test_adoption.py"
+                }
+              ],
+              "repository_url": null
+            }
           }
         },
         {
