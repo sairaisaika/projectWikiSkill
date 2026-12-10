@@ -53,7 +53,8 @@ flowchart LR
   its first page, a source for every declaration its page binds and the route lacks. It
   removes nothing and changes no other field. A route that does not resolve with the
   additions is named and left as it was; the others are written. The survey resolves
-  the same candidates, so what it announces is what a write adds. It was first written
+  the same candidates in one reading, so what it announces is what a write adds unless
+  the write is refused as a whole. It was first written
   to stop at the first route that does not resolve; replayed
   on two steps of a real project's history that wrote nothing at all, because 2 of 172
   and 14 of 207 routes no longer resolved. Removal stays manual because the manifest

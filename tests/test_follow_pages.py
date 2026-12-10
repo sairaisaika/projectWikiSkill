@@ -252,14 +252,73 @@ class FollowingPages(Case):
         self.assertEqual([row['route'] for row in result['not_followed']], ['wiki-billing'])
         self.assertEqual(self.manifest()['routes'][0]['sources'][0]['id'], [])
 
-    def test_a_selector_of_the_wrong_kind_does_not_stop_the_survey(self):
+    def test_a_selector_or_path_of_the_wrong_kind_does_not_stop_the_survey(self):
+        self.append('wiki/shipping.md', TRACK)
+        original = self.manifest()
+        for odd in ({'path': 'src/billing.py', 'symbol': ['refund']}, {'path': 'src/billing.py', 'needle': []},
+                    {'path': 'src/billing.py', 'symbol': '', 'needle': []}, {'path': [], 'symbol': 'refund'}):
+            with self.subTest(odd=odd):
+                manifest = json.loads(json.dumps(original))
+                manifest['routes'][0]['sources'].append({'id': 'odd', 'role': 'implementation', 'reason': 'By hand.', **odd})
+                self.save(manifest)
+                code, report = self.adopt()
+                self.assertEqual(code, 0, report)
+                self.assertEqual((report['follow']['routes'], report['follow']['sources']), (1, 1))
+
+    def test_a_reuse_rule_whose_source_ids_are_of_the_wrong_kind_does_not_stop_the_survey(self):
         manifest = self.manifest()
-        manifest['routes'][0]['sources'].append({'id': 'odd', 'role': 'implementation', 'reason': 'By hand.',
-                                                 'path': 'src/billing.py', 'symbol': ['refund']})
+        manifest['routes'][0]['rules'] = [{'id': 'one', 'statement': 'One.', 'reuse': True, 'source_ids': None}]
         self.save(manifest)
         code, report = self.adopt()
         self.assertEqual(code, 0, report)
         self.assertIn('checklist', report)
+
+    def test_a_citation_spelled_with_a_dot_segment_is_followed_once(self):
+        self.append('wiki/billing.md', '\nRefunds go through `src/./billing.py » refund`.\n')
+        code, result = self.adopt('--write', '--follow-pages')
+        self.assertEqual(code, 0, result)
+        self.assertEqual(self.names('wiki-billing'), [('src/billing.py', 'total'), ('src/billing.py', 'refund')])
+        _, report = self.adopt()
+        self.assertEqual(report['follow'], {'routes': 0, 'sources': 0, 'not_followed': []})
+        follow = self.item(report, 'routes-follow-pages')
+        self.assertEqual((follow['state'], follow['no_longer_bound']['total']), ('done', 0))
+
+    def test_a_source_stored_with_a_dot_segment_is_the_one_its_page_cites(self):
+        manifest = self.manifest()
+        manifest['routes'][0]['sources'][0]['path'] = 'src/./billing.py'
+        self.save(manifest)
+        _, report = self.adopt()
+        follow = self.item(report, 'routes-follow-pages')
+        self.assertEqual((follow['state'], follow['no_longer_bound']['total']), ('done', 0))
+
+    def test_planning_reads_a_source_file_once_however_many_sources_name_it(self):
+        # Binding the citations and comparing the index list each file's symbols too, the same number of times
+        # whatever a page cites; what the plan adds on top is one listing for a candidate route with two sources.
+        with patch.object(wiki, 'py_symbols', wraps=wiki.py_symbols) as before:
+            self.adopt()
+        self.append('wiki/billing.md', REFUND)
+        with patch.object(wiki, 'py_symbols', wraps=wiki.py_symbols) as listed:
+            _, report = self.adopt()
+        self.assertEqual(report['follow']['sources'], 1)
+        self.assertEqual(listed.call_count - before.call_count, 1)
+
+    def test_a_write_refused_as_a_whole_follows_nothing_and_a_file_narrows_it(self):
+        self.append('wiki/billing.md', REFUND)
+        (self.root / 'wiki/sample.md').write_text('# Sample' + '\n\n' + 'See `src/orphan.py » lonely`.' + '\n',
+                                                  encoding='utf-8', newline='\n')
+        manifest = self.manifest()
+        manifest['quality'] = {'min_structural_score': 85}
+        self.save(manifest)
+        before = self.target.read_bytes()
+        _, report = self.adopt()
+        self.assertEqual((report['follow']['routes'], report['follow']['sources']), (1, 1))
+        self.assertIn('refused as a whole', self.item(report, 'routes-follow-pages')['next'])
+        code, result = self.adopt('--write', '--follow-pages')
+        self.assertEqual((code, result['error_code']), (1, 'below_quality_floor'))
+        self.assertEqual(self.target.read_bytes(), before)
+        code, result = self.adopt('--write', '--follow-pages', '--file', 'src/billing.py')
+        self.assertEqual(code, 0, result)
+        self.assertEqual((result['routes_added'], [row['route'] for row in result['routes_followed']]), ([], ['wiki-billing']))
 
     def test_the_survey_counts_only_what_a_write_would_add(self):
         self.append('wiki/billing.md', REFUND)
@@ -438,6 +497,12 @@ class LeftOut(Case):
         why = 'a page or a route refers to every file it names'
         self.assertEqual(row['left_out'], {'entries': 3, 'files': 1, 'unused': [
             {'path': 'src/orphan.py', 'why': why}, {'path': 'tools/legacy/one.py', 'why': why}]})
+
+    def test_a_file_a_page_cites_with_a_dot_segment_stays_covered(self):
+        self.append('wiki/billing.md', '\nA sample: `src/./orphan.py » lonely`.\n')
+        self.leave_out(('src/orphan.py', 'A sample.'))
+        self.assertEqual(self.covered()['left_out'], {'entries': 1, 'files': 0, 'unused': [
+            {'path': 'src/orphan.py', 'why': 'a page or a route refers to every file it names'}]})
 
     def test_two_entries_that_leave_nothing_out_are_counted_in_the_plural(self):
         self.leave_out(('src/billing.py', 'Cited.'), ('tools/removed/', 'Gone.'))

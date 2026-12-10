@@ -3,7 +3,8 @@
 
 Python 3.10+, standard library only. Never executes recorded commands or project code.
 Only build writes generated indexes; explicit review records a rule or diagram receipt in routes.json;
-explicit adopt --write creates routes.json or adds routes for pages and files that had none.
+explicit adopt --write creates routes.json or adds routes for pages and files that had none, and with
+--follow-pages adds sources to routes adopt derived that nobody has reviewed.
 """
 from __future__ import annotations
 

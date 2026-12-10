@@ -587,8 +587,11 @@ and no other field changes. Each followed route must resolve as a whole with the
 additions. One that does not is named under `not_followed` with the error, and with
 the ids of its sources the page no longer binds, and is left as it was; the other
 routes are still written, so exit 0 can mean that only some were followed. The
-survey makes the same check: `follow` gives the routes and sources a write would
-add, and the same `not_followed`. Nothing is removed: a rule, a diagram or a later
+survey makes the same check: `follow` gives the routes and sources a write adds
+when it goes through, and the same `not_followed`. A write can still be refused as
+a whole, and then follows nothing: when a new draft route is rejected or scores
+below the manifest's floor, or the combined manifest does not load. `--file`
+narrows a write to the pages that cite one file. Nothing is removed: a rule, a diagram or a later
 edit may depend on a source, and the manifest does not record who wrote which one.
 `no_longer_bound` lists the sources adopt derived for a page whose path and selector
 the page does not bind any more. That happens when the citation was removed, and
@@ -598,8 +601,9 @@ mention was. So after a rename the old source stays, the route does not resolve,
 and following it waits until someone removes that source. With `--file`, only
 routes of the pages that cite the file are considered. `--follow-pages` needs
 `--write` and cannot be combined with `--single-sources`. Sections in `docs` are
-not followed. A path written as `./src/a.py` in a source or a test is compared as
-`src/a.py`.
+not followed. Paths are compared in one spelling: `./src/a.py` in a source or a
+test, and `src/./a.py` in a page, are `src/a.py`, which is also what a derived
+source records.
 
 The optional root `left_out` records code that is kept out of the wiki on purpose:
 
