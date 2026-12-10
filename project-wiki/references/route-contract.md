@@ -65,6 +65,17 @@ Adapt records to actual code; do not populate fields with guessed paths.
 - Choose exactly one `symbol` or `needle`. Python symbols use class/function
   qualification (`Repository.load`). Other languages use an exact declaration-line
   substring with one match. Duplicate needles fail; do not silently use the first.
+- Or name the whole file: `"whole_file": true` and neither `symbol` nor `needle`
+  (a `symbol` or `needle` key next to it fails, even when empty or null, and so does
+  any value other than literal `true`). Use it when the file is the unit the text is
+  about: a schema, a script, a configuration. A source with no selector and no flag
+  still fails, so a forgotten selector cannot widen a source. The file must be readable
+  UTF-8 inside the root; a Python file need not parse. It has no line: JSON gives
+  `"line": null` with `"whole_file": true`, and text prints `path (whole file)`. It
+  says which file a route covers, not which declaration in it does what the page says.
+  A reuse rule and a diagram call edge still need a named declaration, schema 1 refuses
+  it, and `locate` writes only `symbol` or `needle`. Helpers older than this one reject
+  a manifest that uses it.
 - Source/test/doc/evidence paths are repository-relative and root-confined.
   Symlink escapes, absolute paths and `..` escapes are rejected. Shared multi-repo
   wikis link remote responsibility pages rather than escaping the source root.
@@ -179,11 +190,14 @@ defect in the base Wiki does not hide a change.
 | Python `symbol` | the parsed definition: decorators, docstrings and type comments count, other comments and formatting do not | `symbol` |
 | `needle` in a `.py` file | the text of its own line | `line` |
 | `needle` in any other file | the whole file, as the review receipts do | `file` |
+| `whole_file` source, in any file | the whole file | `file` |
 | source that does not resolve in the base tree | treated as changed | `unresolved_in_base` |
 | source cited in the base and gone from the route | treated as changed | `removed` |
 
-Line endings and a line's surrounding whitespace are ignored, so the same commit
-checked out on two systems compares clean. A definition or a needle line moved
+Line endings are ignored everywhere, so the same commit checked out on two systems
+compares clean. A needle line in a `.py` file is also compared without its surrounding
+whitespace; a whole file keeps all whitespace inside it, so re-indenting it is a change.
+A definition or a needle line moved
 elsewhere in its file is not a change, and neither is a comment above a definition. A
 source id dropped from a rule is still compared.
 
@@ -297,7 +311,10 @@ Fingerprint boundaries are deliberately explicit:
   outside that body must be selected separately through existing route sources.
 - Other languages/config use the existing unique `needle` locator and hash the
   **whole selected file**, conservatively; no universal syntax parser is implied.
-  Selected tests also hash their whole file. Physical CRLF, CR, and LF line endings
+  Selected tests also hash their whole file, and so does a `whole_file` source: its
+  receipt target has kind `file`, an empty selector and line 1, the same form a test
+  file has always been recorded in. Turning a source into or out of a whole file changes
+  its target, so the rule needs a new review. Physical CRLF, CR, and LF line endings
   are normalized. Unicode separators inside a physical line remain part of the
   fingerprint. Same line/function counts cannot hide content changes.
 
@@ -398,7 +415,8 @@ Open the rendered link to verify navigation when handing it to someone else.
 `audit` reads schema 1 as a **legacy gap analysis** and lists missing precision
 fields. It does not silently upgrade, manufacture rule provenance, or award schema-2
 readiness. Schema 1 can still be queried using its original sources/docs/checks.
-`build`, `check`, and schema-2 quality gates require schema 2. Migrate a small set of
+`build`, `check`, and schema-2 quality gates require schema 2, and so does a
+`whole_file` source. Migrate a small set of
 high-value routes by inspecting their declaration/implementation/consumer and
 recording real contracts, rules, checks and evidence. Leave unreviewed routes explicit.
 
@@ -424,7 +442,8 @@ A rule may say that its route's capability has one implementation to reuse:
 ```
 
 `reuse` must be `true` when present, and the rule must name exactly one source: the
-implementation to reuse or extend. `derived_from` (a Markdown path and line,
+implementation to reuse or extend, by `symbol` or `needle`, not a `whole_file` source.
+`derived_from` (a Markdown path and line,
 `page.md:LINE`; the path is not checked against the tree) marks a rule that `adopt`
 imported from the project's own page and nobody has reviewed.
 

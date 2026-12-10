@@ -244,6 +244,13 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "unrouted_additions",
           "reason": "Hands check the notice on code files a change added that no route names"
+        },
+        {
+          "id": "where",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "where",
+          "reason": "Prints a source as path:line, or as the whole file"
         }
       ],
       "docs": [
@@ -349,7 +356,7 @@
         },
         {
           "id": "one-match",
-          "statement": "A source resolves to exactly one symbol/needle match; zero or duplicate matches fail instead of guessing.",
+          "statement": "A source with a symbol or needle resolves to exactly one match; zero or duplicate matches fail instead of guessing. A whole_file source names no match and resolves to its file.",
           "source_ids": [
             "locate"
           ],
@@ -365,7 +372,10 @@
           ],
           "tests": [
             "tests/test_wiki.py"
-          ]
+          ],
+          "review": {
+            "section": "docs/wiki/architecture.md#wiki-helper"
+          }
         },
         {
           "id": "stale-fails-no-repair",
@@ -500,7 +510,7 @@
         },
         {
           "id": "brief-answer-holds-places-only",
-          "statement": "query --brief gives each matching route with its sections, the file, line, role and name of each source, and a warning when the route does not resolve; reuse lines and the notice that more routes matched stay, and the route's own rules, contract, checks and aliases are left out.",
+          "statement": "query --brief gives each matching route with its sections, the file, line, role and name of each source (for a whole-file source, the file marked whole file and its role), and a warning when the route does not resolve; reuse lines and the notice that more routes matched stay, and the route's own rules, contract, checks and aliases are left out.",
           "source_ids": [
             "brief-matches"
           ],
@@ -517,6 +527,17 @@
           ],
           "tests": [
             "tests/test_unverified_candidates.py"
+          ]
+        },
+        {
+          "id": "whole-file-sources-are-explicit",
+          "statement": "A source names a whole file only with whole_file set to literal true and no symbol or needle key; it has no line, is printed as the path marked whole file, and is fingerprinted, compared and reviewed as the whole file. A source with no selector and no flag, a reuse rule or call edge that names one, and a schema 1 route that holds one are refused.",
+          "source_ids": [
+            "locate",
+            "where"
+          ],
+          "tests": [
+            "tests/test_whole_file_sources.py"
           ]
         }
       ],
@@ -538,7 +559,8 @@
         "tests/test_file_history.py",
         "tests/test_reuse_rules.py",
         "tests/test_lookup_cost.py",
-        "tests/test_unverified_candidates.py"
+        "tests/test_unverified_candidates.py",
+        "tests/test_whole_file_sources.py"
       ],
       "checks": [
         {

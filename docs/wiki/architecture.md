@@ -59,6 +59,13 @@ flowchart LR
   on two steps of a real project's history that wrote nothing at all, because 2 of 172
   and 14 of 207 routes no longer resolved. Removal stays manual because the manifest
   does not record who wrote which source, and a diagram or rule may depend on one.
+- **Whole-file sources.** A source may say `"whole_file": true` instead of naming a
+  symbol or a needle. `resolve_source` checks the flag before it reads the file and
+  gives such a source no line; `where` prints it as `path (whole file)` in every text
+  output. The base comparison, the index and review receipts already treated a needle
+  outside Python as the whole file, so a whole-file source reuses that boundary
+  (`cited_digest`, `review_source_targets`). A reuse rule and a call edge still need a
+  named declaration. `audit` counts whole-file sources per route apart from the others.
 - **Left out on purpose.** The root `left_out` lists files and directories, each with a
   reason, that no reader needs to find. `adopt` subtracts them from `code-covered`
   unless a page or a route refers to the file, and lists an entry that leaves nothing

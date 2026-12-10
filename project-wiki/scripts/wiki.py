@@ -311,12 +311,20 @@ def resolve_source(root, entry, *, qualify_symbol=False, source_cache=None):
     if not isinstance(entry, dict):
         raise Invalid('Source record must be an object')
     name = entry.get('path')
+    whole = 'whole_file' in entry
+    if whole and entry['whole_file'] is not True:
+        raise Invalid(f'whole_file must be true when present: {name}')
+    if whole and ('symbol' in entry or 'needle' in entry):
+        raise Invalid(f'A whole_file source names no symbol or needle: {name}')
     path = local(root, name)
     source = source_cache.get(path) if source_cache is not None else None
     if source is None:
         source = read_source(path, name)
         if source_cache is not None:
             source_cache[path] = source
+    if whole:
+        # The whole file is the evidence: it has no line, and a Python file need not parse.
+        return dict(entry, line=None, sha256=source['sha256'])
     if text(entry.get('symbol')) == text(entry.get('needle')):
         raise Invalid(f'Choose exactly one symbol or needle: {entry.get("path")}')
     symbol = entry.get('symbol')
@@ -820,6 +828,8 @@ def resolve_route(root, row, version):
     for reference in row.get('docs', []) + row.get('tests', []):
         verify_ref(root, reference)
     if version == 1:
+        if any(item.get('whole_file') for item in locations):
+            raise Invalid('Whole-file sources need schema 2')
         return dict(row, locations=locations)
     if row.get('kind') not in KINDS:
         raise Invalid('kind must be interface, behavior, architecture or plan')
@@ -865,6 +875,8 @@ def resolve_route(root, row, version):
             raise Invalid(f'{rule["id"]}: reuse must be true when present')
         if rule.get('reuse') and len(refs) != 1:
             raise Invalid(f'{rule["id"]}: a reuse rule names exactly one source, the implementation to reuse')
+        if rule.get('reuse') and any(item['id'] == refs[0] and item.get('whole_file') for item in locations):
+            raise Invalid(f'{rule["id"]}: a reuse rule names a declaration to reuse, not a whole_file source')
         if 'derived_from' in rule and not (isinstance(rule['derived_from'], str)
                                            and DERIVED_FROM.fullmatch(rule['derived_from'])):
             raise Invalid(f'{rule["id"]}: derived_from must be a page path and line, like docs/wiki/page.md:12')
@@ -973,6 +985,7 @@ def audit(root, manifest):
             quality = score(resolved) if version == 2 else None
             reports.append({'id': row['id'], 'valid': True, 'score': quality,
                             'locations': len(resolved['locations']),
+                            'whole_file_locations': sum(bool(item.get('whole_file')) for item in resolved['locations']),
                             'edit_targets': {'located': sum(bool(item.get('edit_for')) for item in resolved['locations']),
                                              'semantic_accuracy': 'not verified'},
                             'plan_coverage': {'numerator': 6, 'denominator': 6} if version == 2 and row.get('kind') == 'plan' else None,
@@ -1423,11 +1436,17 @@ def query(root, manifest, question, limit=2):
     return results
 
 
+def where(item):
+    """path:line of a located source, or its path marked as the whole file, which has no line."""
+    return f'{item["path"]} (whole file)' if item.get('whole_file') else f'{item["path"]}:{item["line"]}'
+
+
 def brief_matches(results):
     """Each route with its sections and the place of each source: enough to open the right section and the right
     line. A full answer repeats every source record twice and carries the route's rules and aliases."""
     return [{'id': row['id'], 'title': row['title'], 'match_score': row.get('match_score'), 'docs': row.get('docs', []),
-             'locations': [f'{item["path"]}:{item["line"]} [{item.get("role", "legacy")}] {item.get("symbol") or item.get("needle")}'
+             'locations': [f'{where(item)} [{item.get("role", "legacy")}]'
+                           + (f' {item.get("symbol") or item.get("needle")}' if not item.get('whole_file') else '')
                            for item in row.get('locations', [])],
              **({'warning': row['warning']} if row.get('warning') else {})} for row in results]
 
@@ -1463,8 +1482,8 @@ def query_text(results, total_candidates=None):
             continue
         for source in row.get('locations', []):
             role = source.get('role', 'legacy') + ('/' + source['visibility'] if source.get('visibility') else '')
-            lines.append(f'  {source["path"]}:{source["line"]} [{role}] '
-                         f'{source.get("symbol") or source.get("needle")} — {source.get("reason", "")}')
+            selector = '' if source.get('whole_file') else f'{source.get("symbol") or source.get("needle")} '
+            lines.append(f'  {where(source)} [{role}] {selector}— {source.get("reason", "")}')
         lines.append('  docs: ' + ' | '.join(row.get('docs', [])))
         contract = row.get('interface', {})
         if contract:
@@ -1499,7 +1518,7 @@ def markdown_index(current):
              'Generated positions; source wins over stale prose. Read only the relevant route.', '',
              '| Task / ID | Current source and role | Local explanation |', '| --- | --- | --- |']
     for row in current['routes']:
-        sources = '<br>'.join(f'`{item["path"]}:{item["line"]}` ({item["role"]})' for item in row['locations']) or 'Planned; no implementation asserted'
+        sources = '<br>'.join(f'`{where(item)}` ({item["role"]})' for item in row['locations']) or 'Planned; no implementation asserted'
         links = []
         for reference in row.get('docs', []):
             if reference.startswith('docs/wiki/'):
@@ -1925,10 +1944,14 @@ def review_source_targets(row, ids, owner):
         if len(matches) != 1:
             raise Invalid('Review source ID must resolve uniquely')
         source = matches[0]
-        if text(source.get('symbol')) == text(source.get('needle')):
-            raise Invalid('Review source requires exactly one symbol or needle')
         if not text(source.get('path')):
             raise Invalid('Review source needs a repository-relative file path')
+        if source.get('whole_file') is True and 'symbol' not in source and 'needle' not in source:
+            # Recorded like a test file: the whole file, located at its first line.
+            targets.append({'key': 'source:' + source_id, 'kind': 'file', 'path': source['path'], 'selector': ''})
+            continue
+        if text(source.get('symbol')) == text(source.get('needle')):
+            raise Invalid('Review source requires exactly one symbol or needle')
         kind = 'symbol' if source.get('symbol') else 'needle'
         if kind == 'symbol' and not source['path'].endswith('.py'):
             raise Invalid('Review symbols use the existing Python AST contract; otherwise use a needle')
@@ -2126,6 +2149,8 @@ def cited_digest(root, item):
     use. Line endings and a line's surrounding whitespace are not part of the comparison.
     """
     content = local(root, item['path']).read_text(encoding='utf-8-sig')
+    if item.get('whole_file'):
+        return review_digest('\n'.join(physical_lines(content))), 'file', ''
     if text(item.get('symbol')):
         try:
             syntax = ast.parse(content, type_comments=True)
@@ -2400,7 +2425,9 @@ def find(root, manifest, question):
                                             'implementation': evidence.get('implementation'), 'reviewed_at': row.get('reviewed_at')},
             'sections': row.get('docs', []),
             'evidence': {'locations': [{'path': item['path'], 'line': item['line'], 'role': item['role'], 'sha256': item['sha256'],
-                                        'reason': item.get('reason', '')} for item in row['locations']],
+                                        'reason': item.get('reason', ''),
+                                        **({'whole_file': True} if item.get('whole_file') else {})}
+                                       for item in row['locations']],
                          'observations': evidence.get('observations', []), 'rules': [rule['statement'] for rule in row.get('rules', [])],
                          'tests': row.get('tests', []), 'checks': [check['command'] for check in row.get('checks', [])]},
             'boundary': row.get('boundary'), 'unknowns': row.get('unknowns', []),
@@ -2442,7 +2469,7 @@ def find_text(result):
     owner, match = result['owner'], result['match']
     lines = [f'OWNER {owner["route_id"]}: {owner["title"]} [{owner["kind"]}/{owner["implementation"]}] reviewed {owner["reviewed_at"] or "unknown"}']
     lines += ['  section: ' + item for item in result['sections']]
-    lines += [f'  evidence: {item["path"]}:{item["line"]} [{item["role"]}] sha256 {item["sha256"][:12]} — {item["reason"]}' for item in result['evidence']['locations']]
+    lines += [f'  evidence: {where(item)} [{item["role"]}] sha256 {item["sha256"][:12]} — {item["reason"]}' for item in result['evidence']['locations']]
     lines += ['  rule: ' + rule for rule in result['evidence']['rules']]
     lines += [f'  call: {edge["call"]} at {edge["path"]}:{edge["line"]}' if edge['status'] == 'resolved' else
               f'  call UNRESOLVED: {edge["call"]} drawn in {edge["diagram"]}; {edge["detail"]}'
@@ -3133,7 +3160,7 @@ def context_lines(root, manifest, question, files):
                     continue
                 ref = f'{row["id"]} / {item["id"]}'
                 declarations.extend([
-                    f'WIKI REGISTRATION {ref}: {item["path"]}:{item["line"]} [declared role: {item["role"]}]',
+                    f'WIKI REGISTRATION {ref}: {where(item)} [declared role: {item["role"]}]',
                     f'SCOPE REASON {ref}: {item["reason"]}',
                 ])
         if declarations:
@@ -3151,7 +3178,7 @@ def context_lines(root, manifest, question, files):
             sources = ', '.join(rule.get('source_ids', [])) or 'no source'
             lines.append(f'{label} {rule["id"]} [{sources}]: {rule["statement"]}')
         for item in row['locations']:
-            lines.append(f'SOURCE {item["id"]}: {item["path"]}:{item["line"]} '
+            lines.append(f'SOURCE {item["id"]}: {where(item)} '
                          f'[declared role: {item["role"]}] sha256 {item["sha256"]}')
         if not row['locations']:
             lines.append('SOURCE: no implementation evidence declared.')
