@@ -439,6 +439,13 @@ line of each source. `REUSE` lines stay; the route's own rules, contract and che
 are left out. Use it when you only need to know where to open; leave `--brief` out
 when you need the rules, the contract or the checks.
 
+When no route name matches, `find`, `query` and `context` list up to three routes
+whose names, rules, sources or sections share words with the question, each on a
+line starting `unverified:` with the shared words and where they were found. They
+are places to look, not answers: open the section, confirm that it covers the
+request, and add an alias to the right route so that the next question matches.
+`find` stays not determinable and gives no source location for them.
+
 `find` returns the authoritative owner route, its sections and hashed source
 evidence only when the manifest exists, the audit is ready, the on-disk index is
 not stale and one candidate leads; otherwise it fails closed with an explicit

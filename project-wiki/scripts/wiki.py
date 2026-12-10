@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import ast
 from datetime import date
+import fractions
 import functools
 import threading
 import hashlib
@@ -1244,6 +1245,13 @@ REUSE_SHOWN = 3
 # Two-character pieces too common to tie a request to a capability on their own.
 STOP_BIGRAMS = frozenset({'统一', '一用', '不要', '要另', '另写', '使用', '这个', '一个', '可以', '我要', '需要', '所有',
                           '都用', '必须', '唯一', '只能', '能用', '一律', '实现', '组件', '页面', '功能', '加上', '增加'})
+CANDIDATES_SHOWN = 3
+# Characters that only join or ask: a two-character piece that holds one says nothing about a capability.
+FUNCTION_CHARACTERS = frozenset('的了吗呢么哪怎是这那和与或')
+COMMON_WORDS = frozenset('are was were has have had not but from when where which why who whom there their they them '
+                         'then than into after before while about should would could will its all any'.split())
+UNVERIFIED_NOTE = ('Not matched by name. These routes share words with the question and are NOT verified: '
+                   'open the section before relying on one, then add an alias to the right route.')
 DECLARED_NAME = re.compile(r'(?:function\*?|class|const|let|var|def|interface|type|enum)\s+([A-Za-z_$][\w$]*)')
 
 
@@ -1280,6 +1288,64 @@ def reuse_terms(value):
     value = value.casefold()
     pieces = {run[i:i + 2] for run in HAN_RUN.findall(value) for i in range(len(run) - 1)} - STOP_BIGRAMS
     return pieces | (set(re.findall(r'[a-z][a-z0-9_]{2,}', value)) - STOP)
+
+
+def candidate_terms(value):
+    """Two-character pieces of Han text (the basic block, as `HAN_RUN` has it) without a function character, and
+    ASCII words that start with a letter, have three or more letters or digits and are not common ones. A name in
+    camel or snake case counts by its words, and capitals that run together end before the next word."""
+    value = re.sub(r'(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])', ' ', value).casefold()
+    pieces = {run[i:i + 2] for run in HAN_RUN.findall(value) for i in range(len(run) - 1)} - STOP_BIGRAMS
+    return ({piece for piece in pieces if not FUNCTION_CHARACTERS & set(piece)}
+            | (set(re.findall(r'[a-z][a-z0-9]{2,}', value)) - STOP - COMMON_WORDS))
+
+
+def route_words(row):
+    """The words of a route by where they stand; a field of the wrong kind holds none."""
+    def said(*values):
+        return candidate_terms(' '.join(value for value in values if isinstance(value, str)))
+
+    def each(value):
+        return value if isinstance(value, list) else []
+    return {'name': said(row.get('id'), row.get('title'), *each(row.get('aliases'))),
+            'rule': said(*(rule.get('statement') for rule in each(row.get('rules')) if isinstance(rule, dict))),
+            'source': said(*(source.get(key) for source in each(row.get('sources')) if isinstance(source, dict)
+                             for key in ('path', 'symbol', 'needle', 'reason'))),
+            'section': said(*each(row.get('docs'))),
+            'other': said(row.get('boundary'), *each(row.get('impact')), *each(row.get('unknowns')))}
+
+
+def unnamed_candidates(manifest, question):
+    """Routes that share words with a question no route name matched: at most CANDIDATES_SHOWN, a rarer word counting
+    for more and a word in a name counting twice; routes whose shares add up to the same are ordered by id. Read from
+    the manifest alone and nothing is resolved, so these are places to look, not answers."""
+    asked = candidate_terms(question)
+    found = [(row, route_words(row)) for row in manifest['routes']] if asked else []
+    shared = [set().union(*fields.values()) & asked for _, fields in found]
+    seen = {}
+    for terms in shared:
+        for term in terms:
+            seen[term] = seen.get(term, 0) + 1
+    # Exact fractions: added as floats, 1/2 + 1/3 + 1/6 is not always 1, and the order of a set is not fixed.
+    scored = sorted((-sum(fractions.Fraction(2 if term in fields['name'] else 1, seen[term]) for term in terms), row['id'], index)
+                    for index, ((row, fields), terms) in enumerate(zip(found, shared)) if terms)
+    results = []
+    for _, _, index in scored[:CANDIDATES_SHOWN]:
+        row, fields = found[index]
+        docs = row.get('docs')
+        results.append({'route_id': row['id'], 'title': row['title'],
+                        'sections': [item for item in docs if isinstance(item, str)] if isinstance(docs, list) else [],
+                        'shared': sorted(shared[index]),
+                        'found_in': sorted(name for name, terms in fields.items() if terms & asked)})
+    return results
+
+
+def candidate_lines(candidates):
+    if not candidates:
+        return []
+    return ['  ' + UNVERIFIED_NOTE,
+            *(f'  unverified: {row["route_id"]} — {row["title"]} | shares {", ".join(row["shared"])} '
+              f'({", ".join(row["found_in"])}) | {" | ".join(row["sections"]) or "no declared page"}' for row in candidates)]
 
 
 def source_name(source):
@@ -2303,7 +2369,8 @@ def find(root, manifest, question):
     if gate:
         return dict(determinable=False, **gate, **review_fields)
     if not hits:
-        return {'determinable': False, 'reason': 'unknown', 'detail': 'No curated route matches; repair the route instead of guessing', 'candidate_count': 0}
+        return {'determinable': False, 'reason': 'unknown', 'detail': 'No curated route matches; repair the route instead of guessing',
+                'candidate_count': 0, 'unverified_candidates': unnamed_candidates(manifest, question)}
     tied = leading_tie(hits)
     if tied:
         candidates = [row['id'] for row in tied]
@@ -2355,6 +2422,7 @@ def find_text(result):
         lines = [f'NOT DETERMINABLE ({result["reason"]}): {result["detail"]}']
         if result.get('candidates'):
             lines.append('  candidates: ' + ', '.join(result['candidates']))
+        lines.extend(candidate_lines(result.get('unverified_candidates', [])))
         navigation = result.get('navigation_gate', {})
         if navigation.get('state') == 'closed':
             lines.append(f'  navigation: {navigation["reason"]}. {navigation["next"]}')
@@ -2825,16 +2893,19 @@ def main(argv=None):
             hits = query(root, manifest, args.question, args.limit)
             candidate_count = len(rank(args.question, manifest['routes']))
             reuse = reuse_matches(root, manifest, args.question, {row['id'] for row in hits})
+            unverified = [] if hits else unnamed_candidates(manifest, args.question)
+            beside = {} if hits else {'unverified_candidates': unverified}
             if args.brief and args.json:
                 emit({'query': args.question, 'candidate_count': candidate_count,
-                      'truncated': candidate_count > len(hits), 'reuse': reuse, 'matches': brief_matches(hits)})
+                      'truncated': candidate_count > len(hits), 'reuse': reuse, 'matches': brief_matches(hits), **beside})
             elif args.brief:
-                print('\n'.join([*reuse_text(reuse), brief_text(brief_matches(hits), candidate_count) or query_text([])]))
+                print('\n'.join([*reuse_text(reuse), brief_text(brief_matches(hits), candidate_count) or query_text([]),
+                                 *candidate_lines(unverified)]))
             elif args.json:
                 emit({'query': args.question, 'candidate_count': candidate_count,
-                      'truncated': candidate_count > len(hits), 'reuse': reuse, 'matches': hits})
+                      'truncated': candidate_count > len(hits), 'reuse': reuse, 'matches': hits, **beside})
             else:
-                print('\n'.join([*reuse_text(reuse), query_text(hits, candidate_count)]))
+                print('\n'.join([*reuse_text(reuse), query_text(hits, candidate_count), *candidate_lines(unverified)]))
             return 1 if any(row.get('warning') for row in hits) else 0
         if args.command == 'evaluate':
             report = evaluate(root, manifest, read_json(args.tasks))
@@ -2996,7 +3067,8 @@ def context_lines(root, manifest, question, files):
         hits = rank(question, routes)
         if not hits:
             return 'unknown', ['CONTEXT UNAVAILABLE (unknown): No curated route matches this task.',
-                       'NEXT READ: project engineering entry; use an exact proposed file path when known.'], None
+                               'NEXT READ: project engineering entry; use an exact proposed file path when known.',
+                               *candidate_lines(unnamed_candidates(manifest, question))], None
         tied = leading_tie(hits)
         if tied:
             lines = [f'CONTEXT UNAVAILABLE (ambiguous): {len(tied)} routes tie; no owner selected.',
@@ -3106,7 +3178,7 @@ def print_context(root, manifest, args):
     summary_label = ' | FILE OWNER SUMMARY COMPLETE'
     if summary_end is not None:
         budget -= len(summary_label)
-    cursor = args.cursor if status in ('current', 'unregistered', 'ambiguous', 'needs_review') else None
+    cursor = args.cursor if status in ('current', 'unregistered', 'ambiguous', 'needs_review', 'unknown') else None
     display = reading['text_page']('\n'.join(lines) + '\n', identity, command, budget=budget,
                                    line_budget=reading['CLI_TEXT_LINES'], cursor=cursor,
                                    early_continuation=True)
