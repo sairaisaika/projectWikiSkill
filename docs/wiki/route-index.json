@@ -3879,7 +3879,7 @@
         },
         {
           "id": "unrouted-additions-never-block",
-          "statement": "check --base-root reports as unrouted_additions, without changing its result, the code files that are in the tree and not in the base tree and that no route names as a source or a test and no left_out entry names: up to ten by path, with the total. Test files are not listed. A file that only moved is not new: each base file that is gone accounts for one new file with the same bytes.",
+          "statement": "check --base-root reports as unrouted_additions, without changing its result, the code files that are in the tree and not in the base tree and that no route names as a source or a test and no left_out entry names: up to ten by path, with the total. Test files are not listed. A file that only moved is not new: among readable regular code files that are not tests, each base file that is gone accounts for one added file with the same bytes, whether or not a route names it. When a directory cannot be listed the status is incomplete.",
           "source_ids": [
             "additions"
           ],
@@ -3950,8 +3950,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "reason": "Builds the checklist and the draft routes; contains no write",
           "symbol": "survey",
-          "line": 920,
-          "sha256": "efa1531b5700948a39c870b63f96b673916bef65fee6d92aa98eb72a72411cd0"
+          "line": 986,
+          "sha256": "79359589e7ada481eaa166188d1fe124e52c1cd403e9f791d874bfacd5261b54"
         },
         {
           "id": "path",
@@ -3959,8 +3959,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "reason": "Decides whether a cited token is a file here, a shortened path, missing or outside the project",
           "symbol": "Resolver.path",
-          "line": 171,
-          "sha256": "efa1531b5700948a39c870b63f96b673916bef65fee6d92aa98eb72a72411cd0"
+          "line": 176,
+          "sha256": "79359589e7ada481eaa166188d1fe124e52c1cd403e9f791d874bfacd5261b54"
         },
         {
           "id": "bind",
@@ -3968,8 +3968,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "reason": "Accepts a name only when it is declared exactly once in the cited file",
           "symbol": "Resolver._bind",
-          "line": 211,
-          "sha256": "efa1531b5700948a39c870b63f96b673916bef65fee6d92aa98eb72a72411cd0"
+          "line": 216,
+          "sha256": "79359589e7ada481eaa166188d1fe124e52c1cd403e9f791d874bfacd5261b54"
         },
         {
           "id": "draft",
@@ -3977,8 +3977,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "reason": "Shape of a route derived from a page",
           "symbol": "draft_route",
-          "line": 408,
-          "sha256": "efa1531b5700948a39c870b63f96b673916bef65fee6d92aa98eb72a72411cd0"
+          "line": 413,
+          "sha256": "79359589e7ada481eaa166188d1fe124e52c1cd403e9f791d874bfacd5261b54"
         },
         {
           "id": "skeleton",
@@ -3986,8 +3986,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "reason": "Shape of a route derived from a file no page mentions",
           "symbol": "skeleton_route",
-          "line": 425,
-          "sha256": "efa1531b5700948a39c870b63f96b673916bef65fee6d92aa98eb72a72411cd0"
+          "line": 430,
+          "sha256": "79359589e7ada481eaa166188d1fe124e52c1cd403e9f791d874bfacd5261b54"
         },
         {
           "id": "write",
@@ -3995,8 +3995,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "reason": "The only place adopt writes: create the manifest, append drafts, or add sources to routes it derived",
           "symbol": "write",
-          "line": 1171,
-          "sha256": "efa1531b5700948a39c870b63f96b673916bef65fee6d92aa98eb72a72411cd0"
+          "line": 1237,
+          "sha256": "79359589e7ada481eaa166188d1fe124e52c1cd403e9f791d874bfacd5261b54"
         },
         {
           "id": "missing-manifest",
@@ -4013,8 +4013,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "symbol": "statement_candidates",
           "reason": "Reads Markdown for strong single-source wording that names one implementation",
-          "line": 461,
-          "sha256": "efa1531b5700948a39c870b63f96b673916bef65fee6d92aa98eb72a72411cd0"
+          "line": 466,
+          "sha256": "79359589e7ada481eaa166188d1fe124e52c1cd403e9f791d874bfacd5261b54"
         },
         {
           "id": "shared",
@@ -4022,8 +4022,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "symbol": "shared_exports",
           "reason": "Counts importers of names exported once; lists, never drafts",
-          "line": 500,
-          "sha256": "efa1531b5700948a39c870b63f96b673916bef65fee6d92aa98eb72a72411cd0"
+          "line": 505,
+          "sha256": "79359589e7ada481eaa166188d1fe124e52c1cd403e9f791d874bfacd5261b54"
         },
         {
           "id": "single-route",
@@ -4031,8 +4031,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "symbol": "single_source_route",
           "reason": "Shape of an accepted single-source route and its derived reuse rule",
-          "line": 893,
-          "sha256": "efa1531b5700948a39c870b63f96b673916bef65fee6d92aa98eb72a72411cd0"
+          "line": 959,
+          "sha256": "79359589e7ada481eaa166188d1fe124e52c1cd403e9f791d874bfacd5261b54"
         },
         {
           "id": "notices",
@@ -4040,8 +4040,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "symbol": "duplicate_notices",
           "reason": "Finds declarations added since the base tree that resemble a reuse rule's implementation",
-          "line": 745,
-          "sha256": "efa1531b5700948a39c870b63f96b673916bef65fee6d92aa98eb72a72411cd0"
+          "line": 779,
+          "sha256": "79359589e7ada481eaa166188d1fe124e52c1cd403e9f791d874bfacd5261b54"
         },
         {
           "id": "name-words",
@@ -4049,8 +4049,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "symbol": "shared_name_words",
           "reason": "When two names count as alike",
-          "line": 561,
-          "sha256": "efa1531b5700948a39c870b63f96b673916bef65fee6d92aa98eb72a72411cd0"
+          "line": 566,
+          "sha256": "79359589e7ada481eaa166188d1fe124e52c1cd403e9f791d874bfacd5261b54"
         },
         {
           "id": "derived-source",
@@ -4058,8 +4058,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "symbol": "derived_source",
           "reason": "Writes one derived source the same way for a new route and for a followed one",
-          "line": 401,
-          "sha256": "efa1531b5700948a39c870b63f96b673916bef65fee6d92aa98eb72a72411cd0"
+          "line": 406,
+          "sha256": "79359589e7ada481eaa166188d1fe124e52c1cd403e9f791d874bfacd5261b54"
         },
         {
           "id": "manifest-load",
@@ -4076,8 +4076,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "symbol": "unrouted_additions",
           "reason": "Lists code files added since the base tree that no route and no left_out entry names",
-          "line": 859,
-          "sha256": "efa1531b5700948a39c870b63f96b673916bef65fee6d92aa98eb72a72411cd0"
+          "line": 912,
+          "sha256": "79359589e7ada481eaa166188d1fe124e52c1cd403e9f791d874bfacd5261b54"
         }
       ]
     },

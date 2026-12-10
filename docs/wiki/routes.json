@@ -3046,7 +3046,7 @@
         },
         {
           "id": "unrouted-additions-never-block",
-          "statement": "check --base-root reports as unrouted_additions, without changing its result, the code files that are in the tree and not in the base tree and that no route names as a source or a test and no left_out entry names: up to ten by path, with the total. Test files are not listed. A file that only moved is not new: each base file that is gone accounts for one new file with the same bytes.",
+          "statement": "check --base-root reports as unrouted_additions, without changing its result, the code files that are in the tree and not in the base tree and that no route names as a source or a test and no left_out entry names: up to ten by path, with the total. Test files are not listed. A file that only moved is not new: among readable regular code files that are not tests, each base file that is gone accounts for one added file with the same bytes, whether or not a route names it. When a directory cannot be listed the status is incomplete.",
           "source_ids": [
             "additions"
           ],

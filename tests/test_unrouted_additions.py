@@ -2,11 +2,16 @@
 import contextlib
 import importlib.util
 import io
+import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import tempfile
+import tracemalloc
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('additions_wiki', ROOT / 'project-wiki/scripts/wiki.py')
@@ -63,6 +68,17 @@ class Case(unittest.TestCase):
 
     def added(self):
         return self.check()[1]['unrouted_additions']
+
+    def direct(self, reader=None):
+        """The notice called as check calls it, with the tree reader replaced when one is given."""
+        module = wiki.runpy.run_path(str(ROOT / 'project-wiki/scripts/adoption.py'))
+        if reader is not None:  # run_path hands back a copy; the functions look names up in their own globals
+            module['unrouted_additions'].__globals__['TreeReader'] = reader(module['TreeReader'])
+        manifest = json.loads((self.root / 'docs/wiki/routes.json').read_text(encoding='utf-8'))
+        return module['unrouted_additions'](SimpleNamespace(**vars(wiki)), self.root, self.base, manifest)
+
+    def ignores_case(self):
+        return (self.root / 'SRC/BILLING.PY').is_file()
 
 
 class UnroutedAdditions(Case):
@@ -133,6 +149,114 @@ class UnroutedAdditions(Case):
         (self.root / 'src/old_helper.py').rename(self.root / 'src/a_helper.py')
         self.put('src/b_helper.py', FILES['src/old_helper.py'])
         self.assertEqual(self.added()['files'], ['src/b_helper.py'])
+
+    def test_a_routed_file_takes_the_move_and_an_unrouted_copy_is_listed(self):
+        (self.root / 'src/old_helper.py').rename(self.root / 'src/a_moved.py')
+        self.put('src/b_copy.py', FILES['src/old_helper.py'])
+        self.edit(lambda data: data['routes'][0]['sources'].append(
+            {'id': 'helper', 'role': 'implementation', 'reason': 'moved', 'path': 'src/a_moved.py', 'symbol': 'helper'}))
+        self.assertEqual(self.added()['files'], ['src/b_copy.py'])
+
+    def test_a_file_left_out_takes_the_move_and_an_unnamed_copy_is_listed(self):
+        (self.root / 'src/old_helper.py').rename(self.root / 'src/a_moved.py')
+        self.put('src/b_copy.py', FILES['src/old_helper.py'])
+        self.edit(lambda data: data.update(left_out=[{'path': 'src/a_moved.py', 'reason': 'A sample.'}]))
+        self.assertEqual(self.added()['files'], ['src/b_copy.py'])
+
+    def test_a_file_moved_out_of_the_tests_is_listed(self):
+        self.put('tests/helper.py', NEW, self.base)
+        self.put('src/helper.py', NEW)
+        self.assertEqual(self.added()['files'], ['src/helper.py'])
+
+    def test_when_nothing_was_removed_no_file_is_opened(self):
+        self.put('src/refunds.py', NEW)
+
+        def never(real):
+            def build(*args):
+                raise AssertionError('a tree reader was made')
+            return build
+        self.assertEqual(self.direct(never)['files'], ['src/refunds.py'])
+
+    def test_only_files_of_the_same_size_are_read_for_the_move_check(self):
+        (self.root / 'src/old_helper.py').unlink()
+        self.put('src/long_gone.py', NEW + '# longer than anything added' + chr(10), self.base)
+        self.put('src/refunds.py', NEW)
+        self.put('src/same_size.py', 'x' * len(FILES['src/old_helper.py']) + '')
+        read = []
+
+        def counting(real):
+            class Reader(real):
+                def digest(self, name):
+                    read.append(name)
+                    return super().digest(name)
+            return Reader
+        self.assertEqual(self.direct(counting)['files'], ['src/refunds.py', 'src/same_size.py'])
+        self.assertEqual(sorted(read), ['src/old_helper.py', 'src/same_size.py'])
+
+    def test_a_large_file_is_hashed_in_pieces_and_never_held_whole(self):
+        module = wiki.runpy.run_path(str(ROOT / 'project-wiki/scripts/adoption.py'))
+        size = (8 << 20) + 3
+        self.put('src/large.py', '# ' + 'x' * (8 << 20) + '\n')
+        expected = hashlib.sha256((self.root / 'src/large.py').read_bytes()).hexdigest()
+        reader = module['TreeReader'](SimpleNamespace(**vars(wiki)), self.root)
+        tracemalloc.start()
+        try:
+            found = reader.digest('src/large.py')
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        self.assertEqual(found, (size, expected))
+        self.assertLess(peak, size // 2)
+        self.assertEqual(reader.size('src/large.py'), size)
+        self.assertIsNone(reader.digest('src/absent.py'))
+        self.assertIsNone(reader.size('src/absent.py'))
+
+    def test_a_directory_that_cannot_be_listed_makes_the_notice_incomplete_and_the_check_still_passes(self):
+        self.put('src/locked/inner.py', NEW)
+        self.put('src/refunds.py', NEW)
+        real = os.scandir
+
+        def scandir(path='.'):
+            if str(path).replace(os.sep, '/').endswith('change/src/locked'):
+                raise PermissionError(13, 'Permission denied', str(path))
+            return real(path)
+        with contextlib.redirect_stdout(io.StringIO()):
+            wiki.main(['build', '--root', str(self.root)])
+        output = io.StringIO()
+        with patch.object(os, 'scandir', side_effect=scandir), contextlib.redirect_stdout(output):
+            code = wiki.main(['check', '--root', str(self.root), '--base-root', str(self.base)])
+        result = json.loads(output.getvalue())
+        notice = result['unrouted_additions']
+        self.assertEqual((code, result['ready']), (0, True))
+        self.assertEqual((notice['status'], notice['unlisted_directories'], notice['files']), ('incomplete', 1, ['src/refunds.py']))
+        self.assertIn('could not be listed', notice['note'])
+
+    def test_a_source_named_in_another_case_names_the_file_where_the_file_system_ignores_case(self):
+        if not self.ignores_case():
+            self.skipTest('this file system tells SRC from src')
+        self.put('src/refunds.py', NEW)
+        self.put('checks/smoke.py', NEW)
+
+        def name_them(data):
+            data['routes'][0]['sources'].append({'id': 'refund', 'role': 'implementation', 'reason': 'refunds',
+                                                 'path': 'SRC/Refunds.py', 'symbol': 'refund'})
+            data['routes'][0]['tests'] = ['Checks/SMOKE.py']
+        self.edit(name_them)
+        self.assertEqual(self.added()['total'], 0)
+
+    def test_a_name_in_another_case_is_matched_only_when_the_file_system_finds_that_file(self):
+        module = wiki.runpy.run_path(str(ROOT / 'project-wiki/scripts/adoption.py'))
+        listed = {'src/billing.py', 'docs/notes.md'}
+
+        def answers(there):
+            return SimpleNamespace(local=lambda root, name: SimpleNamespace(is_file=lambda: there))
+
+        def refuses(root, name):
+            raise ValueError('outside the project')
+        named = {'SRC/Billing.py', 'docs/notes.md'}
+        self.assertEqual(module['as_listed'](answers(True), self.root, named, listed), listed)
+        self.assertEqual(module['as_listed'](answers(False), self.root, named, listed), named)
+        self.assertEqual(module['as_listed'](SimpleNamespace(local=refuses), self.root, named, listed), named)
 
     def test_a_file_left_out_on_purpose_is_not_listed(self):
         self.put('src/refunds.py', NEW)
