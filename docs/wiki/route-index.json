@@ -303,7 +303,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#wiki-helper",
             "baseline": {
-              "revision": "206f61c5f71baa5f77554fe173046bb5207beac4",
+              "revision": "59718388fc1c544a60848046383b8ef680f6eb3b",
               "statement_sha256": "e34857e6ff762af697ae41d92d429d0215bacfe405a09d9c62ce0186c9ffce68",
               "targets": [
                 {
@@ -3393,7 +3393,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "206f61c5f71baa5f77554fe173046bb5207beac4",
+              "revision": "59718388fc1c544a60848046383b8ef680f6eb3b",
               "statement_sha256": "8a955473694873f08a73e135fd4f0de045f03beeee280b4824fb9ac55cea69c6",
               "targets": [
                 {
@@ -3420,7 +3420,7 @@
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "survey",
                   "sha256": "dc92636be573633cccdf76a169278d09db702df3969ea7dc4cf26c8ec35edbcf",
-                  "line": 573,
+                  "line": 621,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -3449,7 +3449,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "206f61c5f71baa5f77554fe173046bb5207beac4",
+              "revision": "59718388fc1c544a60848046383b8ef680f6eb3b",
               "statement_sha256": "6c13e9a1c5c54daa74e663862f4d80d750ae6ea5e16e5c17b2c6fbeace4e6d34",
               "targets": [
                 {
@@ -3467,7 +3467,7 @@
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "write",
                   "sha256": "607911c451f26e60cd228db7ee8fa26147b62658535dc7a1a0faebc1e9730e16",
-                  "line": 765,
+                  "line": 813,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
