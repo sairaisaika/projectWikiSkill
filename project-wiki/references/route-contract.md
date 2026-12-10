@@ -457,18 +457,48 @@ or the exit code. Without a reuse rule nothing is scanned.
   and top-level functions and classes in Python that do not start with an underscore;
   test files are left out. A name the same file already declared in the base is not new.
   Functions that are not exported, `export { x }` lists and Python assignments are not
-  looked at.
+  looked at. An export may be indented, as inside a namespace.
+- A line that only looks like a declaration is not one. A Python file with a candidate
+  is parsed, so text in a string or a docstring does not count; a Python file that does
+  not parse gives no notice.
+- In a JavaScript or TypeScript file with a candidate, comments, strings and template
+  text are blanked first, and code inside `${ }` of a template is kept. Whether a slash
+  opens a regular expression cannot be told without parsing, so the file is read twice:
+  once taking no slash for one, and once taking a slash for one after an operator, an
+  opening bracket, a comma or a word such as `return` when the same line closes it. The
+  comparison with the base tree, moves included, is made under each reading on its own,
+  and a notice is given when either reading gives it. A reading that ends inside a
+  template or a comment reads that file as it is, without blanking.
+- So a wrong reading does not hide a declaration that the other reading sees as new. It
+  can add a notice that is not due: for a declaration in a comment or a template that
+  one reading takes for code, and for a declaration that was already there, or only
+  moved, when one reading did not see it in the base tree.
+- JSX text is not recognised by either reading, so JSX text that looks like an export is
+  reported. A quote or `//` in JSX text hides the rest of its line. A backtick or `/*`
+  in it makes what follows be read wrongly until the next backtick or `*/`; when both
+  readings are misled alike and can close, that hides a declaration.
 - Two names resemble each other when they share at least two words of three or more
   letters and one of those is not a generic word such as panel, list, view or get.
   Words come from camel case, snake case and acronyms. A second declaration with the
   same name in another file always counts, however short the name.
 - A file that mentions the original's name anywhere, even in a comment, is taken to
   use it and gets no notice.
-- A declaration that only moved is left out: for each base file that stopped declaring
-  the name, one file that now declares it is taken as the move.
-- Every source file of the current tree that is not a test is read once, and a base
-  file only when the current one declares something alike. A file that is a symbolic
-  link is not read.
+- A declaration that only moved is left out. Each base file that stopped declaring the
+  name accounts for one file that now declares it: a file with that very content first,
+  otherwise the first by path. When the moved file was also edited and a copy was added
+  in the same change, the notice can name either of the two.
+- Every source file of the current tree that is not a test is read, and its base file
+  only when it holds a candidate. When something is left to report, every source file
+  of the base tree is read as well, to tell a move from an addition, and the current
+  file of each base file that declared the name is read again. Only regular files are
+  read: not symbolic links, pipes or devices.
+
+Measured on current trees: in a TypeScript project of 3,334 source files, of 6,286 lines
+that look like a declaration two were seen by neither reading, both text inside a
+template, and four were seen only by the reading with regular expressions, all four real
+exports after a regular expression with a backtick in it; the reading without regular
+expressions could not close eight files. In a Python project of about 390 files, parsing
+set aside three of about 2,850, all three inside strings.
 
 Measured on the history of one project: of seven commits that really wrote a second
 implementation, the notice names the duplicate in two, the two in which the new
@@ -480,8 +510,8 @@ commits, so the two-in-seven figure is not from an independent sample. Expect it
 catch copies that keep part of the name and to miss a plural, a single-word name and
 a copy under another name; expect siblings such as `createUserSession` beside a
 registered `deleteUserSession` to be reported; and expect more noise the more reuse
-rules there are. On a tree of 5,000 source files with 1,000 rules the scan took 7 to
-9 seconds on a Windows laptop, almost all of it opening files, and 0.2 to 0.5 seconds
+rules there are. On a tree of 5,000 source files with 1,000 rules the scan took 6 to
+14 seconds on a Windows laptop, almost all of it opening files, and 0.2 to 0.8 seconds
 on the Linux trees of the project above.
 
 ## Routes derived by adopt

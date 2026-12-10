@@ -15,6 +15,8 @@ import json
 import os
 import posixpath
 import re
+import stat
+import warnings
 
 MANIFEST = 'docs/wiki/routes.json'
 GENERATED_PAGES = {'docs/wiki/route-index.md'}
@@ -75,7 +77,9 @@ GENERIC_NAME_WORDS = frozenset("""
     default new create update delete fetch load build make row cell header footer section content layout screen tab
     tabs field input label text title icon image link menu nav bar box group wrap inner outer client server api route
     """.split())
-VALUE_EXPORT = re.compile(r'^export\s+(?:default\s+)?(?:async\s+)?(?:function\*?|class|const|let|var)\s+([A-Za-z_$][\w$]*)')
+VALUE_EXPORT = re.compile(r'^\s*export\s+(?:default\s+)?(?:async\s+)?(?:function\*?|class|const|let|var)\s+([A-Za-z_$][\w$]*)')
+# Line ends as editors and the Python parser count them; str.splitlines also splits at form feeds and others.
+LINE_END = re.compile(r'\r\n|\r|\n')
 NOTICE_LIMIT = 10
 IDENTIFIER = re.compile(r'[A-Za-z_$][\w$]*')
 NOTICE_NOTE = ('A notice, not blocking: a declaration added since the base resembles the implementation a reuse rule '
@@ -475,20 +479,193 @@ def alike(words, other_words):
     return shared if len(shared) >= 2 and shared - GENERIC_NAME_WORDS else set()
 
 
+def word_pairs(words):
+    """Every pair of a name's words in which at least one word is not generic, each in sorted order."""
+    ordered = sorted(words)
+    return [(first, second) for position, first in enumerate(ordered) for second in ordered[position + 1:]
+            if first not in GENERIC_NAME_WORDS or second not in GENERIC_NAME_WORDS]
+
+
+def rules_sharing_a_pair(words, partners):
+    """Rules whose name shares with `words` a pair that could make two names alike.
+
+    `partners` maps the first word of each such pair in a rule's name to the second and on to the rules. For
+    each of its words a name walks the shorter of its own words and that word's partners, so the pairs of a
+    declared name are never listed: a name of thousands of words costs no more than the rules hold.
+    """
+    indices = set()
+    for word in words:
+        row = partners.get(word)
+        if row:
+            for other in (row if len(row) < len(words) else words):
+                if other in row and other in words:
+                    indices.update(row[other])
+    return indices
+
+
 def shared_name_words(new, existing):
     return sorted(alike(name_words(new), name_words(existing)))
 
 
+def source_text(data):
+    """Decode leniently and drop a leading byte order mark, which would hide a declaration on the first line."""
+    return (data or b'').decode('utf-8-sig', errors='replace')
+
+
 def value_declarations(content, python):
-    """(name, line) of exported functions, classes and values, or top-level Python functions and classes."""
+    """Lines that look like an exported function, class or value, or a top-level Python function or class.
+
+    This is the quick look taken at every file. It also matches such a line inside a comment or a string, so a
+    file with a candidate is looked at again with `exact_declarations`.
+    """
     pattern = PY_TOP if python else VALUE_EXPORT
-    return [(found.group(1), number) for number, line in enumerate(content.splitlines(), 1)
+    return [(found.group(1), number) for number, line in enumerate(LINE_END.split(content), 1)
             for found in [pattern.match(line)] if found and not found.group(1).startswith('_')]
 
 
+def blanked(text_):
+    return ''.join(char if char in '\r\n' else ' ' for char in text_)
+
+
+# Where a slash may open a regular expression. Without parsing this cannot be known, so `duplicate_notices`
+# compares under this reading and under one that takes no slash for a regular expression.
+REGEX_AFTER = frozenset('(,=:[!&|?{;+-*%~^>')
+REGEX_AFTER_WORDS = frozenset('return typeof case in of delete void throw else do yield await'.split())
+VALUE_END = '"'  # stands for a string, a template or a regular expression that has just ended: a slash divides
+
+
+def regex_end(content, start):
+    """(end, reached) for a slash at `start`: the index after the regular expression literal it opens, or 0
+    when its line does not close it, and how far the look went."""
+    position, size, in_class = start + 1, len(content), False
+    while position < size:
+        char = content[position]
+        if char in '\r\n':
+            break
+        if char == '\\':
+            if content[position + 1:position + 2] in '\r\n':  # also true at the end of the text
+                break
+            position += 2
+            continue
+        if char == '/' and not in_class:
+            return position + 1, position + 1
+        in_class = char == '[' or (in_class and char != ']')
+        position += 1
+    return 0, position
+
+
+def script_code(content, regexes):
+    """JavaScript or TypeScript with comments, strings and template text blanked, line ends kept.
+
+    Code inside `${ }` of a template stays. With `regexes`, a slash after an operator, an opening bracket, a
+    comma or a word such as `return` is taken to open a regular expression when the same line closes it, and
+    the expression is blanked too. JSX text is not recognised: a quote or `//` in it blanks the rest of its
+    line, and a backtick or `/*` in it makes what follows be read wrongly until the next backtick or `*/`.
+
+    Returns None when the text ends inside a template or a block comment. No valid file ends
+    there, so the scan went wrong somewhere and what it blanked cannot be trusted.
+    """
+    out, position, size = [], 0, len(content)
+    template, depths = False, []  # depths: open braces inside each enclosing ${ }
+    last, word_start, word_end = '', 0, 0  # the last significant character of code and the last name, for a slash
+    tried = 0  # a slash its line did not close: no other slash before this index is tried
+    while position < size:
+        char = content[position]
+        following = content[position + 1] if position + 1 < size else ''
+        if template:
+            if char == '\\':
+                out.append(blanked(content[position:position + 2]))
+                position += 2
+            elif char == '`':
+                template = False
+                last = VALUE_END
+                out.append(' ')
+                position += 1
+            elif char == '$' and following == '{':
+                template = False
+                depths.append(0)
+                last = '{'
+                out.append('  ')
+                position += 2
+            else:
+                out.append(char if char in '\r\n' else ' ')
+                position += 1
+            continue
+        end = 0
+        if char == '/' and following in '/*' and following:
+            if following == '/':
+                ending = LINE_END.search(content, position)
+                end = ending.start() if ending else size
+            else:
+                end = content.find('*/', position + 2) + 2
+                if end < 2:
+                    return None
+        elif char == '/' and regexes and position >= tried and (
+                last in REGEX_AFTER or ((last.isalnum() or last == '_')
+                                        and content[word_start:word_end] in REGEX_AFTER_WORDS)):
+            end, tried = regex_end(content, position)
+            if end:
+                last = VALUE_END
+        elif char in '\'"':
+            end = position + 1
+            while end < size and content[end] not in (char, '\n', '\r'):
+                if content[end] == '\\':  # an escaped line end can be two characters long
+                    end += 3 if content.startswith('\r\n', end + 1) else 2
+                else:
+                    end += 1
+            end = min(end + 1, size)
+            last = VALUE_END
+        if end:
+            out.append(blanked(content[position:end]))
+            position = end
+        elif char == '`':
+            template = True
+            out.append(' ')
+            position += 1
+        elif char == '}' and depths and depths[-1] == 0:
+            depths.pop()
+            template = True
+            out.append(' ')
+            position += 1
+        else:
+            if depths and char in '{}':
+                depths[-1] += 1 if char == '{' else -1
+            if not char.isspace():
+                if char.isalnum() or char in ('_', '$'):
+                    if word_end != position:
+                        word_start = position
+                    word_end = position + 1
+                last = char
+            out.append(char)
+            position += 1
+    return None if template else ''.join(out)
+
+
+def exact_declarations(content, python, regexes):
+    """Declarations that are really there. It confirms what `value_declarations` found, which has already left
+    out names that start with an underscore.
+
+    Python is parsed. A file that does not parse, or is nested too deeply to parse, declares nothing here, so
+    it gives no notice. A script is read after blanking what is not code, taking slashes for regular
+    expressions or not as `regexes` says; a script that reading cannot close is read as it is.
+    """
+    if python:
+        try:
+            with warnings.catch_warnings():  # a warning about the project's code is not this command's to print
+                warnings.simplefilter('ignore')
+                body = ast.parse(content).body
+        except (SyntaxError, ValueError, RecursionError, MemoryError):
+            return []
+        return [(node.name, node.lineno) for node in body
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))]
+    code = script_code(content, regexes)
+    return value_declarations(content if code is None else code, False)
+
+
 class TreeReader:
-    """Read files of one tree. A directory is resolved once and must stay inside the root; a file that is a
-    symbolic link is not read. Resolving every file separately made the scan slow on large trees."""
+    """Read files of one tree. A directory is resolved once and must stay inside the root. Only a regular
+    file is read: not a symbolic link, and not a pipe or device, which could block the check for ever.
+    Resolving every file separately made the scan slow on large trees."""
 
     def __init__(self, wiki, root):
         self.wiki, self.root, self.folders = wiki, root, {}
@@ -505,7 +682,7 @@ class TreeReader:
             return None
         path = home / posixpath.basename(name)
         try:
-            return None if path.is_symlink() else path.read_bytes()
+            return path.read_bytes() if stat.S_ISREG(path.lstat().st_mode) else None
         except OSError:
             return None
 
@@ -520,15 +697,15 @@ def duplicate_notices(wiki, root, base_root, manifest):
                 original = wiki.source_name(source) if source else ''
                 if original:
                     rules.append((row, rule, source, original, name_words(original)))
-    # Rules are looked up by a specific word of the original's name, so the cost per new declaration does not
-    # grow with the number of rules.
-    by_word, by_name = {}, {}
+    # Rules are looked up by each pair of words in the original's name that could make two names alike, so a
+    # declaration is compared only with rules it shares two words with, however many rules there are.
+    partners, by_name = {}, {}
     for index, (_, _, _, original, words) in enumerate(rules):
         by_name.setdefault(original, []).append(index)
-        for word in words - GENERIC_NAME_WORDS:
-            by_word.setdefault(word, []).append(index)
-    candidates = []
+        for first, second in word_pairs(words):
+            partners.setdefault(first, {}).setdefault(second, []).append(index)
     current, base = TreeReader(wiki, root), TreeReader(wiki, base_root)
+    suspects = {}  # files with a candidate: their bytes, kept for the move check, and what the quick look found
     for name in project_files(root):
         if posixpath.splitext(name)[1] not in DECLARING_SUFFIXES or is_test(name):
             continue
@@ -536,13 +713,11 @@ def duplicate_notices(wiki, root, base_root, manifest):
         if now is None:
             continue
         python = name.endswith('.py')
-        content = now.decode('utf-8', errors='replace')
+        content = source_text(now)
         mentioned, found = None, []
         for symbol, line in value_declarations(content, python):
             words = name_words(symbol)
-            indices = set(by_name.get(symbol, []))
-            for word in words - GENERIC_NAME_WORDS:
-                indices.update(by_word.get(word, []))
+            indices = rules_sharing_a_pair(words, partners) | set(by_name.get(symbol, []))
             for index in sorted(indices):
                 row, rule, source, original, original_words = rules[index]
                 same = symbol == original
@@ -560,15 +735,36 @@ def duplicate_notices(wiki, root, base_root, manifest):
                                             'path': source['path'], 'symbol': original},
                               'shared': sorted(shared or words) or [symbol.lower()], 'statement': rule['statement']})
         if found:
-            # Only now is the base file opened: most files declare nothing that resembles a rule.
-            before = base.read(name)
-            known = {symbol for symbol, _ in value_declarations((before or b'').decode('utf-8', errors='replace'), python)}
-            candidates.extend(item for item in found if item['symbol'] not in known)
-    if candidates:
-        # A declaration that only moved is not new: for each base file that stopped declaring the name, one
-        # file that now declares it is taken as the move.
-        wanted = {item['symbol'] for item in candidates}
-        vanished = {}
+            suspects[name] = (now, python, found)
+    # Whether a slash opens a regular expression cannot be told without parsing, and a wrong answer hides or
+    # invents declarations. So a script is read both ways, the comparison with the base tree is made under each
+    # reading on its own, and a notice is given when either reading gives it.
+    exact = {}
+
+    def declared(tree, name, python, regexes, data=None):
+        """What a file really declares under one reading. Only a file with a candidate is looked at this way:
+        most files declare nothing that resembles a rule."""
+        key = (tree is base, name, regexes and not python)
+        if key not in exact:
+            exact[key] = exact_declarations(source_text(tree.read(name) if data is None else data), python, key[2])
+        return exact[key]
+
+    fresh = {False: [], True: []}
+    for name, (now, python, found) in suspects.items():
+        for regexes, items in fresh.items():
+            real, known = set(declared(current, name, python, regexes, now)), None
+            for item in found:
+                if (item['symbol'], item['line']) in real:
+                    if known is None:  # the base file is opened only for a file with a confirmed candidate
+                        known = {symbol for symbol, _ in declared(base, name, python, regexes)}
+                    if item['symbol'] not in known:
+                        items.append(item)
+    if fresh[False] or fresh[True]:
+        # A declaration that only moved is not new. Each base file that stopped declaring the name accounts for
+        # one file that now declares it: a file with that very content first, otherwise the first by path.
+        # This pass reads every source file of the base tree, and only runs when there is something to report.
+        wanted = {item['symbol'] for items in fresh.values() for item in items}
+        vanished = {False: {}, True: {}}
         for name in project_files(base_root):
             if posixpath.splitext(name)[1] not in DECLARING_SUFFIXES or is_test(name):
                 continue
@@ -576,17 +772,31 @@ def duplicate_notices(wiki, root, base_root, manifest):
             if before is None:
                 continue
             python = name.endswith('.py')
-            declared = {symbol for symbol, _ in value_declarations(before.decode('utf-8', errors='replace'), python)} & wanted
-            if declared:
-                now = current.read(name)
-                still = {symbol for symbol, _ in value_declarations((now or b'').decode('utf-8', errors='replace'), python)}
-                for symbol in declared - still:
-                    vanished[symbol] = vanished.get(symbol, 0) + 1
-        homes = {}
-        for item in candidates:
-            homes.setdefault(item['symbol'], set()).add(item['path'])
-        moved = {symbol: set(sorted(paths)[:vanished.get(symbol, 0)]) for symbol, paths in homes.items()}
-        candidates = [item for item in candidates if item['path'] not in moved[item['symbol']]]
+            if not {symbol for symbol, _ in value_declarations(source_text(before), python)} & wanted:
+                continue
+            for regexes, gone in vanished.items():
+                left = {symbol for symbol, _ in declared(base, name, python, regexes, before)} & wanted
+                if left:
+                    now = suspects[name][0] if name in suspects else current.read(name)
+                    left -= {symbol for symbol, _ in declared(current, name, python, regexes, now)}
+                for symbol in left:
+                    gone.setdefault(symbol, []).append(before)
+        for regexes, items in fresh.items():
+            homes = {}
+            for item in items:
+                homes.setdefault(item['symbol'], set()).add(item['path'])
+            moved = {}
+            for symbol, paths in homes.items():
+                unmatched, others, taken = list(vanished[regexes].get(symbol, [])), [], set()
+                for path in sorted(paths):
+                    if suspects[path][0] in unmatched:
+                        unmatched.remove(suspects[path][0])
+                        taken.add(path)
+                    else:
+                        others.append(path)
+                moved[symbol] = taken | set(others[:len(unmatched)])
+            fresh[regexes] = [item for item in items if item['path'] not in moved[item['symbol']]]
+    candidates = list({id(item): item for items in fresh.values() for item in items}.values())
     candidates.sort(key=lambda item: (item['path'], item['line'], item['resembles']['route_id']))
     return {'status': 'compared', 'total': len(candidates), 'notices': candidates[:NOTICE_LIMIT], 'note': NOTICE_NOTE}
 
