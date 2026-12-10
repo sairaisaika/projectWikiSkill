@@ -14,7 +14,7 @@ spec.loader.exec_module(wiki)
 
 NOTES = """# Shared pieces
 
-- 发帖输入框统一用 `PostComposer`，不要另写输入组件。
+- 备注输入框统一用 `NoteEditor`，不要另写输入组件。
 - 这里也可以复用 `FeedListView`，看情况。
 - 顶栏唯一实现：`src/ui/topbar.ts » SharedTopBar`。
 - 两份同名的 `DuplicatedName` 是唯一入口。
@@ -26,7 +26,7 @@ NOTES = """# Shared pieces
 
 FILES = {
     'docs/notes.md': NOTES,
-    'src/social/composer.ts': 'export function PostComposer() {\n  return null;\n}\n',
+    'src/notes/editor.ts': 'export function NoteEditor() {\n  return null;\n}\n',
     'src/social/feed.ts': 'export function FeedListView() {}\n',
     'src/ui/topbar.ts': 'export function SharedTopBar() {}\n',
     'src/other/topbar.ts': 'export function SharedTopBar() {}\n',
@@ -71,14 +71,14 @@ class Candidates(SingleSourceCase):
     def test_strong_statements_that_name_one_implementation_become_candidates(self):
         _, report = self.adopt('--detail')
         found = {(row['path'], row['symbol']) for row in self.item(report)['items']}
-        self.assertEqual(found, {('src/social/composer.ts', 'PostComposer'), ('src/ui/topbar.ts', 'SharedTopBar'),
+        self.assertEqual(found, {('src/notes/editor.ts', 'NoteEditor'), ('src/ui/topbar.ts', 'SharedTopBar'),
                                  ('tools/report.py', 'build_summary_table')})
 
     def test_each_candidate_says_which_page_line_states_it(self):
         _, report = self.adopt('--detail')
-        composer = next(row for row in self.item(report)['items'] if row['symbol'] == 'PostComposer')
-        self.assertEqual((composer['page'], composer['line']), ('docs/notes.md', 3))
-        self.assertIn('发帖输入框统一用', composer['statement'])
+        editor = next(row for row in self.item(report)['items'] if row['symbol'] == 'NoteEditor')
+        self.assertEqual((editor['page'], editor['line']), ('docs/notes.md', 3))
+        self.assertIn('备注输入框统一用', editor['statement'])
 
     def test_a_weak_word_a_name_declared_twice_and_fenced_text_are_not_candidates(self):
         _, report = self.adopt('--detail')
@@ -112,6 +112,20 @@ class Candidates(SingleSourceCase):
         (self.root / 'docs/tools.md').unlink()
         self.assertIn(('build_summary_table', 3), self.shared())
 
+    def test_a_comma_inside_an_import_comment_does_not_hide_the_next_name(self):
+        for name in ('a', 'b', 'c'):
+            (self.root / f'tools/{name}.py').write_text(
+                'from tools.report import (\n    first,  # one, two\n    build_summary_table,\n)\n', encoding='utf-8')
+        (self.root / 'docs/tools.md').unlink()
+        self.assertIn(('build_summary_table', 3), self.shared())
+
+    def test_a_re_export_is_not_an_importer(self):
+        (self.root / 'src/lib/money.ts').write_text('export function roundAmount(v) { return v; }\n', encoding='utf-8')
+        for name in ('a', 'b', 'c'):
+            (self.root / f'src/pages/{name}.ts').write_text(
+                'export { roundAmount } from "../lib/money";\nexport type { Shape } from "../lib/money";\n', encoding='utf-8')
+        self.assertNotIn('roundAmount', {symbol for symbol, _ in self.shared()})
+
     def test_a_module_import_alone_is_not_counted(self):
         for name in ('a', 'b', 'c'):
             (self.root / f'tools/{name}.py').write_text('import tools.report\n', encoding='utf-8')
@@ -130,41 +144,41 @@ class Writing(SingleSourceCase):
         self.assertFalse((self.root / 'docs/wiki/routes.json').exists())
 
     def test_accept_without_single_sources_is_refused(self):
-        code, report = self.adopt('--accept', 'PostComposer')
+        code, report = self.adopt('--accept', 'NoteEditor')
         self.assertEqual((code, report['error_code']), (1, 'invalid_input'))
 
     def test_only_the_named_candidates_are_written(self):
-        code, report = self.adopt('--write', '--single-sources', '--accept', 'PostComposer')
-        self.assertEqual((code, report['routes_added']), (0, ['single-source-postcomposer']))
+        code, report = self.adopt('--write', '--single-sources', '--accept', 'NoteEditor')
+        self.assertEqual((code, report['routes_added']), (0, ['single-source-noteeditor']))
 
     def test_write_single_sources_creates_derived_reuse_rules_the_helper_accepts(self):
-        code, report = self.adopt('--write', '--single-sources', '--accept', 'PostComposer', '--accept', 'SharedTopBar',
+        code, report = self.adopt('--write', '--single-sources', '--accept', 'NoteEditor', '--accept', 'SharedTopBar',
                                   '--accept', 'build_summary_table')
         self.assertEqual(code, 0, report)
         self.assertEqual(len(report['routes_added']), 3)
         manifest = wiki.load(self.root)
-        rule = next(row for row in manifest['routes'] if row['sources'][0]['path'] == 'src/social/composer.ts')['rules'][0]
+        rule = next(row for row in manifest['routes'] if row['sources'][0]['path'] == 'src/notes/editor.ts')['rules'][0]
         self.assertTrue(rule['reuse'])
         self.assertEqual(rule['derived_from'], 'docs/notes.md:3')
         self.assertEqual(self.call('build')[0], 0)
         self.assertEqual(self.call('check')[0], 0)
 
     def test_a_chinese_request_then_finds_the_derived_rule(self):
-        self.adopt('--write', '--single-sources', '--accept', 'PostComposer')
+        self.adopt('--write', '--single-sources', '--accept', 'NoteEditor')
         self.call('build')
-        code, output = self.call('query', '给首页加一个发帖的入口')
-        self.assertIn('REUSE src/social/composer.ts:1 PostComposer', output)
+        code, output = self.call('query', '给首页加一个备注的入口')
+        self.assertIn('REUSE src/notes/editor.ts:1 NoteEditor', output)
         self.assertIn('derived from docs/notes.md:3, not reviewed', output)
 
     def test_running_it_again_adds_nothing(self):
-        names = ('--accept', 'PostComposer', '--accept', 'SharedTopBar', '--accept', 'build_summary_table')
+        names = ('--accept', 'NoteEditor', '--accept', 'SharedTopBar', '--accept', 'build_summary_table')
         self.adopt('--write', '--single-sources', *names)
         code, report = self.adopt('--write', '--single-sources', *names)
         self.assertEqual((code, report['error_code']), (1, 'nothing_to_write'))
         self.assertEqual(self.item(self.adopt()[1])['state'], 'done')
 
     def test_an_implementation_already_covered_by_a_reuse_rule_is_not_proposed_again(self):
-        self.adopt('--write', '--single-sources', '--accept', 'PostComposer', '--accept', 'SharedTopBar',
+        self.adopt('--write', '--single-sources', '--accept', 'NoteEditor', '--accept', 'SharedTopBar',
                    '--accept', 'build_summary_table')
         target = self.root / 'docs/wiki/routes.json'
         manifest = json.loads(target.read_text(encoding='utf-8'))

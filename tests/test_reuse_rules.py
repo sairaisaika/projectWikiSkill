@@ -13,16 +13,16 @@ wiki = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(wiki)
 
 FILES = {
-    'src/composer.ts': 'export function PostComposer() {\n  return null;\n}\n',
+    'src/editor.ts': 'export function NoteEditor() {\n  return null;\n}\n',
     'src/topbar.ts': 'export function SharedTopBar() {\n  return null;\n}\n\nexport function TopBarTitle() {}\n',
-    'src/feed.ts': 'import { PostComposer } from "./composer";\nexport function Feed() { return PostComposer(); }\n',
-    'docs/wiki/social.md': '# Social\n\n## Composer\n\nText.\n',
+    'src/feed.ts': 'import { NoteEditor } from "./editor";\nexport function Feed() { return NoteEditor(); }\n',
+    'docs/wiki/social.md': '# Social\n\n## Editor\n\nText.\n',
 }
 
 
 def route(route_id, title, path, needle, rules, aliases=()):
     return {'id': route_id, 'title': title, 'aliases': list(aliases), 'kind': 'behavior', 'boundary': 'test',
-            'evidence': {'implementation': 'implemented'}, 'docs': ['docs/wiki/social.md#composer'],
+            'evidence': {'implementation': 'implemented'}, 'docs': ['docs/wiki/social.md#editor'],
             'sources': [{'id': 'impl', 'role': 'implementation', 'reason': 'the implementation', 'path': path,
                          'needle': needle}],
             'rules': rules}
@@ -38,9 +38,9 @@ class ReuseCase(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(content, encoding='utf-8', newline='\n')
         self.routes = [
-            route('composer', '写帖子的输入框', 'src/composer.ts', 'export function PostComposer(',
-                  [{'id': 'one-composer', 'statement': '发帖输入框统一用 PostComposer，不要另写输入组件。',
-                    'source_ids': ['impl'], 'reuse': True}], aliases=['composer']),
+            route('editor', '写备注的输入框', 'src/editor.ts', 'export function NoteEditor(',
+                  [{'id': 'one-editor', 'statement': '备注输入框统一用 NoteEditor，不要另写输入组件。',
+                    'source_ids': ['impl'], 'reuse': True}], aliases=['editor']),
             route('topbar', '页面顶栏', 'src/topbar.ts', 'export function SharedTopBar(',
                   [{'id': 'one-topbar', 'statement': '页面顶栏统一用 SharedTopBar。', 'source_ids': ['impl'],
                     'reuse': True, 'derived_from': 'docs/wiki/social.md:5'},
@@ -97,14 +97,14 @@ class QueryShowsReuseFirst(ReuseCase):
         self.call('build')
 
     def test_a_matched_route_puts_its_reuse_rule_above_everything_else(self):
-        code, output = self.call('query', 'composer')
+        code, output = self.call('query', 'editor')
         lines = output.splitlines()
-        self.assertTrue(lines[0].startswith('REUSE src/composer.ts:1 PostComposer'), output)
-        self.assertIn('发帖输入框统一用 PostComposer', lines[0])
+        self.assertTrue(lines[0].startswith('REUSE src/editor.ts:1 NoteEditor'), output)
+        self.assertIn('备注输入框统一用 NoteEditor', lines[0])
 
     def test_a_chinese_request_finds_a_reuse_rule_by_shared_words_even_without_an_alias(self):
-        code, output = self.call('query', '在发现页加快捷菜单，我要发帖')
-        self.assertIn('REUSE src/composer.ts:1 PostComposer', output)
+        code, output = self.call('query', '在订单页加一个写备注的入口')
+        self.assertIn('REUSE src/editor.ts:1 NoteEditor', output)
         self.assertNotIn('SharedTopBar', output)
 
     def test_a_derived_rule_says_where_it_came_from_and_that_it_was_not_reviewed(self):
@@ -114,12 +114,12 @@ class QueryShowsReuseFirst(ReuseCase):
         self.assertIn('derived from docs/wiki/social.md:5, not reviewed', line)
 
     def test_reviewed_reuse_rules_come_before_derived_ones(self):
-        self.routes[0]['rules'][0]['statement'] = '页面顶栏旁的发帖输入框统一用 PostComposer。'
+        self.routes[0]['rules'][0]['statement'] = '页面顶栏旁的备注输入框统一用 NoteEditor。'
         self.save()
         self.call('build')
-        code, output = self.call('query', '页面顶栏和发帖')
+        code, output = self.call('query', '页面顶栏和备注')
         reuse = [line for line in output.splitlines() if line.startswith('REUSE')]
-        self.assertEqual([line.split()[2] for line in reuse], ['PostComposer', 'SharedTopBar'])
+        self.assertEqual([line.split()[2] for line in reuse], ['NoteEditor', 'SharedTopBar'])
 
     def test_at_most_three_reuse_lines(self):
         extra = []
@@ -151,21 +151,21 @@ class QueryShowsReuseFirst(ReuseCase):
         self.assertIn('REUSE tools.py:2 build_table — Every summary table', output)
 
     def test_a_rule_whose_source_no_longer_resolves_is_still_shown_and_says_so(self):
-        (self.root / 'src/composer.ts').write_text('export function Renamed() {}\n', encoding='utf-8')
-        code, output = self.call('query', '我要发帖')
+        (self.root / 'src/editor.ts').write_text('export function Renamed() {}\n', encoding='utf-8')
+        code, output = self.call('query', '我要备注')
         line = next(line for line in output.splitlines() if line.startswith('REUSE'))
-        self.assertIn('src/composer.ts (UNRESOLVED:', line)
-        (self.root / 'src/composer.ts').unlink()
-        code, output = self.call('query', '我要发帖', '--json')
+        self.assertIn('src/editor.ts (UNRESOLVED:', line)
+        (self.root / 'src/editor.ts').unlink()
+        code, output = self.call('query', '我要备注', '--json')
         item = json.loads(output)['reuse'][0]
         self.assertIsNone(item['line'])
         self.assertIn('warning', item)
 
     def test_han_pieces_do_not_join_across_punctuation_or_other_scripts(self):
-        self.assertEqual(wiki.reuse_terms('发帖，输入post框'), {'发帖', '输入', 'post'})
+        self.assertEqual(wiki.reuse_terms('备注，输入note框'), {'备注', '输入', 'note'})
 
     def test_reuse_rules_leave_route_ranking_and_find_unchanged(self):
-        before = self.call('find', 'composer')
+        before = self.call('find', 'editor')
         ranked = [row['id'] for row in wiki.rank('页面顶栏', wiki.load(self.root)['routes'])]
         for row in self.routes:
             for rule in row['rules']:
@@ -173,7 +173,7 @@ class QueryShowsReuseFirst(ReuseCase):
                 rule.pop('derived_from', None)
         self.save()
         self.call('build')
-        self.assertEqual(self.call('find', 'composer'), before)
+        self.assertEqual(self.call('find', 'editor'), before)
         self.assertEqual([row['id'] for row in wiki.rank('页面顶栏', wiki.load(self.root)['routes'])], ranked)
 
     def test_sharing_only_common_wording_is_not_a_match(self):
@@ -185,10 +185,10 @@ class QueryShowsReuseFirst(ReuseCase):
         self.assertIn('  rule: The bar keeps its height.', output)
 
     def test_json_lists_the_reuse_matches(self):
-        code, output = self.call('query', '我要发帖', '--json')
+        code, output = self.call('query', '我要备注', '--json')
         result = json.loads(output)
-        self.assertEqual([item['symbol'] for item in result['reuse']], ['PostComposer'])
-        self.assertEqual(result['reuse'][0]['path'], 'src/composer.ts')
+        self.assertEqual([item['symbol'] for item in result['reuse']], ['NoteEditor'])
+        self.assertEqual(result['reuse'][0]['path'], 'src/editor.ts')
         self.assertFalse(result['reuse'][0]['derived'])
 
 

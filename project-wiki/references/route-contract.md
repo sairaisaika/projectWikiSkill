@@ -419,8 +419,8 @@ broken routes and return selected-route warnings plus their remaining doc pointe
 A rule may say that its route's capability has one implementation to reuse:
 
 ```json
-{"id": "one-composer", "statement": "Every place that lets a user write a post uses PostComposer.",
- "source_ids": ["composer"], "reuse": true}
+{"id": "one-editor", "statement": "Every place that lets a user write a note uses NoteEditor.",
+ "source_ids": ["editor"], "reuse": true}
 ```
 
 `reuse` must be `true` when present, and the rule must name exactly one source: the
@@ -444,6 +444,45 @@ adding turned the re-duplicated cases into reuse in five of six sessions, and in
 both sessions that saw the rule as a `REUSE` line. Matching is by shared words, so a
 request worded far from the rule finds nothing, and with hundreds of imported rules
 the right one was not among the first three; keep reuse rules few and reviewed.
+
+### A notice when a change adds something alike
+
+With `check --base-root <dir>` and at least one reuse rule, the answer carries
+`reuse_notices`: up to ten declarations (with the total) that were added since the
+base tree, whose name resembles the implementation a reuse rule names, and whose
+file does not mention that implementation. It is a notice: it never changes `ready`
+or the exit code. Without a reuse rule nothing is scanned.
+
+- Compared are exported functions, classes and values in JavaScript and TypeScript
+  and top-level functions and classes in Python that do not start with an underscore;
+  test files are left out. A name the same file already declared in the base is not new.
+  Functions that are not exported, `export { x }` lists and Python assignments are not
+  looked at.
+- Two names resemble each other when they share at least two words of three or more
+  letters and one of those is not a generic word such as panel, list, view or get.
+  Words come from camel case, snake case and acronyms. A second declaration with the
+  same name in another file always counts, however short the name.
+- A file that mentions the original's name anywhere, even in a comment, is taken to
+  use it and gets no notice.
+- A declaration that only moved is left out: for each base file that stopped declaring
+  the name, one file that now declares it is taken as the move.
+- Every source file of the current tree that is not a test is read once, and a base
+  file only when the current one declares something alike. A file that is a symbolic
+  link is not read.
+
+Measured on the history of one project: of seven commits that really wrote a second
+implementation, the notice names the duplicate in two, the two in which the new
+name was modelled on the old one; the other five used unrelated names and get no
+notice. With one rule per case, 200 other commits adding 331 exported names gave no
+notice. With about a thousand rules, 200 commits gave 71 notices on 12 commits, not
+checked one by one. The two thresholds were chosen after looking at those same seven
+commits, so the two-in-seven figure is not from an independent sample. Expect it to
+catch copies that keep part of the name and to miss a plural, a single-word name and
+a copy under another name; expect siblings such as `createUserSession` beside a
+registered `deleteUserSession` to be reported; and expect more noise the more reuse
+rules there are. On a tree of 5,000 source files with 1,000 rules the scan took 7 to
+9 seconds on a Windows laptop, almost all of it opening files, and 0.2 to 0.5 seconds
+on the Linux trees of the project above.
 
 ## Routes derived by adopt
 

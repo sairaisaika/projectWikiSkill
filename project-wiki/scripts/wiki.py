@@ -2616,6 +2616,17 @@ def run_build(root, current):
     return 0
 
 
+def reuse_notices(root, manifest, base_root):
+    """New declarations that resemble a registered single implementation. A notice; it never changes the result."""
+    if not any(isinstance(rule, dict) and rule.get('reuse') is True
+               for row in manifest['routes'] for rule in row.get('rules', [])):
+        return {'status': 'no_reuse_rules'}
+    if not base_root.is_dir():
+        return {'status': 'no_base_tree'}
+    adoption = runpy.run_path(str(Path(__file__).with_name('adoption.py')))
+    return adoption['duplicate_notices'](SimpleNamespace(**globals()), root, base_root, manifest)
+
+
 def run_check(root, manifest, args, report, current, reviews, drawn, authored):
     """check: compare the stored index with current sources and report. It never writes."""
     stale, recorded = index_staleness(root, current)
@@ -2631,6 +2642,7 @@ def run_check(root, manifest, args, report, current, reviews, drawn, authored):
              and not (calls and calls['unresolved']) and not (compared and 'next' in compared))
     emit({'valid': True, 'snapshot_stale': stale, 'ready': ready,
           **({'base_comparison': compared} if compared is not None else {}),
+          **({'reuse_notices': reuse_notices(root, manifest, args.base_root.resolve())} if args.base_root else {}),
           **authored,
           **({'diagram_calls': calls} if calls else {}),
           **({'section_reviews': reviews} if reviews is not None else {}),
