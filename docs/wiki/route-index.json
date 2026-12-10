@@ -252,7 +252,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#wiki-helper",
             "baseline": {
-              "revision": "f4324846e528e15762c795b260e96105f0fc4b12",
+              "revision": "23aa57119e94dc11b7b1605b92e42a69d217d46f",
               "statement_sha256": "560a88f4b4345f1f7f815301779c2a45a02d4ec127f3240b0007085d8f69e4dc",
               "targets": [
                 {
@@ -260,7 +260,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "wiki-helper",
-                  "sha256": "08566bbfe7d8106351e4f01a6870361a54585b59b5c60f08737697a83f47f0c9",
+                  "sha256": "183e5b54c6a008680b63481b1f25cfd0df972366e38c8bbc9fab3cba596ded4c",
                   "line": 13,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -331,7 +331,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#wiki-helper",
             "baseline": {
-              "revision": "f4324846e528e15762c795b260e96105f0fc4b12",
+              "revision": "23aa57119e94dc11b7b1605b92e42a69d217d46f",
               "statement_sha256": "e34857e6ff762af697ae41d92d429d0215bacfe405a09d9c62ce0186c9ffce68",
               "targets": [
                 {
@@ -339,7 +339,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "wiki-helper",
-                  "sha256": "08566bbfe7d8106351e4f01a6870361a54585b59b5c60f08737697a83f47f0c9",
+                  "sha256": "183e5b54c6a008680b63481b1f25cfd0df972366e38c8bbc9fab3cba596ded4c",
                   "line": 13,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -349,7 +349,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "run_check",
                   "sha256": "dca9d33d7846268754c24451d9eef3685ff67fa9c230158a1113abdec02308d1",
-                  "line": 2693,
+                  "line": 2758,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -358,7 +358,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "run_build",
                   "sha256": "7d186edcff2e139c4b32352d5a9276e70db69ded296032ab308413c502f0544f",
-                  "line": 2670,
+                  "line": 2735,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
