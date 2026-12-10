@@ -61,6 +61,14 @@ flowchart LR
 - **Output size.** The default answer carries counts and the first ten items of each
   list; `--detail` carries every citation and the full drafts.
 
+- **Single sources.** `statement_candidates` reads every Markdown file for lines with
+  strong single-source wording that name one implementation; `shared_exports` counts,
+  for names exported once, how many other non-test files import them. Only candidates
+  named with `--accept` are written, as routes with a reuse rule marked `derived_from`.
+- **Reuse rules in answers.** `reuse_matches` in `wiki.py` matches the question against
+  reuse rules separately from route ranking and `query` prints up to three as `REUSE`
+  lines, reviewed first.
+
 What it does not do: derive rules or review dates, bind a citation that gives only
 a path, read a project's own generated index, rewrite a route when its page later
 changes (the `routes-follow-pages` item reports it), or record that a file is left

@@ -16,6 +16,12 @@ this skill directory before broad search. Choose one
 input mode per call. For ownership or a proposed change to specific files, use
 `--file` with exact paths. For a rule or task question, pass just the question.
 
+Before adding a screen piece, a component or a behaviour, run `query` with what
+you are adding, in the requester's words. A line starting with `REUSE` names the
+implementation the project has for it: reuse or extend that one instead of
+writing another. Lines marked "derived ..., not reviewed" come from the project's
+own pages and were not confirmed; check that they fit.
+
 For a request that asks only for a Wiki section link, read the project's
 navigation first. Use its exact destination when it matches the topic.
 Before returning it, confirm the fragment exists in the destination
@@ -250,6 +256,12 @@ a split or new responsibility, a shared concept, a historical record, or a
 justified no-change. The same guide connects required reading, structural changes,
 actual consumer checks, return coverage and per-task usage review. Reuse the
 native task record; a new manifest or a whole-site read is not a prerequisite.
+
+When a change writes a piece others should use, or a review says "reuse X", record
+it in the same change as a reuse rule: a rule with `"reuse": true` and the one
+source to reuse, titled and aliased in the words a requester would use. Nothing
+else finds a piece that only one page uses; see
+[reuse rules](references/route-contract.md#reuse-rules).
 
 When required knowledge was missed, preserve the first plan and locate the failed
 link: absent/ambiguous rule, placement/granularity, navigation/projection,

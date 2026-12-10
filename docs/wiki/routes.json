@@ -66,7 +66,11 @@
         "section evidence review",
         "PWS SDD roadmap",
         "PWS 未来方向",
-        "规格驱动开发"
+        "规格驱动开发",
+        "reuse rule",
+        "REUSE",
+        "复用规则",
+        "唯一实现"
       ],
       "sources": [
         {
@@ -180,6 +184,20 @@
           "path": "project-wiki/scripts/context_report.py",
           "symbol": "capture_summary",
           "reason": "Validates the recorded capture freshness, selected revision and complete relative owner scope for detached review"
+        },
+        {
+          "id": "reuse-matches",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "reuse_matches",
+          "reason": "Matches a question to reuse rules apart from route ranking; reviewed first, at most three"
+        },
+        {
+          "id": "reuse-terms",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "reuse_terms",
+          "reason": "The words a reuse rule and a question are compared by"
         }
       ],
       "docs": [
@@ -235,7 +253,10 @@
           "tests": [
             "tests/test_wiki.py",
             "tests/test_commands_are_data.py"
-          ]
+          ],
+          "review": {
+            "section": "docs/wiki/architecture.md#wiki-helper"
+          }
         },
         {
           "id": "one-match",
@@ -366,6 +387,17 @@
           "tests": [
             "tests/test_file_history.py"
           ]
+        },
+        {
+          "id": "reuse-lines-do-not-rank-routes",
+          "statement": "query lists at most three reuse rules, reviewed before derived, matched apart from route ranking, so reuse rules never change which route a question resolves to.",
+          "source_ids": [
+            "reuse-matches",
+            "reuse-terms"
+          ],
+          "tests": [
+            "tests/test_reuse_rules.py"
+          ]
         }
       ],
       "impact": [
@@ -383,7 +415,8 @@
         "tests/test_context_report.py",
         "tests/test_diagram_receipt.py",
         "tests/test_commands_are_data.py",
-        "tests/test_file_history.py"
+        "tests/test_file_history.py",
+        "tests/test_reuse_rules.py"
       ],
       "checks": [
         {
@@ -2363,7 +2396,10 @@
         "接入已有wiki",
         "规范化",
         "缺项清单",
-        "从代码起骨架"
+        "从代码起骨架",
+        "single source",
+        "single-sources",
+        "唯一实现候选"
       ],
       "sources": [
         {
@@ -2428,6 +2464,27 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "The answer every other command gives without a manifest names adopt as the next step",
           "needle": "'next_step': ('Run wiki.py adopt to see which existing pages already cite code"
+        },
+        {
+          "id": "statements",
+          "role": "implementation",
+          "path": "project-wiki/scripts/adoption.py",
+          "symbol": "statement_candidates",
+          "reason": "Reads Markdown for strong single-source wording that names one implementation"
+        },
+        {
+          "id": "shared",
+          "role": "implementation",
+          "path": "project-wiki/scripts/adoption.py",
+          "symbol": "shared_exports",
+          "reason": "Counts importers of names exported once; lists, never drafts"
+        },
+        {
+          "id": "single-route",
+          "role": "implementation",
+          "path": "project-wiki/scripts/adoption.py",
+          "symbol": "single_source_route",
+          "reason": "Shape of an accepted single-source route and its derived reuse rule"
         }
       ],
       "docs": [
@@ -2438,7 +2495,7 @@
       ],
       "interface": {
         "inputs": [
-          "adopt [--docs DIR]... [--exclude PATH]... [--file PATH]... [--detail] [--write]"
+          "adopt [--docs DIR]... [--exclude PATH]... [--file PATH]... [--detail] [--write] [--single-sources [--accept NAME]...]"
         ],
         "outputs": [
           "JSON with manifest, doc_roots, pages, checklist (id, state, summary, next, total, items) and draft; with --file also files and draft_routes; with --write the routes added and the quality floor"
@@ -2473,7 +2530,10 @@
           ],
           "tests": [
             "tests/test_adoption.py"
-          ]
+          ],
+          "review": {
+            "section": "docs/wiki/architecture.md#existing-wiki-adoption"
+          }
         },
         {
           "id": "write-keeps-existing-routes",
@@ -2483,7 +2543,10 @@
           ],
           "tests": [
             "tests/test_adoption.py"
-          ]
+          ],
+          "review": {
+            "section": "docs/wiki/architecture.md#existing-wiki-adoption"
+          }
         },
         {
           "id": "one-declaration-or-unbound",
@@ -2515,6 +2578,17 @@
           "tests": [
             "tests/test_adoption.py"
           ]
+        },
+        {
+          "id": "single-sources-need-acceptance",
+          "statement": "adopt writes a single-source reuse rule only for a candidate named with --accept, marks it derived from its page line, and never writes one for a plain \"reuse\" mention or a name declared twice.",
+          "source_ids": [
+            "statements",
+            "single-route"
+          ],
+          "tests": [
+            "tests/test_single_sources.py"
+          ]
         }
       ],
       "impact": [
@@ -2522,7 +2596,8 @@
         "Derived routes feed build, find and context like authored ones, so their shape must keep passing resolve_route."
       ],
       "tests": [
-        "tests/test_adoption.py"
+        "tests/test_adoption.py",
+        "tests/test_single_sources.py"
       ],
       "checks": [
         {

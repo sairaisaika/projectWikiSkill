@@ -816,6 +816,13 @@ def resolve_route(root, row, version):
             raise Invalid(f'Unknown rule source ID: {rule["id"]}')
         if not refs and not (planned and rule.get('proposed') is True):
             raise Invalid(f'Rule has no source provenance: {rule["id"]}')
+        if 'reuse' in rule and rule['reuse'] is not True:
+            raise Invalid(f'{rule["id"]}: reuse must be true when present')
+        if rule.get('reuse') and len(refs) != 1:
+            raise Invalid(f'{rule["id"]}: a reuse rule names exactly one source, the implementation to reuse')
+        if 'derived_from' in rule and not (isinstance(rule['derived_from'], str)
+                                           and DERIVED_FROM.fullmatch(rule['derived_from'])):
+            raise Invalid(f'{rule["id"]}: derived_from must be a page path and line, like docs/wiki/page.md:12')
         if not strings(rule.get('tests', [])):
             raise Invalid('Rule tests must be paths')
         for reference in rule.get('tests', []):
@@ -1197,6 +1204,15 @@ def words(value):
     return set(re.findall(r'\w+', value.casefold())) - STOP
 
 
+DERIVED_FROM = re.compile(r'[^\s:]+\.md:[1-9]\d*')
+HAN_RUN = re.compile(r'[\u4e00-\u9fff]+')
+REUSE_SHOWN = 3
+# Two-character pieces too common to tie a request to a capability on their own.
+STOP_BIGRAMS = frozenset({'统一', '一用', '不要', '要另', '另写', '使用', '这个', '一个', '可以', '我要', '需要', '所有',
+                          '都用', '必须', '唯一', '只能', '能用', '一律', '实现', '组件', '页面', '功能', '加上', '增加'})
+DECLARED_NAME = re.compile(r'(?:function\*?|class|const|let|var|def|interface|type|enum)\s+([A-Za-z_$][\w$]*)')
+
+
 def rank(query, routes):
     value = query.casefold().strip()
     if not value:
@@ -1223,6 +1239,67 @@ def rank(query, routes):
             hits.append((points, row))
     return [dict(row, match_score=round(points, 2))
             for points, row in sorted(hits, key=lambda item: (-item[0], item[1]['id']))]
+
+
+def reuse_terms(value):
+    """Two-character pieces of Han text and ASCII words of three or more letters."""
+    value = value.casefold()
+    pieces = {run[i:i + 2] for run in HAN_RUN.findall(value) for i in range(len(run) - 1)} - STOP_BIGRAMS
+    return pieces | (set(re.findall(r'[a-z][a-z0-9_]{2,}', value)) - STOP)
+
+
+def source_name(source):
+    if text(source.get('symbol')):
+        return source['symbol'].rsplit('.', 1)[-1]
+    found = DECLARED_NAME.search(source.get('needle', ''))
+    return found.group(1) if found else source.get('needle', '')
+
+
+def reuse_matches(root, manifest, question, matched=()):
+    """Reuse rules that share words with the question; reviewed ones first, at most REUSE_SHOWN.
+
+    Matching is separate from route ranking so that rules imported in bulk cannot change which route a question
+    resolves to. A rarer shared piece counts for more than a common one.
+    """
+    rules = [(row, rule) for row in manifest['routes'] for rule in row.get('rules', [])
+             if isinstance(rule, dict) and rule.get('reuse') is True]
+    terms = {(row['id'], rule['id']): reuse_terms(' '.join([rule['statement'], row['title'], *row.get('aliases', [])]))
+             for row, rule in rules}
+    asked = reuse_terms(question)
+    seen = {}
+    for found in terms.values():
+        for term in found & asked:
+            seen[term] = seen.get(term, 0) + 1
+    scored = []
+    for row, rule in rules:
+        shared = terms[(row['id'], rule['id'])] & asked
+        if not shared:
+            continue
+        score = sum(1 / seen[term] for term in shared) + (10 if row['id'] in matched else 0)
+        scored.append((bool(rule.get('derived_from')), -score, row['id'], rule['id'], row, rule))
+    results = []
+    for *_, row, rule in sorted(scored, key=lambda item: item[:4])[:REUSE_SHOWN]:
+        source = next(item for item in row.get('sources', []) if item.get('id') == rule['source_ids'][0])
+        item = {'route_id': row['id'], 'rule_id': rule['id'], 'path': source['path'], 'symbol': source_name(source),
+                'statement': rule['statement'], 'derived': 'derived_from' in rule,
+                **({'derived_from': rule['derived_from']} if 'derived_from' in rule else {})}
+        try:
+            item['line'] = resolve_source(root, source)['line']
+        except (ValueError, OSError, SyntaxError, TypeError) as error:
+            item.update(line=None, warning=str(error))
+        results.append(item)
+    return results
+
+
+def reuse_text(matches):
+    lines = []
+    for item in matches:
+        where = f'{item["path"]}:{item["line"]}' if item['line'] else f'{item["path"]} (UNRESOLVED: {item["warning"]})'
+        note = f' (derived from {item["derived_from"]}, not reviewed)' if item['derived'] else ''
+        lines.append(f'REUSE {where} {item["symbol"]} — {item["statement"]}{note}')
+    if lines:
+        lines.append('  Reuse or extend these before writing a new implementation; matched by shared words, so check they fit.')
+    return lines
 
 
 def query(root, manifest, question, limit=2):
@@ -2520,6 +2597,10 @@ def build_parser():
     adopt.add_argument('--detail', action='store_true', help='List every citation and the full draft routes')
     adopt.add_argument('--write', action='store_true',
                        help='Create docs/wiki/routes.json from the draft, or add routes for pages that have none')
+    adopt.add_argument('--single-sources', action='store_true',
+                       help='Draft reuse rules from the project\'s own statements that name the one implementation to use')
+    adopt.add_argument('--accept', action='append', default=[], metavar='NAME',
+                       help='With --single-sources: the candidate to record, by symbol name; repeatable')
     return parser
 
 
@@ -2668,11 +2749,12 @@ def main(argv=None):
         if args.command == 'query':
             hits = query(root, manifest, args.question, args.limit)
             candidate_count = len(rank(args.question, manifest['routes']))
+            reuse = reuse_matches(root, manifest, args.question, {row['id'] for row in hits})
             if args.json:
                 emit({'query': args.question, 'candidate_count': candidate_count,
-                      'truncated': candidate_count > len(hits), 'matches': hits})
+                      'truncated': candidate_count > len(hits), 'reuse': reuse, 'matches': hits})
             else:
-                print(query_text(hits, candidate_count))
+                print('\n'.join([*reuse_text(reuse), query_text(hits, candidate_count)]))
             return 1 if any(row.get('warning') for row in hits) else 0
         if args.command == 'evaluate':
             report = evaluate(root, manifest, read_json(args.tasks))
@@ -2892,7 +2974,8 @@ def context_lines(root, manifest, question, files):
         for rule in row.get('rules', []):
             if rule['id'] in pending.get(row['id'], ()):
                 continue
-            label = 'PROPOSED RULE' if state == 'planned' or rule.get('proposed') else 'RULE'
+            label = ('PROPOSED RULE' if state == 'planned' or rule.get('proposed')
+                     else 'REUSE RULE' if rule.get('reuse') else 'RULE')
             sources = ', '.join(rule.get('source_ids', [])) or 'no source'
             lines.append(f'{label} {rule["id"]} [{sources}]: {rule["statement"]}')
         for item in row['locations']:
