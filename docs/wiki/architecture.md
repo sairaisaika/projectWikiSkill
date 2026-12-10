@@ -62,7 +62,8 @@ flowchart LR
 - **Left out on purpose.** The root `left_out` lists files and directories, each with a
   reason, that no reader needs to find. `adopt` subtracts them from `code-covered`
   unless a page or a route refers to the file, and lists an entry that leaves nothing
-  out. Only `adopt` uses it; the loader checks its shape for every command.
+  out. `check --base-root` leaves its files out of the unrouted additions. The loader
+  checks its shape for every command.
 - **Binding.** A citation becomes a source only when the named declaration is found
   exactly once in the cited file. A plain mention of the name counts only when the
   page itself wrote the binding (`path » name`, `path::name`); such a source is
