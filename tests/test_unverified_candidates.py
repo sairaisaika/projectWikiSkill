@@ -4,6 +4,7 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import re
 import tempfile
 import unittest
 
@@ -144,6 +145,40 @@ class Candidates(unittest.TestCase):
         self.assertIn('CONTEXT UNAVAILABLE (unknown)', output)
         self.assertIn('  unverified: packaging — Plugin package build | shares marketplace, zip (rule) | docs/wiki/app.md#packaging',
                       output.splitlines())
+
+    def test_a_long_answer_for_a_task_no_route_matches_can_be_continued(self):
+        routes = manifest()
+        routes['routes'][4]['title'] = 'Archive ' + 'details ' * 700
+        routes['routes'][4]['boundary'] = 'Kept in the vault.'
+        self.save(routes)
+        pages, cursor = [], None
+        for _ in range(40):
+            code, output = self.run_command('context', 'vault', *(['--cursor', cursor] if cursor else []))
+            pages.append(output)
+            found = re.search(r"--cursor'?\s+'?([A-Za-z0-9_=-]+)", output.splitlines()[1])
+            cursor = found.group(1) if found else None
+            if cursor is None:
+                break
+        self.assertGreater(len(pages), 1)
+        self.assertEqual(len(set(pages)), len(pages), 'a continuation repeated a page')
+        self.assertIn('docs/wiki/app.md#archive', pages[-1])
+
+    def test_routes_whose_shares_add_up_to_the_same_are_ordered_by_id(self):
+        # a and c share three words worth 1/2, 1/3 and 1/6; b and d one word worth 1. Added as floats, 1/2 + 1/3 + 1/6
+        # is not always 1, and which way it falls depended on the order the words happened to be taken in.
+        words = {'a': 'alpha beta gamma', 'c': 'alpha beta gamma', 'b': 'delta', 'd': 'epsilon', 'e': 'beta gamma',
+                 'f': 'gamma', 'g': 'gamma', 'h': 'gamma'}
+        routes = {'routes': [{'id': name, 'title': 'Thing', 'boundary': said} for name, said in sorted(words.items())]}
+        for question in ('alpha beta gamma delta epsilon', 'epsilon delta gamma beta alpha', 'gamma alpha delta beta epsilon'):
+            self.assertEqual([row['route_id'] for row in wiki.unnamed_candidates(routes, question)], ['a', 'b', 'c'])
+        # m shares 1/2 and, in its name, 2/3; z shares 1 and 1/6: both 7/6. As floats z comes out larger on any Python.
+        said = {'m': ('Quince', 'papaya'), 'z': ('Thing', 'raisin sesame'), 'f1': ('Thing', 'papaya'),
+                **{f'f{number}': ('Thing', 'quince') for number in (2, 3)}, **{f'f{number}': ('Thing', 'sesame') for number in range(4, 9)}}
+        routes = {'routes': [{'id': name, 'title': title, 'boundary': boundary} for name, (title, boundary) in said.items()]}
+        self.assertEqual([row['route_id'] for row in wiki.unnamed_candidates(routes, 'papaya quince raisin sesame')], ['m', 'z', 'f1'])
+
+    def test_capitals_that_run_together_end_before_the_next_word(self):
+        self.assertEqual(wiki.candidate_terms('getHTTPServer and XMLHttpRequest'), {'get', 'http', 'server', 'xml', 'request'})
 
     def test_a_route_with_fields_of_the_wrong_kind_is_still_compared(self):
         routes = manifest()

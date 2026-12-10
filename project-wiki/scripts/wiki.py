@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import ast
 from datetime import date
+import fractions
 import functools
 import threading
 import hashlib
@@ -1290,9 +1291,10 @@ def reuse_terms(value):
 
 
 def candidate_terms(value):
-    """Two-character pieces of Han text without a function character, and ASCII words of three or more letters that
-    are not common ones; a name written in camel or snake case counts by its words."""
-    value = re.sub(r'(?<=[a-z0-9])(?=[A-Z])', ' ', value).casefold()
+    """Two-character pieces of Han text (the basic block, as `HAN_RUN` has it) without a function character, and
+    ASCII words that start with a letter, have three or more letters or digits and are not common ones. A name in
+    camel or snake case counts by its words, and capitals that run together end before the next word."""
+    value = re.sub(r'(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])', ' ', value).casefold()
     pieces = {run[i:i + 2] for run in HAN_RUN.findall(value) for i in range(len(run) - 1)} - STOP_BIGRAMS
     return ({piece for piece in pieces if not FUNCTION_CHARACTERS & set(piece)}
             | (set(re.findall(r'[a-z][a-z0-9]{2,}', value)) - STOP - COMMON_WORDS))
@@ -1315,8 +1317,8 @@ def route_words(row):
 
 def unnamed_candidates(manifest, question):
     """Routes that share words with a question no route name matched: at most CANDIDATES_SHOWN, a rarer word counting
-    for more and a word in a name counting twice. Read from the manifest alone and nothing is resolved, so these are
-    places to look, not answers."""
+    for more and a word in a name counting twice; routes whose shares add up to the same are ordered by id. Read from
+    the manifest alone and nothing is resolved, so these are places to look, not answers."""
     asked = candidate_terms(question)
     found = [(row, route_words(row)) for row in manifest['routes']] if asked else []
     shared = [set().union(*fields.values()) & asked for _, fields in found]
@@ -1324,7 +1326,8 @@ def unnamed_candidates(manifest, question):
     for terms in shared:
         for term in terms:
             seen[term] = seen.get(term, 0) + 1
-    scored = sorted((-sum((2 if term in fields['name'] else 1) / seen[term] for term in terms), row['id'], index)
+    # Exact fractions: added as floats, 1/2 + 1/3 + 1/6 is not always 1, and the order of a set is not fixed.
+    scored = sorted((-sum(fractions.Fraction(2 if term in fields['name'] else 1, seen[term]) for term in terms), row['id'], index)
                     for index, ((row, fields), terms) in enumerate(zip(found, shared)) if terms)
     results = []
     for _, _, index in scored[:CANDIDATES_SHOWN]:
@@ -3175,7 +3178,7 @@ def print_context(root, manifest, args):
     summary_label = ' | FILE OWNER SUMMARY COMPLETE'
     if summary_end is not None:
         budget -= len(summary_label)
-    cursor = args.cursor if status in ('current', 'unregistered', 'ambiguous', 'needs_review') else None
+    cursor = args.cursor if status in ('current', 'unregistered', 'ambiguous', 'needs_review', 'unknown') else None
     display = reading['text_page']('\n'.join(lines) + '\n', identity, command, budget=budget,
                                    line_budget=reading['CLI_TEXT_LINES'], cursor=cursor,
                                    early_continuation=True)
