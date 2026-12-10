@@ -15,6 +15,7 @@ import json
 import os
 import posixpath
 import re
+import stat
 
 MANIFEST = 'docs/wiki/routes.json'
 GENERATED_PAGES = {'docs/wiki/route-index.md'}
@@ -75,7 +76,10 @@ GENERIC_NAME_WORDS = frozenset("""
     default new create update delete fetch load build make row cell header footer section content layout screen tab
     tabs field input label text title icon image link menu nav bar box group wrap inner outer client server api route
     """.split())
-VALUE_EXPORT = re.compile(r'^export\s+(?:default\s+)?(?:async\s+)?(?:function\*?|class|const|let|var)\s+([A-Za-z_$][\w$]*)')
+VALUE_EXPORT = re.compile(r'^\s*export\s+(?:default\s+)?(?:async\s+)?(?:function\*?|class|const|let|var)\s+([A-Za-z_$][\w$]*)')
+# Text that can hold something shaped like a declaration without declaring anything.
+BLOCK_COMMENT = re.compile(r'/\*.*?\*/', re.S)
+TRIPLE_QUOTED = re.compile(r'("""|\'\'\').*?\1', re.S)
 NOTICE_LIMIT = 10
 IDENTIFIER = re.compile(r'[A-Za-z_$][\w$]*')
 NOTICE_NOTE = ('A notice, not blocking: a declaration added since the base resembles the implementation a reuse rule '
@@ -475,20 +479,38 @@ def alike(words, other_words):
     return shared if len(shared) >= 2 and shared - GENERIC_NAME_WORDS else set()
 
 
+def word_pairs(words):
+    """Every pair of a name's words in which at least one word is not generic."""
+    ordered = sorted(words)
+    return [(first, second) for position, first in enumerate(ordered) for second in ordered[position + 1:]
+            if first not in GENERIC_NAME_WORDS or second not in GENERIC_NAME_WORDS]
+
+
 def shared_name_words(new, existing):
     return sorted(alike(name_words(new), name_words(existing)))
 
 
+def source_text(data):
+    """Decode leniently and drop a leading byte order mark, which would hide a declaration on the first line."""
+    return (data or b'').decode('utf-8-sig', errors='replace')
+
+
 def value_declarations(content, python):
-    """(name, line) of exported functions, classes and values, or top-level Python functions and classes."""
+    """(name, line) of exported functions, classes and values, or top-level Python functions and classes.
+
+    Block comments and triple-quoted strings are blanked first, keeping line numbers, so an example written in
+    one is not taken for a declaration.
+    """
     pattern = PY_TOP if python else VALUE_EXPORT
+    content = (TRIPLE_QUOTED if python else BLOCK_COMMENT).sub(lambda found: '\n' * found.group(0).count('\n'), content)
     return [(found.group(1), number) for number, line in enumerate(content.splitlines(), 1)
             for found in [pattern.match(line)] if found and not found.group(1).startswith('_')]
 
 
 class TreeReader:
-    """Read files of one tree. A directory is resolved once and must stay inside the root; a file that is a
-    symbolic link is not read. Resolving every file separately made the scan slow on large trees."""
+    """Read files of one tree. A directory is resolved once and must stay inside the root. Only a regular
+    file is read: not a symbolic link, and not a pipe or device, which could block the check for ever.
+    Resolving every file separately made the scan slow on large trees."""
 
     def __init__(self, wiki, root):
         self.wiki, self.root, self.folders = wiki, root, {}
@@ -505,7 +527,7 @@ class TreeReader:
             return None
         path = home / posixpath.basename(name)
         try:
-            return None if path.is_symlink() else path.read_bytes()
+            return path.read_bytes() if stat.S_ISREG(path.lstat().st_mode) else None
         except OSError:
             return None
 
@@ -520,13 +542,13 @@ def duplicate_notices(wiki, root, base_root, manifest):
                 original = wiki.source_name(source) if source else ''
                 if original:
                     rules.append((row, rule, source, original, name_words(original)))
-    # Rules are looked up by a specific word of the original's name, so the cost per new declaration does not
-    # grow with the number of rules.
-    by_word, by_name = {}, {}
+    # Rules are looked up by each pair of words in the original's name that could make two names alike, so a
+    # declaration is compared only with rules it shares two words with, however many rules there are.
+    by_pair, by_name = {}, {}
     for index, (_, _, _, original, words) in enumerate(rules):
         by_name.setdefault(original, []).append(index)
-        for word in words - GENERIC_NAME_WORDS:
-            by_word.setdefault(word, []).append(index)
+        for pair in word_pairs(words):
+            by_pair.setdefault(pair, []).append(index)
     candidates = []
     current, base = TreeReader(wiki, root), TreeReader(wiki, base_root)
     for name in project_files(root):
@@ -536,13 +558,13 @@ def duplicate_notices(wiki, root, base_root, manifest):
         if now is None:
             continue
         python = name.endswith('.py')
-        content = now.decode('utf-8', errors='replace')
+        content = source_text(now)
         mentioned, found = None, []
         for symbol, line in value_declarations(content, python):
             words = name_words(symbol)
             indices = set(by_name.get(symbol, []))
-            for word in words - GENERIC_NAME_WORDS:
-                indices.update(by_word.get(word, []))
+            for pair in word_pairs(words):
+                indices.update(by_pair.get(pair, []))
             for index in sorted(indices):
                 row, rule, source, original, original_words = rules[index]
                 same = symbol == original
@@ -562,11 +584,12 @@ def duplicate_notices(wiki, root, base_root, manifest):
         if found:
             # Only now is the base file opened: most files declare nothing that resembles a rule.
             before = base.read(name)
-            known = {symbol for symbol, _ in value_declarations((before or b'').decode('utf-8', errors='replace'), python)}
+            known = {symbol for symbol, _ in value_declarations(source_text(before), python)}
             candidates.extend(item for item in found if item['symbol'] not in known)
     if candidates:
         # A declaration that only moved is not new: for each base file that stopped declaring the name, one
-        # file that now declares it is taken as the move.
+        # file that now declares it is taken as the move, a file with the very same content first. This pass
+        # reads every source file of the base tree, and only runs when there is something to report.
         wanted = {item['symbol'] for item in candidates}
         vanished = {}
         for name in project_files(base_root):
@@ -576,16 +599,20 @@ def duplicate_notices(wiki, root, base_root, manifest):
             if before is None:
                 continue
             python = name.endswith('.py')
-            declared = {symbol for symbol, _ in value_declarations(before.decode('utf-8', errors='replace'), python)} & wanted
+            declared = {symbol for symbol, _ in value_declarations(source_text(before), python)} & wanted
             if declared:
-                now = current.read(name)
-                still = {symbol for symbol, _ in value_declarations((now or b'').decode('utf-8', errors='replace'), python)}
+                still = {symbol for symbol, _ in value_declarations(source_text(current.read(name)), python)}
                 for symbol in declared - still:
-                    vanished[symbol] = vanished.get(symbol, 0) + 1
+                    vanished.setdefault(symbol, []).append(before)
         homes = {}
         for item in candidates:
             homes.setdefault(item['symbol'], set()).add(item['path'])
-        moved = {symbol: set(sorted(paths)[:vanished.get(symbol, 0)]) for symbol, paths in homes.items()}
+        moved = {}
+        for symbol, paths in homes.items():
+            gone = vanished.get(symbol, [])
+            unchanged = [path for path in sorted(paths) if gone and current.read(path) in gone]
+            others = [path for path in sorted(paths) if path not in unchanged]
+            moved[symbol] = set((unchanged + others)[:len(gone)])
         candidates = [item for item in candidates if item['path'] not in moved[item['symbol']]]
     candidates.sort(key=lambda item: (item['path'], item['line'], item['resembles']['route_id']))
     return {'status': 'compared', 'total': len(candidates), 'notices': candidates[:NOTICE_LIMIT], 'note': NOTICE_NOTE}

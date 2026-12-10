@@ -3,6 +3,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import shutil
 import tempfile
@@ -152,10 +153,18 @@ class Notices(NoticeCase):
         notice = self.notices()['notices'][0]
         self.assertEqual((notice['path'], notice['symbol'], notice['shared']), ('src/other/cn.ts', 'cn', ['cn']))
 
-    def test_a_move_plus_a_further_copy_reports_the_copy(self):
+    def test_a_move_plus_a_further_copy_gives_one_notice(self):
         self.put('src/old/InvoiceSummaryCard.tsx', 'export function InvoiceSummaryCard() {}\n', self.base)
         self.put('src/a/InvoiceSummaryCard.tsx', 'export function InvoiceSummaryCard() {\n  return 1;\n}\n')
-        self.put('src/b/InvoiceSummaryCard.tsx', 'export function InvoiceSummaryCard() {}\n')
+        self.put('src/b/InvoiceSummaryCard.tsx', 'export function InvoiceSummaryCard() {\n  return 2;\n}\n')
+        report = self.notices()
+        self.assertEqual([n['path'] for n in report['notices']], ['src/b/InvoiceSummaryCard.tsx'])
+
+    def test_when_a_file_moved_unchanged_the_copy_is_the_one_reported(self):
+        same = 'export function InvoiceSummaryCard() {}\n'
+        self.put('src/old/InvoiceSummaryCard.tsx', same, self.base)
+        self.put('src/z/InvoiceSummaryCard.tsx', same)
+        self.put('src/b/InvoiceSummaryCard.tsx', 'export function InvoiceSummaryCard() {\n  return 1;\n}\n')
         report = self.notices()
         self.assertEqual([n['path'] for n in report['notices']], ['src/b/InvoiceSummaryCard.tsx'])
 
@@ -163,9 +172,40 @@ class Notices(NoticeCase):
         (self.base / 'src/orders/OrderSummaryCard.tsx').unlink()
         self.assertEqual(self.notices()['total'], 0)
 
-    def test_a_file_that_cannot_be_read_as_text_or_resolved_is_skipped(self):
+    def test_a_declaration_inside_a_block_comment_or_a_docstring_is_not_one(self):
+        self.put('src/invoices/notes.ts', '/*\nexport function InvoiceSummaryCard() {}\n*/\nexport const unrelated = 1;\n')
+        self.put('tools/notes.py', '"""Example:\n\ndef build_summary_grid(rows):\n    return rows\n"""\n\n\ndef unrelated():\n    return 1\n')
+        self.assertEqual(self.notices()['total'], 0)
+
+    def test_a_declaration_after_a_comment_keeps_its_line_number(self):
+        self.put('src/invoices/card.ts', '/* one\n   two */\nexport function InvoiceSummaryCard() {}\n')
+        notice = self.notices()['notices'][0]
+        self.assertEqual((notice['path'], notice['line']), ('src/invoices/card.ts', 3))
+
+    def test_an_indented_export_and_a_file_that_starts_with_a_byte_order_mark_are_seen(self):
+        (self.root / 'src/invoices').mkdir(parents=True)
+        (self.root / 'src/invoices/bom.ts').write_bytes(b'\xef\xbb\xbfexport function InvoiceSummaryCard() {}\n')
+        self.put('src/invoices/ns.ts', 'declare namespace Billing {\n  export function AdminSummaryCard(): void;\n}\n')
+        self.assertEqual([(n['path'], n['symbol']) for n in self.notices()['notices']],
+                         [('src/invoices/bom.ts', 'InvoiceSummaryCard'), ('src/invoices/ns.ts', 'AdminSummaryCard')])
+
+    @unittest.skipUnless(hasattr(os, 'mkfifo'), 'named pipes are not available here')
+    def test_a_named_pipe_with_a_source_suffix_does_not_hang_the_check(self):
+        (self.root / 'src/invoices').mkdir(parents=True)
+        os.mkfifo(self.root / 'src/invoices/pipe.ts')
+        self.put('src/invoices/InvoiceSummaryCard.tsx', 'export function InvoiceSummaryCard() {}\n')
+        self.assertEqual(self.notices()['total'], 1)
+
+    def test_only_regular_files_are_read(self):
+        adoption = wiki.runpy.run_path(str(ROOT / 'project-wiki/scripts/adoption.py'))
+        reader = adoption['TreeReader'](wiki, self.root)
+        self.assertIsNotNone(reader.read('src/orders/OrderSummaryCard.tsx'))
+        with patch.object(adoption['stat'], 'S_ISREG', return_value=False):
+            self.assertIsNone(reader.read('src/orders/OrderSummaryCard.tsx'))
+
+    def test_invalid_bytes_are_read_leniently_and_a_folder_that_cannot_be_resolved_is_skipped(self):
         (self.root / 'src/bin').mkdir(parents=True)
-        (self.root / 'src/bin/blob.ts').write_bytes(b'\xff\xfe export function InvoiceSummaryCard() {}\n\x00')
+        (self.root / 'src/bin/blob.ts').write_bytes(b'\xff\xfe\x00\nexport function InvoiceSummaryCard() {}\n')
         self.put('src/invoices/InvoiceSummaryCard.tsx', 'export function InvoiceSummaryCard() {}\n')
         real = wiki.local
 
@@ -177,36 +217,45 @@ class Notices(NoticeCase):
         with patch.object(wiki, 'local', side_effect=local):
             code, report = self.check()
         self.assertEqual(code, 0)
-        self.assertEqual([n['path'] for n in report['reuse_notices']['notices']], ['src/invoices/InvoiceSummaryCard.tsx'])
+        self.assertEqual([n['path'] for n in report['reuse_notices']['notices']],
+                         ['src/bin/blob.ts', 'src/invoices/InvoiceSummaryCard.tsx'])
 
     def test_a_thousand_rules_do_not_make_the_scan_slow(self):
         data = manifest()
+
+        def word(number):  # a different word for every rule, as real names have
+            return 'Q' + ''.join(chr(97 + (number // 26 ** place) % 26) for place in range(3))
         for number in range(1000):
-            name = f'src/gen/Thing{number}Widget.ts'
+            symbol = f'{word(number)}Widget'
+            name = f'src/gen/{symbol}.ts'
             for root in (self.base, self.root):
-                self.put(name, f'export function Thing{number}Widget() {{}}\n', root)
+                self.put(name, f'export function {symbol}() {{}}\n', root)
             data['routes'].append({
                 'id': f'gen-{number}', 'title': f'thing {number}', 'aliases': [], 'kind': 'behavior', 'boundary': 'test',
                 'evidence': {'implementation': 'implemented'},
                 'sources': [{'id': 'impl', 'role': 'implementation', 'reason': 'x', 'path': name,
-                             'needle': f'export function Thing{number}Widget('}],
+                             'needle': f'export function {symbol}('}],
                 'rules': [{'id': 'one', 'statement': 'One implementation.', 'source_ids': ['impl'], 'reuse': True}]})
         for root in (self.base, self.root):
             self.put('docs/wiki/routes.json', json.dumps(data), root)
         for number in range(40):
             self.put(f'src/new/New{number}.ts', ''.join(f'export function Fresh{number}Maker{i}() {{}}\n' for i in range(40)))
+        self.put('src/new/QhaaWidgetFrame.ts',
+                 'import { QhaaWidget } from "../gen/QhaaWidget";\nexport function QhaaWidgetFrame() {}\n')
         adoption = wiki.runpy.run_path(str(ROOT / 'project-wiki/scripts/adoption.py'))
-        searched = []
-        real_search = adoption['re'].search
+        compared = []
+        real_alike = adoption['alike']
 
-        def counting(pattern, *rest, **more):
-            searched.append(pattern)
-            return real_search(pattern, *rest, **more)
+        def counting(words, other):
+            compared.append(1)
+            return real_alike(words, other)
+        adoption['duplicate_notices'].__globals__['alike'] = counting
         helper = wiki.SimpleNamespace(**vars(wiki))
-        with patch.object(adoption['re'], 'search', side_effect=counting):
-            report = adoption['duplicate_notices'](helper, self.root, self.base, wiki.load(self.root))
+        report = adoption['duplicate_notices'](helper, self.root, self.base, wiki.load(self.root))
         self.assertEqual(report['total'], 0)
-        self.assertLess(len(searched), 2000)
+        # 1,601 new names against 1,000 rules would be 1.6 million comparisons if every pair were tried, and a
+        # million if rules were looked up by one shared word, since every rule name here ends in Widget.
+        self.assertEqual(len(compared), 1)
 
 
 class WhenItDoesNotRun(NoticeCase):

@@ -2740,7 +2740,7 @@
         },
         {
           "id": "duplicate-notice-never-blocks",
-          "statement": "check --base-root reports as reuse_notices, without changing its result, a declaration added since the base whose name shares two words, one of them not generic, with the implementation a reuse rule names and whose file does not use that implementation; it scans nothing when no reuse rule exists.",
+          "statement": "check --base-root reports as reuse_notices, without changing its result, a declaration added since the base whose name shares two words, one of them not generic, with the implementation a reuse rule names and whose file does not mention that implementation. It reads only regular files, ignores what is written inside block comments and triple-quoted strings, and scans nothing when no reuse rule exists.",
           "source_ids": [
             "notices",
             "name-words"

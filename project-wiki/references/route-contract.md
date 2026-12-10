@@ -457,7 +457,9 @@ or the exit code. Without a reuse rule nothing is scanned.
   and top-level functions and classes in Python that do not start with an underscore;
   test files are left out. A name the same file already declared in the base is not new.
   Functions that are not exported, `export { x }` lists and Python assignments are not
-  looked at.
+  looked at. An export may be indented, as inside a namespace. Block comments and
+  triple-quoted strings are blanked before looking, so an example written in one is not
+  a declaration; a string that merely contains `/*` can therefore hide what follows it.
 - Two names resemble each other when they share at least two words of three or more
   letters and one of those is not a generic word such as panel, list, view or get.
   Words come from camel case, snake case and acronyms. A second declaration with the
@@ -465,10 +467,13 @@ or the exit code. Without a reuse rule nothing is scanned.
 - A file that mentions the original's name anywhere, even in a comment, is taken to
   use it and gets no notice.
 - A declaration that only moved is left out: for each base file that stopped declaring
-  the name, one file that now declares it is taken as the move.
-- Every source file of the current tree that is not a test is read once, and a base
-  file only when the current one declares something alike. A file that is a symbolic
-  link is not read.
+  the name, one file that now declares it is taken as the move, a file whose content is
+  unchanged first. When the moved file was also edited and a copy was added in the same
+  change, the notice can name either of the two.
+- Every source file of the current tree that is not a test is read once, and its base
+  file only when it declares something alike. When there is something to report, every
+  source file of the base tree is read once more to tell a move from an addition. Only
+  regular files are read: not symbolic links, pipes or devices.
 
 Measured on the history of one project: of seven commits that really wrote a second
 implementation, the notice names the duplicate in two, the two in which the new
