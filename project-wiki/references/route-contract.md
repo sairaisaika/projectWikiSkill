@@ -457,23 +457,30 @@ or the exit code. Without a reuse rule nothing is scanned.
   and top-level functions and classes in Python that do not start with an underscore;
   test files are left out. A name the same file already declared in the base is not new.
   Functions that are not exported, `export { x }` lists and Python assignments are not
-  looked at. An export may be indented, as inside a namespace. Block comments and
-  triple-quoted strings are blanked before looking, so an example written in one is not
-  a declaration; a string that merely contains `/*` can therefore hide what follows it.
+  looked at. An export may be indented, as inside a namespace.
+- A line that only looks like a declaration is not one. A Python file with a candidate
+  is parsed, so text in a string or a docstring does not count; a Python file that does
+  not parse gives no notice. In a JavaScript or TypeScript file with a candidate,
+  comments, strings and template text are blanked first, and code inside `${ }` of a
+  template is kept. Regular expression literals are not recognised: one that contains a
+  quote or `//` hides the rest of its line, and one that contains a backtick or `/*`
+  makes what follows it be read wrongly until the next backtick or `*/`, which can hide
+  a declaration or report one written in a template.
 - Two names resemble each other when they share at least two words of three or more
   letters and one of those is not a generic word such as panel, list, view or get.
   Words come from camel case, snake case and acronyms. A second declaration with the
   same name in another file always counts, however short the name.
 - A file that mentions the original's name anywhere, even in a comment, is taken to
   use it and gets no notice.
-- A declaration that only moved is left out: for each base file that stopped declaring
-  the name, one file that now declares it is taken as the move, a file whose content is
-  unchanged first. When the moved file was also edited and a copy was added in the same
-  change, the notice can name either of the two.
-- Every source file of the current tree that is not a test is read once, and its base
-  file only when it declares something alike. When there is something to report, every
-  source file of the base tree is read once more to tell a move from an addition. Only
-  regular files are read: not symbolic links, pipes or devices.
+- A declaration that only moved is left out. Each base file that stopped declaring the
+  name accounts for one file that now declares it: a file with that very content first,
+  otherwise the first by path. When the moved file was also edited and a copy was added
+  in the same change, the notice can name either of the two.
+- Every source file of the current tree that is not a test is read, and its base file
+  only when it holds a candidate. When something is left to report, every source file
+  of the base tree is read as well, to tell a move from an addition, and the current
+  file of each base file that declared the name is read again. Only regular files are
+  read: not symbolic links, pipes or devices.
 
 Measured on the history of one project: of seven commits that really wrote a second
 implementation, the notice names the duplicate in two, the two in which the new

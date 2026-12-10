@@ -1,4 +1,5 @@
 """check --base-root says, without blocking, when a change adds something that resembles a registered single implementation."""
+import ast
 import contextlib
 import importlib.util
 import io
@@ -9,6 +10,7 @@ import shutil
 import tempfile
 import unittest
 from unittest.mock import patch
+import warnings
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('notice_wiki', ROOT / 'project-wiki/scripts/wiki.py')
@@ -130,6 +132,10 @@ class Notices(NoticeCase):
         notice = self.notices()['notices'][0]
         self.assertEqual(notice['path'], 'src/copy/OrderSummaryCard.tsx')
 
+    def test_an_export_that_starts_with_an_underscore_is_left_out(self):
+        self.put('src/invoices/internal.ts', 'export function _InvoiceSummaryCard() {}' + chr(10))
+        self.assertEqual(self.notices()['total'], 0)
+
     def test_python_functions_are_compared_too(self):
         self.put('tools/other.py', 'def build_summary_grid(rows):\n    return rows\n\n\ndef _private_summary_table():\n    return 1\n'
                                    '\n\ndef build_data_table(rows):\n    return rows\n')
@@ -167,6 +173,70 @@ class Notices(NoticeCase):
         self.put('src/b/InvoiceSummaryCard.tsx', 'export function InvoiceSummaryCard() {\n  return 1;\n}\n')
         report = self.notices()
         self.assertEqual([n['path'] for n in report['notices']], ['src/b/InvoiceSummaryCard.tsx'])
+
+    def test_each_vanished_file_accounts_for_one_move_only(self):
+        first = 'export function InvoiceSummaryCard() {}\n'
+        second = 'export function InvoiceSummaryCard() {\n  return 2;\n}\n'
+        self.put('src/old1/InvoiceSummaryCard.tsx', first, self.base)
+        self.put('src/old2/InvoiceSummaryCard.tsx', second, self.base)
+        self.put('src/a/InvoiceSummaryCard.tsx', first)
+        self.put('src/b/InvoiceSummaryCard.tsx', first)
+        self.put('src/z/InvoiceSummaryCard.tsx', second)
+        report = self.notices()
+        self.assertEqual([n['path'] for n in report['notices']], ['src/b/InvoiceSummaryCard.tsx'])
+
+    def test_python_declarations_are_confirmed_by_parsing(self):
+        self.put('tools/tricky.py',
+                 'MARK = \'"""\'\n\n\ndef build_summary_grid(rows):\n    return rows\n\n\ndef later():\n    """A docstring."""\n')
+        self.put('tools/escaped.py',
+                 'def other():\n    """Example with an escaped \\""" quote:\n\ndef build_summary_sheet(rows):\n    pass\n    """\n    return 1\n')
+        self.assertEqual([(n['path'], n['symbol']) for n in self.notices()['notices']],
+                         [('tools/tricky.py', 'build_summary_grid')])
+
+    def test_a_python_file_that_does_not_parse_gives_no_notice_and_no_error(self):
+        self.put('tools/broken.py', 'def build_summary_grid(rows):\n    return (\n')
+        code, report = self.check()
+        self.assertEqual((code, report['reuse_notices']['total']), (0, 0))
+
+    def test_parsing_a_python_file_prints_no_warning(self):
+        self.put('tools/escape.py', "PATTERN = '" + chr(92) + "d'" + chr(10) * 3 + 'def build_summary_grid(rows):' + chr(10) + '    return rows' + chr(10))
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            report = self.notices()
+        self.assertEqual(([n['symbol'] for n in report['notices']], [str(item.message) for item in caught]),
+                         (['build_summary_grid'], []))
+
+    def test_a_python_file_too_deep_for_the_parser_declares_nothing(self):
+        adoption = wiki.runpy.run_path(str(ROOT / 'project-wiki/scripts/adoption.py'))
+        with patch.object(ast, 'parse', side_effect=RecursionError('too deep')):
+            found = adoption['exact_declarations']('def build_summary_grid(rows):' + chr(10) + '    return rows' + chr(10), True)
+        self.assertEqual(found, [])
+
+    def test_text_inside_a_template_literal_or_a_string_is_not_a_declaration(self):
+        self.put('src/invoices/template.ts',
+                 'const help = `\n  export function InvoiceSummaryCard() {}\n  ${[1].map(x => `\n  export function AdminSummaryCard() {}\n`)}\n`;\n'
+                 "const text = 'export function OtherSummaryCard() {}';\n// export function LineSummaryCard() {}\n")
+        self.put('src/invoices/nested.ts',
+                 'const t = `${ { a: 1 }.a + `\nexport function InvoiceSummaryCard() {}\n` }`;\n')
+        self.assertEqual(self.notices()['total'], 0)
+
+    def test_a_form_feed_or_a_line_separator_does_not_drop_or_shift_a_declaration(self):
+        self.put('tools/feed.py', 'import os\n\x0c\ndef build_summary_grid(rows):\n    return rows\n')
+        self.put('src/invoices/sep.ts', "const s = 'a\u2028b';\r\nexport function InvoiceSummaryCard() {}\r\n")
+        self.assertEqual([(n['path'], n['line']) for n in self.notices()['notices']],
+                         [('src/invoices/sep.ts', 2), ('tools/feed.py', 3)])
+
+    def test_a_backtick_in_a_line_comment_does_not_hide_what_follows(self):
+        self.put('src/invoices/commented.ts',
+                 '// the `old card is gone' + chr(10) + 'export function InvoiceSummaryCard() {}' + chr(10))
+        notice = self.notices()['notices'][0]
+        self.assertEqual((notice['symbol'], notice['line']), ('InvoiceSummaryCard', 2))
+
+    def test_a_real_export_after_strings_that_look_like_comments_is_still_seen(self):
+        self.put('src/invoices/real.ts',
+                 "const open = '/*';\nconst tpl = `a ${ { b: `c` }.b } d`;\nexport function InvoiceSummaryCard() {}\nconst close = '*/';\n")
+        notice = self.notices()['notices'][0]
+        self.assertEqual((notice['symbol'], notice['line']), ('InvoiceSummaryCard', 3))
 
     def test_a_rule_added_together_with_its_implementation_does_not_report_itself(self):
         (self.base / 'src/orders/OrderSummaryCard.tsx').unlink()

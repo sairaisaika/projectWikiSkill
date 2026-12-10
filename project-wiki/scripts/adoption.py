@@ -16,6 +16,7 @@ import os
 import posixpath
 import re
 import stat
+import warnings
 
 MANIFEST = 'docs/wiki/routes.json'
 GENERATED_PAGES = {'docs/wiki/route-index.md'}
@@ -77,9 +78,8 @@ GENERIC_NAME_WORDS = frozenset("""
     tabs field input label text title icon image link menu nav bar box group wrap inner outer client server api route
     """.split())
 VALUE_EXPORT = re.compile(r'^\s*export\s+(?:default\s+)?(?:async\s+)?(?:function\*?|class|const|let|var)\s+([A-Za-z_$][\w$]*)')
-# Text that can hold something shaped like a declaration without declaring anything.
-BLOCK_COMMENT = re.compile(r'/\*.*?\*/', re.S)
-TRIPLE_QUOTED = re.compile(r'("""|\'\'\').*?\1', re.S)
+# Line ends as editors and the Python parser count them; str.splitlines also splits at form feeds and others.
+LINE_END = re.compile(r'\r\n|\r|\n')
 NOTICE_LIMIT = 10
 IDENTIFIER = re.compile(r'[A-Za-z_$][\w$]*')
 NOTICE_NOTE = ('A notice, not blocking: a declaration added since the base resembles the implementation a reuse rule '
@@ -496,15 +496,98 @@ def source_text(data):
 
 
 def value_declarations(content, python):
-    """(name, line) of exported functions, classes and values, or top-level Python functions and classes.
+    """Lines that look like an exported function, class or value, or a top-level Python function or class.
 
-    Block comments and triple-quoted strings are blanked first, keeping line numbers, so an example written in
-    one is not taken for a declaration.
+    This is the quick look taken at every file. It also matches such a line inside a comment or a string, so a
+    file with a candidate is looked at again with `exact_declarations`.
     """
     pattern = PY_TOP if python else VALUE_EXPORT
-    content = (TRIPLE_QUOTED if python else BLOCK_COMMENT).sub(lambda found: '\n' * found.group(0).count('\n'), content)
-    return [(found.group(1), number) for number, line in enumerate(content.splitlines(), 1)
+    return [(found.group(1), number) for number, line in enumerate(LINE_END.split(content), 1)
             for found in [pattern.match(line)] if found and not found.group(1).startswith('_')]
+
+
+def blanked(text_):
+    return ''.join(char if char in '\r\n' else ' ' for char in text_)
+
+
+def script_code(content):
+    """JavaScript or TypeScript with comments, strings and template text blanked, newlines kept.
+
+    Code inside `${ }` of a template stays. Regular expression literals are not recognised: one that contains
+    a quote or `//` blanks the rest of its line, and one that contains a backtick or `/*` makes what follows
+    it be read wrongly until the next backtick or `*/`.
+    """
+    out, position, size = [], 0, len(content)
+    template, depths = False, []  # depths: open braces inside each enclosing ${ }
+    while position < size:
+        char = content[position]
+        following = content[position + 1] if position + 1 < size else ''
+        if template:
+            if char == '\\':
+                out.append(blanked(content[position:position + 2]))
+                position += 2
+            elif char == '`':
+                template = False
+                out.append(' ')
+                position += 1
+            elif char == '$' and following == '{':
+                template = False
+                depths.append(0)
+                out.append('  ')
+                position += 2
+            else:
+                out.append(char if char in '\r\n' else ' ')
+                position += 1
+            continue
+        if char == '/' and following in '/*' and following:
+            if following == '/':
+                ending = LINE_END.search(content, position)
+                end = ending.start() if ending else size
+            else:
+                end = content.find('*/', position + 2)
+                end = size if end < 0 else end + 2
+            out.append(blanked(content[position:end]))
+            position = end
+        elif char in '\'"':
+            end = position + 1
+            while end < size and content[end] not in (char, '\n', '\r'):
+                end += 2 if content[end] == '\\' else 1
+            end = min(end + 1, size)
+            out.append(blanked(content[position:end]))
+            position = end
+        elif char == '`':
+            template = True
+            out.append(' ')
+            position += 1
+        elif char == '}' and depths and depths[-1] == 0:
+            depths.pop()
+            template = True
+            out.append(' ')
+            position += 1
+        else:
+            if depths and char in '{}':
+                depths[-1] += 1 if char == '{' else -1
+            out.append(char)
+            position += 1
+    return ''.join(out)
+
+
+def exact_declarations(content, python):
+    """Declarations that are really there: Python by parsing, scripts after blanking what is not code. It
+    confirms what `value_declarations` found, which has already left out names that start with an underscore.
+
+    A Python file that does not parse, or is nested too deeply to parse, declares nothing here, so it gives no notice.
+    """
+    if python:
+        try:
+            with warnings.catch_warnings():  # a warning about the project's code is not this command's to print
+                warnings.simplefilter('ignore')
+                body = ast.parse(content).body
+        except (SyntaxError, ValueError, RecursionError, MemoryError):
+            return []
+        return [(node.name, node.lineno) for node in body
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))]
+    return value_declarations(script_code(content), False)
 
 
 class TreeReader:
@@ -551,6 +634,7 @@ def duplicate_notices(wiki, root, base_root, manifest):
             by_pair.setdefault(pair, []).append(index)
     candidates = []
     current, base = TreeReader(wiki, root), TreeReader(wiki, base_root)
+    contents = {}  # bytes of the files that hold a candidate, kept for the move check
     for name in project_files(root):
         if posixpath.splitext(name)[1] not in DECLARING_SUFFIXES or is_test(name):
             continue
@@ -582,14 +666,20 @@ def duplicate_notices(wiki, root, base_root, manifest):
                                             'path': source['path'], 'symbol': original},
                               'shared': sorted(shared or words) or [symbol.lower()], 'statement': rule['statement']})
         if found:
-            # Only now is the base file opened: most files declare nothing that resembles a rule.
-            before = base.read(name)
-            known = {symbol for symbol, _ in value_declarations(source_text(before), python)}
-            candidates.extend(item for item in found if item['symbol'] not in known)
+            # Only a file with a candidate is looked at exactly, and only then is its base file opened: most
+            # files declare nothing that resembles a rule.
+            real = set(exact_declarations(content, python))
+            found = [item for item in found if (item['symbol'], item['line']) in real]
+        if found:
+            known = {symbol for symbol, _ in exact_declarations(source_text(base.read(name)), python)}
+            fresh = [item for item in found if item['symbol'] not in known]
+            if fresh:
+                contents[name] = now
+                candidates.extend(fresh)
     if candidates:
-        # A declaration that only moved is not new: for each base file that stopped declaring the name, one
-        # file that now declares it is taken as the move, a file with the very same content first. This pass
-        # reads every source file of the base tree, and only runs when there is something to report.
+        # A declaration that only moved is not new. Each base file that stopped declaring the name accounts for
+        # one file that now declares it: a file with that very content first, otherwise the first by path.
+        # This pass reads every source file of the base tree, and only runs when there is something to report.
         wanted = {item['symbol'] for item in candidates}
         vanished = {}
         for name in project_files(base_root):
@@ -599,9 +689,13 @@ def duplicate_notices(wiki, root, base_root, manifest):
             if before is None:
                 continue
             python = name.endswith('.py')
-            declared = {symbol for symbol, _ in value_declarations(source_text(before), python)} & wanted
+            before_text = source_text(before)
+            if not {symbol for symbol, _ in value_declarations(before_text, python)} & wanted:
+                continue
+            declared = {symbol for symbol, _ in exact_declarations(before_text, python)} & wanted
             if declared:
-                still = {symbol for symbol, _ in value_declarations(source_text(current.read(name)), python)}
+                now = contents[name] if name in contents else current.read(name)
+                still = {symbol for symbol, _ in exact_declarations(source_text(now), python)}
                 for symbol in declared - still:
                     vanished.setdefault(symbol, []).append(before)
         homes = {}
@@ -609,10 +703,14 @@ def duplicate_notices(wiki, root, base_root, manifest):
             homes.setdefault(item['symbol'], set()).add(item['path'])
         moved = {}
         for symbol, paths in homes.items():
-            gone = vanished.get(symbol, [])
-            unchanged = [path for path in sorted(paths) if gone and current.read(path) in gone]
-            others = [path for path in sorted(paths) if path not in unchanged]
-            moved[symbol] = set((unchanged + others)[:len(gone)])
+            unmatched, others, taken = list(vanished.get(symbol, [])), [], set()
+            for path in sorted(paths):
+                if contents[path] in unmatched:
+                    unmatched.remove(contents[path])
+                    taken.add(path)
+                else:
+                    others.append(path)
+            moved[symbol] = taken | set(others[:len(unmatched)])
         candidates = [item for item in candidates if item['path'] not in moved[item['symbol']]]
     candidates.sort(key=lambda item: (item['path'], item['line'], item['resembles']['route_id']))
     return {'status': 'compared', 'total': len(candidates), 'notices': candidates[:NOTICE_LIMIT], 'note': NOTICE_NOTE}
