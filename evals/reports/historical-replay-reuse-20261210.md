@@ -91,6 +91,24 @@ Finally the clearest case was run twice with its hand-written rule marked `"reus
 it as the first line, `REUSE ...`. Both sessions reused the existing panel and its inner component, at a mean cost
 of $0.58 and 155 seconds, against $0.80 and 308 seconds for the four sessions on that case without a rule.
 
+## 5. A notice when a change adds a copy anyway
+
+`check --base-root` was given one reuse rule per case for the original and run on each case's commit against its
+parent. It reports a declaration added by the change whose name shares two words, one of them not generic, with the
+original's name, when the file does not use the original.
+
+| | Result |
+|---|---|
+| The seven commits that wrote a duplicate | A notice in 2, both naming the file that was the duplicate; none in the other 5, whose new names share nothing with the original |
+| 200 other commits (331 new exported names), one rule per case | 0 notices |
+| 200 later commits (295 new exported names), about 1,080 hypothetical rules | 71 notices on 12 commits, from 45 rules; not checked one by one |
+| Time for the check on those trees | 0.2 to 0.5 seconds |
+| Synthetic tree of 5,000 source files, 1,000 rules, 2,000 new names, on a Windows laptop | 7 to 9 seconds, almost all of it opening files; an earlier version that tested every rule against every new name took 186 seconds in an independent reviewer's run |
+
+The two cases it catches are the two from before the wiki existed, which no candidate signal in section 4 covered:
+there the copy was named after the original. The rule for the two thresholds was chosen before the sample of other
+commits was drawn, and the same seven cases were used to choose it, so the recall figure is not independent.
+
 ## What this shows and what it does not
 
 - Agents do re-implement existing pieces on this project when the code and documentation of the time do not mark

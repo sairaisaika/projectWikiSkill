@@ -66,6 +66,21 @@ JS_IMPORT = re.compile(r'^[ \t]*import\s+(?:type\s+)?(?:([A-Za-z_$][\w$]*)\s*,?\
 PY_IMPORT = re.compile(r'^[ \t]*from\s+[\w.]+\s+import\s+(?:\(([^()]*)\)|([^\n(]+))', re.M)
 ALIAS = re.compile(r'\s+as\s+.*$', re.S)
 NAME_MIN = 6
+# Words of an identifier: camel case, snake case, acronyms and digit runs.
+NAME_WORD = re.compile(r'[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+')
+# Words that say what kind of thing a name is, not which one; two names sharing only these are not alike.
+GENERIC_NAME_WORDS = frozenset("""
+    panel view page component button list item card modal dialog form table hook use get set handle data props type
+    state index main helper util utils service manager controller provider context wrapper container base common
+    default new create update delete fetch load build make row cell header footer section content layout screen tab
+    tabs field input label text title icon image link menu nav bar box group wrap inner outer client server api route
+    """.split())
+VALUE_EXPORT = re.compile(r'^export\s+(?:default\s+)?(?:async\s+)?(?:function\*?|class|const|let|var)\s+([A-Za-z_$][\w$]*)')
+NOTICE_LIMIT = 10
+IDENTIFIER = re.compile(r'[A-Za-z_$][\w$]*')
+NOTICE_NOTE = ('A notice, not blocking: a declaration added since the base resembles the implementation a reuse rule '
+               'names, and its file does not use that implementation. Reuse or extend the original, or keep the new '
+               'one if it does something different. Matched by shared words in the two names.')
 SHARED_MIN = 3
 UNBOUND_ORDER = ('path_not_unique', 'name_not_unique', 'name_not_found', 'unreadable')
 
@@ -432,12 +447,12 @@ def shared_exports(resolver, tree, index, covered):
         imported = set()
         content = '\n'.join(resolver.file_lines(name) or [])
         if name.endswith('.py'):
-            groups = [found.group(1) or found.group(2) for found in PY_IMPORT.finditer(content)]
+            groups = [re.sub(r'#[^\n]*', '', found.group(1) or found.group(2)) for found in PY_IMPORT.finditer(content)]
         else:
             groups = [','.join([found.group(1) or '', found.group(2) or '']) for found in JS_IMPORT.finditer(content)]
         for group in groups:
             for part in group.split(','):
-                part = ALIAS.sub('', re.sub(r'^\s*type\s+', '', re.sub(r'#.*', '', part))).strip()
+                part = ALIAS.sub('', re.sub(r'^\s*type\s+', '', part)).strip()
                 if part:
                     imported.add(part)
         for symbol in imported:
@@ -448,6 +463,132 @@ def shared_exports(resolver, tree, index, covered):
             for symbol, count in counts.items() if count >= SHARED_MIN]
     rows = [row for row in rows if (row['path'], row['symbol']) not in covered]
     return sorted(rows, key=lambda row: (-row['importers'], row['path'], row['symbol']))
+
+
+def name_words(name):
+    return {word.lower() for word in NAME_WORD.findall(name) if len(word) >= 3}
+
+
+def alike(words, other_words):
+    """The words two names share, when there are at least two and one of them is not generic; otherwise nothing."""
+    shared = words & other_words
+    return shared if len(shared) >= 2 and shared - GENERIC_NAME_WORDS else set()
+
+
+def shared_name_words(new, existing):
+    return sorted(alike(name_words(new), name_words(existing)))
+
+
+def value_declarations(content, python):
+    """(name, line) of exported functions, classes and values, or top-level Python functions and classes."""
+    pattern = PY_TOP if python else VALUE_EXPORT
+    return [(found.group(1), number) for number, line in enumerate(content.splitlines(), 1)
+            for found in [pattern.match(line)] if found and not found.group(1).startswith('_')]
+
+
+class TreeReader:
+    """Read files of one tree. A directory is resolved once and must stay inside the root; a file that is a
+    symbolic link is not read. Resolving every file separately made the scan slow on large trees."""
+
+    def __init__(self, wiki, root):
+        self.wiki, self.root, self.folders = wiki, root, {}
+
+    def read(self, name):
+        folder = posixpath.dirname(name)
+        if folder not in self.folders:
+            try:
+                self.folders[folder] = self.wiki.local(self.root, folder) if folder else self.root
+            except (ValueError, OSError, RuntimeError):  # RuntimeError: a symbolic link loop before Python 3.13
+                self.folders[folder] = None
+        home = self.folders[folder]
+        if home is None:
+            return None
+        path = home / posixpath.basename(name)
+        try:
+            return None if path.is_symlink() else path.read_bytes()
+        except OSError:
+            return None
+
+
+def duplicate_notices(wiki, root, base_root, manifest):
+    """Declarations added since the base tree that resemble a reuse rule's implementation without using it."""
+    rules = []
+    for row in manifest['routes']:
+        for rule in row.get('rules') or []:
+            if isinstance(rule, dict) and rule.get('reuse') is True:
+                source = next((item for item in row.get('sources') or [] if item.get('id') == rule['source_ids'][0]), None)
+                original = wiki.source_name(source) if source else ''
+                if original:
+                    rules.append((row, rule, source, original, name_words(original)))
+    # Rules are looked up by a specific word of the original's name, so the cost per new declaration does not
+    # grow with the number of rules.
+    by_word, by_name = {}, {}
+    for index, (_, _, _, original, words) in enumerate(rules):
+        by_name.setdefault(original, []).append(index)
+        for word in words - GENERIC_NAME_WORDS:
+            by_word.setdefault(word, []).append(index)
+    candidates = []
+    current, base = TreeReader(wiki, root), TreeReader(wiki, base_root)
+    for name in project_files(root):
+        if posixpath.splitext(name)[1] not in DECLARING_SUFFIXES or is_test(name):
+            continue
+        now = current.read(name)
+        if now is None:
+            continue
+        python = name.endswith('.py')
+        content = now.decode('utf-8', errors='replace')
+        mentioned, found = None, []
+        for symbol, line in value_declarations(content, python):
+            words = name_words(symbol)
+            indices = set(by_name.get(symbol, []))
+            for word in words - GENERIC_NAME_WORDS:
+                indices.update(by_word.get(word, []))
+            for index in sorted(indices):
+                row, rule, source, original, original_words = rules[index]
+                same = symbol == original
+                if same and name == source['path']:
+                    continue  # the original itself
+                shared = alike(words, original_words)
+                if not same and not shared:
+                    continue
+                if mentioned is None:
+                    mentioned = set(IDENTIFIER.findall(content))
+                if not same and original in mentioned:
+                    continue  # the file uses the original
+                found.append({'path': name, 'symbol': symbol, 'line': line,
+                              'resembles': {'route_id': row['id'], 'rule_id': rule['id'],
+                                            'path': source['path'], 'symbol': original},
+                              'shared': sorted(shared or words) or [symbol.lower()], 'statement': rule['statement']})
+        if found:
+            # Only now is the base file opened: most files declare nothing that resembles a rule.
+            before = base.read(name)
+            known = {symbol for symbol, _ in value_declarations((before or b'').decode('utf-8', errors='replace'), python)}
+            candidates.extend(item for item in found if item['symbol'] not in known)
+    if candidates:
+        # A declaration that only moved is not new: for each base file that stopped declaring the name, one
+        # file that now declares it is taken as the move.
+        wanted = {item['symbol'] for item in candidates}
+        vanished = {}
+        for name in project_files(base_root):
+            if posixpath.splitext(name)[1] not in DECLARING_SUFFIXES or is_test(name):
+                continue
+            before = base.read(name)
+            if before is None:
+                continue
+            python = name.endswith('.py')
+            declared = {symbol for symbol, _ in value_declarations(before.decode('utf-8', errors='replace'), python)} & wanted
+            if declared:
+                now = current.read(name)
+                still = {symbol for symbol, _ in value_declarations((now or b'').decode('utf-8', errors='replace'), python)}
+                for symbol in declared - still:
+                    vanished[symbol] = vanished.get(symbol, 0) + 1
+        homes = {}
+        for item in candidates:
+            homes.setdefault(item['symbol'], set()).add(item['path'])
+        moved = {symbol: set(sorted(paths)[:vanished.get(symbol, 0)]) for symbol, paths in homes.items()}
+        candidates = [item for item in candidates if item['path'] not in moved[item['symbol']]]
+    candidates.sort(key=lambda item: (item['path'], item['line'], item['resembles']['route_id']))
+    return {'status': 'compared', 'total': len(candidates), 'notices': candidates[:NOTICE_LIMIT], 'note': NOTICE_NOTE}
 
 
 def single_source_route(candidate, taken):

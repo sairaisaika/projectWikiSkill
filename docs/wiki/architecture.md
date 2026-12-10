@@ -65,6 +65,9 @@ flowchart LR
   strong single-source wording that name one implementation; `shared_exports` counts,
   for names exported once, how many other non-test files import them. Only candidates
   named with `--accept` are written, as routes with a reuse rule marked `derived_from`.
+- **Duplicate notice.** `duplicate_notices` compares declarations added since a base tree
+  with the implementations reuse rules name, by shared words in the two names, and
+  `check --base-root` reports them as `reuse_notices` without changing its result.
 - **Reuse rules in answers.** `reuse_matches` in `wiki.py` matches the question against
   reuse rules separately from route ranking and `query` prints up to three as `REUSE`
   lines, reviewed first.
