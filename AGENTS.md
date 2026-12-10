@@ -3,6 +3,8 @@
 This repository documents itself with its own skill. Ask the wiki before reading widely.
 
 - To find where something lives: `python project-wiki/scripts/wiki.py find --root . "your question"`.
+- Before adding a piece or a behaviour: `python project-wiki/scripts/wiki.py query --root . "what you are adding"`.
+  A `REUSE` line names the implementation to reuse or extend instead of writing another.
 - Before changing a file you do not know: `python project-wiki/scripts/wiki.py context --root . --file PATH --history`.
   It names the owning route, the wiki sections to read and the rules bound to that file.
 - An answer of `unknown` or `UNREGISTERED` is a gap in the wiki. Run

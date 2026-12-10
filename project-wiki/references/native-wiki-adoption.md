@@ -24,6 +24,13 @@ gives only a path, and it leaves out a page that binds more than 150 declaration
 which is an index of the project and not a topic. It does not run the project's
 own wiki tooling.
 
+When the pages already say which implementation is the one to use ("统一用 X",
+"X is the single source"), the `single-sources` item lists those statements. Accept
+the ones a reader must follow with `--single-sources --accept NAME`, then add the
+words a requester would use as aliases: a requester rarely uses the statement's own
+wording. An implementation used on one page and never written down is found by no
+signal; record it when it is written.
+
 When `context` returns `helper_manifest_missing`, it can list unverified
 `native_doc_candidates` for a common Sphinx layout. It checks for `index.rst`
 and `contents.rst` beside `conf.py` in `doc/`, `docs/`, or one directory below

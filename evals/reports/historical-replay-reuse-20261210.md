@@ -72,6 +72,25 @@ sessions reused the existing panel and its inner component, and all four session
 panel. In the weakest case (a related tool from another domain) the rule worked once in two runs. In the third case
 one rule session timed out, and reuse there is scored from names in added lines, which is ambiguous.
 
+## 4. Can the rules be produced without knowing the answer?
+
+At each parent tree, three signals were measured for whether they would have offered the original implementation:
+names imported by three or more other files (3 of 7 cases, but 50 to 1,291 candidates per tree), a doc comment on
+the declaration (2 of 7), and the project's own Markdown lines with strong single-source wording that name a symbol
+exported once (2 of 7: one of the three re-duplicated cases and one other). Nothing offered the two re-duplicated
+cases from before the wiki existed; there the original was used on one page and no document mentioned it.
+
+`adopt --single-sources` then imported every such statement of the day as a derived reuse rule: 0 to 1,093 rules
+per tree. With the request of the day as the question, the original's rule was not among the first three `REUSE`
+lines in either covered case: it ranked ninth of 128 matching rules in one, and shared no word with the request in
+the other. Long statements matched requests by chance and outranked it; normalising by length made it worse. No
+sessions were run on these trees. The import was therefore changed to require each candidate to be accepted by
+name.
+
+Finally the clearest case was run twice with its hand-written rule marked `"reuse": true`, so that `query` printed
+it as the first line, `REUSE ...`. Both sessions reused the existing panel and its inner component, at a mean cost
+of $0.58 and 155 seconds, against $0.80 and 308 seconds for the four sessions on that case without a rule.
+
 ## What this shows and what it does not
 
 - Agents do re-implement existing pieces on this project when the code and documentation of the time do not mark
@@ -80,7 +99,8 @@ one rule session timed out, and reuse there is scored from names in added lines,
 - One recorded rule that names the single implementation, together with a cue to look before adding, changed the
   outcome in five of six sessions. The rules were written afterwards by someone who knew the answer. That is the mechanism PWS needs to provide, and it is a rule, not a route index.
 - The rules were written knowing the answer. That shows what a rule can do once it exists, not that a wiki would have
-  had it: deciding which capabilities need such a rule, and keeping it true, is the open work.
+  had it. Importing the project's own single-source statements did not replace that: the right rule was buried.
+  The practical source of such rules is the change that writes the piece, or the review that says to reuse it.
 - Seven cases, one or two runs per cell, one model, scoring by names in added lines; several sessions hit the
   40-minute limit, and the seconds reported for those are not reliable. Case quality differs, and the report above
   says which case is weak. Prompts, cases and diffs are private and not kept here.

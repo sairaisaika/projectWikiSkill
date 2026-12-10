@@ -414,6 +414,37 @@ docs/anchors/tests/evidence, stale snapshots or a structural score below the con
 floor. No command is inferred or run to repair a failure. Queries tolerate unrelated
 broken routes and return selected-route warnings plus their remaining doc pointers.
 
+## Reuse rules
+
+A rule may say that its route's capability has one implementation to reuse:
+
+```json
+{"id": "one-composer", "statement": "Every place that lets a user write a post uses PostComposer.",
+ "source_ids": ["composer"], "reuse": true}
+```
+
+`reuse` must be `true` when present, and the rule must name exactly one source: the
+implementation to reuse or extend. `derived_from` (a Markdown path and line,
+`page.md:LINE`; the path is not checked against the tree) marks a rule that `adopt`
+imported from the project's own page and nobody has reviewed.
+
+`query` lists up to three reuse rules before its usual answer, as
+`REUSE path:line Name — statement`, reviewed rules first. They are matched to the
+question separately from route ranking, so they cannot change which route a question
+resolves to: a rule matches when its statement, its route's title or an alias shares
+an ASCII word of three or more letters, or a two-character piece of Han text, with
+the question. Pieces are taken inside one unbroken run of Han characters, so
+punctuation or Latin letters between two characters break the piece. A piece shared by fewer rules counts for more, and a few common
+pieces (统一, 不要, 组件, 页面 and similar) do not count. `context --file` labels the
+owning route's reuse rules `REUSE RULE`. `--json` gives the matches as `reuse`.
+
+What was measured: on seven real cases where an agent once wrote a second
+implementation, one reviewed reuse rule plus an entry line asking to `query` before
+adding turned the re-duplicated cases into reuse in five of six sessions, and in
+both sessions that saw the rule as a `REUSE` line. Matching is by shared words, so a
+request worded far from the rule finds nothing, and with hundreds of imported rules
+the right one was not among the first three; keep reuse rules few and reviewed.
+
 ## Routes derived by adopt
 
 `wiki.py adopt` reads an existing wiki and reports a checklist. Each item has an
@@ -430,6 +461,7 @@ lists all).
 | `citations-bound` | No citation of an existing file is left without a bound declaration |
 | `cited-paths-exist` | No cited path is missing from the working tree |
 | `rules` | Every route states at least one rule |
+| `single-sources` | Every implementation that the project's own pages call the one to use has a reuse rule |
 | `code-covered` | Every code file is named by a page, a route source or a route test |
 | `quality-floor` | `quality.min_structural_score` is at the default of 85 |
 | `index-current` | The generated index matches the manifest and sources |
@@ -472,3 +504,17 @@ by hand. Limits: a binding shows that a named declaration exists once in the cit
 file, not that the text about it is true; a needle is a line, so when the declaring
 line is rewritten the source stops resolving instead of being reported as changed;
 the manifest is not rewritten when a routed page later changes, only reported.
+
+`single-sources` reads every Markdown file outside code fences for lines that say one
+implementation is the one to use (唯一, 统一用, 必须用, 只能用, single source, must use,
+do not duplicate and similar; a plain "reuse" is not enough) and name, in backticks,
+`path » name` or a name exported exactly once in the project. It also lists, without
+drafting anything, names that three or more other non-test files import and that no
+route source covers. Importers are counted from named imports in JavaScript,
+TypeScript and Python (`import { a as b } from`, `from m import a as b`, also across
+several lines); `import module` followed by `module.name`, re-exports, `require` and
+dynamic imports are not counted, so the number is a lower bound. `adopt --write --single-sources --accept NAME` records the named
+candidates as routes with a reuse rule marked `derived_from` its page line; without
+`--accept` nothing is written. On a large project such statements named about a
+thousand implementations; imported together they buried the relevant rule below
+unrelated ones, which is why each one is accepted by name.

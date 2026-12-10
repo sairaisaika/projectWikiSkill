@@ -22,7 +22,11 @@
         "section evidence review",
         "PWS SDD roadmap",
         "PWS 未来方向",
-        "规格驱动开发"
+        "规格驱动开发",
+        "reuse rule",
+        "REUSE",
+        "复用规则",
+        "唯一实现"
       ],
       "sources": [
         {
@@ -136,6 +140,20 @@
           "path": "project-wiki/scripts/context_report.py",
           "symbol": "capture_summary",
           "reason": "Validates the recorded capture freshness, selected revision and complete relative owner scope for detached review"
+        },
+        {
+          "id": "reuse-matches",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "reuse_matches",
+          "reason": "Matches a question to reuse rules apart from route ranking; reviewed first, at most three"
+        },
+        {
+          "id": "reuse-terms",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "reuse_terms",
+          "reason": "The words a reuse rule and a question are compared by"
         }
       ],
       "docs": [
@@ -191,7 +209,53 @@
           "tests": [
             "tests/test_wiki.py",
             "tests/test_commands_are_data.py"
-          ]
+          ],
+          "review": {
+            "section": "docs/wiki/architecture.md#wiki-helper",
+            "baseline": {
+              "revision": "523ec6dcd92b9b2400d35ddd341feccbb546c78b",
+              "statement_sha256": "560a88f4b4345f1f7f815301779c2a45a02d4ec127f3240b0007085d8f69e4dc",
+              "targets": [
+                {
+                  "key": "section",
+                  "kind": "section",
+                  "path": "docs/wiki/architecture.md",
+                  "selector": "wiki-helper",
+                  "sha256": "0714cc308518916f1934110b3e9626abb57b95ec6b67e45cf005f5e81f353e57",
+                  "line": 13,
+                  "git_path": "docs/wiki/architecture.md"
+                },
+                {
+                  "key": "source:route",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/wiki.py",
+                  "selector": "resolve_route",
+                  "sha256": "a1b78dc5d77f7fe22e38ba70694fb1034586fc2efad4b111ca46db3d138f43bb",
+                  "line": 765,
+                  "git_path": "project-wiki/scripts/wiki.py"
+                },
+                {
+                  "key": "test:tests/test_wiki.py",
+                  "kind": "file",
+                  "path": "tests/test_wiki.py",
+                  "selector": "",
+                  "sha256": "682bf33bd99cba7f09045c88adb3bc113b0ee46f42f02140d48ad134bc920b42",
+                  "line": 1,
+                  "git_path": "tests/test_wiki.py"
+                },
+                {
+                  "key": "test:tests/test_commands_are_data.py",
+                  "kind": "file",
+                  "path": "tests/test_commands_are_data.py",
+                  "selector": "",
+                  "sha256": "a8a858aa97eb52b0d3e3867b7ee1c635f80dc0128158a7813825bf24188a1a70",
+                  "line": 1,
+                  "git_path": "tests/test_commands_are_data.py"
+                }
+              ],
+              "repository_url": "https://github.com/sairaisaika/projectWikiSkill"
+            }
+          }
         },
         {
           "id": "one-match",
@@ -322,6 +386,17 @@
           "tests": [
             "tests/test_file_history.py"
           ]
+        },
+        {
+          "id": "reuse-lines-do-not-rank-routes",
+          "statement": "query lists at most three reuse rules, reviewed before derived, matched apart from route ranking, so reuse rules never change which route a question resolves to.",
+          "source_ids": [
+            "reuse-matches",
+            "reuse-terms"
+          ],
+          "tests": [
+            "tests/test_reuse_rules.py"
+          ]
         }
       ],
       "impact": [
@@ -339,7 +414,8 @@
         "tests/test_context_report.py",
         "tests/test_diagram_receipt.py",
         "tests/test_commands_are_data.py",
-        "tests/test_file_history.py"
+        "tests/test_file_history.py",
+        "tests/test_reuse_rules.py"
       ],
       "checks": [
         {
@@ -384,8 +460,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "argparse subcommands query|task|list|audit|build|check|evaluate|find|status|eval|context and exit codes; opt-in review receipts; dispatch only, the parser is build_parser and build/check live in run_build/run_check",
           "symbol": "main",
-          "line": 2577,
-          "sha256": "609e22aef8b21f90fa1799779d6ec1b6e6026c169c298416105288d180b95fbf"
+          "line": 2658,
+          "sha256": "d9237e1882a509b184ec01c563daf998304f1d8c0c03da3f7361543f233d3f0b"
         },
         {
           "id": "build-command",
@@ -393,8 +469,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "run_build",
           "reason": "The only step that writes the generated route index",
-          "line": 2526,
-          "sha256": "609e22aef8b21f90fa1799779d6ec1b6e6026c169c298416105288d180b95fbf"
+          "line": 2607,
+          "sha256": "d9237e1882a509b184ec01c563daf998304f1d8c0c03da3f7361543f233d3f0b"
         },
         {
           "id": "check-command",
@@ -402,8 +478,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "run_check",
           "reason": "Compares the stored index with current sources and reports; contains no write",
-          "line": 2538,
-          "sha256": "609e22aef8b21f90fa1799779d6ec1b6e6026c169c298416105288d180b95fbf"
+          "line": 2619,
+          "sha256": "d9237e1882a509b184ec01c563daf998304f1d8c0c03da3f7361543f233d3f0b"
         },
         {
           "id": "route",
@@ -412,7 +488,7 @@
           "reason": "Validates one schema 1/2 route record, its sources, docs, rules and evidence",
           "symbol": "resolve_route",
           "line": 765,
-          "sha256": "609e22aef8b21f90fa1799779d6ec1b6e6026c169c298416105288d180b95fbf"
+          "sha256": "d9237e1882a509b184ec01c563daf998304f1d8c0c03da3f7361543f233d3f0b"
         },
         {
           "id": "locate",
@@ -421,7 +497,7 @@
           "reason": "Exactly one Python symbol or needle match per source; no first-match fallback",
           "symbol": "resolve_source",
           "line": 265,
-          "sha256": "609e22aef8b21f90fa1799779d6ec1b6e6026c169c298416105288d180b95fbf"
+          "sha256": "d9237e1882a509b184ec01c563daf998304f1d8c0c03da3f7361543f233d3f0b"
         },
         {
           "id": "audit",
@@ -429,8 +505,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "Per-route structural score against min_structural_score; readiness",
           "symbol": "audit",
-          "line": 905,
-          "sha256": "609e22aef8b21f90fa1799779d6ec1b6e6026c169c298416105288d180b95fbf"
+          "line": 912,
+          "sha256": "d9237e1882a509b184ec01c563daf998304f1d8c0c03da3f7361543f233d3f0b"
         },
         {
           "id": "rank",
@@ -438,8 +514,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "Alias/title/id matching that orders query hits",
           "symbol": "rank",
-          "line": 1200,
-          "sha256": "609e22aef8b21f90fa1799779d6ec1b6e6026c169c298416105288d180b95fbf"
+          "line": 1216,
+          "sha256": "d9237e1882a509b184ec01c563daf998304f1d8c0c03da3f7361543f233d3f0b"
         },
         {
           "id": "ci",
@@ -456,8 +532,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "diagram_review",
           "reason": "Bounded changed-file candidates through existing diagram source IDs",
-          "line": 1026,
-          "sha256": "609e22aef8b21f90fa1799779d6ec1b6e6026c169c298416105288d180b95fbf"
+          "line": 1033,
+          "sha256": "d9237e1882a509b184ec01c563daf998304f1d8c0c03da3f7361543f233d3f0b"
         },
         {
           "id": "section-review",
@@ -465,8 +541,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "section_reviews",
           "reason": "Existing rule evidence drift and retained explicit Git review baseline",
-          "line": 2036,
-          "sha256": "609e22aef8b21f90fa1799779d6ec1b6e6026c169c298416105288d180b95fbf"
+          "line": 2113,
+          "sha256": "d9237e1882a509b184ec01c563daf998304f1d8c0c03da3f7361543f233d3f0b"
         },
         {
           "id": "record-review",
@@ -474,8 +550,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "record_review",
           "reason": "Explicit committed evidence review receipt; never an automatic rebuild acknowledgement",
-          "line": 2056,
-          "sha256": "609e22aef8b21f90fa1799779d6ec1b6e6026c169c298416105288d180b95fbf"
+          "line": 2133,
+          "sha256": "d9237e1882a509b184ec01c563daf998304f1d8c0c03da3f7361543f233d3f0b"
         },
         {
           "id": "diagram-reviews",
@@ -483,8 +559,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "diagram_reviews",
           "reason": "Receipts on opted-in diagrams, reported by check --reviews and never a navigation gate",
-          "line": 2046,
-          "sha256": "609e22aef8b21f90fa1799779d6ec1b6e6026c169c298416105288d180b95fbf"
+          "line": 2123,
+          "sha256": "d9237e1882a509b184ec01c563daf998304f1d8c0c03da3f7361543f233d3f0b"
         },
         {
           "id": "context",
@@ -492,8 +568,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "context_lines",
           "reason": "Fresh project context with file co-owners, task tie refusal, rule sources and next pages",
-          "line": 2811,
-          "sha256": "609e22aef8b21f90fa1799779d6ec1b6e6026c169c298416105288d180b95fbf"
+          "line": 2893,
+          "sha256": "d9237e1882a509b184ec01c563daf998304f1d8c0c03da3f7361543f233d3f0b"
         },
         {
           "id": "file-history",
@@ -501,8 +577,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "file_history",
           "reason": "Recent changes to requested files, asked of Git at query time with fixed read-only queries",
-          "line": 1543,
-          "sha256": "609e22aef8b21f90fa1799779d6ec1b6e6026c169c298416105288d180b95fbf"
+          "line": 1620,
+          "sha256": "d9237e1882a509b184ec01c563daf998304f1d8c0c03da3f7361543f233d3f0b"
         },
         {
           "id": "observer",
@@ -521,6 +597,24 @@
           "reason": "Validates the recorded capture freshness, selected revision and complete relative owner scope for detached review",
           "line": 76,
           "sha256": "17ef1efe5005d5d3c456882c0431211d2aec6a33e7b36e96d097bc597b9f3f7a"
+        },
+        {
+          "id": "reuse-matches",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "reuse_matches",
+          "reason": "Matches a question to reuse rules apart from route ranking; reviewed first, at most three",
+          "line": 1258,
+          "sha256": "d9237e1882a509b184ec01c563daf998304f1d8c0c03da3f7361543f233d3f0b"
+        },
+        {
+          "id": "reuse-terms",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "reuse_terms",
+          "reason": "The words a reuse rule and a question are compared by",
+          "line": 1244,
+          "sha256": "d9237e1882a509b184ec01c563daf998304f1d8c0c03da3f7361543f233d3f0b"
         }
       ]
     },
@@ -3124,7 +3218,10 @@
         "接入已有wiki",
         "规范化",
         "缺项清单",
-        "从代码起骨架"
+        "从代码起骨架",
+        "single source",
+        "single-sources",
+        "唯一实现候选"
       ],
       "sources": [
         {
@@ -3189,6 +3286,27 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "The answer every other command gives without a manifest names adopt as the next step",
           "needle": "'next_step': ('Run wiki.py adopt to see which existing pages already cite code"
+        },
+        {
+          "id": "statements",
+          "role": "implementation",
+          "path": "project-wiki/scripts/adoption.py",
+          "symbol": "statement_candidates",
+          "reason": "Reads Markdown for strong single-source wording that names one implementation"
+        },
+        {
+          "id": "shared",
+          "role": "implementation",
+          "path": "project-wiki/scripts/adoption.py",
+          "symbol": "shared_exports",
+          "reason": "Counts importers of names exported once; lists, never drafts"
+        },
+        {
+          "id": "single-route",
+          "role": "implementation",
+          "path": "project-wiki/scripts/adoption.py",
+          "symbol": "single_source_route",
+          "reason": "Shape of an accepted single-source route and its derived reuse rule"
         }
       ],
       "docs": [
@@ -3199,7 +3317,7 @@
       ],
       "interface": {
         "inputs": [
-          "adopt [--docs DIR]... [--exclude PATH]... [--file PATH]... [--detail] [--write]"
+          "adopt [--docs DIR]... [--exclude PATH]... [--file PATH]... [--detail] [--write] [--single-sources [--accept NAME]...]"
         ],
         "outputs": [
           "JSON with manifest, doc_roots, pages, checklist (id, state, summary, next, total, items) and draft; with --file also files and draft_routes; with --write the routes added and the quality floor"
@@ -3234,7 +3352,53 @@
           ],
           "tests": [
             "tests/test_adoption.py"
-          ]
+          ],
+          "review": {
+            "section": "docs/wiki/architecture.md#existing-wiki-adoption",
+            "baseline": {
+              "revision": "523ec6dcd92b9b2400d35ddd341feccbb546c78b",
+              "statement_sha256": "8a955473694873f08a73e135fd4f0de045f03beeee280b4824fb9ac55cea69c6",
+              "targets": [
+                {
+                  "key": "section",
+                  "kind": "section",
+                  "path": "docs/wiki/architecture.md",
+                  "selector": "existing-wiki-adoption",
+                  "sha256": "78584ea0303e04d480a5e38795de1be4167a66c033fec53461dea3489ac0adb4",
+                  "line": 26,
+                  "git_path": "docs/wiki/architecture.md"
+                },
+                {
+                  "key": "source:run",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/wiki.py",
+                  "selector": "run_adopt",
+                  "sha256": "6abf15d6e9840f57a7a6909e03cd25fa035763996dc0dba134af5f255db948c8",
+                  "line": 2647,
+                  "git_path": "project-wiki/scripts/wiki.py"
+                },
+                {
+                  "key": "source:survey",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/adoption.py",
+                  "selector": "survey",
+                  "sha256": "dc92636be573633cccdf76a169278d09db702df3969ea7dc4cf26c8ec35edbcf",
+                  "line": 480,
+                  "git_path": "project-wiki/scripts/adoption.py"
+                },
+                {
+                  "key": "test:tests/test_adoption.py",
+                  "kind": "file",
+                  "path": "tests/test_adoption.py",
+                  "selector": "",
+                  "sha256": "c701ec2d9d07e5140ae79733938b5fd3037b27e1e546f729171f54148882de7d",
+                  "line": 1,
+                  "git_path": "tests/test_adoption.py"
+                }
+              ],
+              "repository_url": "https://github.com/sairaisaika/projectWikiSkill"
+            }
+          }
         },
         {
           "id": "write-keeps-existing-routes",
@@ -3244,7 +3408,44 @@
           ],
           "tests": [
             "tests/test_adoption.py"
-          ]
+          ],
+          "review": {
+            "section": "docs/wiki/architecture.md#existing-wiki-adoption",
+            "baseline": {
+              "revision": "523ec6dcd92b9b2400d35ddd341feccbb546c78b",
+              "statement_sha256": "6c13e9a1c5c54daa74e663862f4d80d750ae6ea5e16e5c17b2c6fbeace4e6d34",
+              "targets": [
+                {
+                  "key": "section",
+                  "kind": "section",
+                  "path": "docs/wiki/architecture.md",
+                  "selector": "existing-wiki-adoption",
+                  "sha256": "78584ea0303e04d480a5e38795de1be4167a66c033fec53461dea3489ac0adb4",
+                  "line": 26,
+                  "git_path": "docs/wiki/architecture.md"
+                },
+                {
+                  "key": "source:write",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/adoption.py",
+                  "selector": "write",
+                  "sha256": "607911c451f26e60cd228db7ee8fa26147b62658535dc7a1a0faebc1e9730e16",
+                  "line": 672,
+                  "git_path": "project-wiki/scripts/adoption.py"
+                },
+                {
+                  "key": "test:tests/test_adoption.py",
+                  "kind": "file",
+                  "path": "tests/test_adoption.py",
+                  "selector": "",
+                  "sha256": "c701ec2d9d07e5140ae79733938b5fd3037b27e1e546f729171f54148882de7d",
+                  "line": 1,
+                  "git_path": "tests/test_adoption.py"
+                }
+              ],
+              "repository_url": "https://github.com/sairaisaika/projectWikiSkill"
+            }
+          }
         },
         {
           "id": "one-declaration-or-unbound",
@@ -3276,6 +3477,17 @@
           "tests": [
             "tests/test_adoption.py"
           ]
+        },
+        {
+          "id": "single-sources-need-acceptance",
+          "statement": "adopt writes a single-source reuse rule only for a candidate named with --accept, marks it derived from its page line, and never writes one for a plain \"reuse\" mention or a name declared twice.",
+          "source_ids": [
+            "statements",
+            "single-route"
+          ],
+          "tests": [
+            "tests/test_single_sources.py"
+          ]
         }
       ],
       "impact": [
@@ -3283,7 +3495,8 @@
         "Derived routes feed build, find and context like authored ones, so their shape must keep passing resolve_route."
       ],
       "tests": [
-        "tests/test_adoption.py"
+        "tests/test_adoption.py",
+        "tests/test_single_sources.py"
       ],
       "checks": [
         {
@@ -3318,8 +3531,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "adopt subcommand and its flags",
           "needle": "commands.add_parser('adopt'",
-          "line": 2512,
-          "sha256": "609e22aef8b21f90fa1799779d6ec1b6e6026c169c298416105288d180b95fbf"
+          "line": 2589,
+          "sha256": "d9237e1882a509b184ec01c563daf998304f1d8c0c03da3f7361543f233d3f0b"
         },
         {
           "id": "run",
@@ -3327,8 +3540,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "Loads adoption.py, passes the helper functions in and prints the result",
           "symbol": "run_adopt",
-          "line": 2566,
-          "sha256": "609e22aef8b21f90fa1799779d6ec1b6e6026c169c298416105288d180b95fbf"
+          "line": 2647,
+          "sha256": "d9237e1882a509b184ec01c563daf998304f1d8c0c03da3f7361543f233d3f0b"
         },
         {
           "id": "survey",
@@ -3336,8 +3549,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "reason": "Builds the checklist and the draft routes; contains no write",
           "symbol": "survey",
-          "line": 371,
-          "sha256": "d0342d97934990f71f5a4f942abd9ab9a738775a65e66bb911c2562cb9edcef5"
+          "line": 480,
+          "sha256": "9769d837c4ca6a92b307e57cd9f680302551ca1d3736c3a4758a06314ee5d080"
         },
         {
           "id": "path",
@@ -3345,8 +3558,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "reason": "Decides whether a cited token is a file here, a shortened path, missing or outside the project",
           "symbol": "Resolver.path",
-          "line": 134,
-          "sha256": "d0342d97934990f71f5a4f942abd9ab9a738775a65e66bb911c2562cb9edcef5"
+          "line": 145,
+          "sha256": "9769d837c4ca6a92b307e57cd9f680302551ca1d3736c3a4758a06314ee5d080"
         },
         {
           "id": "bind",
@@ -3354,8 +3567,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "reason": "Accepts a name only when it is declared exactly once in the cited file",
           "symbol": "Resolver._bind",
-          "line": 172,
-          "sha256": "d0342d97934990f71f5a4f942abd9ab9a738775a65e66bb911c2562cb9edcef5"
+          "line": 183,
+          "sha256": "9769d837c4ca6a92b307e57cd9f680302551ca1d3736c3a4758a06314ee5d080"
         },
         {
           "id": "draft",
@@ -3363,8 +3576,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "reason": "Shape of a route derived from a page",
           "symbol": "draft_route",
-          "line": 319,
-          "sha256": "d0342d97934990f71f5a4f942abd9ab9a738775a65e66bb911c2562cb9edcef5"
+          "line": 330,
+          "sha256": "9769d837c4ca6a92b307e57cd9f680302551ca1d3736c3a4758a06314ee5d080"
         },
         {
           "id": "skeleton",
@@ -3372,8 +3585,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "reason": "Shape of a route derived from a file no page mentions",
           "symbol": "skeleton_route",
-          "line": 340,
-          "sha256": "d0342d97934990f71f5a4f942abd9ab9a738775a65e66bb911c2562cb9edcef5"
+          "line": 351,
+          "sha256": "9769d837c4ca6a92b307e57cd9f680302551ca1d3736c3a4758a06314ee5d080"
         },
         {
           "id": "write",
@@ -3381,8 +3594,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "reason": "The only place adopt writes: create the manifest or append drafts",
           "symbol": "write",
-          "line": 539,
-          "sha256": "d0342d97934990f71f5a4f942abd9ab9a738775a65e66bb911c2562cb9edcef5"
+          "line": 672,
+          "sha256": "9769d837c4ca6a92b307e57cd9f680302551ca1d3736c3a4758a06314ee5d080"
         },
         {
           "id": "missing-manifest",
@@ -3390,8 +3603,35 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "The answer every other command gives without a manifest names adopt as the next step",
           "needle": "'next_step': ('Run wiki.py adopt to see which existing pages already cite code",
-          "line": 2709,
-          "sha256": "609e22aef8b21f90fa1799779d6ec1b6e6026c169c298416105288d180b95fbf"
+          "line": 2791,
+          "sha256": "d9237e1882a509b184ec01c563daf998304f1d8c0c03da3f7361543f233d3f0b"
+        },
+        {
+          "id": "statements",
+          "role": "implementation",
+          "path": "project-wiki/scripts/adoption.py",
+          "symbol": "statement_candidates",
+          "reason": "Reads Markdown for strong single-source wording that names one implementation",
+          "line": 387,
+          "sha256": "9769d837c4ca6a92b307e57cd9f680302551ca1d3736c3a4758a06314ee5d080"
+        },
+        {
+          "id": "shared",
+          "role": "implementation",
+          "path": "project-wiki/scripts/adoption.py",
+          "symbol": "shared_exports",
+          "reason": "Counts importers of names exported once; lists, never drafts",
+          "line": 426,
+          "sha256": "9769d837c4ca6a92b307e57cd9f680302551ca1d3736c3a4758a06314ee5d080"
+        },
+        {
+          "id": "single-route",
+          "role": "implementation",
+          "path": "project-wiki/scripts/adoption.py",
+          "symbol": "single_source_route",
+          "reason": "Shape of an accepted single-source route and its derived reuse rule",
+          "line": 453,
+          "sha256": "9769d837c4ca6a92b307e57cd9f680302551ca1d3736c3a4758a06314ee5d080"
         }
       ]
     },

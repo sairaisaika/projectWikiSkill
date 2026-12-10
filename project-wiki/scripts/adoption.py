@@ -56,6 +56,17 @@ DECLARATION = (r'(?:\b(?:function\*?|class|interface|type|enum|const|let|var|def
 EXPORTED = re.compile(r'^export\s+(?:default\s+)?(?:async\s+)?(?:function\*?|class|const|let|var|interface|type|enum)\s+'
                       r'([A-Za-z_$][\w$]*)')
 ENTRY_FILES = ('AGENTS.md', 'CLAUDE.md')
+# Wording that says one implementation is the one to use; a plain "reuse" or "can share" is not enough.
+SINGLE_SOURCE = re.compile(r'唯一|单一来源|统一用|统一走|统一使用|必须用|必须复用|只能用|不要另写|别再抄'
+                           r'|single[- ]source|only implementation|must use|do not duplicate', re.I)
+DECLARING_SUFFIXES = {'.py', '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs'}
+PY_TOP = re.compile(r'^(?:async\s+)?(?:def|class)\s+([A-Za-z_]\w*)')
+# Named imports, also when the braces or parentheses span several lines. `import module` names no symbol.
+JS_IMPORT = re.compile(r'^[ \t]*import\s+(?:type\s+)?(?:([A-Za-z_$][\w$]*)\s*,?\s*)?(?:\{([^{}]*)\})?\s*from\s*[\'"]', re.M)
+PY_IMPORT = re.compile(r'^[ \t]*from\s+[\w.]+\s+import\s+(?:\(([^()]*)\)|([^\n(]+))', re.M)
+ALIAS = re.compile(r'\s+as\s+.*$', re.S)
+NAME_MIN = 6
+SHARED_MIN = 3
 UNBOUND_ORDER = ('path_not_unique', 'name_not_unique', 'name_not_found', 'unreadable')
 
 
@@ -354,6 +365,104 @@ def skeleton_route(path, resolver, taken):
                          'path': path, **selector} for name, selector in rows]}
 
 
+def is_test(name):
+    return ('__tests__' in name or '.test.' in name or '.spec.' in name or name.startswith(('tests/', 'test/'))
+            or '/tests/' in name or posixpath.basename(name).startswith('test_'))
+
+
+def declared_names(resolver, tree):
+    """Top-level exported JavaScript or TypeScript names and top-level Python functions and classes, by name."""
+    index = {}
+    for name in tree:
+        if posixpath.splitext(name)[1] not in DECLARING_SUFFIXES or is_test(name):
+            continue
+        pattern = PY_TOP if name.endswith('.py') else EXPORTED
+        for line in resolver.file_lines(name) or []:
+            found = pattern.match(line)
+            if found:
+                index.setdefault(found.group(1), set()).add(name)
+    return index
+
+
+def statement_candidates(wiki, root, tree, resolver, index, exclude):
+    """Lines in the project's Markdown that say one named implementation is the one to use."""
+    found = {}
+    for page in tree:
+        if not page.endswith('.md') or page in GENERATED_PAGES or excluded(page, exclude):
+            continue
+        try:
+            content = (root / page).read_text(encoding='utf-8-sig', errors='replace')
+        except OSError:
+            continue
+        prose = []
+        wiki.markdown_scan(content, on_prose=lambda index_, line: prose.append((index_, line)))
+        for number, line in prose:
+            if not SINGLE_SOURCE.search(line):
+                continue
+            for span in SPAN.findall(line):
+                span = span.strip()
+                bound, plain = BOUND_SPAN.match(span), NAME_SPAN.match(span)
+                if bound:
+                    path, kind = resolver.path(bound.group(1), posixpath.dirname(page), explicit=True)
+                    name = bound.group(2).rsplit('.', 1)[-1]
+                    if kind not in ('exact', 'shorthand'):
+                        continue
+                elif plain and len(plain.group(1).rsplit('.', 1)[-1]) >= NAME_MIN:
+                    name = plain.group(1).rsplit('.', 1)[-1]
+                    homes = index.get(name, set())
+                    if len(homes) != 1:
+                        continue
+                    path = next(iter(homes))
+                else:
+                    continue
+                selector, _ = resolver.bind(path, name, explicit=bool(bound))
+                if selector and (path, name) not in found:
+                    statement = re.sub(r'^\s*(?:[-*+]|\d+\.|>)\s*', '', line).strip()
+                    found[(path, name)] = {'path': path, 'symbol': name, 'selector': selector, 'page': page,
+                                           'line': number + 1, 'statement': statement[:300]}
+    return found
+
+
+def shared_exports(resolver, tree, index, covered):
+    """Declared-once names that three or more other non-test files import, and that no route source covers."""
+    counts = {}
+    for name in tree:
+        if posixpath.splitext(name)[1] not in DECLARING_SUFFIXES or is_test(name):
+            continue
+        imported = set()
+        content = '\n'.join(resolver.file_lines(name) or [])
+        if name.endswith('.py'):
+            groups = [found.group(1) or found.group(2) for found in PY_IMPORT.finditer(content)]
+        else:
+            groups = [','.join([found.group(1) or '', found.group(2) or '']) for found in JS_IMPORT.finditer(content)]
+        for group in groups:
+            for part in group.split(','):
+                part = ALIAS.sub('', re.sub(r'^\s*type\s+', '', re.sub(r'#.*', '', part))).strip()
+                if part:
+                    imported.add(part)
+        for symbol in imported:
+            homes = index.get(symbol, set())
+            if len(homes) == 1 and name not in homes:
+                counts[symbol] = counts.get(symbol, 0) + 1
+    rows = [{'path': next(iter(index[symbol])), 'symbol': symbol, 'importers': count}
+            for symbol, count in counts.items() if count >= SHARED_MIN]
+    rows = [row for row in rows if (row['path'], row['symbol']) not in covered]
+    return sorted(rows, key=lambda row: (-row['importers'], row['path'], row['symbol']))
+
+
+def single_source_route(candidate, taken):
+    reference = f'{candidate["page"]}:{candidate["line"]}'
+    title = re.sub(r'[`*_]', '', candidate['statement']).strip()[:80] or candidate['symbol']
+    return {'id': unique('single-source-' + (slug(candidate['symbol']) or 'implementation'), taken), 'title': title,
+            'aliases': [candidate['symbol']], 'kind': 'behavior',
+            'boundary': f'Single-source statement at {reference}, imported by adopt; the statement has not been reviewed.',
+            'evidence': {'implementation': 'unknown'},
+            'sources': [{'id': 'impl', 'role': 'implementation', 'path': candidate['path'], **candidate['selector'],
+                         'reason': f'Named as the one implementation in {reference}; derived by adopt, not reviewed'}],
+            'rules': [{'id': 'reuse', 'statement': candidate['statement'], 'source_ids': ['impl'], 'reuse': True,
+                       'derived_from': reference}]}
+
+
 def entry_cue(root, roots):
     """Where an agent entry file already points at the wiki, if it does."""
     words = ['wiki.py', *roots]
@@ -368,7 +477,7 @@ def entry_cue(root, roots):
     return None
 
 
-def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False):
+def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_sources=False, accept=()):
     roots = doc_roots(wiki, root, docs)
     exclude = [relative(wiki, root, name) for name in exclude]
     scoped = [relative(wiki, root, name) for name in files]
@@ -409,7 +518,23 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False):
     taken = {row['id'] for row in routes}
     drafts = [route for page in selected if page['path'] not in routed_pages
               for route in [draft_route(page, taken)] if route]
-    drafted = {route['docs'][0] for route in drafts}
+    candidates, shared = {}, []
+    if not scoped:
+        covered = {(source['path'], wiki.source_name(source)) for row in routes
+                   for rule in row.get('rules') or [] if isinstance(rule, dict) and rule.get('reuse') is True
+                   for source in row.get('sources') or [] if isinstance(source, dict) and source.get('id') in rule.get('source_ids', [])}
+        index = declared_names(resolver, tree)
+        candidates = {key: value for key, value in statement_candidates(wiki, root, tree, resolver, index, exclude).items()
+                      if key not in covered}
+        sourced = {(source['path'], wiki.source_name(source)) for row in routes
+                   for source in row.get('sources') or [] if isinstance(source, dict) and 'path' in source}
+        shared = shared_exports(resolver, tree, index, sourced | set(candidates))
+    if single_sources:
+        # Only candidates a person names are drafted: imported in bulk, these rules drowned the relevant one.
+        taken = {row['id'] for row in routes}
+        drafts = [single_source_route(candidate, taken) for candidate in candidates.values()
+                  if candidate['symbol'] in accept]
+    drafted = {route['docs'][0] for route in drafts if route.get('docs')}
     if scoped:
         report['files'] = []
         for name in scoped:
@@ -518,6 +643,14 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False):
             except (ValueError, OSError, SyntaxError, TypeError, KeyError) as error:
                 stale, summary = True, f'The index cannot be compared: {error}'
             item('index-current', not stale, summary, 'Run check to see what blocks the build, then build.')
+        item('single-sources', not candidates,
+             f'{len(candidates)} implementations are named as the one to use in the project\'s own pages but have no '
+             f'reuse rule; {len(shared)} names imported by {SHARED_MIN} or more files have no route',
+             'Read each statement; for one a reader must follow, run adopt --write --single-sources --accept NAME, '
+             'then add the words a requester would use as aliases. For a shared name a reader must not build again, '
+             'write a reuse rule by hand.',
+             [{key: value for key, value in row.items() if key != 'selector'} for row in candidates.values()])
+        checklist[-1]['shared_exports'] = {'total': len(shared), 'items': shared if detail else shared[:ITEM_LIMIT]}
         cue = entry_cue(root, roots)
         item('agent-entry', cue is not None,
              f'{cue["file"]} line {cue["line"]} points at the wiki' if cue else 'No agent entry file points at the wiki',
@@ -540,7 +673,8 @@ def write(wiki, root, drafts, manifest):
     """Create the manifest, or add routes for pages and files that had none; never alter an existing route."""
     if not drafts:
         return 1, {'valid': False, 'error_code': 'nothing_to_write',
-                   'error': 'No page cites a file together with a declaration that could be bound.'}
+                   'error': 'Nothing new to write: no unrouted page cites a bindable declaration, or, with '
+                            '--single-sources, no stated single implementation lacks a reuse rule.'}
     if manifest is not None and manifest['schema_version'] != 2:
         return 1, {'valid': False, 'error_code': 'schema_1_manifest',
                    'error': 'adopt writes schema 2 routes only. Review and migrate the schema 1 manifest first; '
@@ -586,8 +720,15 @@ def write(wiki, root, drafts, manifest):
 
 def run(wiki, root, args):
     try:
+        single = getattr(args, 'single_sources', False)
+        accept = getattr(args, 'accept', None) or []
+        if accept and not single:
+            raise wiki.Invalid('--accept names single-source candidates; use it with --single-sources')
+        if single and args.write and not accept:
+            return 1, {'valid': False, 'error_code': 'accept_required',
+                       'error': 'Name each candidate to record with --accept NAME; nothing was written.'}
         report, drafts, manifest = survey(wiki, root, docs=args.docs, exclude=args.exclude, files=args.file,
-                                          detail=args.detail)
+                                          detail=args.detail, single_sources=single, accept=set(accept))
     except ManifestUnreadable as error:
         return 1, {'valid': False, 'error_code': 'invalid_manifest', 'error': str(error)}
     except wiki.Invalid as error:
