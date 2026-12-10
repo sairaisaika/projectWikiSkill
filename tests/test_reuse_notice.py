@@ -263,7 +263,7 @@ class Notices(NoticeCase):
             'after_not': 'const ok = !/`/.test(s);',
         })
 
-    def test_a_slash_that_divides_or_closes_a_tag_is_not_a_regular_expression(self):
+    def test_a_slash_misread_as_a_regular_expression_does_not_hide_what_follows(self):
         self.seen_after({
             'division': 'const r = a / b + `${c}/d`;',
             'closing_tag': 'const A = <b>one</b>; const t = `a/b`;',
@@ -274,7 +274,7 @@ class Notices(NoticeCase):
             'after_decrement': 'let n = 3; const x = n-- / 2 + `x/y`;',
             'after_non_null': 'const x = n! / 2 + `x/y`;',
             'after_a_non_null_call': 'const x = f()! / 2 + `x/y`;',
-            'after_a_property_named_like_a_keyword': 'const x = o.return / 2 + `x/y`;',
+            'an_attribute_named_like_a_keyword': 'const View = <Transition in />; const t = `x/y`;',
         })
 
     def test_a_long_line_of_regular_expressions_is_not_searched_again_for_each(self):
@@ -292,14 +292,38 @@ class Notices(NoticeCase):
                 return real.split(*args)
         adoption['script_code'].__globals__['LINE_END'] = Counting()
         line = 'const all = [' + ', '.join('/a`b/' for _ in range(2000)) + '];'
-        code = adoption['script_code'](line + chr(10) + 'export function InvoiceSummaryCard() {}' + chr(10))
+        code = adoption['script_code'](line + chr(10) + 'export function InvoiceSummaryCard() {}' + chr(10), True)
         self.assertEqual((Counting.searches, 'export function InvoiceSummaryCard' in code), (0, True))
+
+    def test_a_slash_its_line_does_not_close_is_tried_once_on_that_line(self):
+        adoption = wiki.runpy.run_path(str(ROOT / 'project-wiki/scripts/adoption.py'))
+        real, calls = adoption['regex_end'], []
+
+        def counting(content, start):
+            calls.append(start)
+            return real(content, start)
+        adoption['script_code'].__globals__['regex_end'] = counting
+        text = 'const a = <pre>' + '/[ ' * 2000 + '</pre>;' + chr(10) + 'export function InvoiceSummaryCard() {}' + chr(10)
+        found = adoption['exact_declarations'](text, False)
+        self.assertEqual((len(calls), found), (1, [('InvoiceSummaryCard', 2)]))
+
+    def test_a_file_whose_two_scans_differ_counts_what_its_comments_hold(self):
+        # A stated limit: the scans differ over the export between the two expressions, so nothing is blanked.
+        self.put('src/invoices/Marked.ts', 'const INLINE = /`([^`]+)`/g;' + chr(10) + 'export function AdminSummaryCard() {}' + chr(10)
+                 + 'const CODE = /[`*~]+/g;' + chr(10) + '/*' + chr(10) + 'export function InvoiceSummaryCard() {}' + chr(10) + '*/' + chr(10))
+        self.assertEqual([(n['path'], n['line']) for n in self.notices()['notices']],
+                         [('src/invoices/Marked.ts', 2), ('src/invoices/Marked.ts', 5)])
+
+    def test_regular_expressions_both_scans_can_close_do_not_stop_the_blanking(self):
+        self.put('src/invoices/Paired.ts', 'const INLINE = /`([^`]+)`/g;' + chr(10) + 'const CODE = /[`*~]+/g;' + chr(10)
+                 + '/*' + chr(10) + 'export function InvoiceSummaryCard() {}' + chr(10) + '*/' + chr(10))
+        self.assertEqual(self.notices()['total'], 0)
 
     def test_a_regular_expression_ends_on_its_own_line(self):
         adoption = wiki.runpy.run_path(str(ROOT / 'project-wiki/scripts/adoption.py'))
         end = adoption['regex_end']
         self.assertEqual((end('x = /ab/g;', 4), end('x = /ab' + chr(10) + 'c/', 4), end('x = /ab' + chr(92) + chr(10) + 'c/', 4)),
-                         (8, 0, 0))
+                         ((8, 8), (0, 7), (0, 7)))
 
     def test_a_file_the_scan_cannot_close_is_read_plainly(self):
         # A lone backtick in JSX text leaves the scan inside a template, and `/*` there inside a comment.

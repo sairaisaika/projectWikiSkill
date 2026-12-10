@@ -510,27 +510,15 @@ def blanked(text_):
     return ''.join(char if char in '\r\n' else ' ' for char in text_)
 
 
-# A slash after one of these opens a regular expression; after a name, a number or a closing bracket it divides.
-REGEX_AFTER = frozenset('(,=:[&|?{;*%~^>')
+# Where a slash may open a regular expression. Without parsing this cannot be known, so the list is generous
+# and `exact_declarations` uses the result only when a scan without regular expressions agrees with it.
+REGEX_AFTER = frozenset('(,=:[!&|?{;+-*%~^>')
 REGEX_AFTER_WORDS = frozenset('return typeof case in of delete void throw else do yield await'.split())
-VALUE_END = '"'  # stands for a string, template or regular expression that has just ended
-
-
-def regex_can_start(last, before, keyword, postfix):
-    """Whether a slash can open a regular expression, from the code before it.
-
-    `last` and `before` are the last two significant characters, `keyword` says that `last` ends a word such
-    as `return`, and `postfix` that a `!` in `last` followed a value, as in TypeScript's `n!`.
-    """
-    if last in ('+', '-'):
-        return before != last  # after n++ or n-- a slash divides
-    if last == '!':
-        return not postfix
-    return keyword or last in REGEX_AFTER
 
 
 def regex_end(content, start):
-    """Index after the regular expression literal that opens at `start`, or 0 when its line does not close it."""
+    """(end, reached) for a slash at `start`: the index after the regular expression literal it opens, or 0
+    when its line does not close it, and how far the look went."""
     position, size, in_class = start + 1, len(content), False
     while position < size:
         char = content[position]
@@ -542,29 +530,27 @@ def regex_end(content, start):
             position += 2
             continue
         if char == '/' and not in_class:
-            return position + 1
+            return position + 1, position + 1
         in_class = char == '[' or (in_class and char != ']')
         position += 1
-    return 0
+    return 0, position
 
 
-def script_code(content):
-    """JavaScript or TypeScript with comments, strings, template text and regular expressions blanked, line ends kept.
+def script_code(content, regexes):
+    """JavaScript or TypeScript with comments, strings and template text blanked, line ends kept.
 
-    Code inside `${ }` of a template stays. A slash opens a regular expression where `regex_can_start` says
-    so and only when the same line closes it. JSX text is not recognised: a quote or `//` in it blanks the
-    rest of its line, and a backtick or `/*` in it makes what follows be read wrongly until the next backtick
-    or `*/`.
+    Code inside `${ }` of a template stays. With `regexes`, a slash after an operator, an opening bracket, a
+    comma or a word such as `return` is taken to open a regular expression when the same line closes it, and
+    the expression is blanked too. JSX text is not recognised: a quote or `//` in it blanks the rest of its
+    line, and a backtick or `/*` in it makes what follows be read wrongly until the next backtick or `*/`.
 
     Returns None when the text ends inside a template or a block comment. No valid file ends
     there, so the scan went wrong somewhere and what it blanked cannot be trusted.
     """
     out, position, size = [], 0, len(content)
     template, depths = False, []  # depths: open braces inside each enclosing ${ }
-    # What a slash needs to know about the code before it: the last two significant characters, the last name
-    # with where it ended and whether a dot led to it, and whether the last `!` followed a value.
-    last = before = word = ''
-    word_end, dotted, postfix = -1, False, False
+    last, word, word_end = '', '', -1  # the last significant character of code and the last name, for a slash
+    tried = 0  # a slash its line did not close: no other slash before this index is tried
     while position < size:
         char = content[position]
         following = content[position + 1] if position + 1 < size else ''
@@ -574,21 +560,19 @@ def script_code(content):
                 position += 2
             elif char == '`':
                 template = False
-                before, last = last, VALUE_END
                 out.append(' ')
                 position += 1
             elif char == '$' and following == '{':
                 template = False
                 depths.append(0)
-                before, last = last, '{'
+                last = '{'
                 out.append('  ')
                 position += 2
             else:
                 out.append(char if char in '\r\n' else ' ')
                 position += 1
             continue
-        name = last.isalnum() or last in ('_', '$')
-        keyword = name and not dotted and word in REGEX_AFTER_WORDS
+        end = 0
         if char == '/' and following in '/*' and following:
             if following == '/':
                 ending = LINE_END.search(content, position)
@@ -597,12 +581,9 @@ def script_code(content):
                 end = content.find('*/', position + 2) + 2
                 if end < 2:
                     return None
-            out.append(blanked(content[position:end]))
-            position = end
-        elif char == '/' and regex_can_start(last, before, keyword, postfix) and (end := regex_end(content, position)):
-            out.append(blanked(content[position:end]))
-            position = end
-            before, last = last, VALUE_END
+        elif char == '/' and regexes and position >= tried and (
+                last in REGEX_AFTER or ((last.isalnum() or last == '_') and word in REGEX_AFTER_WORDS)):
+            end, tried = regex_end(content, position)
         elif char in '\'"':
             end = position + 1
             while end < size and content[end] not in (char, '\n', '\r'):
@@ -611,9 +592,9 @@ def script_code(content):
                 else:
                     end += 1
             end = min(end + 1, size)
+        if end:
             out.append(blanked(content[position:end]))
             position = end
-            before, last = last, VALUE_END
         elif char == '`':
             template = True
             out.append(' ')
@@ -628,25 +609,22 @@ def script_code(content):
                 depths[-1] += 1 if char == '{' else -1
             if not char.isspace():
                 if char.isalnum() or char in ('_', '$'):
-                    if word_end == position:
-                        word += char
-                    else:
-                        word, dotted = char, last == '.'
+                    word = word + char if word_end == position else char
                     word_end = position + 1
-                elif char == '!':
-                    postfix = last == VALUE_END or last in (')', ']') or (name and not keyword)
-                before, last = last, char
+                last = char
             out.append(char)
             position += 1
     return None if template else ''.join(out)
 
 
 def exact_declarations(content, python):
-    """Declarations that are really there: Python by parsing, scripts after blanking what is not code. It
-    confirms what `value_declarations` found, which has already left out names that start with an underscore.
+    """Declarations that are really there. It confirms what `value_declarations` found, which has already left
+    out names that start with an underscore.
 
-    A Python file that does not parse, or is nested too deeply to parse, declares nothing here, so it gives no
-    notice. A script the scan cannot close is read as it is, without blanking.
+    Python is parsed. A file that does not parse, or is nested too deeply to parse, declares nothing here, so
+    it gives no notice. A script is scanned twice, without and with regular expressions; when the two scans
+    find the same declarations that is the answer, and when they differ or one cannot close, the file is read
+    as it is, without blanking.
     """
     if python:
         try:
@@ -657,8 +635,9 @@ def exact_declarations(content, python):
             return []
         return [(node.name, node.lineno) for node in body
                 if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))]
-    code = script_code(content)
-    return value_declarations(content if code is None else code, False)
+    readings = [None if code is None else value_declarations(code, False)
+                for code in (script_code(content, False), script_code(content, True))]
+    return value_declarations(content, False) if readings[0] is None or readings[0] != readings[1] else readings[0]
 
 
 class TreeReader:
