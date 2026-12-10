@@ -10,6 +10,8 @@ from __future__ import annotations
 import argparse
 import ast
 from datetime import date
+import functools
+import threading
 import hashlib
 from html import unescape
 import json
@@ -68,10 +70,13 @@ def local(root, name):
         raise Invalid(f'Expected a repository-relative path: {name!r}')
     if '\\' in name:
         raise Invalid(f'Use forward slashes in manifest paths: {name!r}')
-    result = (root / name).resolve()
-    if not result.is_relative_to(root):
-        raise Invalid(f'Path escapes project root: {name}')
-    return result
+    known = kept('paths')
+    if (root, name) not in known:
+        result = (root / name).resolve()
+        if not result.is_relative_to(root):
+            raise Invalid(f'Path escapes project root: {name}')
+        known[root, name] = result
+    return known[root, name]
 
 
 def project_file_exists(root, name):
@@ -252,14 +257,43 @@ def physical_lines(content):
     return normalized.removesuffix('\n').split('\n') if normalized else []
 
 
+READING = threading.local()  # what the lookup now running in this thread has read: see `reading_once`
+
+
+def kept(kind):
+    """What the lookup running in this thread keeps of one kind; outside a lookup, a new record that nothing keeps."""
+    state = getattr(READING, 'state', None)
+    return state[kind] if state is not None else {}
+
+
+def reading_once(function):
+    """For the length of one call, resolving routes resolves a cited path once, scans a page for its anchors once
+    and reads a source file once, however many routes cite them: a file is taken as it was when the call first
+    read it. Kept for this thread only and dropped when the call ends, so a later command sees a changed file.
+    Diagram checks, review checks and reuse rules read and scan on their own."""
+    @functools.wraps(function)
+    def wrapper(*args, **kwargs):
+        if getattr(READING, 'state', None) is not None:
+            return function(*args, **kwargs)
+        READING.state = {'anchors': {}, 'sources': {}, 'paths': {}}
+        try:
+            return function(*args, **kwargs)
+        finally:
+            READING.state = None
+    return wrapper
+
+
 def read_source(path, name):
-    if not path.is_file():
-        raise SourceUnavailable(f'Missing source: {name}')
-    try:
-        content = path.read_text(encoding='utf-8-sig')  # universal newlines
-    except (OSError, UnicodeError) as error:
-        raise SourceUnavailable(f'Cannot read declared UTF-8 source: {name}') from error
-    return {'content': content, 'sha256': hashlib.sha256(content.encode('utf-8')).hexdigest()}
+    known = kept('sources')
+    if path not in known:
+        if not path.is_file():
+            raise SourceUnavailable(f'Missing source: {name}')
+        try:
+            content = path.read_text(encoding='utf-8-sig')  # universal newlines
+        except (OSError, UnicodeError) as error:
+            raise SourceUnavailable(f'Cannot read declared UTF-8 source: {name}') from error
+        known[path] = {'content': content, 'sha256': hashlib.sha256(content.encode('utf-8')).hexdigest()}
+    return known[path]
 
 
 def resolve_source(root, entry, *, qualify_symbol=False, source_cache=None):
@@ -452,7 +486,7 @@ def verify_reference_target(path, fragment, reference, anchor_cache=None):
     if not fragment:
         return
     if anchor_cache is None:
-        anchor_cache = {}
+        anchor_cache = kept('anchors')
     if path not in anchor_cache:
         anchor_cache[path] = anchors(path.read_text(encoding='utf-8-sig'))
     if fragment not in anchor_cache[path]:
@@ -1302,6 +1336,7 @@ def reuse_text(matches):
     return lines
 
 
+@reading_once
 def query(root, manifest, question, limit=2):
     results = []
     for row in rank(question, manifest['routes'])[:limit]:
@@ -1312,12 +1347,37 @@ def query(root, manifest, question, limit=2):
     return results
 
 
+def brief_matches(results):
+    """Each route with its sections and the place of each source: enough to open the right section and the right
+    line. A full answer repeats every source record twice and carries the route's rules and aliases."""
+    return [{'id': row['id'], 'title': row['title'], 'match_score': row.get('match_score'), 'docs': row.get('docs', []),
+             'locations': [f'{item["path"]}:{item["line"]} [{item.get("role", "legacy")}] {item.get("symbol") or item.get("needle")}'
+                           for item in row.get('locations', [])],
+             **({'warning': row['warning']} if row.get('warning') else {})} for row in results]
+
+
+def more_candidates(shown, total):
+    if total is None or total <= shown:
+        return []
+    return [f'Showing top {shown} of {total} candidates. Split compound requests by interface/feature; '
+            'this is not a complete impact inventory.']
+
+
+def brief_text(matches, total_candidates=None):
+    lines = more_candidates(len(matches), total_candidates)
+    for row in matches:
+        lines.append(f'{row["id"]}: {row["title"]}')
+        if row.get('warning'):
+            lines.append('  WARNING: ' + row['warning'])
+        lines.append('  docs: ' + (' | '.join(row['docs']) if strings(row['docs']) else 'invalid document references'))
+        lines.extend('  ' + item for item in row['locations'])
+    return '\n'.join(lines)
+
+
 def query_text(results, total_candidates=None):
     if not results:
         return 'No curated route. Try list, then a targeted source search; repair the missing route. No location guessed.'
-    lines = []
-    if total_candidates is not None and total_candidates > len(results):
-        lines.append(f'Showing top {len(results)} of {total_candidates} candidates. Split compound requests by interface/feature; this is not a complete impact inventory.')
+    lines = more_candidates(len(results), total_candidates)
     for row in results:
         lines.append(f'{row["id"]}: {row["title"]}')
         if row.get('warning'):
@@ -2227,6 +2287,7 @@ def navigation_view(gate):
     return {'state': 'closed', **gate, 'next': next_action + ' Rerun check --reviews.'}
 
 
+@reading_once
 def find(root, manifest, question):
     """Authoritative owner/section/evidence or an explicit fail-closed reason; never a guessed first match."""
     hits = rank(question, manifest['routes'])
@@ -2544,6 +2605,8 @@ def build_parser():
                              help='With --history: every commit that touched the file, not only those on the first-parent line')
         if command == 'query':
             sub.add_argument('--limit', type=int, choices=range(1, 6), default=2)
+            sub.add_argument('--brief', action='store_true',
+                             help='Only each route, its sections and where its source is; reuse lines stay')
         if command == 'audit':
             sub.add_argument('--changed-file', action='append', default=[])
             sub.add_argument('--diagram-offset', type=int, default=0)
@@ -2762,7 +2825,12 @@ def main(argv=None):
             hits = query(root, manifest, args.question, args.limit)
             candidate_count = len(rank(args.question, manifest['routes']))
             reuse = reuse_matches(root, manifest, args.question, {row['id'] for row in hits})
-            if args.json:
+            if args.brief and args.json:
+                emit({'query': args.question, 'candidate_count': candidate_count,
+                      'truncated': candidate_count > len(hits), 'reuse': reuse, 'matches': brief_matches(hits)})
+            elif args.brief:
+                print('\n'.join([*reuse_text(reuse), brief_text(brief_matches(hits), candidate_count) or query_text([])]))
+            elif args.json:
                 emit({'query': args.question, 'candidate_count': candidate_count,
                       'truncated': candidate_count > len(hits), 'reuse': reuse, 'matches': hits})
             else:
@@ -3006,6 +3074,7 @@ def context_lines(root, manifest, question, files):
     return ('needs_review' if pending else 'current'), lines, summary_end
 
 
+@reading_once
 def print_context(root, manifest, args):
     question = args.question if args.question is not None else args.named_question
     if len(args.file or []) > 64:

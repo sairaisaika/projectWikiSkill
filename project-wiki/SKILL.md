@@ -421,6 +421,7 @@ Use the verified interpreter selected before your first call.
 
 ```sh
 PYTHON <skill>/scripts/wiki.py query --root <project> "external source"
+PYTHON <skill>/scripts/wiki.py query --root <project> "external source" --brief
 PYTHON <skill>/scripts/wiki.py list --root <project>
 PYTHON <skill>/scripts/wiki.py task --root <project>
 PYTHON <skill>/scripts/wiki.py task <task-id> --root <project>
@@ -432,6 +433,11 @@ PYTHON <skill>/scripts/wiki.py find --root <project> "external source"
 PYTHON <skill>/scripts/wiki.py status --root <project>
 PYTHON <skill>/scripts/wiki.py eval --root <project> --tasks <tasks.json> [--ledger <vetted.jsonl>]
 ```
+
+`query --brief` answers with each matching route, its sections and the file and
+line of each source. `REUSE` lines stay; the route's own rules, contract and checks
+are left out. Use it when you only need to know where to open; leave `--brief` out
+when you need the rules, the contract or the checks.
 
 `find` returns the authoritative owner route, its sections and hashed source
 evidence only when the manifest exists, the audit is ready, the on-disk index is
