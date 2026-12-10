@@ -237,6 +237,13 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "candidate_terms",
           "reason": "The words a question and a route are compared by when no name matched"
+        },
+        {
+          "id": "unrouted-additions",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "unrouted_additions",
+          "reason": "Hands check the notice on code files a change added that no route names"
         }
       ],
       "docs": [
@@ -2631,6 +2638,13 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "load",
           "reason": "Checks the shape of left_out for every command"
+        },
+        {
+          "id": "additions",
+          "role": "implementation",
+          "path": "project-wiki/scripts/adoption.py",
+          "symbol": "unrouted_additions",
+          "reason": "Lists code files added since the base tree that no route and no left_out entry names"
         }
       ],
       "docs": [
@@ -2916,7 +2930,10 @@
           ],
           "tests": [
             "tests/test_follow_pages.py"
-          ]
+          ],
+          "review": {
+            "section": "docs/wiki/architecture.md#existing-wiki-adoption"
+          }
         },
         {
           "id": "left-out-needs-a-reason",
@@ -2927,6 +2944,19 @@
           ],
           "tests": [
             "tests/test_follow_pages.py"
+          ],
+          "review": {
+            "section": "docs/wiki/architecture.md#existing-wiki-adoption"
+          }
+        },
+        {
+          "id": "unrouted-additions-never-block",
+          "statement": "check --base-root reports as unrouted_additions, without changing its result, the code files that are in the tree and not in the base tree and that no route names as a source or a test and no left_out entry names: up to ten by path, with the total. Test files are not listed. A file that only moved is not new: each base file that is gone accounts for one new file with the same bytes.",
+          "source_ids": [
+            "additions"
+          ],
+          "tests": [
+            "tests/test_unrouted_additions.py"
           ]
         }
       ],
@@ -2938,7 +2968,8 @@
         "tests/test_adoption.py",
         "tests/test_single_sources.py",
         "tests/test_reuse_notice.py",
-        "tests/test_follow_pages.py"
+        "tests/test_follow_pages.py",
+        "tests/test_unrouted_additions.py"
       ],
       "checks": [
         {

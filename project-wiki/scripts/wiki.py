@@ -2770,6 +2770,12 @@ def reuse_notices(root, manifest, base_root):
     return adoption['duplicate_notices'](SimpleNamespace(**globals()), root, base_root, manifest)
 
 
+def unrouted_additions(root, manifest, base_root):
+    """Code files added since the base tree that no route names. A notice; it never changes the result."""
+    adoption = runpy.run_path(str(Path(__file__).with_name('adoption.py')))
+    return adoption['unrouted_additions'](SimpleNamespace(**globals()), root, base_root, manifest)
+
+
 def run_check(root, manifest, args, report, current, reviews, drawn, authored):
     """check: compare the stored index with current sources and report. It never writes."""
     stale, recorded = index_staleness(root, current)
@@ -2785,7 +2791,8 @@ def run_check(root, manifest, args, report, current, reviews, drawn, authored):
              and not (calls and calls['unresolved']) and not (compared and 'next' in compared))
     emit({'valid': True, 'snapshot_stale': stale, 'ready': ready,
           **({'base_comparison': compared} if compared is not None else {}),
-          **({'reuse_notices': reuse_notices(root, manifest, args.base_root.resolve())} if args.base_root else {}),
+          **({'reuse_notices': reuse_notices(root, manifest, args.base_root.resolve()),
+              'unrouted_additions': unrouted_additions(root, manifest, args.base_root.resolve())} if args.base_root else {}),
           **authored,
           **({'diagram_calls': calls} if calls else {}),
           **({'section_reviews': reviews} if reviews is not None else {}),

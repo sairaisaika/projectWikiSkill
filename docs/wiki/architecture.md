@@ -86,6 +86,11 @@ flowchart LR
 - **Duplicate notice.** `duplicate_notices` compares declarations added since a base tree
   with the implementations reuse rules name, by shared words in the two names, and
   `check --base-root` reports them as `reuse_notices` without changing its result.
+- **Unrouted additions.** `unrouted_additions` lists the code files a change added that
+  no route names as a source or a test and no `left_out` entry names; a file that only
+  moved is not new. `check --base-root` reports them without changing its result. It
+  shares `named_test_files`, `sources_of` and `left_out_names` with the survey, so the
+  two agree on what a route names.
 - **Reuse rules in answers.** `reuse_matches` in `wiki.py` matches the question against
   reuse rules separately from route ranking and `query` prints up to three as `REUSE`
   lines, reviewed first.

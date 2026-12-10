@@ -88,6 +88,10 @@ IDENTIFIER = re.compile(r'[A-Za-z_$][\w$]*')
 NOTICE_NOTE = ('A notice, not blocking: a declaration added since the base resembles the implementation a reuse rule '
                'names, and its file does not use that implementation. Reuse or extend the original, or keep the new '
                'one if it does something different. Matched by shared words in the two names.')
+ADDITIONS_NOTE = ('A notice, not blocking: code files added since the base that no route names as a source or a test. '
+                  'Add each to the route it belongs to, run adopt --file PATH for a skeleton route, or record it '
+                  'under left_out in the manifest with its reason. Files the base already had are not listed here; '
+                  'adopt lists those under code-covered.')
 SHARED_MIN = 3
 UNBOUND_ORDER = ('path_not_unique', 'name_not_unique', 'name_not_found', 'unreadable')
 
@@ -357,6 +361,21 @@ def sources_of(row):
 def declared(wiki, source):
     """(path, declared name) of a manifest source, reading only a selector that is a string."""
     return posixpath.normpath(source['path']), wiki.source_name(dict(selector_of(source)))
+
+
+def named_test_files(row):
+    """Files a route or one of its rules names as tests, without the test selector, in one spelling: a reference
+    may be written ./tests/a.py, and the resolver reads it as tests/a.py."""
+    rules = row.get('rules') if isinstance(row.get('rules'), list) else []
+    listed = [*(row.get('tests') if isinstance(row.get('tests'), list) else []),
+              *(test for rule in rules if isinstance(rule, dict) and isinstance(rule.get('tests'), list)
+                for test in rule['tests'])]
+    return {posixpath.normpath(re.split(r'#|::', test, maxsplit=1)[0]) for test in listed if isinstance(test, str)}
+
+
+def left_out_names(entry, name):
+    """Whether one left_out entry names a file: a path ending in a slash is a directory, any other one file."""
+    return name.startswith(entry['path']) if entry['path'].endswith('/') else name == entry['path']
 
 
 def derived_page(row):
@@ -837,6 +856,40 @@ def duplicate_notices(wiki, root, base_root, manifest):
     return {'status': 'compared', 'total': len(candidates), 'notices': candidates[:NOTICE_LIMIT], 'note': NOTICE_NOTE}
 
 
+def unrouted_additions(wiki, root, base_root, manifest):
+    """Code files added since the base tree that no route names as a source or a test and no left_out entry
+    names. A file that only moved is not new: each base file that went away accounts for one new file with the
+    same bytes, the first by path. Test files are not listed. A notice; it never changes the result. The caller has
+    already refused a base root that is not a directory."""
+    def code(name):
+        return posixpath.splitext(name)[1] in CODE_SUFFIXES and not is_test(name)
+    present, before = project_files(root), set(project_files(base_root))
+    routes = [row for row in manifest['routes'] if isinstance(row, dict)]
+    named = {posixpath.normpath(source['path']) for row in routes for source in sources_of(row)}
+    for row in routes:
+        named |= named_test_files(row)
+    entries = manifest.get('left_out', [])
+    fresh = sorted(name for name in present if name not in before and code(name) and name not in named
+                   and not any(left_out_names(entry, name) for entry in entries))
+    if fresh:
+        # The base tree is read only now, and only the code files that are gone from the head tree.
+        current, base, gone = TreeReader(wiki, root), TreeReader(wiki, base_root), {}
+        for name in before - set(present):
+            data = base.read(name) if code(name) else None
+            if data is not None:
+                gone[data] = gone.get(data, 0) + 1
+        added = []
+        for name in fresh:
+            data = current.read(name)
+            if gone.get(data):
+                gone[data] -= 1
+            else:
+                added.append(name)
+        fresh = added
+    return {'status': 'compared', 'total': len(fresh), 'files': fresh[:NOTICE_LIMIT],
+            **({'note': ADDITIONS_NOTE} if fresh else {})}
+
+
 def single_source_route(candidate, taken):
     reference = f'{candidate["page"]}:{candidate["line"]}'
     title = re.sub(r'[`*_]', '', candidate['statement']).strip()[:80] or candidate['symbol']
@@ -882,10 +935,7 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
     routes = manifest['routes'] if manifest else []
     routed_pages, routed_files, route_sources, derived_pages, named_tests = {}, {}, {}, {}, set()
     for row in routes:
-        listed = [*(row.get('tests') or []), *(test for rule in row.get('rules') or [] if isinstance(rule, dict)
-                                               for test in rule.get('tests') or [])]
-        # A reference may be spelled ./src/a.py; the resolver reads it as src/a.py, and so does this comparison.
-        named_tests.update(posixpath.normpath(re.split(r'#|::', test, maxsplit=1)[0]) for test in listed if isinstance(test, str))
+        named_tests.update(named_test_files(row))
         if derived_page(row):
             derived_pages.setdefault(derived_page(row), []).append(row['id'])
         for ref in row.get('docs', []) if isinstance(row.get('docs'), list) else []:
@@ -1055,8 +1105,7 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
         left, unused = set(), []
         entries = manifest.get('left_out', []) if manifest else []
         for entry in entries:
-            matched = [name for name in code
-                       if (name.startswith(entry['path']) if entry['path'].endswith('/') else name == entry['path'])]
+            matched = [name for name in code if left_out_names(entry, name)]
             apart = [name for name in matched if name not in referred]
             left.update(apart)
             if not apart:

@@ -445,6 +445,33 @@ both sessions that saw the rule as a `REUSE` line. Matching is by shared words, 
 request worded far from the rule finds nothing, and with hundreds of imported rules
 the right one was not among the first three; keep reuse rules few and reviewed.
 
+### A notice when a change adds code no route names
+
+With `check --base-root <dir>` the answer carries `unrouted_additions`: the code
+files that are in the tree and not in the base tree, and that no route names as a
+source or as a test, up to ten by path, with the total. It is a notice: it never
+changes `ready` or the exit code. Each listed file is new code the wiki cannot lead
+anyone to. Add it to the route it belongs to, run `adopt --file PATH` for a skeleton
+route, or record it under `left_out` with its reason.
+
+- A code file is one with a source suffix (`.py`, `.ts`, `.tsx`, `.go`, `.rs` and the
+  others `adopt` counts as code). Test files, dot-directories and dependency or build
+  directories are not listed.
+- Only whole files are compared, by path. A function added to a file the base already
+  had is not seen, and neither is a file the base already had and no route names:
+  `adopt` lists those under `code-covered`.
+- A file that only moved is not new: each base file that is gone accounts for one new
+  file with the same bytes, the first by path. A file that moved and changed is listed.
+- A page that cites the file does not count; a route must name it. Paths are compared
+  in one spelling, so `./src/a.py` in a source names `src/a.py`.
+- Only names are listed in both trees. A base file is read only when the change added
+  an unnamed file and the base has code files that are gone.
+
+Measured on the last merges of two real projects, with no route at all so that
+every added code file counts: of 20 merges of a Python project 16 listed nothing
+and the others 1, 6, 8 and 20 files; of 40 merges of a large TypeScript project 27
+listed nothing and the most was 5. The notice itself took at most 0.15 s.
+
 ### A notice when a change adds something alike
 
 With `check --base-root <dir>` and at least one reuse rule, the answer carries
