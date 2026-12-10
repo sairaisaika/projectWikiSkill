@@ -462,10 +462,12 @@ or the exit code. Without a reuse rule nothing is scanned.
   is parsed, so text in a string or a docstring does not count; a Python file that does
   not parse gives no notice. In a JavaScript or TypeScript file with a candidate,
   comments, strings and template text are blanked first, and code inside `${ }` of a
-  template is kept. Regular expression literals are not recognised: one that contains a
-  quote or `//` hides the rest of its line, and one that contains a backtick or `/*`
-  makes what follows it be read wrongly until the next backtick or `*/`, which can hide
-  a declaration or report one written in a template.
+  template is kept. Regular expression literals and JSX text are not recognised, so JSX
+  text that looks like an export is reported. A quote or `//` in one of them hides the
+  rest of its line. A backtick or `/*` in one makes what follows it be read wrongly
+  until the next backtick or `*/`, which can hide a declaration or report one written in
+  a template; when the file then ends inside a template or a comment, the scan is known
+  to be wrong and the file is read as it is, without blanking.
 - Two names resemble each other when they share at least two words of three or more
   letters and one of those is not a generic word such as panel, list, view or get.
   Words come from camel case, snake case and acronyms. A second declaration with the

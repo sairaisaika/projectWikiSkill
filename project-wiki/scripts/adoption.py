@@ -513,9 +513,12 @@ def blanked(text_):
 def script_code(content):
     """JavaScript or TypeScript with comments, strings and template text blanked, newlines kept.
 
-    Code inside `${ }` of a template stays. Regular expression literals are not recognised: one that contains
-    a quote or `//` blanks the rest of its line, and one that contains a backtick or `/*` makes what follows
-    it be read wrongly until the next backtick or `*/`.
+    Code inside `${ }` of a template stays. Regular expression literals and JSX text are not recognised: a
+    quote or `//` in one blanks the rest of its line, and a backtick or `/*` in one makes what follows it be
+    read wrongly until the next backtick or `*/`.
+
+    Returns None when the text ends inside a template or a block comment. No valid file ends
+    there, so the scan went wrong somewhere and what it blanked cannot be trusted.
     """
     out, position, size = [], 0, len(content)
     template, depths = False, []  # depths: open braces inside each enclosing ${ }
@@ -544,14 +547,18 @@ def script_code(content):
                 ending = LINE_END.search(content, position)
                 end = ending.start() if ending else size
             else:
-                end = content.find('*/', position + 2)
-                end = size if end < 0 else end + 2
+                end = content.find('*/', position + 2) + 2
+                if end < 2:
+                    return None
             out.append(blanked(content[position:end]))
             position = end
         elif char in '\'"':
             end = position + 1
             while end < size and content[end] not in (char, '\n', '\r'):
-                end += 2 if content[end] == '\\' else 1
+                if content[end] == '\\':  # an escaped line end can be two characters long
+                    end += 3 if content.startswith('\r\n', end + 1) else 2
+                else:
+                    end += 1
             end = min(end + 1, size)
             out.append(blanked(content[position:end]))
             position = end
@@ -569,14 +576,15 @@ def script_code(content):
                 depths[-1] += 1 if char == '{' else -1
             out.append(char)
             position += 1
-    return ''.join(out)
+    return None if template else ''.join(out)
 
 
 def exact_declarations(content, python):
     """Declarations that are really there: Python by parsing, scripts after blanking what is not code. It
     confirms what `value_declarations` found, which has already left out names that start with an underscore.
 
-    A Python file that does not parse, or is nested too deeply to parse, declares nothing here, so it gives no notice.
+    A Python file that does not parse, or is nested too deeply to parse, declares nothing here, so it gives no
+    notice. A script the scan cannot close is read as it is, without blanking.
     """
     if python:
         try:
@@ -587,7 +595,8 @@ def exact_declarations(content, python):
             return []
         return [(node.name, node.lineno) for node in body
                 if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))]
-    return value_declarations(script_code(content), False)
+    code = script_code(content)
+    return value_declarations(content if code is None else code, False)
 
 
 class TreeReader:

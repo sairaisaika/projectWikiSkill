@@ -228,9 +228,33 @@ class Notices(NoticeCase):
 
     def test_a_backtick_in_a_line_comment_does_not_hide_what_follows(self):
         self.put('src/invoices/commented.ts',
-                 '// the `old card is gone' + chr(10) + 'export function InvoiceSummaryCard() {}' + chr(10))
+                 '// the `old card is gone' + chr(10) + 'export function InvoiceSummaryCard() {}' + chr(10)
+                 + '// and the other ` too' + chr(10))
         notice = self.notices()['notices'][0]
         self.assertEqual((notice['symbol'], notice['line']), ('InvoiceSummaryCard', 2))
+
+    def test_an_escaped_line_end_inside_a_string_does_not_end_it(self):
+        text = "const s = 'a" + chr(92) + chr(13) + chr(10) + "b `c';" + chr(13) + chr(10)
+        self.put('src/invoices/continued.ts', '')
+        (self.root / 'src/invoices/continued.ts').write_bytes(
+            (text + 'export function InvoiceSummaryCard() {}' + chr(13) + chr(10) + "const u = '`';" + chr(13) + chr(10)).encode())
+        notice = self.notices()['notices'][0]
+        self.assertEqual((notice['symbol'], notice['line']), ('InvoiceSummaryCard', 3))
+
+    def test_a_file_the_scan_cannot_close_is_read_plainly(self):
+        # A lone backtick in JSX text, or in a regular expression, leaves the scan inside a template.
+        self.put('src/invoices/Help.tsx',
+                 'const Help = <p>Use the ` key</p>;' + chr(10) + 'export function InvoiceSummaryCard() {}' + chr(10))
+        self.put('src/invoices/Open.tsx',
+                 'const open = /[/*]/;' + chr(10) + 'export function AdminSummaryCard() {}' + chr(10))
+        self.assertEqual([(n['path'], n['line']) for n in self.notices()['notices']],
+                         [('src/invoices/Help.tsx', 2), ('src/invoices/Open.tsx', 2)])
+
+    def test_jsx_text_is_read_as_code(self):
+        # A stated limit: the scan does not know JSX, so text that looks like an export is reported.
+        self.put('src/invoices/Sample.tsx',
+                 'const Sample = <pre>' + chr(10) + 'export const InvoiceSummaryCard = 1;' + chr(10) + '</pre>;' + chr(10))
+        self.assertEqual([n['path'] for n in self.notices()['notices']], ['src/invoices/Sample.tsx'])
 
     def test_a_real_export_after_strings_that_look_like_comments_is_still_seen(self):
         self.put('src/invoices/real.ts',
