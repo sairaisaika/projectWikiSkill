@@ -467,7 +467,8 @@ record it under `left_out` with its reason.
 - A page that cites the file does not count; a route must name it, although a reader
   may still reach the file through that page. Paths are compared in one spelling, so
   `./src/a.py` in a source names `src/a.py`. Where the file system ignores case, a
-  source or test a route names in another case names the listed file; a `left_out`
+  source or test a route names in another case names the listed file, and only when
+  the two spellings are one file; a `left_out`
   path is compared as written.
 - Both trees are listed by name. File contents are opened only for the move check:
   when a code file is gone, the added and the gone files of equal size are hashed, a

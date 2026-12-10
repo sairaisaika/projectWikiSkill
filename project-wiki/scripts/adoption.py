@@ -892,19 +892,29 @@ def duplicate_notices(wiki, root, base_root, manifest):
 
 def as_listed(wiki, root, names, listed):
     """Paths a manifest or a page names, in the spelling the tree lists them. On a file system that ignores case a
-    route may name SRC/a.py, resolve, and mean the listed src/a.py. Where case matters, such a name is no file and
-    stays as written."""
+    route may name SRC/a.py, resolve, and mean the listed src/a.py. A name takes a listed spelling only when the
+    two are one file: where case matters, SRC may be a link to another directory, and src/a.py a different file."""
     folded, found = None, set()
     for name in names:
         if name not in listed:
             try:
-                there = wiki.local(root, name).is_file()
+                there = wiki.local(root, name)
+                there = there if there.is_file() else None
             except (ValueError, OSError, RuntimeError):
-                there = False
-            if there:
+                there = None
+            if there is not None:
                 if folded is None:
-                    folded = {item.casefold(): item for item in listed}
-                name = folded.get(name.casefold(), name)
+                    folded = {}
+                    for item in sorted(listed):
+                        folded.setdefault(item.casefold(), []).append(item)
+                for item in folded.get(name.casefold(), []):
+                    try:
+                        same = there.samefile(root / item)
+                    except OSError:
+                        same = False
+                    if same:
+                        name = item
+                        break
         found.add(name)
     return found
 

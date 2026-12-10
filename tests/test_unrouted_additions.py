@@ -244,19 +244,43 @@ class UnroutedAdditions(Case):
         self.edit(name_them)
         self.assertEqual(self.added()['total'], 0)
 
-    def test_a_name_in_another_case_is_matched_only_when_the_file_system_finds_that_file(self):
+    def test_a_name_in_another_case_is_matched_only_to_a_listed_path_that_is_the_same_file(self):
         module = wiki.runpy.run_path(str(ROOT / 'project-wiki/scripts/adoption.py'))
         listed = {'src/billing.py', 'docs/notes.md'}
 
-        def answers(there):
-            return SimpleNamespace(local=lambda root, name: SimpleNamespace(is_file=lambda: there))
+        def answers(there, same=lambda other: True):
+            return SimpleNamespace(local=lambda root, name: SimpleNamespace(is_file=lambda: there, samefile=same))
 
         def refuses(root, name):
             raise ValueError('outside the project')
+
+        def unreadable(other):
+            raise PermissionError(13, 'Permission denied')
         named = {'SRC/Billing.py', 'docs/notes.md'}
-        self.assertEqual(module['as_listed'](answers(True), self.root, named, listed), listed)
-        self.assertEqual(module['as_listed'](answers(False), self.root, named, listed), named)
-        self.assertEqual(module['as_listed'](SimpleNamespace(local=refuses), self.root, named, listed), named)
+        as_listed = module['as_listed']
+        self.assertEqual(as_listed(answers(True), self.root, named, listed), listed)
+        self.assertEqual(as_listed(answers(True, lambda other: False), self.root, named, listed), named)
+        self.assertEqual(as_listed(answers(True, unreadable), self.root, named, listed), named)
+        self.assertEqual(as_listed(answers(False), self.root, named, listed), named)
+        self.assertEqual(as_listed(SimpleNamespace(local=refuses), self.root, named, listed), named)
+        two = {'src/billing.py', 'Src/Billing.py'}
+        # Compared as text: on Windows two paths that differ only in case are equal.
+        second = answers(True, lambda other: other.as_posix().endswith('/src/billing.py'))
+        self.assertEqual(as_listed(second, self.root, {'SRC/Billing.py'}, two), {'src/billing.py'})
+
+    def test_a_route_that_reaches_another_file_through_a_link_does_not_name_a_new_file_of_like_spelling(self):
+        if self.ignores_case():
+            self.skipTest('this file system reads SRC as src')
+        for tree in (self.base, self.root):
+            self.put('other/a.py', NEW, tree)
+            try:
+                (tree / 'SRC').symlink_to('other', target_is_directory=True)
+            except OSError:
+                self.skipTest('no symbolic links here')
+        self.put('src/a.py', 'def another():' + chr(10) + '    return 3' + chr(10))
+        self.edit(lambda data: data['routes'][0]['sources'].append(
+            {'id': 'refund', 'role': 'implementation', 'reason': 'refunds', 'path': 'SRC/a.py', 'symbol': 'refund'}))
+        self.assertEqual(self.direct()['files'], ['src/a.py'])
 
     def test_a_file_left_out_on_purpose_is_not_listed(self):
         self.put('src/refunds.py', NEW)
