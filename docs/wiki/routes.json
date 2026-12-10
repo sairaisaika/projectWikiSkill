@@ -2788,7 +2788,10 @@
           ],
           "tests": [
             "tests/test_adoption.py"
-          ]
+          ],
+          "review": {
+            "section": "docs/wiki/architecture.md#existing-wiki-adoption"
+          }
         },
         {
           "id": "derived-routes-claim-nothing",
