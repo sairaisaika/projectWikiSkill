@@ -461,15 +461,18 @@ or the exit code. Without a reuse rule nothing is scanned.
 - A line that only looks like a declaration is not one. A Python file with a candidate
   is parsed, so text in a string or a docstring does not count; a Python file that does
   not parse gives no notice. In a JavaScript or TypeScript file with a candidate,
-  comments, strings and template text are blanked first, and code inside `${ }` of a
-  template is kept. Regular expression literals and JSX text are not recognised, so JSX
-  text that looks like an export is reported. A quote or `//` in one of them hides the
-  rest of its line. A backtick or `/*` in one makes what follows it be read wrongly
-  until the next backtick or `*/`, which can hide a declaration or report one written in
-  a template; when the file then ends inside a template or a comment, the scan is known
-  to be wrong and the file is read as it is, without blanking. A declaration written in
-  a comment of such a file then counts: it is reported when the file is new, and when
-  the base file was such a file it makes a real addition of that name look old.
+  comments, strings, template text and regular expression literals are blanked first,
+  and code inside `${ }` of a template is kept. A slash is taken to open a regular
+  expression after an operator, an opening bracket, a comma, `=>` or a word such as
+  `return`, and only when the same line closes it.
+- JSX text is not recognised, so JSX text that looks like an export is reported. A quote
+  or `//` in JSX text hides the rest of its line. A backtick or `/*` in it makes what
+  follows be read wrongly until the next backtick or `*/`, which can hide a declaration
+  or report one written in a template; when the file then ends inside a template or a
+  comment, the scan is known to be wrong and the file is read as it is, without
+  blanking. A declaration written in a comment of such a file then counts: it is
+  reported when the file is new, and when the base file was such a file it makes a real
+  addition of that name look old.
 - Two names resemble each other when they share at least two words of three or more
   letters and one of those is not a generic word such as panel, list, view or get.
   Words come from camel case, snake case and acronyms. A second declaration with the
@@ -485,6 +488,11 @@ or the exit code. Without a reuse rule nothing is scanned.
   of the base tree is read as well, to tell a move from an addition, and the current
   file of each base file that declared the name is read again. Only regular files are
   read: not symbolic links, pipes or devices.
+
+Measured on current trees: in a TypeScript project of 3,334 source files the scan closed
+every file, and of 6,286 lines that look like a declaration it set aside two, both text
+inside a template; in a Python project of about 380 files, parsing set aside three of
+about 2,750, all three inside strings.
 
 Measured on the history of one project: of seven commits that really wrote a second
 implementation, the notice names the duplicate in two, the two in which the new

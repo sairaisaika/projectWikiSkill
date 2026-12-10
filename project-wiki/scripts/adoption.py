@@ -510,18 +510,50 @@ def blanked(text_):
     return ''.join(char if char in '\r\n' else ' ' for char in text_)
 
 
-def script_code(content):
-    """JavaScript or TypeScript with comments, strings and template text blanked, newlines kept.
+# A slash after one of these starts a regular expression; after a name, a number or a closing bracket it divides.
+REGEX_AFTER = frozenset('(,=:[!&|?{;+-*%~^')
+REGEX_AFTER_WORD = re.compile(r'(?<![\w$.])(?:return|typeof|case|in|of|delete|void|throw|new|else|do|yield|await)\s*$')
+VALUE_END = '"'  # stands for a string, template or regular expression that has just ended
 
-    Code inside `${ }` of a template stays. Regular expression literals and JSX text are not recognised: a
-    quote or `//` in one blanks the rest of its line, and a backtick or `/*` in one makes what follows it be
-    read wrongly until the next backtick or `*/`.
+
+def regex_can_start(content, position, last, before):
+    """Whether a slash at `position` can open a regular expression, from the code that precedes it."""
+    if last in REGEX_AFTER or (last == '>' and before == '='):
+        return True
+    return bool(REGEX_AFTER_WORD.search(content, max(0, position - 24), position))
+
+
+def regex_end(content, start):
+    """Index after the regular expression literal that opens at `start`, or 0 when its line does not close it."""
+    ending = LINE_END.search(content, start)
+    stop = ending.start() if ending else len(content)
+    position, in_class = start + 1, False
+    while position < stop:
+        char = content[position]
+        if char == '\\':
+            position += 2
+            continue
+        if char == '/' and not in_class:
+            return position + 1
+        in_class = char == '[' or (in_class and char != ']')
+        position += 1
+    return 0
+
+
+def script_code(content):
+    """JavaScript or TypeScript with comments, strings, template text and regular expressions blanked, line ends kept.
+
+    Code inside `${ }` of a template stays. A slash opens a regular expression after an operator, an opening
+    bracket, a comma, `=>` or a word such as `return`, and only when the same line closes it. JSX text is not
+    recognised: a quote or `//` in it blanks the rest of its line, and a backtick or `/*` in it makes what
+    follows be read wrongly until the next backtick or `*/`.
 
     Returns None when the text ends inside a template or a block comment. No valid file ends
     there, so the scan went wrong somewhere and what it blanked cannot be trusted.
     """
     out, position, size = [], 0, len(content)
     template, depths = False, []  # depths: open braces inside each enclosing ${ }
+    last = before = ''  # the last two significant characters of code, to tell a regular expression from a division
     while position < size:
         char = content[position]
         following = content[position + 1] if position + 1 < size else ''
@@ -531,11 +563,13 @@ def script_code(content):
                 position += 2
             elif char == '`':
                 template = False
+                before, last = last, VALUE_END
                 out.append(' ')
                 position += 1
             elif char == '$' and following == '{':
                 template = False
                 depths.append(0)
+                before, last = last, '{'
                 out.append('  ')
                 position += 2
             else:
@@ -552,6 +586,10 @@ def script_code(content):
                     return None
             out.append(blanked(content[position:end]))
             position = end
+        elif char == '/' and regex_can_start(content, position, last, before) and (end := regex_end(content, position)):
+            out.append(blanked(content[position:end]))
+            position = end
+            before, last = last, VALUE_END
         elif char in '\'"':
             end = position + 1
             while end < size and content[end] not in (char, '\n', '\r'):
@@ -562,6 +600,7 @@ def script_code(content):
             end = min(end + 1, size)
             out.append(blanked(content[position:end]))
             position = end
+            before, last = last, VALUE_END
         elif char == '`':
             template = True
             out.append(' ')
@@ -574,6 +613,8 @@ def script_code(content):
         else:
             if depths and char in '{}':
                 depths[-1] += 1 if char == '{' else -1
+            if not char.isspace():
+                before, last = last, char
             out.append(char)
             position += 1
     return None if template else ''.join(out)

@@ -241,12 +241,44 @@ class Notices(NoticeCase):
         notice = self.notices()['notices'][0]
         self.assertEqual((notice['symbol'], notice['line']), ('InvoiceSummaryCard', 3))
 
+    def seen_after(self, first_lines):
+        # Each file: one line under test, a real export, then a comment whose backtick would close a template
+        # that a misread first line had opened, so the export would be hidden without any fallback.
+        for name, line in first_lines.items():
+            self.put(f'src/regex/{name}.tsx', line + chr(10) + 'export function InvoiceSummaryCard() {}' + chr(10)
+                     + '// a stray ` in a comment' + chr(10))
+        self.assertEqual(sorted((n['path'], n['line']) for n in self.notices()['notices']),
+                         sorted((f'src/regex/{name}.tsx', 2) for name in first_lines))
+
+    def test_a_backtick_in_a_regular_expression_does_not_hide_what_follows(self):
+        self.seen_after({
+            'after_equals': 'const INLINE = /`([^`]+)`/g;',
+            'after_paren': "const strip = (s) => s.replace(/[`*~]+/g, '');",
+            'after_arrow': 'const has = (s) => /`/.test(s);',
+            'after_return': 'function has(s) { return /`/.test(s); }',
+            'class_with_slash': 'const R = /[/`]/;',
+            'escaped_slash': 'const R = /\\/`/;',
+        })
+
+    def test_a_slash_that_divides_or_closes_a_tag_is_not_a_regular_expression(self):
+        self.seen_after({
+            'division': 'const r = a / b + `${c}/d`;',
+            'closing_tag': 'const A = <b>one</b>; const t = `a/b`;',
+            'after_string': 'const I = <img src="a.png"/>; const t = `x/y`;',
+            'after_template': 'const n = `abc` / 2; const t = `x/y`;',
+            'after_regex': 'const q = /a/ / 2; const t = `x/y`;',
+        })
+
+    def test_a_regular_expression_ends_on_its_own_line(self):
+        adoption = wiki.runpy.run_path(str(ROOT / 'project-wiki/scripts/adoption.py'))
+        self.assertEqual((adoption['regex_end']('x = /ab/g;', 4), adoption['regex_end']('x = /ab' + chr(10) + 'c/', 4)), (8, 0))
+
     def test_a_file_the_scan_cannot_close_is_read_plainly(self):
-        # A lone backtick in JSX text, or in a regular expression, leaves the scan inside a template.
+        # A lone backtick in JSX text leaves the scan inside a template, and `/*` there inside a comment.
         self.put('src/invoices/Help.tsx',
                  'const Help = <p>Use the ` key</p>;' + chr(10) + 'export function InvoiceSummaryCard() {}' + chr(10))
         self.put('src/invoices/Open.tsx',
-                 'const open = /[/*]/;' + chr(10) + 'export function AdminSummaryCard() {}' + chr(10))
+                 'const Open = <p>see /* here</p>;' + chr(10) + 'export function AdminSummaryCard() {}' + chr(10))
         self.assertEqual([(n['path'], n['line']) for n in self.notices()['notices']],
                          [('src/invoices/Help.tsx', 2), ('src/invoices/Open.tsx', 2)])
 
