@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import shutil
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 import warnings
@@ -18,6 +19,9 @@ wiki = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(wiki)
 
 CARD = 'export function OrderSummaryCard() {\n  return null;\n}\n'
+# Two regular expressions whose backticks pair up across the lines between them, then a commented declaration.
+MARKED = ('const INLINE = /`([^`]+)`/g;' + chr(10) + 'export const unrelated = 1;' + chr(10) + 'const CODE = /[`*~]+/g;' + chr(10)
+          + '/*' + chr(10) + 'export function InvoiceSummaryCard() {}' + chr(10) + '*/' + chr(10))
 FILES = {
     'src/orders/OrderSummaryCard.tsx': CARD,
     'tools/report.py': 'def build_summary_table(rows):\n    return rows\n',
@@ -209,7 +213,7 @@ class Notices(NoticeCase):
     def test_a_python_file_too_deep_for_the_parser_declares_nothing(self):
         adoption = wiki.runpy.run_path(str(ROOT / 'project-wiki/scripts/adoption.py'))
         with patch.object(ast, 'parse', side_effect=RecursionError('too deep')):
-            found = adoption['exact_declarations']('def build_summary_grid(rows):' + chr(10) + '    return rows' + chr(10), True)
+            found = adoption['exact_declarations']('def build_summary_grid(rows):' + chr(10) + '    return rows' + chr(10), True, False)
         self.assertEqual(found, [])
 
     def test_text_inside_a_template_literal_or_a_string_is_not_a_declaration(self):
@@ -304,15 +308,45 @@ class Notices(NoticeCase):
             return real(content, start)
         adoption['script_code'].__globals__['regex_end'] = counting
         text = 'const a = <pre>' + '/[ ' * 2000 + '</pre>;' + chr(10) + 'export function InvoiceSummaryCard() {}' + chr(10)
-        found = adoption['exact_declarations'](text, False)
+        found = adoption['exact_declarations'](text, False, True)
         self.assertEqual((len(calls), found), (1, [('InvoiceSummaryCard', 2)]))
 
-    def test_a_file_whose_two_scans_differ_counts_what_its_comments_hold(self):
-        # A stated limit: the scans differ over the export between the two expressions, so nothing is blanked.
+    def test_an_export_only_the_reading_with_regular_expressions_sees_is_reported(self):
+        # Without regular expressions the backticks pair up across lines 1 to 3 and hide line 2.
         self.put('src/invoices/Marked.ts', 'const INLINE = /`([^`]+)`/g;' + chr(10) + 'export function AdminSummaryCard() {}' + chr(10)
                  + 'const CODE = /[`*~]+/g;' + chr(10) + '/*' + chr(10) + 'export function InvoiceSummaryCard() {}' + chr(10) + '*/' + chr(10))
-        self.assertEqual([(n['path'], n['line']) for n in self.notices()['notices']],
-                         [('src/invoices/Marked.ts', 2), ('src/invoices/Marked.ts', 5)])
+        self.assertEqual([(n['path'], n['line']) for n in self.notices()['notices']], [('src/invoices/Marked.ts', 2)])
+
+    def test_a_commented_declaration_in_the_base_does_not_make_a_real_one_look_old(self):
+        self.put('src/invoices/Marked.ts', MARKED, self.base)
+        self.put('src/invoices/Marked.ts', MARKED + 'export function InvoiceSummaryCard() {}' + chr(10))
+        self.assertEqual([(n['path'], n['line']) for n in self.notices()['notices']], [('src/invoices/Marked.ts', 7)])
+
+    def test_a_commented_declaration_that_went_away_is_not_a_move(self):
+        self.put('src/invoices/Marked.ts', MARKED, self.base)
+        self.put('src/billing/Card.tsx', 'export function InvoiceSummaryCard() {}' + chr(10))
+        self.assertEqual([(n['path'], n['line']) for n in self.notices()['notices']], [('src/billing/Card.tsx', 1)])
+
+    def test_a_comment_one_reading_takes_for_code_does_not_make_a_real_declaration_a_move(self):
+        # With regular expressions the slash after `in` runs to the comment's opening, so the comment reads as code.
+        self.put('src/old/View.tsx', 'const View = <Transition in />; /*' + chr(10) + 'export function InvoiceSummaryCard() {}' + chr(10)
+                 + '*/' + chr(10), self.base)
+        self.put('src/billing/Card.tsx', 'export function InvoiceSummaryCard() {}' + chr(10))
+        self.assertEqual([(n['path'], n['line']) for n in self.notices()['notices']], [('src/billing/Card.tsx', 1)])
+
+    def test_with_regular_expressions_a_slash_after_a_string_a_template_or_an_expression_divides(self):
+        adoption = wiki.runpy.run_path(str(ROOT / 'project-wiki/scripts/adoption.py'))
+        for line in ('const View = <Link to="/a" />; const t = `x/y`;', 'const r = `a` / 2 + `x/y`;', 'const r = /a/ / 2 + `x/y`;'):
+            code = adoption['script_code'](line + chr(10) + 'export function InvoiceSummaryCard() {}' + chr(10), True)
+            self.assertIn('export function', code or '', line)
+
+    def test_a_very_long_name_does_not_slow_the_scan(self):
+        adoption = wiki.runpy.run_path(str(ROOT / 'project-wiki/scripts/adoption.py'))
+        text = 'const ' + 'a' * 1000000 + ' = 1;' + chr(10) + 'export function InvoiceSummaryCard() {}' + chr(10)
+        started = time.perf_counter()
+        found = adoption['exact_declarations'](text, False, True)
+        self.assertEqual(found, [('InvoiceSummaryCard', 2)])
+        self.assertLess(time.perf_counter() - started, 5)  # 12 s here when the name was rebuilt at every letter
 
     def test_regular_expressions_both_scans_can_close_do_not_stop_the_blanking(self):
         self.put('src/invoices/Paired.ts', 'const INLINE = /`([^`]+)`/g;' + chr(10) + 'const CODE = /[`*~]+/g;' + chr(10)

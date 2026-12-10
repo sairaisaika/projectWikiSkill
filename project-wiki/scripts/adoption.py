@@ -510,10 +510,11 @@ def blanked(text_):
     return ''.join(char if char in '\r\n' else ' ' for char in text_)
 
 
-# Where a slash may open a regular expression. Without parsing this cannot be known, so the list is generous
-# and `exact_declarations` uses the result only when a scan without regular expressions agrees with it.
+# Where a slash may open a regular expression. Without parsing this cannot be known, so `duplicate_notices`
+# compares under this reading and under one that takes no slash for a regular expression.
 REGEX_AFTER = frozenset('(,=:[!&|?{;+-*%~^>')
 REGEX_AFTER_WORDS = frozenset('return typeof case in of delete void throw else do yield await'.split())
+VALUE_END = '"'  # stands for a string, a template or a regular expression that has just ended: a slash divides
 
 
 def regex_end(content, start):
@@ -549,7 +550,7 @@ def script_code(content, regexes):
     """
     out, position, size = [], 0, len(content)
     template, depths = False, []  # depths: open braces inside each enclosing ${ }
-    last, word, word_end = '', '', -1  # the last significant character of code and the last name, for a slash
+    last, word_start, word_end = '', 0, 0  # the last significant character of code and the last name, for a slash
     tried = 0  # a slash its line did not close: no other slash before this index is tried
     while position < size:
         char = content[position]
@@ -560,6 +561,7 @@ def script_code(content, regexes):
                 position += 2
             elif char == '`':
                 template = False
+                last = VALUE_END
                 out.append(' ')
                 position += 1
             elif char == '$' and following == '{':
@@ -582,8 +584,11 @@ def script_code(content, regexes):
                 if end < 2:
                     return None
         elif char == '/' and regexes and position >= tried and (
-                last in REGEX_AFTER or ((last.isalnum() or last == '_') and word in REGEX_AFTER_WORDS)):
+                last in REGEX_AFTER or ((last.isalnum() or last == '_')
+                                        and content[word_start:word_end] in REGEX_AFTER_WORDS)):
             end, tried = regex_end(content, position)
+            if end:
+                last = VALUE_END
         elif char in '\'"':
             end = position + 1
             while end < size and content[end] not in (char, '\n', '\r'):
@@ -592,6 +597,7 @@ def script_code(content, regexes):
                 else:
                     end += 1
             end = min(end + 1, size)
+            last = VALUE_END
         if end:
             out.append(blanked(content[position:end]))
             position = end
@@ -609,7 +615,8 @@ def script_code(content, regexes):
                 depths[-1] += 1 if char == '{' else -1
             if not char.isspace():
                 if char.isalnum() or char in ('_', '$'):
-                    word = word + char if word_end == position else char
+                    if word_end != position:
+                        word_start = position
                     word_end = position + 1
                 last = char
             out.append(char)
@@ -617,14 +624,13 @@ def script_code(content, regexes):
     return None if template else ''.join(out)
 
 
-def exact_declarations(content, python):
+def exact_declarations(content, python, regexes):
     """Declarations that are really there. It confirms what `value_declarations` found, which has already left
     out names that start with an underscore.
 
     Python is parsed. A file that does not parse, or is nested too deeply to parse, declares nothing here, so
-    it gives no notice. A script is scanned twice, without and with regular expressions; when the two scans
-    find the same declarations that is the answer, and when they differ or one cannot close, the file is read
-    as it is, without blanking.
+    it gives no notice. A script is read after blanking what is not code, taking slashes for regular
+    expressions or not as `regexes` says; a script that reading cannot close is read as it is.
     """
     if python:
         try:
@@ -635,9 +641,8 @@ def exact_declarations(content, python):
             return []
         return [(node.name, node.lineno) for node in body
                 if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))]
-    readings = [None if code is None else value_declarations(code, False)
-                for code in (script_code(content, False), script_code(content, True))]
-    return value_declarations(content, False) if readings[0] is None or readings[0] != readings[1] else readings[0]
+    code = script_code(content, regexes)
+    return value_declarations(content if code is None else code, False)
 
 
 class TreeReader:
@@ -682,9 +687,8 @@ def duplicate_notices(wiki, root, base_root, manifest):
         by_name.setdefault(original, []).append(index)
         for pair in word_pairs(words):
             by_pair.setdefault(pair, []).append(index)
-    candidates = []
     current, base = TreeReader(wiki, root), TreeReader(wiki, base_root)
-    contents = {}  # bytes of the files that hold a candidate, kept for the move check
+    suspects = {}  # files with a candidate: their bytes, kept for the move check, and what the quick look found
     for name in project_files(root):
         if posixpath.splitext(name)[1] not in DECLARING_SUFFIXES or is_test(name):
             continue
@@ -716,22 +720,36 @@ def duplicate_notices(wiki, root, base_root, manifest):
                                             'path': source['path'], 'symbol': original},
                               'shared': sorted(shared or words) or [symbol.lower()], 'statement': rule['statement']})
         if found:
-            # Only a file with a candidate is looked at exactly, and only then is its base file opened: most
-            # files declare nothing that resembles a rule.
-            real = set(exact_declarations(content, python))
-            found = [item for item in found if (item['symbol'], item['line']) in real]
-        if found:
-            known = {symbol for symbol, _ in exact_declarations(source_text(base.read(name)), python)}
-            fresh = [item for item in found if item['symbol'] not in known]
-            if fresh:
-                contents[name] = now
-                candidates.extend(fresh)
-    if candidates:
+            suspects[name] = (now, python, found)
+    # Whether a slash opens a regular expression cannot be told without parsing, and a wrong answer hides or
+    # invents declarations. So a script is read both ways, the comparison with the base tree is made under each
+    # reading on its own, and a notice is given when either reading gives it.
+    exact = {}
+
+    def declared(tree, name, python, regexes, data=None):
+        """What a file really declares under one reading. Only a file with a candidate is looked at this way:
+        most files declare nothing that resembles a rule."""
+        key = (tree is base, name, regexes and not python)
+        if key not in exact:
+            exact[key] = exact_declarations(source_text(tree.read(name) if data is None else data), python, key[2])
+        return exact[key]
+
+    fresh = {False: [], True: []}
+    for name, (now, python, found) in suspects.items():
+        for regexes, items in fresh.items():
+            real, known = set(declared(current, name, python, regexes, now)), None
+            for item in found:
+                if (item['symbol'], item['line']) in real:
+                    if known is None:  # the base file is opened only for a file with a confirmed candidate
+                        known = {symbol for symbol, _ in declared(base, name, python, regexes)}
+                    if item['symbol'] not in known:
+                        items.append(item)
+    if fresh[False] or fresh[True]:
         # A declaration that only moved is not new. Each base file that stopped declaring the name accounts for
         # one file that now declares it: a file with that very content first, otherwise the first by path.
         # This pass reads every source file of the base tree, and only runs when there is something to report.
-        wanted = {item['symbol'] for item in candidates}
-        vanished = {}
+        wanted = {item['symbol'] for items in fresh.values() for item in items}
+        vanished = {False: {}, True: {}}
         for name in project_files(base_root):
             if posixpath.splitext(name)[1] not in DECLARING_SUFFIXES or is_test(name):
                 continue
@@ -739,29 +757,31 @@ def duplicate_notices(wiki, root, base_root, manifest):
             if before is None:
                 continue
             python = name.endswith('.py')
-            before_text = source_text(before)
-            if not {symbol for symbol, _ in value_declarations(before_text, python)} & wanted:
+            if not {symbol for symbol, _ in value_declarations(source_text(before), python)} & wanted:
                 continue
-            declared = {symbol for symbol, _ in exact_declarations(before_text, python)} & wanted
-            if declared:
-                now = contents[name] if name in contents else current.read(name)
-                still = {symbol for symbol, _ in exact_declarations(source_text(now), python)}
-                for symbol in declared - still:
-                    vanished.setdefault(symbol, []).append(before)
-        homes = {}
-        for item in candidates:
-            homes.setdefault(item['symbol'], set()).add(item['path'])
-        moved = {}
-        for symbol, paths in homes.items():
-            unmatched, others, taken = list(vanished.get(symbol, [])), [], set()
-            for path in sorted(paths):
-                if contents[path] in unmatched:
-                    unmatched.remove(contents[path])
-                    taken.add(path)
-                else:
-                    others.append(path)
-            moved[symbol] = taken | set(others[:len(unmatched)])
-        candidates = [item for item in candidates if item['path'] not in moved[item['symbol']]]
+            for regexes, gone in vanished.items():
+                left = {symbol for symbol, _ in declared(base, name, python, regexes, before)} & wanted
+                if left:
+                    now = suspects[name][0] if name in suspects else current.read(name)
+                    left -= {symbol for symbol, _ in declared(current, name, python, regexes, now)}
+                for symbol in left:
+                    gone.setdefault(symbol, []).append(before)
+        for regexes, items in fresh.items():
+            homes = {}
+            for item in items:
+                homes.setdefault(item['symbol'], set()).add(item['path'])
+            moved = {}
+            for symbol, paths in homes.items():
+                unmatched, others, taken = list(vanished[regexes].get(symbol, [])), [], set()
+                for path in sorted(paths):
+                    if suspects[path][0] in unmatched:
+                        unmatched.remove(suspects[path][0])
+                        taken.add(path)
+                    else:
+                        others.append(path)
+                moved[symbol] = taken | set(others[:len(unmatched)])
+            fresh[regexes] = [item for item in items if item['path'] not in moved[item['symbol']]]
+    candidates = list({id(item): item for items in fresh.values() for item in items}.values())
     candidates.sort(key=lambda item: (item['path'], item['line'], item['resembles']['route_id']))
     return {'status': 'compared', 'total': len(candidates), 'notices': candidates[:NOTICE_LIMIT], 'note': NOTICE_NOTE}
 

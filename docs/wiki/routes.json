@@ -2740,7 +2740,7 @@
         },
         {
           "id": "duplicate-notice-never-blocks",
-          "statement": "check --base-root reports as reuse_notices, without changing its result, a declaration added since the base whose name shares two words, one of them not generic, with the implementation a reuse rule names and whose file does not mention that implementation. It reads only regular files and scans nothing when no reuse rule exists. A candidate is confirmed by parsing Python and, in scripts, by blanking comments, strings and template text in two scans, with and without regular expressions; when the scans differ or one cannot close, the script is read as it is. JSX text is not recognised.",
+          "statement": "check --base-root reports as reuse_notices, without changing its result, a declaration added since the base whose name shares two words, one of them not generic, with the implementation a reuse rule names and whose file does not mention that implementation. It reads only regular files and scans nothing when no reuse rule exists. A candidate is confirmed by parsing Python and, in scripts, by blanking comments, strings and template text under two readings, without and with regular expressions; the comparison is made under each, and a notice is given when either gives it. A reading that cannot close a script reads it as it is, and JSX text is not recognised.",
           "source_ids": [
             "notices",
             "name-words"

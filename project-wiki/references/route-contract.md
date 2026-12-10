@@ -463,18 +463,20 @@ or the exit code. Without a reuse rule nothing is scanned.
   not parse gives no notice.
 - In a JavaScript or TypeScript file with a candidate, comments, strings and template
   text are blanked first, and code inside `${ }` of a template is kept. Whether a slash
-  opens a regular expression cannot be told without parsing, so the file is scanned
-  twice: once taking no slash for one, and once taking a slash for one after an
-  operator, an opening bracket, a comma or a word such as `return` when the same line
-  closes it. When both scans find the same declarations, that is the answer. When they
-  differ, or a scan ends inside a template or a comment, the file is read as it is,
-  without blanking. A declaration written in a comment or a template of such a file then
-  counts: it is reported when the file is new, and when the base file was such a file
-  it makes a real addition of that name look old.
-- JSX text is not recognised, so JSX text that looks like an export is reported. A quote
-  or `//` in JSX text hides the rest of its line. A backtick or `/*` in it makes what
-  follows be read wrongly until the next backtick or `*/`; when both scans are misled
-  alike and can close, that hides a declaration or reports one written in a template.
+  opens a regular expression cannot be told without parsing, so the file is read twice:
+  once taking no slash for one, and once taking a slash for one after an operator, an
+  opening bracket, a comma or a word such as `return` when the same line closes it. The
+  comparison with the base tree, moves included, is made under each reading on its own,
+  and a notice is given when either reading gives it. A reading that ends inside a
+  template or a comment reads that file as it is, without blanking.
+- So a wrong reading does not hide a declaration that the other reading sees as new. It
+  can add a notice that is not due: for a declaration in a comment or a template that
+  one reading takes for code, and for a declaration that was already there, or only
+  moved, when one reading did not see it in the base tree.
+- JSX text is not recognised by either reading, so JSX text that looks like an export is
+  reported. A quote or `//` in JSX text hides the rest of its line. A backtick or `/*`
+  in it makes what follows be read wrongly until the next backtick or `*/`; when both
+  readings are misled alike and can close, that hides a declaration.
 - Two names resemble each other when they share at least two words of three or more
   letters and one of those is not a generic word such as panel, list, view or get.
   Words come from camel case, snake case and acronyms. A second declaration with the
@@ -491,11 +493,12 @@ or the exit code. Without a reuse rule nothing is scanned.
   file of each base file that declared the name is read again. Only regular files are
   read: not symbolic links, pipes or devices.
 
-Measured on current trees: in a TypeScript project of 3,334 source files, 11 files were
-read as they are, each of them holding a regular expression with a backtick in it, and of
-6,286 lines that look like a declaration two were set aside, both text inside a
-template; in a Python project of about 390 files, parsing set aside three of about
-2,800, all three inside strings.
+Measured on current trees: in a TypeScript project of 3,334 source files, of 6,286 lines
+that look like a declaration two were seen by neither reading, both text inside a
+template, and four were seen only by the reading with regular expressions, all four real
+exports after a regular expression with a backtick in it; the reading without regular
+expressions could not close eight files. In a Python project of about 390 files, parsing
+set aside three of about 2,850, all three inside strings.
 
 Measured on the history of one project: of seven commits that really wrote a second
 implementation, the notice names the duplicate in two, the two in which the new
@@ -507,8 +510,8 @@ commits, so the two-in-seven figure is not from an independent sample. Expect it
 catch copies that keep part of the name and to miss a plural, a single-word name and
 a copy under another name; expect siblings such as `createUserSession` beside a
 registered `deleteUserSession` to be reported; and expect more noise the more reuse
-rules there are. On a tree of 5,000 source files with 1,000 rules the scan took 7 to
-9 seconds on a Windows laptop, almost all of it opening files, and 0.2 to 0.5 seconds
+rules there are. On a tree of 5,000 source files with 1,000 rules the scan took 6 to
+14 seconds on a Windows laptop, almost all of it opening files, and 0.2 to 0.8 seconds
 on the Linux trees of the project above.
 
 ## Routes derived by adopt
