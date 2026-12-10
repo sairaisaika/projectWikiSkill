@@ -80,6 +80,29 @@ Split crowded diagrams by scenario instead of shrinking them into unreadable ima
 Use [page anatomy](page-anatomy.md) for local diagram versus section source blocks,
 message-level traceability, polling/cursor contracts and manual review counts.
 
+### Keep one diagram readable
+
+Four manual checks, adapted from the layout method of
+[Diagram Design](https://github.com/cathrynlavery/diagram-design) (MIT). They are
+review guidance; the helper enforces none of them, and no reading-cost effect has
+been measured.
+
+- **Budget.** Aim for at most about nine nodes and twelve edges in one diagram.
+  Past that, draw an overview that names the parts and one detail diagram per
+  scenario, each linked from the overview, rather than one dense figure.
+- **Removal test.** For each node and edge, ask whether the reader's answer to the
+  diagram's stated question changes if it is removed. If not, remove it. If the
+  question is a list of fields, values or owners with no relationship between them,
+  use a table instead of a diagram.
+- **Redraw ledger.** When a diagram is redrawn, split or restyled, list beside the
+  change every node and edge of the old version and where it went: kept, moved to a
+  named detail diagram, merged, or dropped with a reason. A redraw that only looks
+  cleaner can silently lose a parallel owner, a failure branch or an evidence link.
+- **Text alternative.** Give each Mermaid diagram `accTitle` and `accDescr`: the
+  title states the question and the description states the conclusion in one or two
+  sentences, so a reader who cannot see the rendering, and a search over the page
+  text, still get the answer.
+
 ## Project-level coverage policy
 
 The optional root policy makes the selected project's coverage executable:
