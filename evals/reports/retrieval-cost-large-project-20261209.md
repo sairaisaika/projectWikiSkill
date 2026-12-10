@@ -3,6 +3,16 @@
 Question: for read-only lookup, including the reading needed to verify the answer, is going through the wiki
 cheaper than working from the code alone, and is the answer as good?
 
+> **Correction, later on 2026-12-09.** The "code" arm was not free of documentation. Only the wiki directory,
+> the agent entry files and the hooks were removed; about 930 other Markdown files stayed, including a
+> `CONTEXT.md` in 39 source directories, a list of single sources of truth and the technical-debt notes, and
+> nearly every source file carries comments in the product's own language. A later trial on the same copy found
+> that sessions in that arm opened those files routinely. In addition, the tool list did not stop shell
+> commands on that host, so sessions also searched with `find`, `grep` and `cat`, which the "Read, Grep, Glob
+> calls" column below does not count. Read every comparison with "code" below as "the project with all its other
+> documentation, without its wiki". Tokens, tool output and cost count everything and are unaffected. A replay
+> on historical commits, where the baseline has no documentation at all, is recorded in the roadmap.
+
 ## Setup
 
 A copy of a large private TypeScript project (several thousand source files, 248 wiki pages in its own shape;
@@ -12,7 +22,7 @@ Three copies, identical except for:
 
 | Arm | Difference |
 |---|---|
-| code | The wiki directory, the agent entry files and the project's own hooks are removed. |
+| code | The wiki directory, the agent entry files and the project's own hooks are removed. All other documentation stayed (see the correction above). |
 | pages | The wiki pages are present. No manifest, no entry file. |
 | pws | The wiki pages, a manifest written by `wiki.py adopt --write` (223 derived routes, no rules), its built index, and a five-line `AGENTS.md` naming `find`, `query --limit 5 --json` and `context --file`. |
 
@@ -86,10 +96,16 @@ repetition as a pair, the pws arm used fewer tokens than the code arm in 9 of 12
   tokens without cache reads 18 percent lower, cost 18 percent lower, tool output 23 percent lower, at the same
   duration. With Haiku the differences were 5 percent in tokens and 9 percent in cost on six questions, which
   one run per cell cannot separate from chance.
-- **No difference in answer quality under this scoring.** Every session met the rule above; recall was 0.94 to
-  1.00 and, for a given model and question type, within 0.02 between arms. No session failed to name the right
-  location, so the cost of guessing wrong and repairing it later did not show up and was not measured. That
-  needs a task that edits code.
+- **No difference in answer quality on these questions, which says little about development.** Every session
+  met the rule above; recall was 0.94 to 1.00 and, for a given model and question type, within 0.02 between arms.
+  The questions excluded the hard case by construction: every expected symbol was declared exactly once, and every
+  expected dependent file was found by searching for that symbol. The failure the maintainer sees in practice is
+  different: a feature implemented several times under different names (one feature done three ways across four
+  pages), and a follow-up that builds its own copy of a part that already exists (a separate top bar beside the
+  existing one and its companion components). An agent asked "where is X" is told what to look for; an agent asked
+  "add X to this screen" has to think of looking at all. Neither case was in this trial, so the high accuracy here
+  must not be read as accuracy in development. A follow-up trial with bare feature requests and real duplicates is
+  recorded in the roadmap.
 - **Pages without a route index and an entry cue showed no benefit on this sample.** In three of the four
   combinations of model and question type that arm cost more than code alone; with Haiku on point lookups it
   cost slightly less.
