@@ -215,7 +215,7 @@
           "role": "implementation",
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "reading_once",
-          "reason": "Keeps what one find, query or context call has resolved, scanned and read, for that call only"
+          "reason": "Keeps what route resolution in one find, query or context call has resolved, scanned and read, for that call and thread only"
         },
         {
           "id": "brief-matches",
@@ -469,7 +469,7 @@
         },
         {
           "id": "one-call-reads-once",
-          "statement": "Within one find, query or context call a cited path is resolved once, a page is scanned once and a source file is read once; nothing is kept after the call, so a later command reads a changed file again.",
+          "statement": "Within one find, query or context call, resolving routes resolves a cited path once, scans a page once and reads a source file once, taking a file as it was when the call first read it; this is kept for the calling thread only and dropped when the call ends. Diagram call checks, review checks and reuse rules read on their own.",
           "source_ids": [
             "reading-once"
           ],
@@ -479,7 +479,7 @@
         },
         {
           "id": "brief-answer-holds-places-only",
-          "statement": "query --brief gives each matching route with its sections, the file, line, role and name of each source, and a warning when the route does not resolve; it leaves out rules, contracts, checks and aliases.",
+          "statement": "query --brief gives each matching route with its sections, the file, line, role and name of each source, and a warning when the route does not resolve; reuse lines and the notice that more routes matched stay, and the route's own rules, contract, checks and aliases are left out.",
           "source_ids": [
             "brief-matches"
           ],

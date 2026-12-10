@@ -435,8 +435,9 @@ PYTHON <skill>/scripts/wiki.py eval --root <project> --tasks <tasks.json> [--led
 ```
 
 `query --brief` answers with each matching route, its sections and the file and
-line of each source, and nothing else. Use it when you only need to know where to
-open; leave `--brief` out when you need the rules, the contract or the checks.
+line of each source. `REUSE` lines stay; the route's own rules, contract and checks
+are left out. Use it when you only need to know where to open; leave `--brief` out
+when you need the rules, the contract or the checks.
 
 `find` returns the authoritative owner route, its sections and hashed source
 evidence only when the manifest exists, the audit is ready, the on-disk index is
