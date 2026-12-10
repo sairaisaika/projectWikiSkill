@@ -1,0 +1,146 @@
+"""A question that matches no route name gets the routes that share its words, marked as not verified."""
+import contextlib
+import importlib.util
+import io
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location('unverified_wiki', ROOT / 'project-wiki/scripts/wiki.py')
+wiki = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(wiki)
+
+ROUTES = [
+    ('packaging', 'Plugin package build', ['package'], 'The zip for the marketplace is written here.', 'build_package', 'test'),
+    ('booking', '预约与改期', ['预约'], '时段保留十分钟。', 'hold_slot', 'test'),
+    ('diary', 'Diary entries', ['diary'], 'Uploaded pictures stay private to the writer.', 'save_entry', 'test'),
+    ('flow', '日记的流转', [], 'Entries move between states.', 'move_entry', 'test'),
+    ('archive', 'Archive of finished jobs', [], 'Nothing is archived twice.', 'archive_job', 'The marketplace listing is out of scope.'),
+]
+
+
+def manifest():
+    return {'schema_version': 2, 'project': 'demo', 'quality': {'min_structural_score': 0}, 'routes': [
+        {'id': route_id, 'title': title, 'aliases': aliases, 'kind': 'behavior', 'boundary': boundary,
+         'evidence': {'implementation': 'implemented'}, 'docs': [f'docs/wiki/app.md#{route_id}'],
+         'sources': [{'id': 'impl', 'role': 'implementation', 'reason': 'the implementation', 'path': 'src/app.py',
+                      'symbol': symbol}],
+         'rules': [{'id': 'one', 'statement': statement, 'source_ids': ['impl']}]}
+        for route_id, title, aliases, statement, symbol, boundary in ROUTES]}
+
+
+class Candidates(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        self.put('src/app.py', ''.join(f'def {route[4]}():\n    return None\n\n\n' for route in ROUTES))
+        self.put('docs/wiki/app.md', '# App\n\n' + ''.join(f'## {route[0]}\n\nText.\n\n' for route in ROUTES))
+        self.save(manifest())
+
+    def put(self, name, content):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding='utf-8', newline='\n')
+
+    def save(self, routes):
+        self.put('docs/wiki/routes.json', json.dumps(routes, ensure_ascii=False))
+        self.run_command('build')
+
+    def run_command(self, command, *arguments):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            code = wiki.main([command, '--root', str(self.root), *arguments])
+        return code, output.getvalue()
+
+    def found(self, question):
+        code, output = self.run_command('find', question, '--json')
+        answer = json.loads(output)
+        self.assertEqual((code, answer['determinable'], answer['reason'], answer['candidate_count']), (1, False, 'unknown', 0))
+        return answer['unverified_candidates']
+
+    def test_words_shared_with_a_rule_or_a_boundary_name_the_route_and_where_they_were_found(self):
+        self.assertEqual(self.found('where is the zip for the marketplace made'), [
+            {'route_id': 'packaging', 'title': 'Plugin package build', 'sections': ['docs/wiki/app.md#packaging'],
+             'shared': ['marketplace', 'zip'], 'found_in': ['rule']},
+            {'route_id': 'archive', 'title': 'Archive of finished jobs', 'sections': ['docs/wiki/app.md#archive'],
+             'shared': ['marketplace'], 'found_in': ['other']}])
+
+    def test_two_characters_shared_with_a_title_name_the_route(self):
+        self.assertEqual([(row['route_id'], row['shared'], row['found_in']) for row in self.found('怎么改期')],
+                         [('booking', ['改期'], ['name'])])
+
+    def test_a_piece_with_a_function_character_does_not_count(self):
+        # 日记的流程 and 日记的流转 share 记的 and 的流 as well; only 日记 says anything.
+        self.assertEqual([(row['route_id'], row['shared']) for row in self.found('日记的流程')], [('flow', ['日记'])])
+
+    def test_common_words_alone_give_no_candidate(self):
+        self.assertEqual(self.found('where are they when it happens'), [])
+
+    def test_a_word_in_a_name_counts_for_more_than_one_elsewhere(self):
+        self.assertEqual([(row['route_id'], row['shared'], row['found_in']) for row in self.found('保留和流转')],
+                         [('flow', ['流转'], ['name']), ('booking', ['保留'], ['rule'])])
+
+    def test_a_rarer_word_comes_first_and_at_most_three_are_shown(self):
+        routes = manifest()
+        for row in routes['routes']:
+            row['boundary'] = 'Kept in the ledger.'
+        routes['routes'][2]['rules'][0]['statement'] = 'The ledger is rewound on refund.'
+        self.save(routes)
+        self.assertEqual([(row['route_id'], row['shared']) for row in self.found('refund in the ledger')],
+                         [('diary', ['ledger', 'refund']), ('archive', ['ledger']), ('booking', ['ledger'])])
+
+    def test_names_written_in_camel_or_snake_case_are_compared_by_their_words(self):
+        self.assertEqual([(row['route_id'], row['shared'], row['found_in']) for row in self.found('who may hold a slot')],
+                         [('booking', ['hold', 'slot'], ['source'])])
+
+    def test_a_question_that_matches_a_name_gets_no_candidates(self):
+        code, output = self.run_command('find', 'package', '--json')
+        answer = json.loads(output)
+        self.assertEqual((code, answer['determinable'], 'unverified_candidates' in answer), (0, True, False))
+        self.assertEqual(set(json.loads(self.run_command('query', 'package', '--json')[1])),
+                         {'query', 'candidate_count', 'truncated', 'reuse', 'matches'})
+
+    def test_find_as_text_lists_each_candidate_with_its_section_and_shared_words(self):
+        code, output = self.run_command('find', 'where is the zip for the marketplace made')
+        self.assertEqual((code, output.splitlines()), (1, [
+            'NOT DETERMINABLE (unknown): No curated route matches; repair the route instead of guessing',
+            '  Not matched by name. These routes share words with the question and are NOT verified: '
+            'open the section before relying on one, then add an alias to the right route.',
+            '  unverified: packaging — Plugin package build | shares marketplace, zip (rule) | docs/wiki/app.md#packaging',
+            '  unverified: archive — Archive of finished jobs | shares marketplace (other) | docs/wiki/app.md#archive']))
+
+    def test_query_lists_the_candidates_after_saying_that_nothing_matched(self):
+        code, output = self.run_command('query', 'where is the zip for the marketplace made')
+        lines = output.splitlines()
+        self.assertEqual((code, len(lines), lines[0].startswith('No curated route.'), lines[2].startswith('  unverified: packaging — ')),
+                         (0, 4, True, True))
+        for form in (['--json'], ['--brief', '--json']):
+            answer = json.loads(self.run_command('query', 'where is the zip for the marketplace made', *form)[1])
+            self.assertEqual((answer['matches'], [row['route_id'] for row in answer['unverified_candidates']]),
+                             ([], ['packaging', 'archive']))
+        self.assertEqual(self.run_command('query', 'where is the zip for the marketplace made', '--brief')[1], output)
+
+    def test_context_lists_the_candidates_when_no_route_matches_the_task(self):
+        code, output = self.run_command('context', 'where is the zip for the marketplace made')
+        self.assertEqual(code, 1)
+        self.assertIn('CONTEXT UNAVAILABLE (unknown)', output)
+        self.assertIn('  unverified: packaging — Plugin package build | shares marketplace, zip (rule) | docs/wiki/app.md#packaging',
+                      output.splitlines())
+
+    def test_a_route_with_fields_of_the_wrong_kind_is_still_compared(self):
+        routes = manifest()
+        # The loader refuses a title or aliases of the wrong kind; these reach a query.
+        routes['routes'][0].update(docs=None, impact=[3, 'zip uploads'], unknowns='zip')
+        routes['routes'][4].update(rules=['not a rule'], sources=None)
+        routes['routes'][1].update(docs=[5, 'docs/wiki/app.md#booking'], boundary=7)
+        self.put('docs/wiki/routes.json', json.dumps(routes, ensure_ascii=False))
+        answer = json.loads(self.run_command('query', 'where is the zip for the marketplace made', '--json')[1])
+        self.assertEqual([(row['route_id'], row['sections'], row['found_in']) for row in answer['unverified_candidates']],
+                         [('packaging', [], ['other', 'rule']), ('archive', ['docs/wiki/app.md#archive'], ['other'])])
+
+
+if __name__ == '__main__':
+    unittest.main()

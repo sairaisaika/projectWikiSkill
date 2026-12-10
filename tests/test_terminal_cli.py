@@ -737,7 +737,8 @@ class TerminalCliTests(unittest.TestCase):
     def test_find_unknown_question_fails_closed_without_guessing(self):
         code, result = self.call_json('find', 'deploy the helm chart to kubernetes', '--json')
         self.assertEqual(code, 1)
-        self.assertEqual(result, {'determinable': False, 'reason': 'unknown', 'detail': result['detail'], 'candidate_count': 0})
+        self.assertEqual(result, {'determinable': False, 'reason': 'unknown', 'detail': result['detail'], 'candidate_count': 0,
+                                  'unverified_candidates': []})
         self.assertNotIn('owner', result)
 
     def test_find_fails_closed_on_stale_index_until_build(self):
