@@ -2573,7 +2573,7 @@
           "id": "write",
           "role": "implementation",
           "path": "project-wiki/scripts/adoption.py",
-          "reason": "The only place adopt writes: create the manifest or append drafts",
+          "reason": "The only place adopt writes: create the manifest, append drafts, or add sources to routes it derived",
           "symbol": "write"
         },
         {
@@ -2617,6 +2617,20 @@
           "path": "project-wiki/scripts/adoption.py",
           "symbol": "shared_name_words",
           "reason": "When two names count as alike"
+        },
+        {
+          "id": "derived-source",
+          "role": "implementation",
+          "path": "project-wiki/scripts/adoption.py",
+          "symbol": "derived_source",
+          "reason": "Writes one derived source the same way for a new route and for a followed one"
+        },
+        {
+          "id": "manifest-load",
+          "role": "contract",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "load",
+          "reason": "Checks the shape of left_out for every command"
         }
       ],
       "docs": [
@@ -2627,10 +2641,10 @@
       ],
       "interface": {
         "inputs": [
-          "adopt [--docs DIR]... [--exclude PATH]... [--file PATH]... [--detail] [--write] [--single-sources [--accept NAME]...]"
+          "adopt [--docs DIR]... [--exclude PATH]... [--file PATH]... [--detail] [--write [--follow-pages]] [--single-sources [--accept NAME]...]"
         ],
         "outputs": [
-          "JSON with manifest, doc_roots, pages, checklist (id, state, summary, next, total, items) and draft; with --file also files and draft_routes; with --write the routes added and the quality floor"
+          "JSON with manifest, doc_roots, pages, checklist (id, state, summary, next, total, items), draft and follow (routes and sources a write with --follow-pages would add, and not_followed); with --file also files and draft_routes; with --write the routes added and the quality floor; with --follow-pages also routes_followed and not_followed"
         ],
         "errors": [
           "Exit 1 with error_code invalid_input, invalid_manifest, schema_1_manifest, nothing_to_write, draft_rejected, below_quality_floor, write_rejected or survey_failed"
@@ -2647,8 +2661,7 @@
             "Deriving rules or review dates",
             "Binding a citation that gives only a path",
             "Reading a project's own generated index or running its wiki tooling",
-            "Rewriting a route when its page later changes",
-            "Recording a deliberate omission"
+            "Removing a source, or changing any field other than sources, when a page later changes"
           ]
         }
       },
@@ -2666,7 +2679,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "59718388fc1c544a60848046383b8ef680f6eb3b",
+              "revision": "f0e84b7f561614b59e1b1df04cbe64ce4eb1cfe9",
               "statement_sha256": "8a955473694873f08a73e135fd4f0de045f03beeee280b4824fb9ac55cea69c6",
               "targets": [
                 {
@@ -2674,8 +2687,8 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "existing-wiki-adoption",
-                  "sha256": "53e8b943ba2f2216dca2a80c35e279e6f505c91d772ebb4d8d283d141e111b5e",
-                  "line": 26,
+                  "sha256": "90859c1e8986131a28e2064da649cf9a462115def0ef932ac03a52871ab454f7",
+                  "line": 28,
                   "git_path": "docs/wiki/architecture.md"
                 },
                 {
@@ -2683,8 +2696,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "run_adopt",
-                  "sha256": "6abf15d6e9840f57a7a6909e03cd25fa035763996dc0dba134af5f255db948c8",
-                  "line": 2659,
+                  "sha256": "bc7e7b27a41aab0d689e15b07065a99b1bf3bf327618a74ba7ab103e4ea943f3",
+                  "line": 2802,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -2692,8 +2705,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "survey",
-                  "sha256": "dc92636be573633cccdf76a169278d09db702df3969ea7dc4cf26c8ec35edbcf",
-                  "line": 621,
+                  "sha256": "a648893915584cc0742e55e9dcd11d9233eef11a5755e23e39c10e418c53ff81",
+                  "line": 867,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -2706,13 +2719,13 @@
                   "git_path": "tests/test_adoption.py"
                 }
               ],
-              "repository_url": "https://github.com/sairaisaika/projectWikiSkill"
+              "repository_url": null
             }
           }
         },
         {
           "id": "write-keeps-existing-routes",
-          "statement": "adopt --write creates the manifest or appends routes for pages and files that had none. It never alters an existing route, refuses a manifest whose quality floor a derived route does not meet, and puts the file back when the manifest as a whole no longer loads.",
+          "statement": "adopt --write creates the manifest or appends routes for pages and files that had none. Without --follow-pages it never alters an existing route. It refuses a manifest whose quality floor a derived route does not meet, and puts the file back when the manifest as a whole no longer loads.",
           "source_ids": [
             "write"
           ],
@@ -2722,16 +2735,16 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "59718388fc1c544a60848046383b8ef680f6eb3b",
-              "statement_sha256": "6c13e9a1c5c54daa74e663862f4d80d750ae6ea5e16e5c17b2c6fbeace4e6d34",
+              "revision": "f0e84b7f561614b59e1b1df04cbe64ce4eb1cfe9",
+              "statement_sha256": "0fff8b596d9113f052f1b5ced6117cc93ab21b7fc0fd1267a10354c7cc0c697c",
               "targets": [
                 {
                   "key": "section",
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "existing-wiki-adoption",
-                  "sha256": "53e8b943ba2f2216dca2a80c35e279e6f505c91d772ebb4d8d283d141e111b5e",
-                  "line": 26,
+                  "sha256": "90859c1e8986131a28e2064da649cf9a462115def0ef932ac03a52871ab454f7",
+                  "line": 28,
                   "git_path": "docs/wiki/architecture.md"
                 },
                 {
@@ -2739,8 +2752,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "write",
-                  "sha256": "607911c451f26e60cd228db7ee8fa26147b62658535dc7a1a0faebc1e9730e16",
-                  "line": 813,
+                  "sha256": "b5dc1ac66acafc0ff27164c3af418867d627428fef513e89a874283c74936825",
+                  "line": 1122,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -2753,7 +2766,7 @@
                   "git_path": "tests/test_adoption.py"
                 }
               ],
-              "repository_url": "https://github.com/sairaisaika/projectWikiSkill"
+              "repository_url": null
             }
           }
         },
@@ -2775,7 +2788,44 @@
           ],
           "tests": [
             "tests/test_adoption.py"
-          ]
+          ],
+          "review": {
+            "section": "docs/wiki/architecture.md#existing-wiki-adoption",
+            "baseline": {
+              "revision": "c624d6503affdf90dd2e9512637406040ae78e0c",
+              "statement_sha256": "0786e98500020c8dd67964d10ba16883ce107eecf6d9c1cbff169d3c7c02d862",
+              "targets": [
+                {
+                  "key": "section",
+                  "kind": "section",
+                  "path": "docs/wiki/architecture.md",
+                  "selector": "existing-wiki-adoption",
+                  "sha256": "90859c1e8986131a28e2064da649cf9a462115def0ef932ac03a52871ab454f7",
+                  "line": 28,
+                  "git_path": "docs/wiki/architecture.md"
+                },
+                {
+                  "key": "source:path",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/adoption.py",
+                  "selector": "Resolver.path",
+                  "sha256": "175a3df0e48b9a74ee20dd29c0b403d3505b2f7442b52b05a8843ef821c142b9",
+                  "line": 167,
+                  "git_path": "project-wiki/scripts/adoption.py"
+                },
+                {
+                  "key": "test:tests/test_adoption.py",
+                  "kind": "file",
+                  "path": "tests/test_adoption.py",
+                  "selector": "",
+                  "sha256": "c701ec2d9d07e5140ae79733938b5fd3037b27e1e546f729171f54148882de7d",
+                  "line": 1,
+                  "git_path": "tests/test_adoption.py"
+                }
+              ],
+              "repository_url": null
+            }
+          }
         },
         {
           "id": "derived-routes-claim-nothing",
@@ -2786,7 +2836,53 @@
           ],
           "tests": [
             "tests/test_adoption.py"
-          ]
+          ],
+          "review": {
+            "section": "docs/wiki/architecture.md#existing-wiki-adoption",
+            "baseline": {
+              "revision": "f0e84b7f561614b59e1b1df04cbe64ce4eb1cfe9",
+              "statement_sha256": "b2a93703ad4d81952c2ba490f5b0f042a1c37951fc996ff6a11b487c469970bd",
+              "targets": [
+                {
+                  "key": "section",
+                  "kind": "section",
+                  "path": "docs/wiki/architecture.md",
+                  "selector": "existing-wiki-adoption",
+                  "sha256": "90859c1e8986131a28e2064da649cf9a462115def0ef932ac03a52871ab454f7",
+                  "line": 28,
+                  "git_path": "docs/wiki/architecture.md"
+                },
+                {
+                  "key": "source:draft",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/adoption.py",
+                  "selector": "draft_route",
+                  "sha256": "c92f724b3fe7f03f0ffdd438b6990c16ca788731d1cf4481658741a767bd4d8d",
+                  "line": 389,
+                  "git_path": "project-wiki/scripts/adoption.py"
+                },
+                {
+                  "key": "source:skeleton",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/adoption.py",
+                  "selector": "skeleton_route",
+                  "sha256": "2e9dbbaaca01e6f06d353fca0e99f1bc78b8182dde2cce4b90d57f69bb595654",
+                  "line": 406,
+                  "git_path": "project-wiki/scripts/adoption.py"
+                },
+                {
+                  "key": "test:tests/test_adoption.py",
+                  "kind": "file",
+                  "path": "tests/test_adoption.py",
+                  "selector": "",
+                  "sha256": "c701ec2d9d07e5140ae79733938b5fd3037b27e1e546f729171f54148882de7d",
+                  "line": 1,
+                  "git_path": "tests/test_adoption.py"
+                }
+              ],
+              "repository_url": null
+            }
+          }
         },
         {
           "id": "single-sources-need-acceptance",
@@ -2809,6 +2905,29 @@
           "tests": [
             "tests/test_reuse_notice.py"
           ]
+        },
+        {
+          "id": "follow-adds-sources-only",
+          "statement": "adopt --write --follow-pages adds, to a route adopt derived that has no review date and whose boundary is still word for word the one adopt wrote for the page it lists first, a source for each declaration its page binds and the route lacks. It removes no source and changes no other field. A route that does not resolve with the additions is named and left as it was, and the others are still written; the survey announces the same routes and sources. Sources adopt derived that their page no longer binds are listed and kept.",
+          "source_ids": [
+            "write",
+            "survey",
+            "derived-source"
+          ],
+          "tests": [
+            "tests/test_follow_pages.py"
+          ]
+        },
+        {
+          "id": "left-out-needs-a-reason",
+          "statement": "A left_out entry is a project-relative file, or a directory ending in a slash, written once and with a reason; any other shape makes the manifest invalid. adopt subtracts the code files it names from code-covered unless a page, a route source or a route test refers to the file, and lists an entry that leaves nothing out without changing the state of the item.",
+          "source_ids": [
+            "survey",
+            "manifest-load"
+          ],
+          "tests": [
+            "tests/test_follow_pages.py"
+          ]
         }
       ],
       "impact": [
@@ -2818,7 +2937,8 @@
       "tests": [
         "tests/test_adoption.py",
         "tests/test_single_sources.py",
-        "tests/test_reuse_notice.py"
+        "tests/test_reuse_notice.py",
+        "tests/test_follow_pages.py"
       ],
       "checks": [
         {

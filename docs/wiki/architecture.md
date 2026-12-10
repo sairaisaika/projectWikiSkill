@@ -40,13 +40,29 @@ flowchart LR
     resolver --> survey[survey: checklist and drafts]
     manifest[routes.json if present] --> survey
     survey --> report[JSON report]
-    survey -->|--write only| write[write: create or append]
+    survey -->|--write only| write[write: create, append or follow]
     write --> manifest
 ```
 
 - **Read-only by default.** Without `--write` no file changes. `--write` creates the
   manifest with a quality floor of 25, or appends routes for pages and files that had
-  none when each draft meets the existing floor. An existing route is never altered.
+  none when each draft meets the existing floor. Without `--follow-pages` an existing
+  route is never altered.
+- **Following pages.** `--write --follow-pages` adds, to each route adopt derived that
+  has no review date and whose boundary is still word for word the one adopt wrote for
+  its first page, a source for every declaration its page binds and the route lacks. It
+  removes nothing and changes no other field. A route that does not resolve with the
+  additions is named and left as it was; the others are written. The survey resolves
+  the same candidates in one reading, so what it announces is what a write adds unless
+  the write is refused as a whole. It was first written
+  to stop at the first route that does not resolve; replayed
+  on two steps of a real project's history that wrote nothing at all, because 2 of 172
+  and 14 of 207 routes no longer resolved. Removal stays manual because the manifest
+  does not record who wrote which source, and a diagram or rule may depend on one.
+- **Left out on purpose.** The root `left_out` lists files and directories, each with a
+  reason, that no reader needs to find. `adopt` subtracts them from `code-covered`
+  unless a page or a route refers to the file, and lists an entry that leaves nothing
+  out. Only `adopt` uses it; the loader checks its shape for every command.
 - **Binding.** A citation becomes a source only when the named declaration is found
   exactly once in the cited file. A plain mention of the name counts only when the
   page itself wrote the binding (`path » name`, `path::name`); such a source is

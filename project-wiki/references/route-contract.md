@@ -526,12 +526,12 @@ lists all).
 | `pages-exist` | The documentation directory holds at least one page |
 | `manifest` | `docs/wiki/routes.json` loads |
 | `pages-routed` | Every page is named in some route's `docs` |
-| `routes-follow-pages` | Every declaration a page binds is a source of the route derived from it; a route whose `boundary` a reviewer has rewritten is no longer compared |
+| `routes-follow-pages` | Every declaration a page binds is a source of the route derived from it; a route whose `boundary` is no longer, word for word, the one adopt wrote for the page it lists first is not compared. Sources adopt derived that their page no longer binds are listed under `no_longer_bound` and do not change the state |
 | `citations-bound` | No citation of an existing file is left without a bound declaration |
 | `cited-paths-exist` | No cited path is missing from the working tree |
 | `rules` | Every route states at least one rule |
 | `single-sources` | Every implementation that the project's own pages call the one to use has a reuse rule |
-| `code-covered` | Every code file is named by a page, a route source or a route test |
+| `code-covered` | Every code file is named by a page, a route source or a route test, or is recorded under `left_out` |
 | `quality-floor` | `quality.min_structural_score` is at the default of 85 |
 | `index-current` | The generated index matches the manifest and sources |
 | `agent-entry` | `AGENTS.md` or `CLAUDE.md` points at the wiki |
@@ -572,7 +572,56 @@ draft meets that manifest's floor, and otherwise prints the drafts for completio
 by hand. Limits: a binding shows that a named declaration exists once in the cited
 file, not that the text about it is true; a needle is a line, so when the declaring
 line is rewritten the source stops resolving instead of being reported as changed;
-the manifest is not rewritten when a routed page later changes, only reported.
+without `--follow-pages` the manifest is not rewritten when a routed page later
+changes, only reported.
+
+`adopt --write --follow-pages` adds, to each route adopt derived, a source for every
+declaration its page binds and the route lacks. A route is followed when its
+`boundary` is, word for word, the one adopt wrote for the page it lists first in
+`docs`, and it has no `reviewed_at`. A boundary with words added, or another first
+page, counts as taken over: the route is neither compared nor followed. A route
+with a review date is named under `not_followed`. When several routes were derived
+from one page, each is compared and followed. Only `sources` grows: existing
+sources keep their ids and fields, a new one gets an id the route does not use yet,
+and no other field changes. Each followed route must resolve as a whole with the
+additions. One that does not is named under `not_followed` with the error, and with
+the ids of its sources the page no longer binds, and is left as it was; the other
+routes are still written, so exit 0 can mean that only some were followed. The
+survey makes the same check: `follow` gives the routes and sources a write adds
+when it goes through, and the same `not_followed`. A write can still be refused as
+a whole, and then follows nothing: when a new draft route is rejected or scores
+below the manifest's floor, or the combined manifest does not load. `--file`
+narrows a write to the pages that cite one file. Nothing is removed: a rule, a diagram or a later
+edit may depend on a source, and the manifest does not record who wrote which one.
+`no_longer_bound` lists the sources adopt derived for a page whose path and selector
+the page does not bind any more. That happens when the citation was removed, and
+also when the page still cites the declaration but the symbol was renamed, the
+declaring line was rewritten, or a declaration is now recognised where only a
+mention was. So after a rename the old source stays, the route does not resolve,
+and following it waits until someone removes that source. With `--file`, only
+routes of the pages that cite the file are considered. `--follow-pages` needs
+`--write` and cannot be combined with `--single-sources`. Sections in `docs` are
+not followed. Paths are compared in one spelling: `./src/a.py` in a source or a
+test, and `src/./a.py` in a page, are `src/a.py`, which is also what a derived
+source records.
+
+The optional root `left_out` records code that is kept out of the wiki on purpose:
+
+```json
+"left_out": [{"path": "tools/legacy/", "reason": "One-off migration scripts; nobody extends them."}]
+```
+
+`path` is a project-relative file, or a directory when it ends with `/`; it is
+compared literally, without patterns. `reason` is required. An entry of another
+shape, a path written twice, or one with a backslash, a colon, `.` or `..` makes the
+manifest invalid for every command. Only `adopt` uses the entries: the code files
+they name are subtracted from `code-covered` and counted in its summary, unless a
+page, a route source or a route test refers to the file, which then stays covered.
+An entry that leaves nothing out, because it matches no code file or because every
+file it names is referred to, is listed under `left_out.unused` with the reason. It
+does not change the state of the item. A directory entry keeps leaving out whatever
+is added below it later, so review the entries when the directory changes purpose.
+The generated index does not contain `left_out`.
 
 `single-sources` reads every Markdown file outside code fences for lines that say one
 implementation is the one to use (唯一, 统一用, 必须用, 只能用, single source, must use,

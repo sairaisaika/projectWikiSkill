@@ -5,8 +5,9 @@ cite: a page that names a file together with a declaration found exactly once in
 that file yields a source binding. Nothing is guessed: a citation that cannot be
 bound that way is listed with the reason. For a file that no page mentions, a
 scoped survey offers a skeleton route from the file's own public declarations.
-Only ``--write`` creates or extends ``docs/wiki/routes.json``, and it never
-changes a route that is already there.
+Only ``--write`` creates or extends ``docs/wiki/routes.json``. It changes a route
+that is already there only with ``--follow-pages``, and then only by adding
+sources to a route adopt derived that nobody has reviewed.
 """
 from __future__ import annotations
 
@@ -27,6 +28,8 @@ CODE_SUFFIXES = {'.py', '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.go', '.r
 # Linked pictures and documents are files, not code a route could bind.
 NOT_SOURCE_SUFFIXES = {'.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.ico', '.pdf'}
 DERIVED_MARK = ' by adopt; '
+DERIVED_END = 'derived by adopt, not reviewed'
+UNREVIEWED_BOUNDARY = 'the boundary has not been reviewed.'
 MENTION_NOTE = 'the only line in the file that mentions the name, not a recognised declaration; '
 ITEM_LIMIT = 10
 ALIAS_LIMIT = 20
@@ -38,7 +41,7 @@ INDEX_LIMIT = 150
 DERIVED_FLOOR = 25
 DEFAULT_FLOOR = 85
 WALK_NOTE = ('Counted from the working tree, skipping dot-directories and common dependency or build '
-             'directories; ignore rules are not read, and a deliberate omission cannot be recorded yet.')
+             'directories; ignore rules are not read. A deliberate omission is recorded under left_out in the manifest.')
 SCOPE = ('Derived from what the pages cite. A binding shows that a named declaration exists once in the cited '
          'file, not that the text about it is true.')
 
@@ -172,7 +175,9 @@ class Resolver:
             candidates.append(joined)
         for name in candidates:
             if self.exists(name):
-                return name, 'exact'
+                # src/./a.py and src//a.py are src/a.py: one spelling, so that a citation, the source derived from
+                # it and a left_out entry compare equal.
+                return posixpath.normpath(name), 'exact'
         if not candidates:
             return None, None
         tail = [name for name in self.by_name.get(token.rsplit('/', 1)[-1], []) if name.endswith('/' + token)]
@@ -336,6 +341,34 @@ def resolve_page(page, resolver):
     return page
 
 
+def selector_of(source):
+    """The symbol or needle of a manifest source as a hashable pair; a value of the wrong kind is no selector."""
+    return tuple((key, source[key]) for key in ('symbol', 'needle') if isinstance(source.get(key), str))
+
+
+def sources_of(row):
+    """The sources of a manifest route the survey can read: objects with a string path. The manifest loads without
+    its sources being checked, so one of another kind is left for build to report."""
+    sources = row.get('sources')
+    return ([source for source in sources if isinstance(source, dict) and isinstance(source.get('path'), str)]
+            if isinstance(sources, list) else [])
+
+
+def declared(wiki, source):
+    """(path, declared name) of a manifest source, reading only a selector that is a string."""
+    return posixpath.normpath(source['path']), wiki.source_name(dict(selector_of(source)))
+
+
+def derived_page(row):
+    """The page a route was derived from, while its boundary is still, word for word, the one adopt wrote for the
+    page it lists first. Words added to the boundary, or another first page, mean that someone took the route over."""
+    docs = row.get('docs')
+    if not isinstance(docs, list) or not docs or not isinstance(docs[0], str):
+        return None
+    page = docs[0].split('#', 1)[0]
+    return page if row.get('boundary') == f'Derived from {page}{DERIVED_MARK}{UNREVIEWED_BOUNDARY}' else None
+
+
 def bound_sources(page):
     """Distinct (path, selector) pairs a page binds, with the first citing row."""
     found = {}
@@ -346,15 +379,18 @@ def bound_sources(page):
     return found
 
 
+def derived_source(page, path, selector, row, ids):
+    """The source adopt writes for one declaration a page binds; `ids` are the ids its route already uses."""
+    how = MENTION_NOTE if row.get('match') == 'mention' else ''
+    return {'id': unique(slug(path.rsplit('/', 1)[-1] + '-' + selector[0][1]) or 'source', ids), 'role': 'implementation',
+            'reason': f'Cited by {page} line {row["line"]}; {how}{DERIVED_END}', 'path': path, **dict(selector)}
+
+
 def draft_route(page, taken):
     """One candidate route for one page, built only from citations that resolved."""
     sources, ids, sections = [], set(), []
     for (path, selector), row in bound_sources(page).items():
-        name = unique(slug(path.rsplit('/', 1)[-1] + '-' + selector[0][1]) or 'source', ids)
-        how = MENTION_NOTE if row.get('match') == 'mention' else ''
-        sources.append({'id': name, 'role': 'implementation',
-                        'reason': f'Cited by {page["path"]} line {row["line"]}; {how}derived by adopt, not reviewed',
-                        'path': path, **dict(selector)})
+        sources.append(derived_source(page['path'], path, selector, row, ids))
         if row['section'] != page['path'] and row['section'] not in sections:
             sections.append(row['section'])
     if not sources or len(sources) > INDEX_LIMIT:
@@ -362,7 +398,7 @@ def draft_route(page, taken):
     aliases = [alias for alias in dict.fromkeys([page['title'], *page['aliases']]) if alias][:ALIAS_LIMIT]
     return {'id': unique(slug(page['path'][:-3]) or 'page', taken), 'title': page['title'], 'aliases': aliases,
             'kind': 'behavior',
-            'boundary': f'Derived from {page["path"]}{DERIVED_MARK}the boundary has not been reviewed.',
+            'boundary': f'Derived from {page["path"]}{DERIVED_MARK}{UNREVIEWED_BOUNDARY}',
             'evidence': {'implementation': 'unknown'},
             'docs': [page['path'], *sections[:SECTION_LIMIT]], 'sources': sources}
 
@@ -848,19 +884,16 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
     for row in routes:
         listed = [*(row.get('tests') or []), *(test for rule in row.get('rules') or [] if isinstance(rule, dict)
                                                for test in rule.get('tests') or [])]
-        named_tests.update(re.split(r'#|::', test, maxsplit=1)[0] for test in listed if isinstance(test, str))
-        boundary = row.get('boundary')
-        if (isinstance(boundary, str) and boundary.startswith('Derived from ') and DERIVED_MARK in boundary
-                and isinstance(row.get('docs'), list) and row['docs'] and isinstance(row['docs'][0], str)):
-            derived_pages.setdefault(row['docs'][0].split('#', 1)[0], row['id'])
+        # A reference may be spelled ./src/a.py; the resolver reads it as src/a.py, and so does this comparison.
+        named_tests.update(posixpath.normpath(re.split(r'#|::', test, maxsplit=1)[0]) for test in listed if isinstance(test, str))
+        if derived_page(row):
+            derived_pages.setdefault(derived_page(row), []).append(row['id'])
         for ref in row.get('docs', []) if isinstance(row.get('docs'), list) else []:
             if isinstance(ref, str):
                 routed_pages.setdefault(ref.split('#', 1)[0], row['id'])
-        for source in row.get('sources', []) if isinstance(row.get('sources'), list) else []:
-            if isinstance(source, dict) and isinstance(source.get('path'), str):
-                routed_files.setdefault(source['path'], []).append(row['id'])
-                route_sources.setdefault(row['id'], set()).add(
-                    (source['path'], tuple((key, source[key]) for key in ('symbol', 'needle') if key in source)))
+        for source in sources_of(row):
+            routed_files.setdefault(posixpath.normpath(source['path']), []).append(row['id'])
+            route_sources.setdefault(row['id'], set()).add((posixpath.normpath(source['path']), selector_of(source)))
     cited_everywhere = {row['path'] for page in pages for row in page['citations'] if row['kind'] in ('exact', 'shorthand')}
     report = {'manifest': 'present' if manifest else 'absent', 'doc_roots': roots}
     selected = [page for page in pages if not scoped or any(row['path'] in scoped for row in page['citations'])]
@@ -871,14 +904,14 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
               for route in [draft_route(page, taken)] if route]
     candidates, shared = {}, []
     if not scoped:
-        covered = {(source['path'], wiki.source_name(source)) for row in routes
-                   for rule in row.get('rules') or [] if isinstance(rule, dict) and rule.get('reuse') is True
-                   for source in row.get('sources') or [] if isinstance(source, dict) and source.get('id') in rule.get('source_ids', [])}
+        covered = {declared(wiki, source) for row in routes
+                   for rule in (row.get('rules') if isinstance(row.get('rules'), list) else [])
+                   if isinstance(rule, dict) and rule.get('reuse') is True and isinstance(rule.get('source_ids'), list)
+                   for source in sources_of(row) if source.get('id') in rule['source_ids']}
         index = declared_names(resolver, tree)
         candidates = {key: value for key, value in statement_candidates(wiki, root, tree, resolver, index, exclude).items()
                       if key not in covered}
-        sourced = {(source['path'], wiki.source_name(source)) for row in routes
-                   for source in row.get('sources') or [] if isinstance(source, dict) and 'path' in source}
+        sourced = {declared(wiki, source) for row in routes for source in sources_of(row)}
         shared = shared_exports(resolver, tree, index, sourced | set(candidates))
     if single_sources:
         # Only candidates a person names are drafted: imported in bulk, these rules drowned the relevant one.
@@ -928,16 +961,64 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
          'Pages with a draft are added by adopt --write. For the others, name a file together with one declaration '
          f'the page explains, or add the route by hand. A page that binds more than {INDEX_LIMIT} declarations is '
          'an index and gets no route.', unrouted)
-    lagging = [{'route': derived_pages[page['path']], 'page': page['path'], 'path': path, 'line': row['line'],
-                **dict(selector)}
-               for page in selected if page['path'] in derived_pages
+    lagging = [{'route': name, 'page': page['path'], 'path': path, 'line': row['line'], **dict(selector)}
+               for page in selected for name in derived_pages.get(page['path'], [])
                for (path, selector), row in bound_sources(page).items()
-               if (path, selector) not in route_sources.get(derived_pages[page['path']], set())]
+               if (path, selector) not in route_sources.get(name, set())]
+    by_id = {row['id']: row for row in routes}
+    follow, followed, not_followed, dropped = {}, {}, [], []
+    def plan():
+        """Fill follow, followed, not_followed and dropped. Run as one reading, so that a source file many
+        sources name is read and parsed once for all the candidate routes."""
+        for page in selected:
+            for route in [by_id[name] for name in derived_pages.get(page['path'], [])]:
+                if not isinstance(route.get('sources'), list):
+                    continue
+                bound = bound_sources(page)
+                # Only what adopt wrote for this page: a source added or reworded by hand is the writer's to keep or remove.
+                unbound = [{'route': route['id'], 'page': page['path'], 'source': source.get('id'), 'path': source['path'],
+                            **dict(selector_of(source))}
+                           for source in sources_of(route)
+                           if isinstance(source.get('reason'), str)
+                           and source['reason'].startswith(f'Cited by {page["path"]} line ') and source['reason'].endswith(DERIVED_END)
+                           and (posixpath.normpath(source['path']), selector_of(source)) not in bound]
+                dropped.extend(unbound)
+                missing = [(key, row) for key, row in bound.items() if key not in route_sources.get(route['id'], set())]
+                if not missing or manifest['schema_version'] != 2:
+                    continue
+                if route.get('reviewed_at'):
+                    not_followed.append({'route': route['id'], 'reason': 'reviewed_at is set'})
+                    continue
+                ids = {source['id'] for source in route['sources'] if isinstance(source, dict) and isinstance(source.get('id'), str)}
+                new = [derived_source(page['path'], path, selector, row, ids) for (path, selector), row in missing]
+                candidate = dict(route, sources=[*route['sources'], *new])
+                try:
+                    # The whole route, not only the new sources, and here, so that the survey and the write say the same.
+                    # One that does not resolve is repaired by hand first; the others are still followed, because on a
+                    # project with history some route is always broken.
+                    wiki.resolve_route(root, candidate, 2)
+                except (ValueError, OSError, SyntaxError, TypeError, KeyError) as error:
+                    stale = [item['source'] for item in unbound]
+                    not_followed.append({'route': route['id'], 'reason': f'does not resolve: {error}',
+                                         **({'no_longer_bound': stale} if stale else {})})
+                else:
+                    follow[route['id']], followed[route['id']] = new, candidate
+    wiki.reading_once(plan)()
+    report['follow'] = {'routes': len(follow), 'sources': sum(len(rows) for rows in follow.values()),
+                        'not_followed': not_followed}
     if manifest:
         item('routes-follow-pages', not lagging,
-             f'{len(lagging)} declarations a page cites are missing from the route derived from it',
-             'Add the cited declaration to the route as a source, or remove the citation if the page no longer '
-             'depends on it. A route whose boundary a reviewer has rewritten is no longer compared.', lagging)
+             f'{len(lagging)} declarations a page cites are missing from the route derived from it'
+             + (f'; {len(dropped)} source{"" if len(dropped) == 1 else "s"} adopt derived '
+                f'{"is" if len(dropped) == 1 else "are"} no longer bound by its page' if dropped else ''),
+             'Run adopt --write --follow-pages to add the cited declarations to routes nobody has reviewed, add them '
+             'by hand to the others, or remove the citation if the page no longer depends on it. A route whose '
+             'boundary a reviewer has rewritten is no longer compared. follow counts what a write adds when it goes '
+             'through: a write is refused as a whole, and then follows nothing, when a new draft route is rejected '
+             'or scores below the manifest floor; --file narrows a write to the pages that cite one file.', lagging)
+        # The page stopped citing the declaration, or still cites it and the selector no longer matches (a renamed
+        # symbol, a rewritten declaring line). Nothing removes these: a rule, a diagram or a later edit may depend on one.
+        checklist[-1]['no_longer_bound'] = {'total': len(dropped), 'items': dropped if detail else dropped[:ITEM_LIMIT]}
     unbound = [{'path': row['path'], 'page': page['path'], 'line': row['line'], 'reason': row['reason'],
                 **({'name': row['name']} if 'name' in row else {})}
                for page in selected for row in page['citations']
@@ -970,19 +1051,37 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
         groups = {}
         for name in code:
             groups.setdefault('/'.join(posixpath.dirname(name).split('/')[:2]) or '.', []).append(name)
+        referred = cited_everywhere | set(routed_files) | named_tests
+        left, unused = set(), []
+        entries = manifest.get('left_out', []) if manifest else []
+        for entry in entries:
+            matched = [name for name in code
+                       if (name.startswith(entry['path']) if entry['path'].endswith('/') else name == entry['path'])]
+            apart = [name for name in matched if name not in referred]
+            left.update(apart)
+            if not apart:
+                # Like a lint suppression that suppresses nothing: listed, so the entry does not outlive its reason.
+                unused.append({'path': entry['path'], 'why': 'a page or a route refers to every file it names'
+                                                             if matched else 'matches no code file'})
         uncovered = []
         for directory, members in groups.items():
-            missing = [name for name in members
-                       if name not in cited_everywhere and name not in routed_files and name not in named_tests]
+            missing = [name for name in members if name not in referred and name not in left]
             if missing:
                 uncovered.append({'directory': directory, 'files': len(members), 'uncited': len(missing),
                                   'examples': missing[:3]})
         uncovered.sort(key=lambda row: (-row['uncited'], row['directory']))
         total = sum(row['uncited'] for row in uncovered)
-        item('code-covered', not uncovered, f'{total} of {len(code)} code files are named by no page, route source or route test',
+        item('code-covered', not uncovered,
+             f'{total} of {len(code)} code files are named by no page, route source or route test'
+             + (f'; {len(left)} left out on purpose' if left else '')
+             + (f'; {len(unused)} left_out entr{"y leaves" if len(unused) == 1 else "ies leave"} nothing out' if unused else ''),
              'For the files a task touches, run adopt --file PATH: it offers a skeleton route from the file\'s own '
-             'declarations. Leave out on purpose what no reader needs to find.', uncovered)
+             'declarations. Record what no reader needs to find under left_out in the manifest, each path with its reason.',
+             uncovered)
         checklist[-1]['note'] = WALK_NOTE
+        # A file a page or a route refers to stays covered: the reference wins over the entry.
+        checklist[-1]['left_out'] = {'entries': len(entries), 'files': len(left),
+                                     'unused': sorted(unused, key=lambda row: row['path'])}
         if manifest:
             floor = manifest.get('quality', {}).get('min_structural_score', DEFAULT_FLOOR)
             item('quality-floor', floor >= DEFAULT_FLOOR,
@@ -1017,15 +1116,21 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
         report['draft_routes'] = [{'id': route['id'], 'title': route['title'], 'docs': route.get('docs', []),
                                    'sources': len(route['sources'])} for route in drafts]
     report['scope'] = SCOPE
-    return report, drafts, manifest
+    return report, drafts, manifest, {'sources': follow, 'routes': followed, 'not_followed': not_followed}
 
 
-def write(wiki, root, drafts, manifest):
-    """Create the manifest, or add routes for pages and files that had none; never alter an existing route."""
-    if not drafts:
-        return 1, {'valid': False, 'error_code': 'nothing_to_write',
+def write(wiki, root, drafts, manifest, follow=None):
+    """Create the manifest, or add routes for pages and files that had none. An existing route is altered only when
+    `follow` is given, and then only by adding sources to routes adopt derived and nobody has reviewed."""
+    added, followed = (follow['sources'], follow['routes']) if follow else ({}, {})
+    skipped = {'not_followed': follow['not_followed']} if follow and follow['not_followed'] else {}
+    if not drafts and not added:
+        return 1, {'valid': False, 'error_code': 'nothing_to_write', **skipped,
                    'error': 'Nothing new to write: no unrouted page cites a bindable declaration, or, with '
-                            '--single-sources, no stated single implementation lacks a reuse rule.'}
+                            '--single-sources, no stated single implementation lacks a reuse rule'
+                            + ('.' if follow is None else ', and no route adopt derived could be followed; not_followed names the ones '
+                               'left as they were.' if skipped else
+                               ', and no route adopt derived lacks a declaration its page cites.')}
     if manifest is not None and manifest['schema_version'] != 2:
         return 1, {'valid': False, 'error_code': 'schema_1_manifest',
                    'error': 'adopt writes schema 2 routes only. Review and migrate the schema 1 manifest first; '
@@ -1037,7 +1142,7 @@ def write(wiki, root, drafts, manifest):
         except (ValueError, OSError, SyntaxError, TypeError, KeyError) as error:
             return 1, {'valid': False, 'error_code': 'draft_rejected', 'route': row['id'],
                        'error': f'{error}; nothing was written.'}
-    lowest = min(scores)
+    lowest = min(scores, default=100)
     if manifest is None:
         result = {'schema_version': 2, 'project': root.name, 'quality': {'min_structural_score': DERIVED_FLOOR},
                   'routes': drafts}
@@ -1048,7 +1153,7 @@ def write(wiki, root, drafts, manifest):
                        'draft_score': lowest, 'draft_routes': drafts,
                        'error': 'This manifest requires more than a derived route provides. Complete the draft '
                                 'routes (rules, tests, impact, review date) and add them by hand.'}
-        result = dict(manifest, routes=[*manifest['routes'], *drafts])
+        result = dict(manifest, routes=[*(followed.get(row['id'], row) for row in manifest['routes']), *drafts])
     target = wiki.local(root, MANIFEST)
     previous = target.read_bytes() if target.is_file() else None
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -1064,6 +1169,8 @@ def write(wiki, root, drafts, manifest):
         return 1, {'valid': False, 'error_code': 'write_rejected',
                    'error': f'{error}; the manifest was put back as it was.'}
     return 0, {'written': MANIFEST, 'routes_added': [row['id'] for row in drafts],
+               **({'routes_followed': [{'route': name, 'sources_added': [source['id'] for source in rows]}
+                                       for name, rows in added.items()], **skipped} if follow is not None else {}),
                'min_structural_score': result.get('quality', {}).get('min_structural_score', DEFAULT_FLOOR),
                'next': 'Run build, then adopt again for what is still missing. Derived routes carry no rule and '
                        'no review date until someone writes them.'}
@@ -1075,10 +1182,13 @@ def run(wiki, root, args):
         accept = getattr(args, 'accept', None) or []
         if accept and not single:
             raise wiki.Invalid('--accept names single-source candidates; use it with --single-sources')
+        following = getattr(args, 'follow_pages', False)
+        if following and (single or not args.write):
+            raise wiki.Invalid('--follow-pages changes routes adopt derived; use it with --write and without --single-sources')
         if single and args.write and not accept:
             return 1, {'valid': False, 'error_code': 'accept_required',
                        'error': 'Name each candidate to record with --accept NAME; nothing was written.'}
-        report, drafts, manifest = survey(wiki, root, docs=args.docs, exclude=args.exclude, files=args.file,
+        report, drafts, manifest, follow = survey(wiki, root, docs=args.docs, exclude=args.exclude, files=args.file,
                                           detail=args.detail, single_sources=single, accept=set(accept))
     except ManifestUnreadable as error:
         return 1, {'valid': False, 'error_code': 'invalid_manifest', 'error': str(error)}
@@ -1086,4 +1196,4 @@ def run(wiki, root, args):
         return 1, {'valid': False, 'error_code': 'invalid_input', 'error': str(error)}
     if not args.write:
         return 0, report
-    return write(wiki, root, drafts, manifest)
+    return write(wiki, root, drafts, manifest, follow if following else None)
