@@ -463,6 +463,7 @@ class Notices(NoticeCase):
             self.put(f'src/new/New{number}.ts', ''.join(f'export function Fresh{number}Maker{i}() {{}}\n' for i in range(40)))
         self.put('src/new/QhaaWidgetFrame.ts',
                  'import { QhaaWidget } from "../gen/QhaaWidget";\nexport function QhaaWidgetFrame() {}\n')
+        self.put('src/new/QhaaOther.ts', 'export function QhaaOther() {}' + chr(10))  # shares one word with one rule
         adoption = wiki.runpy.run_path(str(ROOT / 'project-wiki/scripts/adoption.py'))
         compared = []
         real_alike = adoption['alike']
@@ -477,6 +478,20 @@ class Notices(NoticeCase):
         # 1,601 new names against 1,000 rules would be 1.6 million comparisons if every pair were tried, and a
         # million if rules were looked up by one shared word, since every rule name here ends in Widget.
         self.assertEqual(len(compared), 1)
+
+    def test_a_name_of_two_thousand_words_is_compared_without_pairing_its_words(self):
+        middle = ''.join('Q' + ''.join(chr(97 + (number // 26 ** place) % 26) for place in range(3)) for number in range(2000))
+        self.put('src/new/Long.ts', f'export function Order{middle}Summary() {{}}' + chr(10))
+        adoption = wiki.runpy.run_path(str(ROOT / 'project-wiki/scripts/adoption.py'))
+        paired, real_pairs = [], adoption['word_pairs']
+
+        def counting(words):
+            paired.append(len(words))
+            return real_pairs(words)
+        adoption['duplicate_notices'].__globals__['word_pairs'] = counting
+        report = adoption['duplicate_notices'](wiki.SimpleNamespace(**vars(wiki)), self.root, self.base, wiki.load(self.root))
+        # Two million pairs took 123 MiB when every pair of a declared name's words was listed.
+        self.assertEqual(([n['path'] for n in report['notices']], max(paired)), (['src/new/Long.ts'], 3))
 
 
 class WhenItDoesNotRun(NoticeCase):

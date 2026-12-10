@@ -480,10 +480,27 @@ def alike(words, other_words):
 
 
 def word_pairs(words):
-    """Every pair of a name's words in which at least one word is not generic."""
+    """Every pair of a name's words in which at least one word is not generic, each in sorted order."""
     ordered = sorted(words)
     return [(first, second) for position, first in enumerate(ordered) for second in ordered[position + 1:]
             if first not in GENERIC_NAME_WORDS or second not in GENERIC_NAME_WORDS]
+
+
+def rules_sharing_a_pair(words, partners):
+    """Rules whose name shares with `words` a pair that could make two names alike.
+
+    `partners` maps the first word of each such pair in a rule's name to the second and on to the rules. For
+    each of its words a name walks the shorter of its own words and that word's partners, so the pairs of a
+    declared name are never listed: a name of thousands of words costs no more than the rules hold.
+    """
+    indices = set()
+    for word in words:
+        row = partners.get(word)
+        if row:
+            for other in (row if len(row) < len(words) else words):
+                if other in row and other in words:
+                    indices.update(row[other])
+    return indices
 
 
 def shared_name_words(new, existing):
@@ -682,11 +699,11 @@ def duplicate_notices(wiki, root, base_root, manifest):
                     rules.append((row, rule, source, original, name_words(original)))
     # Rules are looked up by each pair of words in the original's name that could make two names alike, so a
     # declaration is compared only with rules it shares two words with, however many rules there are.
-    by_pair, by_name = {}, {}
+    partners, by_name = {}, {}
     for index, (_, _, _, original, words) in enumerate(rules):
         by_name.setdefault(original, []).append(index)
-        for pair in word_pairs(words):
-            by_pair.setdefault(pair, []).append(index)
+        for first, second in word_pairs(words):
+            partners.setdefault(first, {}).setdefault(second, []).append(index)
     current, base = TreeReader(wiki, root), TreeReader(wiki, base_root)
     suspects = {}  # files with a candidate: their bytes, kept for the move check, and what the quick look found
     for name in project_files(root):
@@ -700,9 +717,7 @@ def duplicate_notices(wiki, root, base_root, manifest):
         mentioned, found = None, []
         for symbol, line in value_declarations(content, python):
             words = name_words(symbol)
-            indices = set(by_name.get(symbol, []))
-            for pair in word_pairs(words):
-                indices.update(by_pair.get(pair, []))
+            indices = rules_sharing_a_pair(words, partners) | set(by_name.get(symbol, []))
             for index in sorted(indices):
                 row, rule, source, original, original_words = rules[index]
                 same = symbol == original

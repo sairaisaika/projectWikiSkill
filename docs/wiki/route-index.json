@@ -3598,8 +3598,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "reason": "Builds the checklist and the draft routes; contains no write",
           "symbol": "survey",
-          "line": 816,
-          "sha256": "8da70c955d72991f6a9775a0e1568709eaef0868029f42157afd9969c047916e"
+          "line": 831,
+          "sha256": "b0b67116ac47b2d5dae445592e416fd45afbd1ea009859528fbc0e98d02afcf5"
         },
         {
           "id": "path",
@@ -3608,7 +3608,7 @@
           "reason": "Decides whether a cited token is a file here, a shortened path, missing or outside the project",
           "symbol": "Resolver.path",
           "line": 164,
-          "sha256": "8da70c955d72991f6a9775a0e1568709eaef0868029f42157afd9969c047916e"
+          "sha256": "b0b67116ac47b2d5dae445592e416fd45afbd1ea009859528fbc0e98d02afcf5"
         },
         {
           "id": "bind",
@@ -3617,7 +3617,7 @@
           "reason": "Accepts a name only when it is declared exactly once in the cited file",
           "symbol": "Resolver._bind",
           "line": 202,
-          "sha256": "8da70c955d72991f6a9775a0e1568709eaef0868029f42157afd9969c047916e"
+          "sha256": "b0b67116ac47b2d5dae445592e416fd45afbd1ea009859528fbc0e98d02afcf5"
         },
         {
           "id": "draft",
@@ -3626,7 +3626,7 @@
           "reason": "Shape of a route derived from a page",
           "symbol": "draft_route",
           "line": 349,
-          "sha256": "8da70c955d72991f6a9775a0e1568709eaef0868029f42157afd9969c047916e"
+          "sha256": "b0b67116ac47b2d5dae445592e416fd45afbd1ea009859528fbc0e98d02afcf5"
         },
         {
           "id": "skeleton",
@@ -3635,7 +3635,7 @@
           "reason": "Shape of a route derived from a file no page mentions",
           "symbol": "skeleton_route",
           "line": 370,
-          "sha256": "8da70c955d72991f6a9775a0e1568709eaef0868029f42157afd9969c047916e"
+          "sha256": "b0b67116ac47b2d5dae445592e416fd45afbd1ea009859528fbc0e98d02afcf5"
         },
         {
           "id": "write",
@@ -3643,8 +3643,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "reason": "The only place adopt writes: create the manifest or append drafts",
           "symbol": "write",
-          "line": 1008,
-          "sha256": "8da70c955d72991f6a9775a0e1568709eaef0868029f42157afd9969c047916e"
+          "line": 1023,
+          "sha256": "b0b67116ac47b2d5dae445592e416fd45afbd1ea009859528fbc0e98d02afcf5"
         },
         {
           "id": "missing-manifest",
@@ -3662,7 +3662,7 @@
           "symbol": "statement_candidates",
           "reason": "Reads Markdown for strong single-source wording that names one implementation",
           "line": 406,
-          "sha256": "8da70c955d72991f6a9775a0e1568709eaef0868029f42157afd9969c047916e"
+          "sha256": "b0b67116ac47b2d5dae445592e416fd45afbd1ea009859528fbc0e98d02afcf5"
         },
         {
           "id": "shared",
@@ -3671,7 +3671,7 @@
           "symbol": "shared_exports",
           "reason": "Counts importers of names exported once; lists, never drafts",
           "line": 445,
-          "sha256": "8da70c955d72991f6a9775a0e1568709eaef0868029f42157afd9969c047916e"
+          "sha256": "b0b67116ac47b2d5dae445592e416fd45afbd1ea009859528fbc0e98d02afcf5"
         },
         {
           "id": "single-route",
@@ -3679,8 +3679,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "symbol": "single_source_route",
           "reason": "Shape of an accepted single-source route and its derived reuse rule",
-          "line": 789,
-          "sha256": "8da70c955d72991f6a9775a0e1568709eaef0868029f42157afd9969c047916e"
+          "line": 804,
+          "sha256": "b0b67116ac47b2d5dae445592e416fd45afbd1ea009859528fbc0e98d02afcf5"
         },
         {
           "id": "notices",
@@ -3688,8 +3688,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "symbol": "duplicate_notices",
           "reason": "Finds declarations added since the base tree that resemble a reuse rule's implementation",
-          "line": 673,
-          "sha256": "8da70c955d72991f6a9775a0e1568709eaef0868029f42157afd9969c047916e"
+          "line": 690,
+          "sha256": "b0b67116ac47b2d5dae445592e416fd45afbd1ea009859528fbc0e98d02afcf5"
         },
         {
           "id": "name-words",
@@ -3697,8 +3697,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "symbol": "shared_name_words",
           "reason": "When two names count as alike",
-          "line": 489,
-          "sha256": "8da70c955d72991f6a9775a0e1568709eaef0868029f42157afd9969c047916e"
+          "line": 506,
+          "sha256": "b0b67116ac47b2d5dae445592e416fd45afbd1ea009859528fbc0e98d02afcf5"
         }
       ]
     },
