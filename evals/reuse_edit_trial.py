@@ -21,7 +21,9 @@ Per session the scorer reports:
                      (a deletion alone does not count)
   new_declarations   added lines that start an exported TypeScript/JavaScript function, const or class
   new_files, added_lines, companions_used, shell_calls, wiki_calls, timed_out, tokens and cost.
-A symbolic link in the copied tree that points outside the copy is removed before the session starts.
+A symbolic link in the copied tree that points outside the copy is removed before the session starts, and the
+scorer never reads through a link. This is not a sandbox: a session allowed to run shell commands can reach other
+paths on its own, so run trials on a disposable host or account.
 """
 import concurrent.futures
 import difflib
@@ -52,6 +54,8 @@ def changes(base, work):
         directories[:] = [d for d in directories if d not in SKIP]
         for name in files:
             path = Path(folder) / name
+            if path.is_symlink():
+                continue  # never read through a link, including one a session created
             relative = path.relative_to(work).as_posix()
             original = base / relative
             try:
@@ -74,7 +78,11 @@ def changes(base, work):
 
 
 def contain_links(work):
-    """Remove every symbolic link whose target lies outside the copy, so a session cannot read or write through it."""
+    """Remove every symbolic link whose resolved target, following the whole chain, lies outside the copy.
+
+    This keeps the tree a session is given from pointing outside it. It is not a sandbox: a session that may run
+    shell commands can reach other paths on its own.
+    """
     top = work.resolve()
     for folder, directories, files in os.walk(work):
         for name in directories + files:

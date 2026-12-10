@@ -32,7 +32,8 @@ wiki and documentation of that day; the project's own hooks removed because they
 headless session got the request and edited a throwaway copy. A session counts as having **reused** E when E's name
 appears in a line it added (an import, a call or a mention); a reuse that adds no line with that name is missed, and
 a mere mention is counted. The trees used here contained no symbolic links; the script now also removes any link
-that points outside a copy before a session starts. Script: [`evals/reuse_edit_trial.py`](../reuse_edit_trial.py).
+that points outside a copy before a session starts and never reads through a link when scoring. The copies are not a
+sandbox: sessions could run shell commands. Script: [`evals/reuse_edit_trial.py`](../reuse_edit_trial.py).
 
 | | nodocs | asis | pws |
 |---|---|---|---|
@@ -77,7 +78,7 @@ one rule session timed out, and reuse there is scored from names in added lines,
   the piece as the one to use, as the maintainer said. Wider documentation and a derived manifest without rules did
   not change that.
 - One recorded rule that names the single implementation, together with a cue to look before adding, changed the
-  outcome in five of six sessions. That is the mechanism PWS needs to provide, and it is a rule, not a route index.
+  outcome in five of six sessions. The rules were written afterwards by someone who knew the answer. That is the mechanism PWS needs to provide, and it is a rule, not a route index.
 - The rules were written knowing the answer. That shows what a rule can do once it exists, not that a wiki would have
   had it: deciding which capabilities need such a rule, and keeping it true, is the open work.
 - Seven cases, one or two runs per cell, one model, scoring by names in added lines; several sessions hit the
