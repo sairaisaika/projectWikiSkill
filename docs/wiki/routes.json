@@ -282,7 +282,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#wiki-helper",
             "baseline": {
-              "revision": "799502a93271d97e34a21860608c55694c015347",
+              "revision": "f4324846e528e15762c795b260e96105f0fc4b12",
               "statement_sha256": "560a88f4b4345f1f7f815301779c2a45a02d4ec127f3240b0007085d8f69e4dc",
               "targets": [
                 {
@@ -290,7 +290,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "wiki-helper",
-                  "sha256": "77ce574ee78f9d6938049d36a181f0ba3282857e8647566b53e4b5b68467ac95",
+                  "sha256": "08566bbfe7d8106351e4f01a6870361a54585b59b5c60f08737697a83f47f0c9",
                   "line": 13,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -361,7 +361,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#wiki-helper",
             "baseline": {
-              "revision": "799502a93271d97e34a21860608c55694c015347",
+              "revision": "f4324846e528e15762c795b260e96105f0fc4b12",
               "statement_sha256": "e34857e6ff762af697ae41d92d429d0215bacfe405a09d9c62ce0186c9ffce68",
               "targets": [
                 {
@@ -369,7 +369,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "wiki-helper",
-                  "sha256": "77ce574ee78f9d6938049d36a181f0ba3282857e8647566b53e4b5b68467ac95",
+                  "sha256": "08566bbfe7d8106351e4f01a6870361a54585b59b5c60f08737697a83f47f0c9",
                   "line": 13,
                   "git_path": "docs/wiki/architecture.md"
                 },
