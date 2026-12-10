@@ -3503,7 +3503,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "edc5b8569eae9d20bdfde41b8503ff05429c6832",
+              "revision": "b9561b30ba1ac66be53a47d87afa5dadad7015c0",
               "statement_sha256": "8a955473694873f08a73e135fd4f0de045f03beeee280b4824fb9ac55cea69c6",
               "targets": [
                 {
@@ -3511,7 +3511,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "existing-wiki-adoption",
-                  "sha256": "7513d2fbd8f7a5bc39e7ea9e1c1ec11226cf5c4842b2d3bb4f66faf7b43b4989",
+                  "sha256": "df354ec0c9557a19601fe2c40ec8d55d02d502a9d5024b6f53e6b5d1070c4d56",
                   "line": 28,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -3529,8 +3529,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "survey",
-                  "sha256": "c33eab5a7d078828a97ffd218b9c484914d54f6810911af4dc796e40e1dc9449",
-                  "line": 835,
+                  "sha256": "53203206d7c15c429cbccb453c653a08d4003fe70bd78db971367c67670f97d6",
+                  "line": 851,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -3559,7 +3559,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "edc5b8569eae9d20bdfde41b8503ff05429c6832",
+              "revision": "b9561b30ba1ac66be53a47d87afa5dadad7015c0",
               "statement_sha256": "0fff8b596d9113f052f1b5ced6117cc93ab21b7fc0fd1267a10354c7cc0c697c",
               "targets": [
                 {
@@ -3567,7 +3567,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "existing-wiki-adoption",
-                  "sha256": "7513d2fbd8f7a5bc39e7ea9e1c1ec11226cf5c4842b2d3bb4f66faf7b43b4989",
+                  "sha256": "df354ec0c9557a19601fe2c40ec8d55d02d502a9d5024b6f53e6b5d1070c4d56",
                   "line": 28,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -3576,8 +3576,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "write",
-                  "sha256": "567553758a4d5b0baf39f6042998329cb7055c3a2df6739aee967a3c551ba51e",
-                  "line": 1073,
+                  "sha256": "b5dc1ac66acafc0ff27164c3af418867d627428fef513e89a874283c74936825",
+                  "line": 1102,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -3627,7 +3627,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "04f3cee07610e724191b884b3244892a637955aa",
+              "revision": "b9561b30ba1ac66be53a47d87afa5dadad7015c0",
               "statement_sha256": "b2a93703ad4d81952c2ba490f5b0f042a1c37951fc996ff6a11b487c469970bd",
               "targets": [
                 {
@@ -3635,7 +3635,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "existing-wiki-adoption",
-                  "sha256": "7513d2fbd8f7a5bc39e7ea9e1c1ec11226cf5c4842b2d3bb4f66faf7b43b4989",
+                  "sha256": "df354ec0c9557a19601fe2c40ec8d55d02d502a9d5024b6f53e6b5d1070c4d56",
                   "line": 28,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -3644,8 +3644,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "draft_route",
-                  "sha256": "94f7eaf089a32e6b2e51f56a86a52897ade5d100df65ce07ddcd6cef0f6235c6",
-                  "line": 357,
+                  "sha256": "c92f724b3fe7f03f0ffdd438b6990c16ca788731d1cf4481658741a767bd4d8d",
+                  "line": 373,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -3654,7 +3654,7 @@
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "skeleton_route",
                   "sha256": "2e9dbbaaca01e6f06d353fca0e99f1bc78b8182dde2cce4b90d57f69bb595654",
-                  "line": 374,
+                  "line": 390,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
