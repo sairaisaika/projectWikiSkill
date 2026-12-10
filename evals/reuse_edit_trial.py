@@ -14,9 +14,14 @@ BASE holds one sub-directory per arm, or for a historical replay ARM/ID per ques
 `file`/`symbol` name the existing implementation, `target` the file where the change belongs. `run` needs the
 `claude` command on the path, signed in, and spends usage on that account.
 
-Per session the scorer reports: `reused` (the existing symbol appears in an added line), `target_touched`,
-`new_files`, `added_lines`, `companions_used`, how many search or read calls came before the first edit, and the
-session's tokens and cost.
+Per session the scorer reports:
+  reused             the existing symbol's name appears in a line the session added (an import, a call or a mention;
+                     a reuse that adds no line with that name is missed)
+  target_touched     a file at the target path, or below it when the target is a folder, was changed or created
+                     (a deletion alone does not count)
+  new_declarations   added lines that start an exported TypeScript/JavaScript function, const or class
+  new_files, added_lines, companions_used, shell_calls, wiki_calls, timed_out, tokens and cost.
+A symbolic link in the copied tree that points outside the copy is removed before the session starts.
 """
 import concurrent.futures
 import difflib
@@ -68,6 +73,21 @@ def changes(base, work):
     return result
 
 
+def contain_links(work):
+    """Remove every symbolic link whose target lies outside the copy, so a session cannot read or write through it."""
+    top = work.resolve()
+    for folder, directories, files in os.walk(work):
+        for name in directories + files:
+            path = Path(folder) / name
+            if path.is_symlink():
+                try:
+                    inside = path.resolve().is_relative_to(top)
+                except (OSError, RuntimeError):
+                    inside = False
+                if not inside:
+                    path.unlink()
+
+
 def source_dir(base, arm, task):
     """A replay keeps one tree per question under ARM/ID; otherwise all questions share ARM."""
     per_task = base / arm / task['id']
@@ -83,6 +103,7 @@ def run_one(base, out, arm, task, model, rep):
         shutil.rmtree(work)
     source = source_dir(base, arm, task)
     shutil.copytree(source, work, symlinks=True)
+    contain_links(work)
     command = ['claude', '-p', task['prompt'], '--model', model, '--output-format', 'stream-json', '--verbose',
                '--allowedTools', *ALLOWED, '--disallowedTools', *DISALLOWED]
     started = time.monotonic()

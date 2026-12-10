@@ -10,7 +10,9 @@ cheaper than working from the code alone, and is the answer as good?
 > that sessions in that arm opened those files routinely. In addition, the tool list did not stop shell
 > commands on that host, so sessions also searched with `find`, `grep` and `cat`, which the "Read, Grep, Glob
 > calls" column below does not count. Read every comparison with "code" below as "the project with all its other
-> documentation, without its wiki". Tokens, tool output and cost count everything and are unaffected. A replay
+> documentation, without its wiki". Tokens, tool output and cost count everything and are unaffected. The
+> correctness and recall columns still hold for these questions and this scoring, but not as a measure of what an
+> agent finds without documentation, and the questions excluded duplicated implementations. A replay
 > on historical commits, where the baseline has no documentation at all, is recorded in the roadmap.
 
 ## Setup

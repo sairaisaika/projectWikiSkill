@@ -29,8 +29,10 @@ For each case the tree at C's parent was prepared three ways: **nodocs** (every 
 task cards and agent entry files removed; code and its comments kept), **asis** (the tree as it was, including the
 wiki and documentation of that day; the project's own hooks removed because they cannot run there) and **pws**
 (asis plus a manifest written by `wiki.py adopt --write` and a short entry cue naming `query` and `context`). A real
-headless session got the request and edited a throwaway copy. A session **reused** when E's name appears in a line it
-added. Script: [`evals/reuse_edit_trial.py`](../reuse_edit_trial.py).
+headless session got the request and edited a throwaway copy. A session counts as having **reused** E when E's name
+appears in a line it added (an import, a call or a mention); a reuse that adds no line with that name is missed, and
+a mere mention is counted. The trees used here contained no symbolic links; the script now also removes any link
+that points outside a copy before a session starts. Script: [`evals/reuse_edit_trial.py`](../reuse_edit_trial.py).
 
 | | nodocs | asis | pws |
 |---|---|---|---|
@@ -46,8 +48,8 @@ pattern with the documentation of the day:
 - In the two cases where no document of that day named E, no arm reused it.
 - In five cases at least one document named E. In four of them every arm reused it, including the arm with no
   documents, so naming correlates with E being easy to find and is not shown to cause reuse.
-- In the fifth, 22 documents including five wiki pages named E, the sessions opened them, and the "asis" session
-  still wrote its own.
+- In the fifth, 22 documents including five wiki pages named E; the one "asis" session of this round opened them
+  and still wrote its own.
 - In every session of this round that wrote its own, the agent named E's file in its tool calls at least twice. The
   failure was not that it could not find E but that nothing told it E was the one to use.
 
