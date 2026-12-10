@@ -2790,7 +2790,41 @@
             "tests/test_adoption.py"
           ],
           "review": {
-            "section": "docs/wiki/architecture.md#existing-wiki-adoption"
+            "section": "docs/wiki/architecture.md#existing-wiki-adoption",
+            "baseline": {
+              "revision": "c624d6503affdf90dd2e9512637406040ae78e0c",
+              "statement_sha256": "0786e98500020c8dd67964d10ba16883ce107eecf6d9c1cbff169d3c7c02d862",
+              "targets": [
+                {
+                  "key": "section",
+                  "kind": "section",
+                  "path": "docs/wiki/architecture.md",
+                  "selector": "existing-wiki-adoption",
+                  "sha256": "90859c1e8986131a28e2064da649cf9a462115def0ef932ac03a52871ab454f7",
+                  "line": 28,
+                  "git_path": "docs/wiki/architecture.md"
+                },
+                {
+                  "key": "source:path",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/adoption.py",
+                  "selector": "Resolver.path",
+                  "sha256": "175a3df0e48b9a74ee20dd29c0b403d3505b2f7442b52b05a8843ef821c142b9",
+                  "line": 167,
+                  "git_path": "project-wiki/scripts/adoption.py"
+                },
+                {
+                  "key": "test:tests/test_adoption.py",
+                  "kind": "file",
+                  "path": "tests/test_adoption.py",
+                  "selector": "",
+                  "sha256": "c701ec2d9d07e5140ae79733938b5fd3037b27e1e546f729171f54148882de7d",
+                  "line": 1,
+                  "git_path": "tests/test_adoption.py"
+                }
+              ],
+              "repository_url": null
+            }
           }
         },
         {
