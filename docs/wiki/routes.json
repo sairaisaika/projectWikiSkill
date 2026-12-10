@@ -223,6 +223,20 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "brief_matches",
           "reason": "The brief answer of query: routes, sections and source positions"
+        },
+        {
+          "id": "unnamed-candidates",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "unnamed_candidates",
+          "reason": "Routes that share words with a question no route name matched, read from the manifest alone"
+        },
+        {
+          "id": "candidate-terms",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "candidate_terms",
+          "reason": "The words a question and a route are compared by when no name matched"
         }
       ],
       "docs": [
@@ -486,6 +500,17 @@
           "tests": [
             "tests/test_lookup_cost.py"
           ]
+        },
+        {
+          "id": "unverified-candidates-are-not-answers",
+          "statement": "When no route name matches, find, query and context list at most three routes that share words with the question, with the shared words and where they were found, read from the manifest alone; find stays not determinable, no source location is given, and a question that matches a name gets none.",
+          "source_ids": [
+            "unnamed-candidates",
+            "candidate-terms"
+          ],
+          "tests": [
+            "tests/test_unverified_candidates.py"
+          ]
         }
       ],
       "impact": [
@@ -505,7 +530,8 @@
         "tests/test_commands_are_data.py",
         "tests/test_file_history.py",
         "tests/test_reuse_rules.py",
-        "tests/test_lookup_cost.py"
+        "tests/test_lookup_cost.py",
+        "tests/test_unverified_candidates.py"
       ],
       "checks": [
         {
