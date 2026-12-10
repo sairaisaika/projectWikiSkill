@@ -70,7 +70,11 @@
         "reuse rule",
         "REUSE",
         "复用规则",
-        "唯一实现"
+        "唯一实现",
+        "base comparison",
+        "base-root",
+        "compare against a base tree",
+        "基线对照"
       ],
       "sources": [
         {
@@ -198,6 +202,13 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "reuse_terms",
           "reason": "The words a reuse rule and a question are compared by"
+        },
+        {
+          "id": "reuse-notices",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "reuse_notices",
+          "reason": "Decides whether the notice scan runs: only with a base tree and at least one reuse rule"
         }
       ],
       "docs": [
@@ -2442,7 +2453,10 @@
         "从代码起骨架",
         "single source",
         "single-sources",
-        "唯一实现候选"
+        "唯一实现候选",
+        "duplicate notice",
+        "reuse notice",
+        "重复实现提示"
       ],
       "sources": [
         {
@@ -2528,6 +2542,20 @@
           "path": "project-wiki/scripts/adoption.py",
           "symbol": "single_source_route",
           "reason": "Shape of an accepted single-source route and its derived reuse rule"
+        },
+        {
+          "id": "notices",
+          "role": "implementation",
+          "path": "project-wiki/scripts/adoption.py",
+          "symbol": "duplicate_notices",
+          "reason": "Finds declarations added since the base tree that resemble a reuse rule's implementation"
+        },
+        {
+          "id": "name-words",
+          "role": "implementation",
+          "path": "project-wiki/scripts/adoption.py",
+          "symbol": "shared_name_words",
+          "reason": "When two names count as alike"
         }
       ],
       "docs": [
@@ -2709,6 +2737,17 @@
           "tests": [
             "tests/test_single_sources.py"
           ]
+        },
+        {
+          "id": "duplicate-notice-never-blocks",
+          "statement": "check --base-root reports as reuse_notices, without changing its result, a declaration added since the base whose name shares two words, one of them not generic, with the implementation a reuse rule names and whose file does not use that implementation; it scans nothing when no reuse rule exists.",
+          "source_ids": [
+            "notices",
+            "name-words"
+          ],
+          "tests": [
+            "tests/test_reuse_notice.py"
+          ]
         }
       ],
       "impact": [
@@ -2717,7 +2756,8 @@
       ],
       "tests": [
         "tests/test_adoption.py",
-        "tests/test_single_sources.py"
+        "tests/test_single_sources.py",
+        "tests/test_reuse_notice.py"
       ],
       "checks": [
         {

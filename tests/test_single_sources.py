@@ -112,6 +112,13 @@ class Candidates(SingleSourceCase):
         (self.root / 'docs/tools.md').unlink()
         self.assertIn(('build_summary_table', 3), self.shared())
 
+    def test_a_re_export_is_not_an_importer(self):
+        (self.root / 'src/lib/money.ts').write_text('export function roundAmount(v) { return v; }\n', encoding='utf-8')
+        for name in ('a', 'b', 'c'):
+            (self.root / f'src/pages/{name}.ts').write_text(
+                'export { roundAmount } from "../lib/money";\nexport type { Shape } from "../lib/money";\n', encoding='utf-8')
+        self.assertNotIn('roundAmount', {symbol for symbol, _ in self.shared()})
+
     def test_a_module_import_alone_is_not_counted(self):
         for name in ('a', 'b', 'c'):
             (self.root / f'tools/{name}.py').write_text('import tools.report\n', encoding='utf-8')

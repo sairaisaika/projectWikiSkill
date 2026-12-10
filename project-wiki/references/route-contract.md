@@ -445,6 +445,32 @@ both sessions that saw the rule as a `REUSE` line. Matching is by shared words, 
 request worded far from the rule finds nothing, and with hundreds of imported rules
 the right one was not among the first three; keep reuse rules few and reviewed.
 
+### A notice when a change adds something alike
+
+With `check --base-root <dir>` and at least one reuse rule, the answer carries
+`reuse_notices`: up to ten declarations (with the total) that were added since the
+base tree, whose name resembles the implementation a reuse rule names, and whose
+file does not mention that implementation. It is a notice: it never changes `ready`
+or the exit code. Without a reuse rule nothing is scanned.
+
+- Compared are exported functions, classes and values in JavaScript and TypeScript
+  and top-level functions and classes in Python that do not start with an underscore,
+  in files that differ from the base; test files are left out.
+- Two names resemble each other when they share at least two words of three or more
+  letters and one of those is not a generic word such as panel, list, view or get.
+  Words come from camel case, snake case and acronyms. A second declaration with the
+  same name in another file always counts.
+- A declaration that only moved is left out: it was declared in a base file that no
+  longer declares it.
+
+Measured on the history of one project: of seven commits that really wrote a second
+implementation, the notice names the duplicate in two, the two in which the new
+name was modelled on the old one; the other five used unrelated names and get no
+notice. With one rule per case, 200 other commits adding 331 exported names gave no
+notice. With about a thousand rules, 200 commits gave 71 notices on 12 commits, not
+checked one by one. So expect it to catch copies that keep part of the name, and
+expect more noise the more reuse rules there are.
+
 ## Routes derived by adopt
 
 `wiki.py adopt` reads an existing wiki and reports a checklist. Each item has an
