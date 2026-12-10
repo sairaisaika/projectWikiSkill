@@ -209,6 +209,20 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "reuse_notices",
           "reason": "Decides whether the notice scan runs: only with a base tree and at least one reuse rule"
+        },
+        {
+          "id": "reading-once",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "reading_once",
+          "reason": "Keeps what one find, query or context call has resolved, scanned and read, for that call only"
+        },
+        {
+          "id": "brief-matches",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "brief_matches",
+          "reason": "The brief answer of query: routes, sections and source positions"
         }
       ],
       "docs": [
@@ -452,6 +466,26 @@
           "tests": [
             "tests/test_reuse_rules.py"
           ]
+        },
+        {
+          "id": "one-call-reads-once",
+          "statement": "Within one find, query or context call a cited path is resolved once, a page is scanned once and a source file is read once; nothing is kept after the call, so a later command reads a changed file again.",
+          "source_ids": [
+            "reading-once"
+          ],
+          "tests": [
+            "tests/test_lookup_cost.py"
+          ]
+        },
+        {
+          "id": "brief-answer-holds-places-only",
+          "statement": "query --brief gives each matching route with its sections, the file, line, role and name of each source, and a warning when the route does not resolve; it leaves out rules, contracts, checks and aliases.",
+          "source_ids": [
+            "brief-matches"
+          ],
+          "tests": [
+            "tests/test_lookup_cost.py"
+          ]
         }
       ],
       "impact": [
@@ -470,7 +504,8 @@
         "tests/test_diagram_receipt.py",
         "tests/test_commands_are_data.py",
         "tests/test_file_history.py",
-        "tests/test_reuse_rules.py"
+        "tests/test_reuse_rules.py",
+        "tests/test_lookup_cost.py"
       ],
       "checks": [
         {
