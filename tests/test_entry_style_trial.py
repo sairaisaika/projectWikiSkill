@@ -200,7 +200,10 @@ class Groups(unittest.TestCase):
                         'python3 -BX utf8 /x/wiki.py find --root . q',
                         "cat <<'END-TEXT'\ntext\nEND-TEXT\npython3 /x/wiki.py find --root . q",
                         'cat <<"E\\$OF"\ntext\nE$OF\npython3 /x/wiki.py find --root . q',
-                        'cat <<"a\\"b"\ntext\na"b\npython3 /x/wiki.py find --root . q']:
+                        'cat <<"a\\"b"\ntext\na"b\npython3 /x/wiki.py find --root . q',
+                        'cat <<"E\\\nOF"\ntext\nEOF\npython3 /x/wiki.py find --root . q',
+                        'cat <<E\\\nOF\ntext\nEOF\npython3 /x/wiki.py find --root . q',
+                        'python3 \\\n  /x/wiki.py find --root . q']:
             self.assertTrue(runs(command), command)
         for command in ['python3 -c \'print(open("project-wiki/scripts/wiki.py").read())\'',
                         "printf 'python3 /x/wiki.py find --root . q'",

@@ -156,16 +156,18 @@ def heredoc_word(command, at):
         elif quote == '"':
             if char == '"':
                 quote = None
-            elif char == '\\' and at + 1 < len(command) and command[at + 1] in '$`"\\':
+            elif char == '\\' and at + 1 < len(command) and command[at + 1] in '$`"\\\n':
                 at += 1
-                word.append(command[at])
+                if command[at] != '\n':  # a backslash-newline pair is removed
+                    word.append(command[at])
             else:
                 word.append(char)
         elif char in '\'"':
             quote, quoted = char, True
         elif char == '\\' and at + 1 < len(command):
             at += 1
-            word.append(command[at])
+            if command[at] != '\n':
+                word.append(command[at])
         elif char.isspace() or char in ';&|()<>':
             break
         else:
@@ -197,6 +199,10 @@ def simple_commands(command):
         char = command[at]
         if escaped:
             escaped = False
+            if char == '\n':  # a line continuation: the backslash and the newline are removed
+                segment.pop()
+                at += 1
+                continue
         elif char == '\\' and not single:
             escaped = True
         elif char == "'" and not double:
