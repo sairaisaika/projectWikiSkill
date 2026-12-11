@@ -5257,8 +5257,8 @@
           "path": "evals/entry_style_trial.py",
           "reason": "Runs the chosen arms, question set and repeats in parallel; a run whose transcript already holds a result is not started again",
           "symbol": "run",
-          "line": 305,
-          "sha256": "938b846997ba67808ff1dfef37809a45b0a32914adc58b28d7993d23ab366098"
+          "line": 314,
+          "sha256": "4f91180edf9c9cb31a146ab5fdae28f1fbe615562c7d7d5dd4ecc0eaf04eb991"
         },
         {
           "id": "retrieval",

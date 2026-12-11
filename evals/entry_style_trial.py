@@ -143,17 +143,26 @@ VARIABLE = re.compile(r'^\$\{?(\w+)\}?$')
 
 
 def heredoc_word(command, at):
-    """The here-document delimiter that starts at `at`, with quotes and escapes removed, and the index after it."""
-    word, quote = [], None
+    """The here-document delimiter that starts at `at` as the shell reads it, whether any part was quoted (an empty
+    quoted delimiter still opens a body), and the index after it."""
+    word, quote, quoted = [], None, False
     while at < len(command):
         char = command[at]
-        if quote:
-            if char == quote:
+        if quote == "'":
+            if char == "'":
                 quote = None
             else:
                 word.append(char)
+        elif quote == '"':
+            if char == '"':
+                quote = None
+            elif char == '\\' and at + 1 < len(command) and command[at + 1] in '$`"\\':
+                at += 1
+                word.append(command[at])
+            else:
+                word.append(char)
         elif char in '\'"':
-            quote = char
+            quote, quoted = char, True
         elif char == '\\' and at + 1 < len(command):
             at += 1
             word.append(command[at])
@@ -162,7 +171,7 @@ def heredoc_word(command, at):
         else:
             word.append(char)
         at += 1
-    return ''.join(word), at
+    return ''.join(word), quoted, at
 
 
 def skip_bodies(command, at, bodies):
@@ -205,8 +214,8 @@ def simple_commands(command):
                 at += dash
                 while at < len(command) and command[at] in ' \t':
                     at += 1
-                word, at = heredoc_word(command, at)
-                if word:
+                word, quoted, at = heredoc_word(command, at)
+                if word or quoted:
                     bodies.append((dash, word))
                 continue
             if char in ';&|()\n':

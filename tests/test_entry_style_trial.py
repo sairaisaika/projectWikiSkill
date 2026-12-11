@@ -198,7 +198,9 @@ class Groups(unittest.TestCase):
                         'cat <<< hello\npython3 /x/wiki.py find --root . q',
                         '# see <<EOF\npython3 /x/wiki.py find --root . q',
                         'python3 -BX utf8 /x/wiki.py find --root . q',
-                        "cat <<'END-TEXT'\ntext\nEND-TEXT\npython3 /x/wiki.py find --root . q"]:
+                        "cat <<'END-TEXT'\ntext\nEND-TEXT\npython3 /x/wiki.py find --root . q",
+                        'cat <<"E\\$OF"\ntext\nE$OF\npython3 /x/wiki.py find --root . q',
+                        'cat <<"a\\"b"\ntext\na"b\npython3 /x/wiki.py find --root . q']:
             self.assertTrue(runs(command), command)
         for command in ['python3 -c \'print(open("project-wiki/scripts/wiki.py").read())\'',
                         "printf 'python3 /x/wiki.py find --root . q'",
@@ -219,7 +221,8 @@ class Groups(unittest.TestCase):
                         "cat <<'END-TEXT'\npython3 /x/wiki.py find\nEND-TEXT",
                         'cat <<\\EOF\npython3 /x/wiki.py find\nEOF',
                         "python3 -Bc 'pass # wiki.py'",
-                        "python3 -Im json.tool /x/wiki.py"]:
+                        "python3 -Im json.tool /x/wiki.py",
+                        "cat <<''\npython3 /x/wiki.py find\n\nls"]:
             self.assertFalse(runs(command), command)
 
     def test_score_reads_the_question_file_and_prints_mean_recall(self):
