@@ -544,6 +544,32 @@ class GitHubRendering(PlanCase):
         self.assertIn('no diagram (a mermaid block or an image)',
                       self.problems(GOOD.replace(MERMAID, 'text\n2. [q]: plan.svg\n\n![m][q]\n')))
 
+    def test_hidden_content_inside_a_quote_stays_hidden(self):
+        # checked against GitHub's renderer: the image is inside a comment, or is raw text in an HTML block
+        for diagram in ('> <!--\n> ![m](plan.svg)\n> -->\n', '> <div>\n> ![m](plan.svg)\n'):
+            with self.subTest(diagram=diagram):
+                self.assertIn('no diagram (a mermaid block or an image)', self.problems(GOOD.replace(MERMAID, diagram)))
+        self.passes(GOOD.replace(MERMAID, '> <div>\n\n> ![m](plan.svg)\n'))  # a new quote is read again
+
+    def test_an_img_inside_a_processing_instruction_is_not_an_image(self):
+        # checked against GitHub's renderer
+        self.assertIn('no diagram (a mermaid block or an image)',
+                      self.problems(GOOD.replace(MERMAID, '<div><?x <img src="plan.svg"> ?></div>\n')))
+
+    def test_an_unclosed_comment_in_a_row_is_text(self):
+        # checked against GitHub's renderer: a row cannot open a comment that runs on, so <!-- is shown
+        page = GOOD.replace('| verified | abc1234 |', '| verified | abc1234 <!-- |').replace('| proposed | |\n', '| bogus | |\n\n')
+        self.assertTrue(any(problem.startswith("T-2 state 'bogus'") for problem in self.problems(page)))
+        unsure = page.replace('| bogus | |', '| bogus | --> |')  # a paragraph would hide up to here
+        self.assertTrue(any('unclosed comment' in problem for problem in self.problems(unsure)))
+
+    def test_a_row_without_a_leading_pipe_is_a_row(self):
+        # checked against GitHub's renderer: a line after a table is a row until a blank line or another block
+        page = GOOD.replace('| T-2 | Cached totals | R-2 | T-1 | proposed | |', 'T-2 | Cached totals | R-2 | T-1 | bogus | |')
+        self.assertTrue(any(problem.startswith("T-2 state 'bogus'") for problem in self.problems(page)))
+        unsure = GOOD.replace('| T-2 | Cached totals | R-2 | T-1 | proposed | |', '- T-2 | Cached totals | R-2 | T-1 | bogus | |')
+        self.assertTrue(any('directly after a table' in problem for problem in self.problems(unsure)))
+
     def test_tags_github_filters_are_shown_as_text(self):
         # checked against GitHub's renderer: <script> and <title> are escaped and shown; <b> is not
         for state in ('<script>proposed</script>', '<TITLE>proposed</TITLE>', 'proposed</script>'):
@@ -610,7 +636,8 @@ class GitHubRendering(PlanCase):
         # checked against GitHub's renderer: an underscore next to a line separator is not emphasis
         self.passes(GOOD.replace('| T-2 | Cached totals | R-2 |', '| T-2 | Cached totals | \u3000_R-2_ |'))
         self.passes(GOOD.replace('| T-2 | Cached totals | R-2 |', '| T-2 | Cached totals | \u2028*R-2* |'))
-        for cell in ('R-2_x', 'x_R-2_', '**R-2**x', '*R-2*`R-2`', '_R-2', '\u2028_R-2_', '_R-2_\u2028'):
+        for cell in ('R-2_x', 'x_R-2_', '**R-2**x', '*R-2*`R-2`', '_R-2', '\u2028_R-2_', '_R-2_\u2028', '_R-2&#95;',
+                     '&#95;R-2&#95;', '\\_R-2\\_', '&#95;R-2'):
             with self.subTest(cell=cell):
                 page = GOOD.replace('| T-2 | Cached totals | R-2 |', f'| T-2 | Cached totals | {cell} |')
                 self.assertIn('T-2 names no requirement of this plan', self.problems(page))
@@ -676,7 +703,8 @@ class GitHubRendering(PlanCase):
         for breaker in ('- break\n', '***\n'):
             with self.subTest(breaker=breaker):
                 page = GOOD.replace('|---|---|---|---|---|---|\n', '|---|---|---|---|---|---|\n' + breaker)
-                self.assertEqual(self.problems(page), ['no task rows (T-n)'])
+                self.assertEqual(self.problems(page), ['a line directly after a table may start another block or be a '
+                                                       'row: leave a blank line after the table', 'no task rows (T-n)'])
 
     def test_an_image_past_the_header_width_is_not_a_diagram(self):
         page = GOOD.replace(MERMAID, '').replace('| proposed | |', '| proposed | | ![m](plan.svg) |')
@@ -723,7 +751,7 @@ class RecordedGitHubVerdicts(unittest.TestCase):
     data = json.loads((ROOT / 'tests/data/plan_github_verdicts.json').read_text(encoding='utf-8'))
 
     def test_a_plan_that_fails_as_github_shows_it_fails_the_check(self):
-        self.assertEqual(len(self.data['plans']), 3591)
+        self.assertEqual(len(self.data['plans']), 3856)
         for plan in self.data['plans']:
             with self.subTest(text=plan['text']):
                 self.assertTrue(plan['github_problems'])
@@ -759,7 +787,7 @@ class RecordedGitHubRenderings(unittest.TestCase):
                     self.assertEqual((tables, diagrams), (case['tables'], case['diagrams']))
 
     def test_reading_less_is_limited_to_the_named_forms(self):
-        self.assertEqual(sum(case['reads_less'] for case in self.data['blocks']), 10)
+        self.assertEqual(sum(case['reads_less'] for case in self.data['blocks']), 9)
 
     def test_plan_headings_are_ones_github_shows(self):
         missed = 0

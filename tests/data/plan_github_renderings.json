@@ -209,7 +209,7 @@
     ]
    ],
    "diagrams": 0,
-   "reads_less": true
+   "reads_less": false
   },
   {
    "text": "para line\n| ID | Acceptance |\n|---|---|\n| R-1 | WHEN x |\n",

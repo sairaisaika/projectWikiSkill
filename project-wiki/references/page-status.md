@@ -91,7 +91,8 @@ route cites. `wiki.py check` then reports `plan_sections` and fails until the pl
   syntax with an inline target or with a reference label defined on the page, or an HTML
   `<img>` element with a `src`;
 - at least one task row (`T-n`), each naming a requirement of the same plan (an ID
-  alone or wrapped in emphasis, such as `_R-2_`, not one joined to other word characters), with a
+  alone or wrapped in emphasis, such as `_R-2_`, not one joined to other word characters
+  or to an escaped or encoded `*` or `_`), with a
   state from the list above (or 提议, 已接受, 已入源码, 已部署, 已验证, 已放弃) in a
   column headed State, Status or 状态, and evidence in a column headed Evidence, 证据 or
   依据 once deployed or verified.
@@ -108,10 +109,11 @@ GitHub shows, so that an unusual form makes a marked plan fail rather than pass,
 example is not taken for a plan. Write the plan so that the subset holds:
 
 - Put a blank line before each table, and begin every header, delimiter and data row
-  with a pipe. A line that does not begin with a pipe ends the rows that are read;
-  GitHub may continue the table with it, so neither it nor the lines after it up to a
-  blank line are read at all. Cells past the header's width are not shown, so they
-  are not read.
+  with a pipe. GitHub continues a table with the lines after it up to a blank line or
+  another block, so a line without a leading pipe is read as a row; a line that may
+  start another block (a list marker, `>`, `#`, a rule, a fence or a tag) is reported,
+  since GitHub may show it as a row or as a new block. Cells past the header's width
+  are not shown, so they are not read.
 - Keep the plan's tables and its diagram at the top level, not inside a block quote or
   a list item.
 - A diagram is a Mermaid block (info string starting with the word `mermaid`) that is
@@ -139,13 +141,17 @@ example is not taken for a plan. Write the plan so that the subset holds:
   indented four spaces or more, code that starts inside a list item or a quote, nested
   containers inside a quote (a quote's own text is read), HTML comments, and raw HTML blocks apart from their
   `<img>` elements, read across the whole block so that an `<img>` inside another tag's
-  quoted attribute is not one. `<pre>`, `<script>`, `<style>` and `<textarea>` blocks run to their
+  quoted attribute, or inside a processing instruction, is not one. Inside a quote, a
+  comment or HTML hides the rest of the quote. `<pre>`, `<script>`, `<style>` and `<textarea>` blocks run to their
   closing tag, processing instructions (`<?`) to `?>`, CDATA sections to `]]>` and
   declarations (`<!` and a letter) to `>`, across blank lines; other HTML blocks end at
   a blank line; a line starts one of these only with a well-formed tag (`<a b=<>` is
   text). `<!-->` and `<!--->` are complete, empty comments.
 - Lines end only at a line feed or a carriage return, as in Markdown, not at other
   Unicode line or paragraph separators.
+- A `<!--` in a table row that is never closed is text, as GitHub shows it. If a `-->`
+  follows before a blank line, GitHub may show the lines between as rows or hide them,
+  so the check reports it.
 - Cells are split before comments are removed, so a pipe inside a comment still
   separates cells. A cell is then read left to right as GitHub shows it: code as
   written (so `` `<b>proposed</b>` `` is not a state, and neither is an escaped
@@ -167,12 +173,12 @@ example is not taken for a plan. Write the plan so that the subset holds:
 
 The project-wiki repository's tests compare the reader with GitHub's own rendering of
 102 sample pages of tables and diagrams, 30 of headings and 13 of markers. The reader
-reads no more than GitHub shows on any of them. It reads the same on all but ten of
+reads no more than GitHub shows on any of them. It reads the same on all but nine of
 the first group, each written outside the subset, and misses only the underlined
-heading inside a list item. The tests also hold 3,591 random plans whose
+heading inside a list item. The tests also hold 3,856 random plans whose
 rendering on GitHub breaks one of the rules above (an empty acceptance or evidence cell,
 an unknown state, an untraced task or a missing part); the check fails every one. On a
-further 3,600 random plans not recorded there, no plan passed the check whose rendering
+further 4,000 random plans not recorded there, no plan passed the check whose rendering
 broke a rule. The comparison covers these samples; a form they do not include is not
 proven.
 

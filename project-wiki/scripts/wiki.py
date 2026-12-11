@@ -13,6 +13,7 @@ import ast
 from datetime import date
 import fractions
 import functools
+import itertools
 import threading
 import unicodedata
 import hashlib
@@ -2305,7 +2306,7 @@ PLAN_HEADINGS = {'plan', 'plans', 'roadmap', '计划', '规划', '路线图'}
 PLAN_COLUMNS = {'acceptance': {'acceptance', 'acceptance criteria', '验收', '验收标准'},
                 'state': {'state', 'status', '状态'}, 'evidence': {'evidence', '证据', '依据'}}
 PLAN_ID = re.compile(r'\b([RT])-(\d+)\b')
-PLAN_NAMED = re.compile(r'(?<![A-Za-z0-9_*])([*_]*)(R-\d+)\1(?![A-Za-z0-9_*])')  # an ID, wrapped in emphasis or not
+PLAN_NAMED = re.compile(r'(?<![A-Za-z0-9_*\ue002\ue003])([*_]*)(R-\d+)\1(?![A-Za-z0-9_*\ue002\ue003])')  # an ID, wrapped in emphasis or not
 PLAN_FENCE = re.compile(r'(`{3,}|~{3,})(.*)$')
 PLAN_DELIMITER = re.compile(r'\s*:?-+:?\s*')
 PLAN_CODE_SPAN = re.compile(r'(`+)(?!`)((?:(?!\n[ \t]*\n)[\s\S])*?)(?<!`)\1(?!`)')
@@ -2337,6 +2338,7 @@ PLAN_LINK_TEXT = r'((?:' + PLAN_LABEL + r'|\[' + PLAN_LABEL + r'*\])*)'
 PLAN_INLINE_LINK = re.compile(r'\[' + PLAN_LINK_TEXT + r'\]\([ \t]*' + PLAN_TARGET + r'?' + PLAN_TITLE + r'\)')
 PLAN_REFERENCE_LINK = re.compile(r'\[' + PLAN_LINK_TEXT + r'\](?:\[(' + PLAN_LABEL + r'*)\]|(?![\[(]))')
 PLAN_FILTERED_TAGS = {'title', 'textarea', 'style', 'xmp', 'iframe', 'noembed', 'noframes', 'script', 'plaintext'}
+PLAN_MAY_BREAK = re.compile(r' {0,3}(?:[-*+>#=_~`<]|\d{1,9}[.)])')  # a line that may start a block after a table
 PLAN_HIDDEN_HTML = re.compile(r'<\?[\s\S]*?\?>|<![A-Za-z][^>]*>|<!\[CDATA\[[\s\S]*?\]\]>')
 PLAN_ROW = re.compile(r' {0,3}\|')
 PLAN_LIST_ITEM = re.compile(r' *([-+*]|\d{1,9}[.)])(?: {1,4}(?! )|$)')
@@ -2579,6 +2581,10 @@ def plan_img_tags(text):
         if comment:
             at = comment.end()
             continue
+        hidden = PLAN_HIDDEN_HTML.match(text, at) if text[at] == '<' else None
+        if hidden:
+            at = hidden.end()  # an instruction, a declaration or CDATA: what it holds is not an element
+            continue
         tag = PLAN_TAG.match(text, at) if text[at] == '<' else None
         if not tag and PLAN_OPEN_QUOTE.match(text, at):
             break  # a quoted attribute that does not close here: what follows may be inside it
@@ -2604,14 +2610,18 @@ def plan_page(text):
     defining = False  # the line before was a reference definition
     listing, blank_before = 0, True  # content indent of the list item the line may belong to; line before was blank
     quote_fence = None  # the fence of code open inside a block quote
+    quote_hidden = False  # a comment or an HTML block opened inside the block quote
+    unsure_comment = False  # a comment opened in a table row, which GitHub may show as text
+    all_lines = plan_lines(text)
     definitions = []  # (line number, label, target) of each definition line; label None for a title line under one
-    for number, line in enumerate(plan_lines(text), 1):
+    for number, line in enumerate(all_lines, 1):
         expanded = line.expandtabs(4)
         stripped = expanded.strip()
         depth = len(expanded) - len(expanded.lstrip(' '))
         if comment:
             comment = '-->' not in line
-            entries.append((number, '', 'gap'))
+            entries.append((number, '', 'unsure' if unsure_comment else 'gap'))
+            unsure_comment = unsure_comment and comment
             continue
         if raw is not None:
             if raw.search(line):
@@ -2651,22 +2661,26 @@ def plan_page(text):
             definition = PLAN_DEFINITION.match(re.sub(r'^(?:[ ]*>[ ]?)+', '', expanded[start:]))
             closing = re.fullmatch(r' {0,3}(`{3,}|~{3,})[ \t]*', quoted)
             quote_opening = PLAN_FENCE.match(quoted, inset) if inset < 4 else None
-            if quote_fence is not None:
+            if quote_hidden:
+                quoted = ''  # inside a comment or an HTML block that opened in this quote
+            elif quote_fence is not None:
                 if closing and closing.group(1)[0] == quote_fence[0] and len(closing.group(1)) >= len(quote_fence):
                     quote_fence = None
                 quoted = ''  # code inside the quote
             elif definition:
                 definitions.append((number, definition.group(1), definition.group(2), True))
                 quoted = ''
+            elif quoted.lstrip(' ')[:1] == '<' or '<!--' in quoted:
+                quote_hidden, quoted = True, ''  # HTML or a comment: the rest of the quote is not read
             elif start > depth or inset >= 4 or quoted.lstrip(' ')[:1] == '>' or PLAN_ITEM_PREFIX.match(quoted) \
-                    or PLAN_ITEM_CODE.match(quoted) or PLAN_RAW_BLOCK.match(quoted) or '<!--' in quoted:
-                quoted = ''  # code, a nested container, a raw block or a comment: not read
+                    or PLAN_ITEM_CODE.match(quoted):
+                quoted = ''  # code or a nested container: not read
             elif quote_opening and not (quote_opening.group(1)[0] == '`' and '`' in quote_opening.group(2)):
                 quote_fence, quoted = quote_opening.group(1), ''
             entries.append((number, quoted, 'quote'))
             blank_before, blank, defining = False, False, False
             continue
-        quote_fence = None  # a line outside the quote ends it, and any code in it
+        quote_fence, quote_hidden = None, False  # a line outside the quote ends it, and any code or HTML in it
         opening = None if html or depth >= listing + 4 else PLAN_FENCE.match(expanded, start)
         if opening and not (opening.group(1)[0] == '`' and '`' in opening.group(2)):
             info = opening.group(2).split()
@@ -2697,6 +2711,12 @@ def plan_page(text):
             inner = inner[PLAN_CONTAINER.match(inner).end():]
         if '<!--' in unclosed and not PLAN_ATX.match(inner):  # a heading is one line; its comment cannot open
             visible, comment = line[:line.rfind('<!--')], True
+            if PLAN_ROW.match(line):  # in a table the comment is text; in a paragraph it runs to -->
+                following = list(itertools.takewhile(lambda later: later.strip(), all_lines[number:]))
+                if not any('-->' in later for later in following):
+                    visible, comment = line, False  # never closed: shown as text either way
+                else:
+                    unsure_comment = True
         if stripped and not PLAN_COMMENT.sub('', visible).strip():
             entries.append((number, '', 'gap'))  # a comment ends a paragraph or a table
             blank = not html
@@ -2736,12 +2756,13 @@ def plan_page(text):
     return entries, frozenset(references)
 
 
-def plan_reading(entries, references=frozenset()):
+def plan_reading(entries, references=frozenset(), loose=None):
     """Tables and the diagram count of plan_page entries given as (text, kind).
 
     A table starts after a blank line, a heading, a marker or a line that is not read, with a header row and a
     delimiter row that begin with a pipe; its rows are the following lines that begin with a pipe, cut or padded to
-    the header's width. Further lines up to a blank line or a line not read are neither rows nor prose. Images count in prose, in raw HTML img elements and in the cells a table shows."""
+    the header's width. Further lines up to a blank line are rows, as GitHub shows them; from a line that may start
+    another block on, they are neither rows nor prose, and the line is reported through loose. Images count in prose, in raw HTML img elements and in the cells a table shows."""
     tables, prose, index, boundary = [], [], 0, True
     diagrams = sum(kind == 'mermaid' for _, kind in entries)
     row = lambda at: at < len(entries) and entries[at][1] == 'md' and PLAN_ROW.match(entries[at][0])
@@ -2753,8 +2774,17 @@ def plan_reading(entries, references=frozenset()):
                 cells = plan_cells(entries[index][0])[:len(header)]
                 rows.append(cells + [''] * (len(header) - len(cells)))
                 index += 1
+            unsure = False
             while index < len(entries) and entries[index][1] == 'md' and entries[index][0].strip():
-                prose.append('')  # GitHub may read this line as a further row; neither a row nor prose here
+                line = entries[index][0]
+                if unsure or PLAN_MAY_BREAK.match(line):
+                    if not unsure and loose is not None:
+                        loose.append(line)
+                    unsure = True  # this line, and what follows it, may belong to another block
+                else:
+                    cells = plan_cells(line)[:len(header)]  # GitHub shows it as a row without a leading pipe
+                    rows.append(cells + [''] * (len(header) - len(cells)))
+                prose.append('')
                 index += 1
             tables.append((header, rows))
             boundary = False
@@ -2777,7 +2807,13 @@ def plan_reading(entries, references=frozenset()):
 def plan_problems(entries, references=frozenset()):
     """Problems of one marked plan block, given its plan_page entries as (text, kind)."""
     requirements, tasks, problems, kind_seen = {}, [], [], set()
-    tables, diagrams = plan_reading(entries, references)
+    loose = []
+    tables, diagrams = plan_reading(entries, references, loose)
+    if loose:
+        problems.append('a line directly after a table may start another block or be a row: '
+                        'leave a blank line after the table')
+    if any(kind == 'unsure' for _, kind in entries):
+        problems.append('an unclosed comment in a table row hides lines GitHub may show: close it on its line')
     for header, rows in tables:
         for cells in rows:
             found = PLAN_ID.fullmatch(plan_words(cells[0], references))
@@ -2799,7 +2835,7 @@ def plan_problems(entries, references=frozenset()):
     if not tasks:
         problems.append('no task rows (T-n)')
     for name, cells, header in tasks:
-        named = {name for cell in cells[1:] for name in plan_named(plan_plain(plan_scan(cell, references)[0], strip=False))}
+        named = {name for cell in cells[1:] for name in plan_named(plan_scan(cell, references)[0].replace(PLAN_CODE_OPEN, '').replace(PLAN_CODE_CLOSE, ''))}
         if not named & set(requirements):
             problems.append(f'{name} names no requirement of this plan')
         state_column, evidence_column = plan_column(header, 'state', references), plan_column(header, 'evidence', references)
