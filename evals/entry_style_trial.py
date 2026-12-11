@@ -133,35 +133,71 @@ def load_tasks(task_set, questions):
 
 
 # A shell command uses the wiki when it runs the helper with Python, not when it only names the file (grep, cat, a
-# `python -c` one-liner, or text passed to echo). The command is split into shell words, quotes respected, and each
-# simple command is read on its own: after variable assignments and a `timeout` or `env` prefix, its program must be
-# Python and, after interpreter flags, its script the helper's path, written out or as a variable holding it. A run
-# started from Python code inside the command (subprocess in a here-document) is not seen, so it is not counted.
-SEPARATORS = {';', '&', '&&', '|', '||', '(', ')', ';;'}
+# `python -c` one-liner, text passed to echo, or a line of a here-document). Here-document bodies are dropped, the
+# rest is split at separators, newlines and comments outside quotes and escapes, and each simple command is read as
+# shell words: after variable assignments and a `timeout` or `env` prefix, its program must be Python and, after
+# interpreter flags, its script the helper's path, written out or as a variable holding it. A run started from
+# Python code inside the command (subprocess in a here-document) is not seen, so it is not counted.
+HEREDOC = re.compile(r'<<(-?)\s*([\'"]?)(\w+)\2')
+
+
+def without_heredoc_bodies(command):
+    kept, ends = [], []
+    for line in command.split('\n'):
+        if ends:
+            strip, word = ends[0]
+            if (line.lstrip('\t') if strip else line) == word:
+                ends.pop(0)
+            continue
+        kept.append(line)
+        ends.extend((bool(dash), word) for dash, _, word in HEREDOC.findall(line))
+    return '\n'.join(kept)
 ASSIGNMENT = re.compile(r'^(\w+)=(.*)$')
+VARIABLE = re.compile(r'^\$\{?(\w+)\}?$')
 
 
 def simple_commands(command):
-    words = shlex.shlex(command.replace('\n', ' ; '), posix=True, punctuation_chars=';&|()')
-    words.whitespace_split = True
-    current = []
-    for word in words:
-        if word in SEPARATORS:
-            if current:
-                yield current
-            current = []
-        else:
-            current.append(word)
-    if current:
-        yield current
+    """The command's simple commands as shell words. Separators and `#` count only outside quotes and escapes."""
+    segment, single, double, escaped, comment = [], False, False, False, False
+    pieces = []
+    command = without_heredoc_bodies(command)
+    for at, char in enumerate(command):
+        if comment:
+            comment = char != '\n'
+            if not comment:
+                pieces.append(''.join(segment))
+                segment = []
+            continue
+        if escaped:
+            escaped = False
+        elif char == '\\' and not single:
+            escaped = True
+        elif char == "'" and not double:
+            single = not single
+        elif char == '"' and not single:
+            double = not double
+        elif not single and not double:
+            if char in ';&|()\n':
+                pieces.append(''.join(segment))
+                segment = []
+                continue
+            if char == '#' and (at == 0 or command[at - 1].isspace()):
+                comment = True
+                continue
+        segment.append(char)
+    pieces.append(''.join(segment))
+    for piece in pieces:
+        try:
+            words = shlex.split(piece)
+        except ValueError:  # unbalanced quotes, as in a here-document body
+            continue
+        if words:
+            yield words
 
 
 def runs_helper(command):
     """Whether a shell command runs the helper, directly or through a variable holding its path."""
-    try:
-        commands = list(simple_commands(command or ''))
-    except ValueError:  # unbalanced quotes, as in a here-document: no simple command can be read reliably
-        return False
+    commands = list(simple_commands(command or ''))
     held = {match.group(1) for words in commands for word in words
             for match in [ASSIGNMENT.match(word)] if match and match.group(2).endswith('wiki.py')}
     for words in commands:
@@ -174,10 +210,11 @@ def runs_helper(command):
         if not words or not re.fullmatch(r'(?:\S*/)?python[0-9.]*', words[0]):
             continue
         rest = words[1:]
-        while rest and rest[0].startswith('-'):  # `-c CODE` and `-m MODULE` leave the code or module as the script
+        while rest and rest[0].startswith('-') and rest[0] not in ('-c', '-m'):
             del rest[:2 if rest[0] in ('-X', '-W') else 1]  # these two take a value
-        script = rest[0] if rest else ''
-        if script.endswith('wiki.py') or script.strip('${}') in held:
+        script = rest[0] if rest else ''  # after -c or -m the script is code or a module, never the helper
+        variable = VARIABLE.match(script)
+        if script.endswith('wiki.py') or (variable and variable.group(1) in held):
             return True
     return False
 

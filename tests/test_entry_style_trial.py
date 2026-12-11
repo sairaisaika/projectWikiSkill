@@ -190,7 +190,10 @@ class Groups(unittest.TestCase):
                         '  python3 /x/wiki.py find --root . q',
                         'ls; timeout -s KILL 60 env A=1 python3 -B /x/wiki.py find --root . q',
                         'cd base\npython3 /x/wiki.py find --root . q',
-                        'python3 -X utf8 -W ignore /x/wiki.py find --root . q']:
+                        'python3 -X utf8 -W ignore /x/wiki.py find --root . q',
+                        '# Inspect ownership\npython3 /x/wiki.py find --root . q',
+                        'echo "a # b"; python3 /x/wiki.py find --root . q',
+                        "cat > n.md <<-EOF\ntext\n\tEOF\npython3 /x/wiki.py find --root . q"]:
             self.assertTrue(runs(command), command)
         for command in ['python3 -c \'print(open("project-wiki/scripts/wiki.py").read())\'',
                         "printf 'python3 /x/wiki.py find --root . q'",
@@ -201,7 +204,13 @@ class Groups(unittest.TestCase):
                         "echo 'timeout 60 python3 /x/wiki.py find --root . q'",
                         'echo "a; python3 /x/wiki.py find"',
                         "python3 - <<'E'\nimport subprocess; subprocess.run(['cat', '/x/wiki.py'])\nE",
-                        'file /x/wiki.py /usr/bin/python3']:
+                        'file /x/wiki.py /usr/bin/python3',
+                        'echo ";" python3 /x/wiki.py find',
+                        'echo \\; python3 /x/wiki.py find',
+                        "python3 -c 'pass # wiki.py'",
+                        'W=/x/wiki.py; python3 W find',
+                        'ls # ; python3 /x/wiki.py find',
+                        "cat > notes.md <<'EOF'\npython3 /x/wiki.py find --root . q\nEOF"]:
             self.assertFalse(runs(command), command)
 
     def test_score_reads_the_question_file_and_prints_mean_recall(self):
