@@ -697,10 +697,11 @@ the file, which then stays covered; and a citation that names only such a file i
 counted apart in `citations-bound` instead of being listed, unless a route holds the
 file. `check --base-root` leaves the code files they name out of the unrouted
 additions. An entry that does neither in `adopt` is listed under
-`left_out.unused` with the reason: it matches no file; it names no code file and no
-file a page cites by path alone; a page or a route refers to every file it names; or,
-for an entry that names code and other files, a page or a route refers to every code
-file and no page cites one of the others by path alone. It does not change the state
+`left_out.unused` with the reason: it matches no file; it names no code file, and a
+route holds every file it names that a page cites by path alone; a page or a route
+refers to every file it names; or, for an entry that names code and other files, a
+page or a route refers to every code file and a route holds every other file a page
+cites by path alone. It does not change the state
 of the item. A directory entry keeps leaving out whatever
 is added below it later, so review the entries when the directory changes purpose.
 The generated index does not contain `left_out`.

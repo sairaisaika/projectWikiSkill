@@ -1062,9 +1062,11 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
     pages = [read_page(wiki, root, name, resolver) for name in names if not excluded(name, exclude)]
     routes = manifest['routes'] if manifest else []
     routed_pages, routed_files, route_sources, derived_pages, named_tests = {}, {}, {}, {}, set()
-    route_paths, route_size = {}, {}
+    route_paths, route_size, test_routes = {}, {}, {}
     for row in routes:
         named_tests.update(named_test_files(row))
+        for test in named_test_files(row):
+            test_routes.setdefault(test, []).append(row['id'])
         route_paths[row['id']] = named_test_files(row) | {posixpath.normpath(s['path']) for s in sources_of(row)}
         route_size[row['id']] = len(sources_of(row))
         if derived_page(row):
@@ -1110,7 +1112,8 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
         for name in scoped:
             cited_by = [{'page': page['path'], 'line': row['line'], 'section': row['section']}
                         for page in selected for row in page['citations'] if row['path'] == name]
-            owners = sorted(set(routed_files.get(name, [])))
+            # The same ownership as held() below: a route that lists the file as a test owns it too.
+            owners = sorted(set(routed_files.get(name, [])) | set(test_routes.get(name, [])))
             state = 'routed' if owners else 'cited_not_routed' if cited_by else 'no_page_and_no_route'
             report['files'].append({'path': name, 'cited_by': cited_by, 'routes': owners, 'state': state})
             in_draft = any(source['path'] == name for route in drafts for source in route['sources'])
@@ -1274,12 +1277,12 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
                 if not named:
                     why = 'matches no file'
                 elif not matched:
-                    why = 'names no code file and no file a page cites by path alone'
+                    why = 'names no code file, and a route holds every file it names that a page cites by path alone'
                 elif len(matched) == len(named):
                     why = 'a page or a route refers to every file it names'
                 else:
-                    why = ('a page or a route refers to every code file it names, and no page cites one of its '
-                           'other files by path alone')
+                    why = ('a page or a route refers to every code file it names, and a route holds every other '
+                           'file it names that a page cites by path alone')
                 unused.append({'path': entry['path'], 'why': why})
         uncovered = []
         for directory, members in groups.items():

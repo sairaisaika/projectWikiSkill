@@ -27,7 +27,9 @@ FILES = {
 LATER = ('\nSettings: `fixtures/sample.json`.\n\nOld numbers: `reports/old.json`.\n\n'
          'The script `tools/one.py`.\n')
 WHY_CITED = 'a page or a route refers to every file it names'
-WHY_NOTHING = 'names no code file and no file a page cites by path alone'
+WHY_NOTHING = 'names no code file, and a route holds every file it names that a page cites by path alone'
+WHY_MIXED = ('a page or a route refers to every code file it names, and a route holds every other file it names '
+             'that a page cites by path alone')
 
 
 class Case(unittest.TestCase):
@@ -128,6 +130,16 @@ class Citations(Case):
         row = self.item('citations-bound')
         self.assertNotIn('checks/test_billing.py', [entry['path'] for entry in row['items']])
 
+    def test_a_test_a_route_lists_is_routed_when_surveyed_alone_and_gets_no_skeleton(self):
+        manifest = self.manifest()
+        manifest['routes'][0]['tests'] = ['checks/test_billing.py']
+        self.save(manifest)
+        _, report = self.adopt('--detail', '--file', 'checks/test_billing.py')
+        self.assertEqual([(row['state'], row['routes']) for row in report['files']],
+                         [('routed', [manifest['routes'][0]['id']])])
+        drafted = [source['path'] for route in report.get('draft_routes', []) for source in route['sources']]
+        self.assertNotIn('checks/test_billing.py', drafted)
+
     def test_a_survey_of_one_file_counts_its_left_out_citation_apart(self):
         self.leave_out(('reports/', 'Dated evidence.'))
         row = self.item('citations-bound', '--file', 'reports/old.json')
@@ -190,9 +202,16 @@ class Unused(Case):
     def test_an_entry_for_cited_code_and_an_uncited_other_file_says_both(self):
         self.put('src/notes.txt', 'Read me.\n')
         self.leave_out(('src/', 'Samples.'))
-        self.assertEqual(self.unused(), [{'path': 'src/', 'why': 'a page or a route refers to every code file it '
-                                                                 'names, and no page cites one of its other files by '
-                                                                 'path alone'}])
+        self.assertEqual(self.unused(), [{'path': 'src/', 'why': WHY_MIXED}])
+
+    def test_an_entry_for_a_file_a_page_cites_by_path_and_a_route_holds_is_unused_and_says_why(self):
+        # The citation exists, but the route wins over the entry, so the entry hides nothing.
+        manifest = self.manifest()
+        manifest['routes'][0]['sources'].append({'id': 'sample', 'role': 'declaration', 'reason': 'By hand.',
+                                                 'path': 'fixtures/sample.json', 'whole_file': True})
+        self.save(manifest)
+        self.leave_out(('fixtures/sample.json', 'Sample data.'))
+        self.assertEqual(self.unused(), [{'path': 'fixtures/sample.json', 'why': WHY_NOTHING}])
 
     def test_an_entry_for_code_a_page_names_by_declaration_keeps_its_reason(self):
         self.leave_out(('src/billing.py', 'Wrongly left out.'))

@@ -2050,7 +2050,7 @@
           "id": "sync-wrapper",
           "role": "caller",
           "path": "scripts/pws-sync",
-          "reason": "Shell wrapper that runs pws_sync.py; tested with the release sync",
+          "reason": "Executable Python entry without a suffix that calls pws_sync.main; tested with the release sync",
           "whole_file": true
         }
       ],
@@ -3820,7 +3820,7 @@
           "What a host lists and loads for the skill"
         ],
         "errors": [
-          "A broken link or anchor in SKILL.md or a reference fails test_skill_package"
+          "A local link or anchor that does not resolve in README.md, SKILL.md or a reference fails test_skill_package"
         ],
         "compatibility": "Packaged unchanged under skills/project-wiki by package_plugin.py.",
         "failure_modes": {
@@ -3838,7 +3838,7 @@
       "rules": [
         {
           "id": "links-resolve-inside-the-repository",
-          "statement": "Every link and anchor in SKILL.md and the references resolves to a file and heading inside the repository.",
+          "statement": "Every Markdown link in README.md, SKILL.md and the references that is not an http(s) address resolves to a file inside the repository, and its anchor, if any, to a heading of that file.",
           "source_ids": [
             "skill"
           ],
@@ -3992,7 +3992,7 @@
         "Only prepare in context_trial.py is tested; the other trials are measured by running them."
       ],
       "impact": [
-        "Writes only under the chosen output directory; the repository under test is copied, not changed."
+        "Writes under the chosen output directory; the context trial also stages a temporary directory beside it. The repository under test is read with git, not changed."
       ],
       "checks": [
         {

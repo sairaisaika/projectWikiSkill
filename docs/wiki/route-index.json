@@ -899,7 +899,7 @@
           "reason": "This repository's own manifest; its generated index is left out because it records every route's digests",
           "whole_file": true,
           "line": null,
-          "sha256": "d6f5a223ca8892ffc3d4efad33b3e05c0b3d47238614a3688803d5e9cff7f520"
+          "sha256": "4c071e24db3bc4b94d070ad8a8bcdf90608648ec909d4bd4c9c7584dc0e97176"
         },
         {
           "id": "evaluation-tasks",
@@ -2751,7 +2751,7 @@
           "id": "sync-wrapper",
           "role": "caller",
           "path": "scripts/pws-sync",
-          "reason": "Shell wrapper that runs pws_sync.py; tested with the release sync",
+          "reason": "Executable Python entry without a suffix that calls pws_sync.main; tested with the release sync",
           "whole_file": true
         }
       ],
@@ -3072,7 +3072,7 @@
           "id": "sync-wrapper",
           "role": "caller",
           "path": "scripts/pws-sync",
-          "reason": "Shell wrapper that runs pws_sync.py; tested with the release sync",
+          "reason": "Executable Python entry without a suffix that calls pws_sync.main; tested with the release sync",
           "whole_file": true,
           "line": null,
           "sha256": "5cf466e23e7b4348b59fce27c0e1d2df7926368e7d9406ddd69fdb88ec960c07"
@@ -4283,7 +4283,7 @@
           "reason": "Builds the checklist and the draft routes; contains no write",
           "symbol": "survey",
           "line": 1048,
-          "sha256": "4062cbb4df489abf5bb36af181a05cdd30cfd9a4b66c7ddee5835b0c2329319a"
+          "sha256": "9558a38ab7de83f66de78ce1ca496b1472293a5e5e252c1a6f68e4e1afee902a"
         },
         {
           "id": "path",
@@ -4292,7 +4292,7 @@
           "reason": "Decides whether a cited token is a file here, a shortened path, missing or outside the project",
           "symbol": "Resolver.path",
           "line": 178,
-          "sha256": "4062cbb4df489abf5bb36af181a05cdd30cfd9a4b66c7ddee5835b0c2329319a"
+          "sha256": "9558a38ab7de83f66de78ce1ca496b1472293a5e5e252c1a6f68e4e1afee902a"
         },
         {
           "id": "bind",
@@ -4301,7 +4301,7 @@
           "reason": "Accepts a name only when it is declared exactly once in the cited file",
           "symbol": "Resolver._bind",
           "line": 218,
-          "sha256": "4062cbb4df489abf5bb36af181a05cdd30cfd9a4b66c7ddee5835b0c2329319a"
+          "sha256": "9558a38ab7de83f66de78ce1ca496b1472293a5e5e252c1a6f68e4e1afee902a"
         },
         {
           "id": "draft",
@@ -4310,7 +4310,7 @@
           "reason": "Shape of a route derived from a page",
           "symbol": "draft_route",
           "line": 465,
-          "sha256": "4062cbb4df489abf5bb36af181a05cdd30cfd9a4b66c7ddee5835b0c2329319a"
+          "sha256": "9558a38ab7de83f66de78ce1ca496b1472293a5e5e252c1a6f68e4e1afee902a"
         },
         {
           "id": "skeleton",
@@ -4319,7 +4319,7 @@
           "reason": "Shape of a route derived from a file no page mentions",
           "symbol": "skeleton_route",
           "line": 482,
-          "sha256": "4062cbb4df489abf5bb36af181a05cdd30cfd9a4b66c7ddee5835b0c2329319a"
+          "sha256": "9558a38ab7de83f66de78ce1ca496b1472293a5e5e252c1a6f68e4e1afee902a"
         },
         {
           "id": "write",
@@ -4327,8 +4327,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "reason": "The only place adopt writes: create the manifest, append drafts, or add sources to routes it derived",
           "symbol": "write",
-          "line": 1342,
-          "sha256": "4062cbb4df489abf5bb36af181a05cdd30cfd9a4b66c7ddee5835b0c2329319a"
+          "line": 1345,
+          "sha256": "9558a38ab7de83f66de78ce1ca496b1472293a5e5e252c1a6f68e4e1afee902a"
         },
         {
           "id": "missing-manifest",
@@ -4346,7 +4346,7 @@
           "symbol": "statement_candidates",
           "reason": "Reads Markdown for strong single-source wording that names one implementation",
           "line": 518,
-          "sha256": "4062cbb4df489abf5bb36af181a05cdd30cfd9a4b66c7ddee5835b0c2329319a"
+          "sha256": "9558a38ab7de83f66de78ce1ca496b1472293a5e5e252c1a6f68e4e1afee902a"
         },
         {
           "id": "shared",
@@ -4355,7 +4355,7 @@
           "symbol": "shared_exports",
           "reason": "Counts importers of names exported once; lists, never drafts",
           "line": 557,
-          "sha256": "4062cbb4df489abf5bb36af181a05cdd30cfd9a4b66c7ddee5835b0c2329319a"
+          "sha256": "9558a38ab7de83f66de78ce1ca496b1472293a5e5e252c1a6f68e4e1afee902a"
         },
         {
           "id": "single-route",
@@ -4364,7 +4364,7 @@
           "symbol": "single_source_route",
           "reason": "Shape of an accepted single-source route and its derived reuse rule",
           "line": 1021,
-          "sha256": "4062cbb4df489abf5bb36af181a05cdd30cfd9a4b66c7ddee5835b0c2329319a"
+          "sha256": "9558a38ab7de83f66de78ce1ca496b1472293a5e5e252c1a6f68e4e1afee902a"
         },
         {
           "id": "notices",
@@ -4373,7 +4373,7 @@
           "symbol": "duplicate_notices",
           "reason": "Finds declarations added since the base tree that resemble a reuse rule's implementation",
           "line": 831,
-          "sha256": "4062cbb4df489abf5bb36af181a05cdd30cfd9a4b66c7ddee5835b0c2329319a"
+          "sha256": "9558a38ab7de83f66de78ce1ca496b1472293a5e5e252c1a6f68e4e1afee902a"
         },
         {
           "id": "name-words",
@@ -4382,7 +4382,7 @@
           "symbol": "shared_name_words",
           "reason": "When two names count as alike",
           "line": 618,
-          "sha256": "4062cbb4df489abf5bb36af181a05cdd30cfd9a4b66c7ddee5835b0c2329319a"
+          "sha256": "9558a38ab7de83f66de78ce1ca496b1472293a5e5e252c1a6f68e4e1afee902a"
         },
         {
           "id": "derived-source",
@@ -4391,7 +4391,7 @@
           "symbol": "derived_source",
           "reason": "Writes one derived source the same way for a new route and for a followed one",
           "line": 454,
-          "sha256": "4062cbb4df489abf5bb36af181a05cdd30cfd9a4b66c7ddee5835b0c2329319a"
+          "sha256": "9558a38ab7de83f66de78ce1ca496b1472293a5e5e252c1a6f68e4e1afee902a"
         },
         {
           "id": "resolve-page",
@@ -4400,7 +4400,7 @@
           "symbol": "resolve_page",
           "reason": "Decides each citation: bound, whole_file, unbound or gone",
           "line": 336,
-          "sha256": "4062cbb4df489abf5bb36af181a05cdd30cfd9a4b66c7ddee5835b0c2329319a"
+          "sha256": "9558a38ab7de83f66de78ce1ca496b1472293a5e5e252c1a6f68e4e1afee902a"
         },
         {
           "id": "page-sources",
@@ -4409,7 +4409,7 @@
           "symbol": "page_sources",
           "reason": "What a derived route holds: declarations, then whole files within the limit",
           "line": 429,
-          "sha256": "4062cbb4df489abf5bb36af181a05cdd30cfd9a4b66c7ddee5835b0c2329319a"
+          "sha256": "9558a38ab7de83f66de78ce1ca496b1472293a5e5e252c1a6f68e4e1afee902a"
         },
         {
           "id": "lacking",
@@ -4418,7 +4418,7 @@
           "symbol": "lacking",
           "reason": "What following adds to a derived route: missing declarations, then whole files within the limit",
           "line": 441,
-          "sha256": "4062cbb4df489abf5bb36af181a05cdd30cfd9a4b66c7ddee5835b0c2329319a"
+          "sha256": "9558a38ab7de83f66de78ce1ca496b1472293a5e5e252c1a6f68e4e1afee902a"
         },
         {
           "id": "manifest-load",
@@ -4436,7 +4436,7 @@
           "symbol": "unrouted_additions",
           "reason": "Lists code files added since the base tree that no route and no left_out entry names",
           "line": 974,
-          "sha256": "4062cbb4df489abf5bb36af181a05cdd30cfd9a4b66c7ddee5835b0c2329319a"
+          "sha256": "9558a38ab7de83f66de78ce1ca496b1472293a5e5e252c1a6f68e4e1afee902a"
         }
       ]
     },
@@ -5011,7 +5011,7 @@
           "What a host lists and loads for the skill"
         ],
         "errors": [
-          "A broken link or anchor in SKILL.md or a reference fails test_skill_package"
+          "A local link or anchor that does not resolve in README.md, SKILL.md or a reference fails test_skill_package"
         ],
         "compatibility": "Packaged unchanged under skills/project-wiki by package_plugin.py.",
         "failure_modes": {
@@ -5029,7 +5029,7 @@
       "rules": [
         {
           "id": "links-resolve-inside-the-repository",
-          "statement": "Every link and anchor in SKILL.md and the references resolves to a file and heading inside the repository.",
+          "statement": "Every Markdown link in README.md, SKILL.md and the references that is not an http(s) address resolves to a file inside the repository, and its anchor, if any, to a heading of that file.",
           "source_ids": [
             "skill"
           ],
@@ -5212,7 +5212,7 @@
         "Only prepare in context_trial.py is tested; the other trials are measured by running them."
       ],
       "impact": [
-        "Writes only under the chosen output directory; the repository under test is copied, not changed."
+        "Writes under the chosen output directory; the context trial also stages a temporary directory beside it. The repository under test is read with git, not changed."
       ],
       "checks": [
         {
