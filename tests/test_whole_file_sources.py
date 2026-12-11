@@ -165,6 +165,34 @@ class WholeFileSources(Case):
         self.assertIn('reuse', output)
         self.assertIn('whole_file', output)
 
+    def test_query_keeps_the_refusal_of_a_reuse_rule_that_names_a_whole_file(self):
+        manifest = self.manifest()
+        route = next(row for row in manifest['routes'] if row['id'] == 'public-api')
+        route['rules'].append({'id': 'one-schema', 'statement': 'Read articles from this schema table only.',
+                               'source_ids': ['schema'], 'reuse': True})
+        self.save(manifest)
+        for args in (('query', 'schema table articles'), ('query', 'schema table articles', '--brief')):
+            with self.subTest(args=args):
+                code, output = self.call(*args)
+                self.assertNotIn("'warning'", output)
+                self.assertIn('src/schema.sql (UNRESOLVED: a reuse rule names a declaration to reuse, not a whole_file '
+                              'source)', output)
+        code, output = self.call('query', 'schema table articles', '--json')
+        reuse = json.loads(output)['reuse']
+        self.assertEqual([(item['line'], item['warning']) for item in reuse],
+                         [(None, 'a reuse rule names a declaration to reuse, not a whole_file source')])
+
+    def test_a_malformed_flag_is_refused_before_the_file_is_read(self):
+        (self.root / 'src/schema.sql').unlink()
+        for fields in ({'whole_file': False}, {'symbol': 'articles'}):
+            with self.subTest(fields=fields):
+                self.change_source(**fields)
+                code, output = self.call('build')
+                self.assertNotEqual(code, 0)
+                self.assertIn('whole_file', output)
+                self.assertNotIn('Missing source', output)
+                self.change_source(whole_file=True, symbol=...)
+
     def test_a_diagram_call_cannot_start_at_a_whole_file(self):
         manifest = self.manifest()
         route = next(row for row in manifest['routes'] if row['id'] == 'recovery')

@@ -1407,6 +1407,9 @@ def reuse_matches(root, manifest, question, matched=()):
                 'statement': rule['statement'], 'derived': 'derived_from' in rule,
                 **({'derived_from': rule['derived_from']} if 'derived_from' in rule else {})}
         try:
+            if source.get('whole_file'):
+                # The route itself is refused; the line says why instead of naming no declaration.
+                raise Invalid('a reuse rule names a declaration to reuse, not a whole_file source')
             item['line'] = resolve_source(root, source)['line']
         except (ValueError, OSError, SyntaxError, TypeError) as error:
             item.update(line=None, warning=str(error))

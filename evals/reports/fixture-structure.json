@@ -20,6 +20,7 @@
         }
       },
       "locations": 3,
+      "whole_file_locations": 0,
       "edit_targets": {
         "located": 0,
         "semantic_accuracy": "not verified"
@@ -45,6 +46,7 @@
         }
       },
       "locations": 3,
+      "whole_file_locations": 0,
       "edit_targets": {
         "located": 0,
         "semantic_accuracy": "not verified"
@@ -70,6 +72,7 @@
         }
       },
       "locations": 3,
+      "whole_file_locations": 0,
       "edit_targets": {
         "located": 1,
         "semantic_accuracy": "not verified"
@@ -95,6 +98,7 @@
         }
       },
       "locations": 3,
+      "whole_file_locations": 0,
       "edit_targets": {
         "located": 0,
         "semantic_accuracy": "not verified"
@@ -120,6 +124,7 @@
         }
       },
       "locations": 5,
+      "whole_file_locations": 0,
       "edit_targets": {
         "located": 0,
         "semantic_accuracy": "not verified"
@@ -186,6 +191,7 @@
         }
       },
       "locations": 3,
+      "whole_file_locations": 0,
       "edit_targets": {
         "located": 0,
         "semantic_accuracy": "not verified"
@@ -236,6 +242,7 @@
         }
       },
       "locations": 10,
+      "whole_file_locations": 0,
       "edit_targets": {
         "located": 0,
         "semantic_accuracy": "not verified"
@@ -261,6 +268,7 @@
         }
       },
       "locations": 0,
+      "whole_file_locations": 0,
       "edit_targets": {
         "located": 0,
         "semantic_accuracy": "not verified"
@@ -289,6 +297,7 @@
         }
       },
       "locations": 0,
+      "whole_file_locations": 0,
       "edit_targets": {
         "located": 0,
         "semantic_accuracy": "not verified"
