@@ -475,6 +475,41 @@ class GitHubRendering(PlanCase):
             with self.subTest(diagram=diagram):
                 self.passes(GOOD.replace(MERMAID, diagram))
 
+    def test_a_fence_github_does_not_open_does_not_hide_a_plan(self):
+        # checked against GitHub's renderer: a fence line indented four spaces at the top level is indented code,
+        # and a fence line inside an HTML block is part of that block; neither runs on over the plan below
+        broken = GOOD.replace(MERMAID, '')
+        for before in ('    ```\n\n', '<div>\n```\n</div>\n\n', '- item\n\nPara\n\n    ```\n\n'):
+            with self.subTest(before=before):
+                self.assertIn('no diagram (a mermaid block or an image)', self.problems(before + broken))
+
+    def test_an_image_inside_an_image_description_is_not_shown_on_its_own(self):
+        # checked against GitHub's renderer: the outer image is one image with the inner one in its alt text
+        self.assertIn('no diagram (a mermaid block or an image)',
+                      self.problems(GOOD.replace(MERMAID, '![outer ![m](plan.svg)](#x)\n')))
+        self.passes(GOOD.replace(MERMAID, '![outer ![m](#x)](plan.svg)\n'))
+        self.passes(GOOD.replace(MERMAID, '![a ![m](plan.svg)][nope]\n'))  # not an image: the inner one shows
+
+    def test_the_first_src_attribute_is_the_one_github_keeps(self):
+        self.assertIn('no diagram (a mermaid block or an image)',
+                      self.problems(GOOD.replace(MERMAID, '<img src="#x" src="plan.svg">\n')))
+        self.passes(GOOD.replace(MERMAID, '<img src="plan.svg" src="#x">\n'))
+
+    def test_comment_syntax_in_code_does_not_open_a_comment(self):
+        self.passes('Use `<!--` to start a comment.\n\n' + GOOD)
+
+    def test_an_emphasized_requirement_reference_names_it(self):
+        self.passes(GOOD.replace('| T-2 | Cached totals | R-2 |', '| T-2 | Cached totals | _R-2_ |'))
+        self.passes(GOOD.replace('| T-2 | Cached totals | R-2 |', '| T-2 | Cached totals | *R-2* |'))
+        for cell in ('R-2_x', 'x_R-2_', '**R-2**x', '*R-2*`R-2`', '_R-2'):
+            with self.subTest(cell=cell):
+                page = GOOD.replace('| T-2 | Cached totals | R-2 |', f'| T-2 | Cached totals | {cell} |')
+                self.assertIn('T-2 names no requirement of this plan', self.problems(page))
+
+    def test_a_header_written_as_a_reference_link_is_read(self):
+        page = GOOD.replace('| Depends on | State |', '| Depends on | [State][s] |').replace(MERMAID, MERMAID + '\n[s]: https://example.org\n')
+        self.passes(page)
+
     def test_emphasis_around_nothing_shows_nothing(self):
         # checked against GitHub's renderer: each renders as an em or strong element around nothing visible
         for evidence in ('*[ ](#a)*', '_[ ](#a)_', '**[ ](#a)**', '*&#32;*', '*<span></span>*', '*<!-- x -->*'):
@@ -579,7 +614,7 @@ class RecordedGitHubVerdicts(unittest.TestCase):
     data = json.loads((ROOT / 'tests/data/plan_github_verdicts.json').read_text(encoding='utf-8'))
 
     def test_a_plan_that_fails_as_github_shows_it_fails_the_check(self):
-        self.assertEqual(len(self.data['plans']), 2338)
+        self.assertEqual(len(self.data['plans']), 2790)
         for plan in self.data['plans']:
             with self.subTest(text=plan['text']):
                 self.assertTrue(plan['github_problems'])

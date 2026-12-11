@@ -90,13 +90,15 @@ route cites. `wiki.py check` then reports `plan_sections` and fails until the pl
 - at least one diagram: a Mermaid block that is not empty, or an image: Markdown image
   syntax with an inline target or with a reference label defined on the page, or an HTML
   `<img>` element with a `src`;
-- at least one task row (`T-n`), each naming a requirement of the same plan, with a
+- at least one task row (`T-n`), each naming a requirement of the same plan (an ID
+  alone or wrapped in emphasis, such as `_R-2_`, not one joined to other word characters), with a
   state from the list above (or 提议, 已接受, 已入源码, 已部署, 已验证, 已放弃) in a
   column headed State, Status or 状态, and evidence in a column headed Evidence, 证据 or
   依据 once deployed or verified.
 
 A header is matched whole, ignoring case, a note in parentheses and emphasis or code
-marks around the whole cell (`**State**`, `_proposed_`), so "Evidence required" is not
+marks around the whole cell (`**State**`, `_proposed_`), and with links shown as their
+text, so "Evidence required" is not
 the evidence column and `pro_posed` is not a state. A state starts its cell; a note may
 follow after a space or punctuation, as in `verified (2026-12-10)` or `提议，等批准`,
 but `proposedish` is not a state. The row ID is the whole first cell.
@@ -115,7 +117,7 @@ example is not taken for a plan. Write the plan so that the subset holds:
 - A diagram is a Mermaid block (info string starting with the word `mermaid`) that is
   not empty, or an image GitHub shows: Markdown image syntax with an inline target or
   a reference label defined on the page, or an HTML `<img>` with a `src` attribute,
-  closed on the same line (`src` read as an attribute of its own, not as text inside
+  closed on the same line (the first `src` read as an attribute of its own, not as text inside
   another attribute's value). A target is one URL, optionally followed by a title in
   quotes or parentheses; a target followed by a bare word is not an image. GitHub
   empties a target that is only a `#fragment` or a `?query`, or that names a scheme
@@ -125,10 +127,13 @@ example is not taken for a plan. Write the plan so that the subset holds:
   definition of a label is the one that counts, and definitions written directly
   above a table's header row are shown as text and define nothing. Outside code, a bare
   `*` or `_` does not count as content: around a link or a reference that shows nothing
-  it is emphasis, which shows nothing either, so a cell of only such marks is empty. Escaped image syntax,
+  it is emphasis, which shows nothing either, so a cell of only such marks is empty. An image whose description holds
+  another image is one image, judged by its own target; the inner one is alt text. Escaped image syntax,
   and images in code spans, do not count.
-- Not read: code (a fence is recognised at any indent, so an example inside a list item
-  stays code; a closing fence indented four spaces or more does not close it), lines
+- Not read: code (a fence inside a list item opens up to three columns past the item's
+  content, so an example inside a list item stays code; at the top level, and inside an
+  HTML block, a fence line indented four spaces or more is not a fence and does not hide
+  what follows; a closing fence indented four spaces or more does not close it), lines
   indented four spaces or more, HTML comments, and raw HTML blocks apart from their
   `<img>` elements. `<pre>`, `<script>`, `<style>` and `<textarea>` blocks run to their
   closing tag, processing instructions (`<?`) to `?>`, CDATA sections to `]]>` and
@@ -155,7 +160,7 @@ The project-wiki repository's tests compare the reader with GitHub's own renderi
 102 sample pages of tables and diagrams, 30 of headings and 13 of markers. The reader
 reads no more than GitHub shows on any of them. It reads the same on all but ten of
 the first group, each written outside the subset, and misses only the two underlined
-headings inside a quote or list item. The tests also hold 2,338 random plans whose
+headings inside a quote or list item. The tests also hold 2,790 random plans whose
 rendering on GitHub breaks one of the rules above (an empty acceptance or evidence cell,
 an unknown state, an untraced task or a missing part); the check fails every one. On a
 further 3,200 random plans not recorded there, no plan passed the check whose rendering

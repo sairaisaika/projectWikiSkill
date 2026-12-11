@@ -2305,6 +2305,7 @@ PLAN_HEADINGS = {'plan', 'plans', 'roadmap', '计划', '规划', '路线图'}
 PLAN_COLUMNS = {'acceptance': {'acceptance', 'acceptance criteria', '验收', '验收标准'},
                 'state': {'state', 'status', '状态'}, 'evidence': {'evidence', '证据', '依据'}}
 PLAN_ID = re.compile(r'\b([RT])-(\d+)\b')
+PLAN_NAMED = re.compile(r'(?<![A-Za-z0-9_*])([*_]*)(R-\d+)\1(?![A-Za-z0-9_*])')  # an ID, wrapped in emphasis or not
 PLAN_FENCE = re.compile(r'(`{3,}|~{3,})(.*)$')
 PLAN_DELIMITER = re.compile(r'\s*:?-+:?\s*')
 PLAN_CODE_SPAN = re.compile(r'(`+)(?!`)((?:(?!\n[ \t]*\n)[\s\S])*?)(?<!`)\1(?!`)')
@@ -2335,6 +2336,7 @@ PLAN_INLINE_LINK = re.compile(r'\[' + PLAN_LINK_TEXT + r'\]\([ \t]*' + PLAN_TARG
 PLAN_REFERENCE_LINK = re.compile(r'\[' + PLAN_LINK_TEXT + r'\](?:\[(' + PLAN_LABEL + r'*)\]|(?![\[(]))')
 PLAN_HIDDEN_HTML = re.compile(r'<\?[\s\S]*?\?>|<![A-Za-z][^>]*>|<!\[CDATA\[[\s\S]*?\]\]>')
 PLAN_ROW = re.compile(r' {0,3}\|')
+PLAN_LIST_ITEM = re.compile(r' *([-+*]|\d{1,9}[.)])(?: {1,4}(?! )|$)')
 PLAN_DELIMITER_LINE = re.compile(r'[ \t]*\|?(?:[ \t]*:?-+:?[ \t]*\|)*[ \t]*:?-+:?[ \t]*\|?[ \t]*')
 PLAN_SCOPE = ('Shape of marked plan sections on pages a route cites: requirement rows with acceptance criteria, '
               'a diagram, task rows traced to those requirements with a known state and evidence once deployed or '
@@ -2370,7 +2372,45 @@ def plan_label(label):
 def plan_is_img(tag):
     """An img element GitHub shows: an opening img tag with a src attribute, written on one line."""
     sources = [value.strip('"\'') for name, value in PLAN_ATTRIBUTE.findall(tag.group(2) or '') if name.lower() == 'src']
-    return (tag.group(1) or '').lower() == 'img' and any(plan_source(value) for value in sources) and '\n' not in tag.group(0)
+    return (tag.group(1) or '').lower() == 'img' and bool(sources) and plan_source(sources[0]) and '\n' not in tag.group(0)
+
+
+PLAN_IMAGE_TAIL = re.compile(r'\([ \t]*(' + PLAN_TARGET + ')' + PLAN_TITLE + r'\)|\[(' + PLAN_LABEL + r'*)\]')
+
+
+def plan_nested_image(text, at, references):
+    """An image whose description holds balanced brackets: (end, whether it shows a picture), or None."""
+    if not text.startswith('![', at):
+        return None
+    depth, index = 0, at + 1
+    while index < len(text):
+        char = text[index]
+        if char == '\\':
+            index += 2
+            continue
+        if char == '`':
+            run = re.match(r'`+', text[index:]).group(0)
+            close = text.find(run, index + len(run))
+            index = close + len(run) if close >= 0 else index + len(run)
+            continue
+        if char == '[':
+            depth += 1
+        elif char == ']':
+            depth -= 1
+            if depth == 0:
+                break
+        index += 1
+    else:
+        return None
+    tail = PLAN_IMAGE_TAIL.match(text, index + 1)
+    if not tail:
+        return None
+    if tail.group(1) is not None:
+        return tail.end(), plan_source(tail.group(1))
+    label = plan_label(tail.group(2) or text[at + 2:index])
+    if label not in references:
+        return None
+    return tail.end(), PLAN_PICTURE_LABEL + label in references
 
 
 def plan_scan(text, references=frozenset()):
@@ -2423,6 +2463,13 @@ def plan_scan(text, references=frozenset()):
             at = image.end()  # an image GitHub empties shows nothing
             continue
         reference = PLAN_REFERENCE_IMAGE.match(text, at) if char == '!' and not image else None
+        nested = plan_nested_image(text, at, references) if char == '!' and not image and not reference else None
+        if nested:
+            at, shows = nested
+            if shows:
+                images += 1
+                shown.append(PLAN_PICTURE)
+            continue  # the inner image is part of the outer one's alt text
         if reference and plan_label(reference.group(2) or reference.group(1)) in references and \
                 PLAN_PICTURE_LABEL + plan_label(reference.group(2) or reference.group(1)) not in references:
             at = reference.end()  # a defined image whose target GitHub empties shows nothing
@@ -2490,9 +2537,9 @@ def plan_delimiter(line, width):
     return bool(PLAN_ROW.match(line)) and len(cells) == width and all(PLAN_DELIMITER.fullmatch(cell) for cell in cells)
 
 
-def plan_column(header, kind):
+def plan_column(header, kind, references=frozenset()):
     """The column whose whole header, without emphasis or a parenthesised note, is one of the kind's names."""
-    names = [re.sub(r'[(（].*?[)）]', '', plan_words(cell)).strip().lower() for cell in header]
+    names = [re.sub(r'[(（].*?[)）]', '', plan_words(cell, references)).strip().lower() for cell in header]
     return next((index for index, name in enumerate(names) if name in PLAN_COLUMNS[kind]), None)
 
 
@@ -2525,6 +2572,7 @@ def plan_page(text):
     example inside a list item stays code. The reader may see less than GitHub shows, never more."""
     entries, references, fence, comment, html, blank, raw = [], set(), None, False, False, True, None
     defining = False  # the line before was a reference definition
+    listing, blank_before = 0, True  # content indent of the list item the line may belong to; line before was blank
     definitions = []  # (line number, label, target) of each definition line; label None for a title line under one
     for number, line in enumerate(text.splitlines(), 1):
         expanded = line.expandtabs(4)
@@ -2549,11 +2597,17 @@ def plan_page(text):
             else:
                 fence = (marker, mermaid, body or bool(stripped), opened)
             continue
-        opening = PLAN_FENCE.match(stripped)
+        item = PLAN_LIST_ITEM.match(expanded) if stripped and depth < listing + 4 else None
+        if item:
+            listing = item.end() if expanded[item.end():].strip() else item.end(1) + 1  # where the item's content starts
+        elif stripped and depth < 4 and blank_before:
+            listing = 0  # a paragraph after a blank line ends the list
+        opening = None if html or depth >= listing + 4 else PLAN_FENCE.match(stripped)
         if opening and not (opening.group(1)[0] == '`' and '`' in opening.group(2)):
             info = opening.group(2).split()
-            fence = (opening.group(1), depth < 4 and not html and bool(info) and info[0] == 'mermaid', False, number)
+            fence = (opening.group(1), depth < 4 and bool(info) and info[0] == 'mermaid', False, number)
             continue
+        blank_before = not stripped
         if depth >= 4:
             entries.append((number, '', 'gap'))
             blank = False
@@ -2571,7 +2625,7 @@ def plan_page(text):
             blank = raw is None
             continue
         visible = line
-        unclosed = PLAN_COMMENT.sub('', line)
+        unclosed = PLAN_COMMENT.sub('', re.sub(r'\\<|(`+)(?!`).*?(?<!`)\1(?!`)', '', line))  # not in code, not escaped
         inner = line
         while PLAN_CONTAINER.match(inner):
             inner = inner[PLAN_CONTAINER.match(inner).end():]
@@ -2657,7 +2711,7 @@ def plan_problems(entries, references=frozenset()):
                 continue
             name = found.group(0)
             if found.group(1) == 'R':
-                column = plan_column(header, 'acceptance')
+                column = plan_column(header, 'acceptance', references)
                 if column is None:
                     kind_seen.add('requirement table has no acceptance column')
                 elif not plan_shown(cells[column], references):
@@ -2671,10 +2725,10 @@ def plan_problems(entries, references=frozenset()):
     if not tasks:
         problems.append('no task rows (T-n)')
     for name, cells, header in tasks:
-        named = {match.group(0) for cell in cells[1:] for match in PLAN_ID.finditer(plan_visible(cell, references=references)) if match.group(1) == 'R'}
+        named = {match.group(2) for cell in cells[1:] for match in PLAN_NAMED.finditer(plan_visible(cell, references=references))}
         if not named & set(requirements):
             problems.append(f'{name} names no requirement of this plan')
-        state_column, evidence_column = plan_column(header, 'state'), plan_column(header, 'evidence')
+        state_column, evidence_column = plan_column(header, 'state', references), plan_column(header, 'evidence', references)
         state_text = cells[state_column] if state_column is not None else ''
         found = PLAN_STATE.match(plan_words(state_text, references).lower())
         state = PLAN_STATES[found.group(1)] if found else None
