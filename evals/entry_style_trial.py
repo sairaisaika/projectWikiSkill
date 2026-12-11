@@ -12,8 +12,15 @@ same commit, delete AGENTS.md and CLAUDE.md in `description` and `hook`, and in 
 `.claude/settings.json` with a UserPromptSubmit command hook that prints HOOK_TEXT (`print-hook` writes the
 text to stdout). Then:
 
-  entry_style_trial.py run BASE OUT [--model MODEL] [--jobs N] [--only ARM:TASK]
-  entry_style_trial.py score OUT [--rows]
+  entry_style_trial.py run BASE OUT [--model MODEL] [--jobs N] [--only ARM:TASK] [--arms A,B] [--set NAME]
+                                    [--repeat N]
+  entry_style_trial.py score OUT [--rows] [--set NAME]
+
+`--set` picks a question set: `first` (the default, the 2026-12-09 questions) or `second` (questions whose
+answers sit in places a search finds less directly: reuse and notice paths, rules, owners and tests). `--repeat`
+runs each question and arm N times into `ARM__TASK__rK.jsonl`; a run whose transcript already ends with a result
+is not started again, so an interrupted `run` can be repeated. A transcript named `ARM__TASK.jsonl`, from before
+repeats, is read as run 1.
 
 `run` starts one real headless Claude Code session per question and arm and stores its event stream. It needs
 the `claude` command on the path, signed in, and spends usage on that account. `score` reads the stored streams. Nothing is judged by a model: use of the wiki is
@@ -60,23 +67,94 @@ TASKS = [
      'prompt': 'Which wiki rule would be affected if I change the function run_check, and where is that rule stated?',
      'all': ['stale-fails-no-repair'], 'any': ['routes.json', 'architecture.md']},
 ]
+BASE_OPTION = ['--base-root', 'base-root', 'base_root']
+SECOND = [
+    {'id': 's1-reuse-notice',
+     'prompt': 'In this repository, when a change adds a new function that looks like the one a wiki rule names as '
+               'the only implementation to reuse, where is that noticed? Give the function that finds it, the '
+               'command option that turns it on, and the output key it appears under.',
+     'all': ['duplicate_notices', 'reuse_notices'], 'any': BASE_OPTION},
+    {'id': 's2-unrouted-additions',
+     'prompt': 'Which function reports code files that a change adds but no wiki route covers, and which command '
+               'and option produce that report?',
+     'all': ['unrouted_additions'], 'any': BASE_OPTION},
+    {'id': 's3-file-history',
+     'prompt': 'Is there already a way to see which recent commits changed a given file and why? Name the command, '
+               'its option and the function that collects the commits.',
+     'all': ['--history', 'file_history'], 'any': ['context']},
+    {'id': 's4-unverified-candidates',
+     'prompt': 'When `wiki.py find` gets a question that matches no route name or alias, what does it print '
+               'instead, and which function chooses those routes?',
+     'all': ['unnamed_candidates'], 'any': ['unverified', 'not verified']},
+    {'id': 's5-term-rename',
+     'prompt': 'Does renaming a glossary term with the helper change any files? Name the file that implements term '
+               'bindings and the test file that covers it.',
+     'all': ['term_bindings.py', 'test_term_bindings'],
+     'any': ['writes nothing', 'no file', 'not write', "n't write", 'not modify', "n't modify", 'not change',
+             "n't change", 'preview', 'read-only', 'only lists']},
+    {'id': 's6-left-out',
+     'prompt': 'How do I tell the adoption survey that a file is deliberately undocumented, so that citations of it '
+               'stop being reported as gaps? Name the manifest field and the function that decides whether an '
+               'entry names a file.',
+     'all': ['left_out', 'left_out_names'], 'any': ['routes.json', 'manifest']},
+    {'id': 's7-adoption-rules',
+     'prompt': 'I am about to change project-wiki/scripts/adoption.py. Which wiki route owns it, and which of that '
+               "route's rules are about left_out entries?",
+     'all': ['existing-wiki-adoption', 'left-out-needs-a-reason'],
+     'any': ['follow-adds-sources-only', 'path-only-citations-name-the-file']},
+    {'id': 's8-saved-reports',
+     'prompt': 'Which saved report files must stay equal to what the fixture evaluation produces now, and which '
+               'test file enforces that?',
+     'all': ['test_skill_package'], 'any': ['fixture-routing.json', 'fixture-structure.json']},
+    {'id': 's9-python-floor',
+     'prompt': 'What is the oldest Python version the helper accepts, what does it do on an older one, and which '
+               'test proves it?',
+     'all': ['3.10', 'test_python_floor'], 'any': ['exit', 'stops', 'refuses', 'needs python']},
+    {'id': 's10-skill-links',
+     'prompt': 'Which test checks that every local link and anchor in SKILL.md and the references resolves, and '
+               'which wiki route owns SKILL.md?',
+     'all': ['test_skill_package', 'skill-entry'], 'any': ['link', 'anchor']},
+]
+TASK_SETS = {'first': TASKS, 'second': SECOND}
 
 
-def run_one(base, out, arm, task, model):
+def run_file(out, arm, task, run):
+    return out / f'{arm}__{task["id"]}__r{run}.jsonl'
+
+
+def finished(path):
+    """Whether a stored transcript ends with the session's result event."""
+    if not path.is_file():
+        return False
+    lines = path.read_text(encoding='utf-8', errors='replace').strip().splitlines()
+    try:
+        return bool(lines) and json.loads(lines[-1]).get('type') == 'result'
+    except ValueError:
+        return False
+
+
+def plan(out, arms, tasks, repeat):
+    """Every (arm, task, run) still to do; a run with a finished transcript is done."""
+    return [(arm, task, run) for run in range(1, repeat + 1) for task in tasks for arm in arms
+            if not finished(run_file(out, arm, task, run))]
+
+
+def run_one(base, out, arm, task, run, model):
     command = ['claude', '-p', task['prompt'] + SUFFIX, '--model', model, '--output-format', 'stream-json',
                '--verbose', '--allowedTools', *ALLOWED, '--disallowedTools', *DISALLOWED]
     started = time.monotonic()
-    with (out / f'{arm}__{task["id"]}.jsonl').open('w', encoding='utf-8') as handle:
+    with run_file(out, arm, task, run).open('w', encoding='utf-8') as handle:
         done = subprocess.run(command, cwd=base / arm, stdout=handle, stderr=subprocess.PIPE, text=True,
                               stdin=subprocess.DEVNULL, encoding='utf-8', errors='replace', timeout=900)
-    return arm, task['id'], done.returncode, round(time.monotonic() - started, 1)
+    return arm, task['id'], run, done.returncode, round(time.monotonic() - started, 1)
 
 
-def run(base, out, model, jobs, only):
+def run(base, out, model, jobs, only, arms=ARMS, tasks=TASKS, repeat=1):
     out.mkdir(parents=True, exist_ok=True)
-    pairs = [(arm, task) for task in TASKS for arm in ARMS if only is None or only == f'{arm}:{task["id"]}']
+    todo = [(arm, task, run) for arm, task, run in plan(out, arms, tasks, repeat)
+            if only is None or only == f'{arm}:{task["id"]}']
     with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
-        for result in pool.map(lambda pair: run_one(base, out, pair[0], pair[1], model), pairs):
+        for result in pool.map(lambda item: run_one(base, out, *item, model), todo):
             print(*result, flush=True)
 
 
@@ -116,9 +194,20 @@ def read_session(path, task):
             'cost': cost}
 
 
-def score(out, show_rows):
-    rows = [dict(read_session(path, task), arm=arm) for task in TASKS for arm in ARMS
-            for path in [out / f'{arm}__{task["id"]}.jsonl'] if path.is_file()]
+def transcripts(out, arm, task):
+    """(run, path) for every stored run of one arm and task; a name without a run number is run 1."""
+    found = {1: out / f'{arm}__{task["id"]}.jsonl'} if (out / f'{arm}__{task["id"]}.jsonl').is_file() else {}
+    for path in out.glob(f'{arm}__{task["id"]}__r*.jsonl'):
+        number = path.stem.rsplit('__r', 1)[1]
+        if number.isdigit():
+            found[int(number)] = path
+    return sorted(found.items())
+
+
+def score(out, show_rows, task_set='first'):
+    tasks = TASK_SETS[task_set]
+    rows = [dict(read_session(path, task), arm=arm, run=run) for task in tasks for arm in ARMS
+            for run, path in transcripts(out, arm, task)]
     if show_rows:
         for row in rows:
             print(json.dumps(row))
@@ -131,6 +220,13 @@ def score(out, show_rows):
             print(f'{arm:12} {n:4} {sum(r["used_wiki"] for r in mine):9} {sum(r["wiki_first_at"] == 1 for r in mine):10} '
                   f'{sum(r["correct"] for r in mine):7} {mean("reads"):9.1f} {mean("tool_calls"):9.1f} '
                   f'{mean("tool_output_chars"):16.0f} {mean("tokens"):10.0f} {mean("cost"):8.3f}')
+    print('correct runs per question')
+    for task in tasks:
+        parts = [f'{arm} {sum(r["correct"] for r in mine)}/{len(mine)}' for arm in ARMS
+                 for mine in [[r for r in rows if r['arm'] == arm and r['task'] == task['id']]] if mine]
+        if parts:
+            print(f'{task["id"]}: ' + ' '.join(parts))
+    return rows
 
 
 def main(argv):
@@ -140,10 +236,16 @@ def main(argv):
     if len(argv) >= 3 and argv[0] == 'run':
         rest = argv[3:]
         option = lambda name, default: rest[rest.index(name) + 1] if name in rest else default  # noqa: E731
-        run(Path(argv[1]), Path(argv[2]), option('--model', 'sonnet'), int(option('--jobs', '3')), option('--only', None))
+        arms = option('--arms', ','.join(ARMS)).split(',')
+        if not set(arms) <= set(ARMS):
+            print(f'unknown arm in {arms}; choose from {ARMS}')
+            return 2
+        run(Path(argv[1]), Path(argv[2]), option('--model', 'sonnet'), int(option('--jobs', '3')), option('--only', None),
+            arms, TASK_SETS[option('--set', 'first')], int(option('--repeat', '1')))
         return 0
     if len(argv) >= 2 and argv[0] == 'score':
-        score(Path(argv[1]), '--rows' in argv)
+        rest = argv[2:]
+        score(Path(argv[1]), '--rows' in rest, rest[rest.index('--set') + 1] if '--set' in rest else 'first')
         return 0
     print(__doc__)
     return 2
