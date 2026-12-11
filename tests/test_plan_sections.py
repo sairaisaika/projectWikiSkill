@@ -331,6 +331,64 @@ class GitHubRendering(PlanCase):
         self.assertEqual(code, 0, report)
         self.assertEqual([entry['heading'] for entry in report['plan_sections']['unmarked']], ['Roadmap'])
 
+    def test_hidden_content_names_no_requirement(self):
+        for cell in ('<!-- R-2 -->', '<span title="R-2"></span>', '<?R-2?>'):
+            with self.subTest(cell=cell):
+                page = GOOD.replace(
+                    '| T-2 | Cached totals | R-2 |', '| T-2 | Cached totals | ' + cell + ' |')
+                self.assertIn('T-2 names no requirement of this plan', self.problems(page))
+        self.passes(GOOD.replace('| T-2 | Cached totals | R-2 |', '| T-2 | Cached totals | `R-2` |'))
+
+    def test_character_references_are_read_as_shown(self):
+        for empty in ('&#32;', '&#160;', '&#x200B;', '&ZeroWidthSpace;', '&#9;'):
+            with self.subTest(empty=empty):
+                page = GOOD.replace('| verified | abc1234 |', '| verified | ' + empty + ' |')
+                self.assertIn('T-1 is verified without evidence', self.problems(page))
+        self.passes(GOOD.replace('| proposed |', '| &#112;roposed |'))
+
+    def test_a_definition_cannot_interrupt_a_paragraph(self):
+        page = GOOD.replace(MERMAID, '![m][g]\n\nDiagram location:\n[g]: plan.svg\n')
+        self.assertIn('no diagram (a mermaid block or an image)', self.problems(page))
+        self.passes(GOOD.replace(MERMAID, '![m][g]\n\n[g]: plan.svg\n[h]: other.svg\n'))
+        self.passes(GOOD.replace(MERMAID, '![m][h]\n\n[g]: plan.svg\n[h]: other.svg\n'))
+
+    def test_escaped_or_quoted_img_is_not_a_diagram(self):
+        for diagram in ('\\<img src="plan.svg">\n', '<div title="<img src=plan.svg>"></div>\n',
+                        'see <span title="<img src=plan.svg>">x</span>\n'):
+            with self.subTest(diagram=diagram):
+                self.assertIn('no diagram (a mermaid block or an image)', self.problems(GOOD.replace(MERMAID, diagram)))
+
+    def test_code_is_shown_as_written(self):
+        for state in ('`<b>proposed</b>`', '`_proposed_`', '\\_proposed\\_'):
+            with self.subTest(state=state):
+                page = GOOD.replace('| proposed |', '| ' + state + ' |')
+                self.assertTrue(any('is not proposed' in problem for problem in self.problems(page)))
+        self.passes(GOOD.replace('| proposed |', '| <b>proposed</b> |'))
+
+    def test_links_show_their_text(self):
+        for empty in ('[](#a)', '[<!-- x -->](#a)', '<b> </b> [ ](#a)'):
+            with self.subTest(empty=empty):
+                page = GOOD.replace('| verified | abc1234 |', '| verified | ' + empty + ' |')
+                self.assertIn('T-1 is verified without evidence', self.problems(page))
+        self.passes(GOOD.replace('| abc1234 |', '| [abc1234](https://example.org/commit) |'))
+        self.passes(GOOD.replace('| T-2 | Cached totals | R-2 |', '| T-2 | Cached totals | [R-2](#r-2) |'))
+
+    def test_forms_github_shows_as_text(self):
+        # each checked against GitHub's renderer: a closing tag with attributes is text, an undefined reference
+        # link is text, a code span ends at a paragraph, a comment in an HTML block hides its img
+        self.assertIn('no diagram (a mermaid block or an image)', self.problems(GOOD.replace(MERMAID, '</img src="plan.svg">\n')))
+        self.assertIn('no diagram (a mermaid block or an image)',
+                      self.problems(GOOD.replace(MERMAID, '<div><!-- <img src="plan.svg"> --></div>\n')))
+        self.passes(GOOD.replace(MERMAID, 'Use ` here.\n\n![m](plan.svg)\n\nAnd ` there.\n'))
+        self.passes(GOOD.replace('| abc1234 |', '| [ ][x] |'))
+        self.passes(GOOD.replace('| abc1234 |', '| </span title="x"> |'))
+
+    def test_processing_instructions_and_declarations_are_hidden(self):
+        for empty in ('<?x ?>', '<!X y>', '<![CDATA[ ]]>'):
+            with self.subTest(empty=empty):
+                page = GOOD.replace('| verified | abc1234 |', '| verified | ' + empty + ' |')
+                self.assertIn('T-1 is verified without evidence', self.problems(page))
+
     def test_a_cell_that_shows_nothing_is_empty(self):
         for empty in ('<span></span>', '&nbsp;', '<!-- later -->', '<b> </b>'):
             with self.subTest(empty=empty):
@@ -392,6 +450,22 @@ class GitHubRendering(PlanCase):
                 self.assertEqual([entry['heading'] for entry in found], expected)
 
 
+class RecordedGitHubVerdicts(unittest.TestCase):
+    """tests/data/plan_github_verdicts.json holds random plans whose GitHub rendering breaks a rule (an empty
+    acceptance or evidence cell, an unknown state, an untraced task or a missing part), with the rules broken."""
+
+    data = json.loads((ROOT / 'tests/data/plan_github_verdicts.json').read_text(encoding='utf-8'))
+
+    def test_a_plan_that_fails_as_github_shows_it_fails_the_check(self):
+        self.assertEqual(len(self.data['plans']), 741)
+        for plan in self.data['plans']:
+            with self.subTest(text=plan['text']):
+                self.assertTrue(plan['github_problems'])
+                entries, references = wiki.plan_page(plan['text'])
+                problems = wiki.plan_problems([(line, kind) for _, line, kind in entries], references)[3]
+                self.assertTrue(problems)
+
+
 class RecordedGitHubRenderings(unittest.TestCase):
     """tests/data/plan_github_renderings.json holds what GitHub's GFM renderer showed for sample pages: table cells
     (backticks and emphasis removed), diagrams, plan headings, and whether a marker line was shown as code."""
@@ -419,7 +493,7 @@ class RecordedGitHubRenderings(unittest.TestCase):
                     self.assertEqual((tables, diagrams), (case['tables'], case['diagrams']))
 
     def test_reading_less_is_limited_to_the_named_forms(self):
-        self.assertEqual(sum(case['reads_less'] for case in self.data['blocks']), 9)
+        self.assertEqual(sum(case['reads_less'] for case in self.data['blocks']), 11)
 
     def test_plan_headings_are_ones_github_shows(self):
         missed = 0

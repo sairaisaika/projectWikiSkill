@@ -14,6 +14,7 @@ from datetime import date
 import fractions
 import functools
 import threading
+import unicodedata
 import hashlib
 from html import unescape
 import json
@@ -2318,6 +2319,17 @@ PLAN_INLINE_IMAGE = re.compile(r'(?<!\\)!\[[^\]]*\]\([ \t]*(?:<[^<>\n]*>|[^\s()<
 PLAN_DEFINITION = re.compile(r' {0,3}\[([^\]]+)\]:[ \t]*(?:<[^<>\n]*>|\S+)' + PLAN_TITLE + r'$')
 PLAN_RAW_BLOCK = re.compile(r' {0,3}<(pre|script|style|textarea)(?:[ \t>]|$)', re.I)
 PLAN_COMMENT = re.compile(r'<!--[\s\S]*?-->')
+PLAN_TAG = re.compile(r'<(?:([A-Za-z][A-Za-z0-9-]*)((?:\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'|'
+                      r'[^\s"\'=<>`]+))?)*)\s*/?|/[A-Za-z][A-Za-z0-9-]*\s*)>')  # a closing tag has no attributes
+PLAN_SRC = re.compile(r'(?:^|\s)src\s*=\s*(?:"[^"\s]+"|\'[^\'\s]+\'|[^\s"\'=<>`]+)', re.I)
+PLAN_ENTITY = re.compile(r'&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});')
+PLAN_REFERENCE_IMAGE = re.compile(r'!\[([^\]]*)\](?:\[([^\]]*)\]|(?![\[(]))')
+PLAN_PUNCTUATION = set('!"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~')
+PLAN_PICTURE, PLAN_CODE_OPEN, PLAN_CODE_CLOSE = '\ufffc', '\ue000', '\ue001'
+PLAN_ESCAPED = {'*': '\ue002', '_': '\ue003'}  # escaped emphasis marks, shown but not emphasis
+PLAN_INLINE_LINK = re.compile(r'\[((?:[^\[\]]|\[[^\[\]]*\])*)\]\([ \t]*(?:<[^<>\n]*>|[^\s()<>]*)' + PLAN_TITLE + r'\)')
+PLAN_REFERENCE_LINK = re.compile(r'\[((?:[^\[\]]|\[[^\[\]]*\])*)\](?:\[([^\]]*)\]|(?![\[(]))')
+PLAN_HIDDEN_HTML = re.compile(r'<\?[\s\S]*?\?>|<![A-Za-z][^>]*>|<!\[CDATA\[[\s\S]*?\]\]>')
 PLAN_ROW = re.compile(r' {0,3}\|')
 PLAN_SCOPE = ('Shape of marked plan sections on pages a route cites: requirement rows with acceptance criteria, '
               'a diagram, task rows traced to those requirements with a known state and evidence once deployed or '
@@ -2325,20 +2337,109 @@ PLAN_SCOPE = ('Shape of marked plan sections on pages a route cites: requirement
 
 
 def plan_text(cell):
-    """A cell or heading without the emphasis or code delimiters that wrap the whole of it."""
+    """Text without the emphasis delimiters that wrap the whole of it."""
     cell = cell.strip()
     while True:
-        wrapped = re.fullmatch(r'(\*\*|__|\*|_|`+)(\S(?:.*\S)?)\1', cell)
+        wrapped = re.fullmatch(r'(\*\*|__|\*|_)(\S(?:.*\S)?)\1', cell)
         if not wrapped:
             return cell
         cell = wrapped.group(2).strip()
 
 
-def plan_visible(cell):
-    """What a cell shows as text: without comments, tags other than img, and non-breaking spaces."""
-    cell = PLAN_COMMENT.sub('', cell)
-    cell = re.sub(r'<(?!img\b)/?[A-Za-z][^>]*>', '', cell, flags=re.I)
-    return cell.replace('&nbsp;', ' ').replace('\u00a0', ' ').strip()
+def plan_is_img(tag):
+    """An img element GitHub shows: an opening img tag with a src attribute, written on one line."""
+    return (tag.group(1) or '').lower() == 'img' and bool(PLAN_SRC.search(tag.group(2))) and '\n' not in tag.group(0)
+
+
+def plan_scan(text, references=frozenset()):
+    """What Markdown text shows, read left to right as GitHub reads inline content: escapes, code spans (shown as
+    written, between code marks), comments and tags (hidden), character references (decoded) and images (one
+    picture mark each). Returns the shown text and the number of images."""
+    shown, images, at = [], 0, 0
+    while at < len(text):
+        char = text[at]
+        if char == '\\' and at + 1 < len(text) and text[at + 1] in PLAN_PUNCTUATION:
+            shown.append(PLAN_ESCAPED.get(text[at + 1], text[at + 1]))
+            at += 2
+            continue
+        if char == '`':
+            run = re.match(r'`+', text[at:]).group(0)
+            limit = re.compile(r'\n[ \t]*\n').search(text, at)
+            close = re.compile(r'(?<!`)' + run + r'(?!`)').search(text, at + len(run), limit.start() if limit else len(text))
+            if close:
+                inner = text[at + len(run):close.start()].replace('\n', ' ')
+                if len(inner) > 2 and inner[0] == ' ' and inner[-1] == ' ' and inner.strip():
+                    inner = inner[1:-1]
+                shown.append(PLAN_CODE_OPEN + inner + PLAN_CODE_CLOSE)
+                at = close.end()
+                continue
+            shown.append(run)
+            at += len(run)
+            continue
+        if text.startswith('<!--', at) and text.find('-->', at + 4) >= 0:
+            at = text.find('-->', at + 4) + 3
+            continue
+        hidden = PLAN_HIDDEN_HTML.match(text, at) if char == '<' else None
+        if hidden:
+            at = hidden.end()
+            continue
+        tag = PLAN_TAG.match(text, at) if char == '<' else None
+        if tag:
+            if plan_is_img(tag):
+                images += 1
+                shown.append(PLAN_PICTURE)
+            at = tag.end()
+            continue
+        entity = PLAN_ENTITY.match(text, at) if char == '&' else None
+        if entity:
+            shown.append(unescape(entity.group(0)))
+            at = entity.end()
+            continue
+        image = PLAN_INLINE_IMAGE.match(text, at) if char == '!' else None
+        reference = PLAN_REFERENCE_IMAGE.match(text, at) if char == '!' and not image else None
+        if image or reference and (reference.group(2) or reference.group(1)).strip().lower() in references:
+            images += 1
+            shown.append(PLAN_PICTURE)
+            at = (image or reference).end()
+            continue
+        link = PLAN_INLINE_LINK.match(text, at) if char == '[' else None
+        if not link and char == '[':
+            link = PLAN_REFERENCE_LINK.match(text, at)
+            if link and (link.group(2) or link.group(1)).strip().lower() not in references:
+                link = None
+        if link:
+            inner, pictures = plan_scan(link.group(1), references)  # a link shows its text
+            shown.append(inner)
+            images += pictures
+            at = link.end()
+            continue
+        shown.append(char)
+        at += 1
+    return ''.join(shown), images
+
+
+def plan_plain(text):
+    """Shown text without the marks plan_scan leaves for code and escaped emphasis."""
+    for mark, char in PLAN_ESCAPED.items():
+        text = text.replace(char, mark)
+    return text.replace(PLAN_CODE_OPEN, '').replace(PLAN_CODE_CLOSE, '').strip()
+
+
+def plan_visible(cell, marks=False):
+    """What a table cell shows; with marks, code and escaped emphasis stay marked so emphasis is not taken off them."""
+    text = plan_scan(cell)[0]
+    return text if marks else plan_plain(text)
+
+
+def plan_shown(cell):
+    """Whether a cell shows anything: a picture or a character that is not white space or invisible."""
+    return any(not (char.isspace() or unicodedata.category(char) in ('Cc', 'Cf', 'Zs', 'Zl', 'Zp'))
+               for char in plan_visible(cell))
+
+
+def plan_words(cell):
+    """The shown text of a cell with emphasis around the whole of it taken off; code stays as written."""
+    return plan_plain(plan_text(plan_visible(cell, marks=True)))
 
 
 def plan_cells(line):
@@ -2358,17 +2459,26 @@ def plan_delimiter(line, width):
 
 def plan_column(header, kind):
     """The column whose whole header, without emphasis or a parenthesised note, is one of the kind's names."""
-    names = [plan_text(re.sub(r'[(（].*?[)）]', '', plan_visible(cell))).lower() for cell in header]
+    names = [re.sub(r'[(（].*?[)）]', '', plan_words(cell)).strip().lower() for cell in header]
     return next((index for index, name in enumerate(names) if name in PLAN_COLUMNS[kind]), None)
 
 
 def plan_images(text, references):
     """Images in Markdown text outside code spans, not escaped: inline, reference-style with a defined label, or an
     HTML img element with a src attribute."""
-    text = PLAN_CODE_SPAN.sub('', PLAN_COMMENT.sub('', text))
-    count = len(PLAN_INLINE_IMAGE.findall(text)) + len(PLAN_IMG.findall(text))
-    for alt, label in re.findall(r'(?<!\\)!\[([^\]]*)\](?:\[([^\]]*)\]|(?![\[(]))', text):
-        count += (label or alt).strip().lower() in references
+    return plan_scan(text, references)[1]
+
+
+def plan_img_tags(text):
+    """img elements in a raw HTML line: tags read whole, so an img inside another tag's attribute is not one."""
+    count, at = 0, 0
+    while at < len(text):
+        if text.startswith('<!--', at) and text.find('-->', at + 4) >= 0:
+            at = text.find('-->', at + 4) + 3
+            continue
+        tag = PLAN_TAG.match(text, at) if text[at] == '<' else None
+        count += bool(tag) and plan_is_img(tag)
+        at = tag.end() if tag else at + 1
     return count
 
 
@@ -2380,6 +2490,7 @@ def plan_page(text):
     is not read: code, lines indented four spaces or more, and comments. A fence is recognised at any indent, so an
     example inside a list item stays code. The reader may see less than GitHub shows, never more."""
     entries, references, fence, comment, html, blank, raw = [], set(), None, False, False, True, None
+    defining = False  # the line before was a reference definition
     for number, line in enumerate(text.splitlines(), 1):
         expanded = line.expandtabs(4)
         stripped = expanded.strip()
@@ -2437,9 +2548,10 @@ def plan_page(text):
             html = False
         elif not html and stripped and (PLAN_HTML_BLOCK.match(visible) or blank and PLAN_HTML_LINE.match(visible)):
             html = True
-        definition = None if html else PLAN_DEFINITION.match(PLAN_COMMENT.sub('', visible))
+        definition = None if html or not (blank or defining) else PLAN_DEFINITION.match(PLAN_COMMENT.sub('', visible))
         if definition:
             references.add(definition.group(1).strip().lower())
+        defining = bool(definition)
         entries.append((number, visible, 'html' if html else 'md'))
         blank = not stripped
     return entries, frozenset(references)
@@ -2466,7 +2578,7 @@ def plan_reading(entries, references=frozenset()):
             boundary = False
             continue
         if kind == 'html':
-            diagrams += len(PLAN_IMG.findall(PLAN_COMMENT.sub('', text)))
+            diagrams += plan_img_tags(text)
         prose.append(text if kind == 'md' else '')
         boundary = kind != 'md' or not text.strip() or bool(PLAN_ATX.match(text))
         index += 1
@@ -2481,7 +2593,7 @@ def plan_problems(entries, references=frozenset()):
     tables, diagrams = plan_reading(entries, references)
     for header, rows in tables:
         for cells in rows:
-            found = PLAN_ID.fullmatch(plan_text(plan_visible(cells[0])))
+            found = PLAN_ID.fullmatch(plan_words(cells[0]))
             if not found:
                 continue
             name = found.group(0)
@@ -2489,7 +2601,7 @@ def plan_problems(entries, references=frozenset()):
                 column = plan_column(header, 'acceptance')
                 if column is None:
                     kind_seen.add('requirement table has no acceptance column')
-                elif not plan_visible(cells[column]):
+                elif not plan_shown(cells[column]):
                     problems.append(f'{name} has no acceptance criteria')
                 requirements[name] = True
             else:
@@ -2500,18 +2612,18 @@ def plan_problems(entries, references=frozenset()):
     if not tasks:
         problems.append('no task rows (T-n)')
     for name, cells, header in tasks:
-        named = {match.group(0) for cell in cells[1:] for match in PLAN_ID.finditer(cell) if match.group(1) == 'R'}
+        named = {match.group(0) for cell in cells[1:] for match in PLAN_ID.finditer(plan_visible(cell)) if match.group(1) == 'R'}
         if not named & set(requirements):
             problems.append(f'{name} names no requirement of this plan')
         state_column, evidence_column = plan_column(header, 'state'), plan_column(header, 'evidence')
         state_text = cells[state_column] if state_column is not None else ''
-        found = PLAN_STATE.match(plan_text(plan_visible(state_text)).lower())
+        found = PLAN_STATE.match(plan_words(state_text).lower())
         state = PLAN_STATES[found.group(1)] if found else None
         if state_column is None:
             problems.append(f'{name} has no state column')
         elif state is None:
             problems.append(f"{name} state '{state_text}' is not proposed, accepted, in source, deployed, verified or dropped")
-        elif state in ('deployed', 'verified') and not plan_visible(cells[evidence_column] if evidence_column is not None else ''):
+        elif state in ('deployed', 'verified') and not plan_shown(cells[evidence_column] if evidence_column is not None else ''):
             problems.append(f'{name} is {state} without evidence')
     if not diagrams:
         problems.append('no diagram (a mermaid block or an image)')
@@ -2577,7 +2689,7 @@ def plan_sections(root, manifest):
                 level, title, number = heading
                 while pending and pending[-1][1] >= level:
                     unmarked.append(pending.pop()[0])
-                title = plan_text(PLAN_COMMENT.sub('', title))
+                title = plan_words(title)
                 if title.lower() in PLAN_HEADINGS:
                     pending.append(({'page': page, 'line': number, 'heading': title}, level))
         unmarked.extend(entry for entry, _ in pending)

@@ -122,17 +122,28 @@ example is not taken for a plan. Write the plan so that the subset holds:
   `<img>` elements. `<pre>`, `<script>`, `<style>` and `<textarea>` blocks run to their
   closing tag, across blank lines; other HTML blocks end at a blank line.
 - Cells are split before comments are removed, so a pipe inside a comment still
-  separates cells. A cell that shows nothing (only a comment, empty tags such as
-  `<span></span>`, or `&nbsp;`) is empty; an `<img>` counts as content.
+  separates cells. A cell is then read left to right as GitHub shows it: code as
+  written (so `` `<b>proposed</b>` `` is not a state, and neither is an escaped
+  `\_proposed\_`), comments, tags, processing instructions and declarations hidden,
+  character references decoded, links shown as their text. A requirement named only in
+  hidden content is not named. A cell that shows nothing (only a comment, empty tags
+  such as `<span></span>`, an empty link, or a reference to a space or an invisible
+  character such as `&#32;` or `&#x200B;`) is empty; an `<img>` counts as content.
+- A reference definition counts only where GitHub reads one: after a blank line,
+  a heading, a table or another definition, not inside a paragraph.
 - Plan headings may be written with `#` or underlined with `=` or `-`; an underlined
   heading inside a quote or list item is not listed.
 
 The project-wiki repository's tests compare the reader with GitHub's own rendering of
 102 sample pages of tables and diagrams, 30 of headings and 13 of markers. The reader
-reads no more than GitHub shows on any of them. It reads the same on all but nine of
+reads no more than GitHub shows on any of them. It reads the same on all but eleven of
 the first group, each written outside the subset, and misses only the two underlined
-headings inside a quote or list item. The comparison covers these samples; a form they
-do not include is not proven.
+headings inside a quote or list item. The tests also hold 741 random plans whose
+rendering on GitHub breaks one of the rules above (an empty acceptance or evidence cell,
+an unknown state, an untraced task or a missing part); the check fails every one. On a
+further 400 random plans not recorded there, no plan passed the check whose rendering
+broke a rule. The comparison covers these samples; a form they do not include is not
+proven.
 
 A marker counts only on a line of its own outside code; a second opening marker before
 the closing one, and a closing marker with no opening one, are problems. A heading

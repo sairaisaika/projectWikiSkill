@@ -1065,13 +1065,13 @@
    "text": "see <img\nsrc=\"plan.svg\"> here\n",
    "tables": [],
    "diagrams": 1,
-   "reads_less": false
+   "reads_less": true
   },
   {
    "text": "<img\nsrc=\"plan.svg\">\n",
    "tables": [],
    "diagrams": 1,
-   "reads_less": false
+   "reads_less": true
   },
   {
    "text": "<img src=\"plan.svg\" alt=\"m\"\n>\n",
