@@ -144,7 +144,7 @@ VARIABLE = re.compile(r'^\$\{?(\w+)\}?$')
 
 def heredoc_word(command, at):
     """The here-document delimiter that starts at `at` as the shell reads it, whether any part was quoted (an empty
-    quoted delimiter still opens a body), and the index after it."""
+    quoted delimiter still opens a body, and a quoted one keeps its body's backslashes), and the index after it."""
     word, quote, quoted = [], None, False
     while at < len(command):
         char = command[at]
@@ -153,19 +153,22 @@ def heredoc_word(command, at):
                 quote = None
             else:
                 word.append(char)
+        elif char == '\\' and at + 1 < len(command):
+            at += 1
+            following = command[at]
+            if following == '\n':
+                pass  # a line continuation
+            elif quote == '"' and following not in '$`"\\':
+                word.extend(('\\', following))
+            else:
+                word.append(following)
         elif quote == '"':
             if char == '"':
                 quote = None
-            elif char == '\\' and at + 1 < len(command) and command[at + 1] in '$`"\\':
-                at += 1
-                word.append(command[at])
             else:
                 word.append(char)
         elif char in '\'"':
             quote, quoted = char, True
-        elif char == '\\' and at + 1 < len(command):
-            at += 1
-            word.append(command[at])
         elif char.isspace() or char in ';&|()<>':
             break
         else:
@@ -175,81 +178,78 @@ def heredoc_word(command, at):
 
 
 def skip_bodies(command, at, bodies):
-    """The index of the newline that ends the last pending here-document body, given the newline at `at`."""
-    for dash, word in bodies:
+    """The index of the newline that ends the last pending here-document body, given the newline at `at`. In a body
+    whose delimiter was not quoted, a backslash-newline pair joins two lines, as the shell reads them."""
+    for dash, word, quoted in bodies:
+        line = ''
         while at < len(command):
             end = command.find('\n', at + 1)
             end = len(command) if end < 0 else end
-            line = command[at + 1:end]
+            line += command[at + 1:end]
             at = end
+            if not quoted and line.endswith('\\') and (len(line) - len(line.rstrip('\\'))) % 2:
+                line = line[:-1]
+                continue
             if (line.lstrip('\t') if dash else line) == word:
                 break
+            line = ''
     return at
 
 
-def joined_lines(command):
-    """The command with line continuations removed: a backslash-newline pair outside single quotes, as the shell
-    removes it before reading words."""
-    out, single, double, at = [], False, False, 0
-    while at < len(command):
-        char = command[at]
-        if char == "'" and not double:
-            single = not single
-        elif char == '"' and not single:
-            double = not double
-        elif char == '\\' and not single and command.startswith('\n', at + 1):
-            at += 2
-            continue
-        elif char == '\\' and not single and at + 1 < len(command):
-            out.extend(command[at:at + 2])
-            at += 2
-            continue
-        out.append(char)
-        at += 1
-    return ''.join(out)
-
-
 def simple_commands(command):
-    """The command's simple commands as shell words. Separators, `#` and `<<` count only outside quotes and escapes,
-    and here-document bodies are skipped."""
-    command = joined_lines(command)
+    """The command's simple commands as shell words, read the way the shell reads them: a backslash-newline pair is
+    removed outside single quotes; separators, `#` comments and `<<` count only outside quotes and escapes; a comment
+    ends at its newline; and here-document bodies are skipped."""
     segment, pieces, bodies = [], [], []
-    single = double = escaped = False
+    single = double = False
+    word_start = True
     at = 0
     while at < len(command):
         char = command[at]
-        if escaped:
-            escaped = False
-        elif char == '\\' and not single:
-            escaped = True
-        elif char == "'" and not double:
-            single = not single
-        elif char == '"' and not single:
-            double = not double
-        elif not single and not double:
-            if char == '#' and (at == 0 or command[at - 1].isspace()):
-                end = command.find('\n', at)
-                at = len(command) if end < 0 else end
-                continue
-            if command.startswith('<<', at):  # a here-string `<<<` leaves an empty delimiter and no body
-                at += 2
-                dash = command.startswith('-', at)
-                at += dash
-                while at < len(command) and command[at] in ' \t':
-                    at += 1
-                word, quoted, at = heredoc_word(command, at)
-                if word or quoted:
-                    bodies.append((dash, word))
-                continue
-            if char in ';&|()\n':
-                pieces.append(''.join(segment))
-                segment = []
-                if char == '\n' and bodies:
-                    at = skip_bodies(command, at, bodies)
-                    bodies = []
-                at += 1
-                continue
+        if single:
+            single = char != "'"
+            segment.append(char)
+            at += 1
+            continue
+        if char == '\\' and at + 1 < len(command):
+            if command[at + 1] != '\n':
+                segment.append(command[at:at + 2])
+                word_start = False
+            at += 2
+            continue
+        if double:
+            double = char != '"'
+            segment.append(char)
+            at += 1
+            continue
+        if char == "'" or char == '"':
+            single, double = char == "'", char == '"'
+        elif char == '#' and word_start:
+            end = command.find('\n', at)
+            at = len(command) if end < 0 else end
+            continue
+        elif command.startswith('<<', at):  # a here-string `<<<` leaves an empty delimiter and no body
+            at += 2
+            dash = command.startswith('-', at)
+            at += dash
+            while at < len(command) and (command[at] in ' \t' or command.startswith('\\\n', at)):
+                at += 2 if command[at] == '\\' else 1
+            word, quoted, at = heredoc_word(command, at)
+            if word or quoted:
+                bodies.append((dash, word, quoted))
+            word_start = True
+            continue
+        elif char in ';&|()\n':
+            pieces.append(''.join(segment))
+            segment = []
+            if char == '\n' and bodies:
+                at = skip_bodies(command, at, bodies)
+                bodies = []
+            word_start = True
+            at += 1
+            continue
         segment.append(char)
+        word_start = char in ' \t'
         at += 1
     pieces.append(''.join(segment))
     for piece in pieces:

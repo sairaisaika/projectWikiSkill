@@ -2,6 +2,10 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -25,6 +29,67 @@ def stream(tools, answer):
     lines.append({'type': 'result', 'result': answer, 'usage': {'input_tokens': 5, 'output_tokens': 7},
                   'total_cost_usd': 0.5})
     return '\n'.join(json.dumps(line) for line in lines) + '\n'
+
+
+# Shell commands that run the helper, and commands that only name it. The bash test below checks each against
+# what bash itself does, with a stub Python that records whether its script is the helper.
+RUNS = ['python project-wiki/scripts/wiki.py find --root . q',
+    'cd base && python3 -B /x/scripts/wiki.py query --root . q',
+    'timeout 60 python3 "/x/scripts/wiki.py" context --root . --file a.py',
+    'W=/x/scripts/wiki.py; python3 $W find --root . q',
+    'W="/x/scripts/wiki.py"; echo; python3 -B "${W}" query --root . q',
+    'PYTHONDONTWRITEBYTECODE=1 python3 project-wiki/scripts/wiki.py find --root . q',
+    '  python3 /x/wiki.py find --root . q',
+    'ls; timeout -s KILL 60 env A=1 python3 -B /x/wiki.py find --root . q',
+    'cd base\npython3 /x/wiki.py find --root . q',
+    'python3 -X utf8 -W ignore /x/wiki.py find --root . q',
+    '# Inspect ownership\npython3 /x/wiki.py find --root . q',
+    'echo "a # b"; python3 /x/wiki.py find --root . q',
+    "cat > n.md <<-EOF\ntext\n\tEOF\npython3 /x/wiki.py find --root . q",
+    'echo "<<EOF"\npython3 /x/wiki.py find --root . q',
+    'cat <<< hello\npython3 /x/wiki.py find --root . q',
+    '# see <<EOF\npython3 /x/wiki.py find --root . q',
+    'python3 -BX utf8 /x/wiki.py find --root . q',
+    "cat <<'END-TEXT'\ntext\nEND-TEXT\npython3 /x/wiki.py find --root . q",
+    'cat <<"E\\$OF"\ntext\nE$OF\npython3 /x/wiki.py find --root . q',
+    'cat <<"a\\"b"\ntext\na"b\npython3 /x/wiki.py find --root . q',
+    'cat <<"E\\\nOF"\ntext\nEOF\npython3 /x/wiki.py find --root . q',
+    'cat <<E\\\nOF\ntext\nEOF\npython3 /x/wiki.py find --root . q',
+    'python3 \\\n  /x/wiki.py find --root . q',
+    "echo 'a\\\nb'; python3 /x/wiki.py find --root . q",
+    'echo "it\'s"; python3 \\\n /x/wiki.py find --root . q',
+    "echo \\\\'x'; python3 \\\n /x/wiki.py find --root . q",
+    "echo \\' ; python3 \\\n /x/wiki.py find --root . q",
+    '# inspect \\\npython3 /x/wiki.py find --root . q',
+    'cat <<EOF\nE\\\nOF\npython3 /x/wiki.py find --root . q',
+    'echo \\ #x; python3 /x/wiki.py find --root . q',
+    'cat <<"a\\b"\ntext\na\\b\npython3 /x/wiki.py find --root . q']
+
+NOT_RUNS = ['python3 -c \'print(open("project-wiki/scripts/wiki.py").read())\'',
+    "printf 'python3 /x/wiki.py find --root . q'",
+    'echo python3 /x/wiki.py find',
+    'grep -n main project-wiki/scripts/wiki.py',
+    'python3 -m pydoc project-wiki/scripts/wiki.py',
+    'W=/x/wiki.py; grep main $W; echo python3 $W',
+    "echo 'timeout 60 python3 /x/wiki.py find --root . q'",
+    'echo "a; python3 /x/wiki.py find"',
+    "python3 - <<'E'\nimport subprocess; subprocess.run(['cat', '/x/wiki.py'])\nE",
+    'file /x/wiki.py /usr/bin/python3',
+    'echo ";" python3 /x/wiki.py find',
+    'echo \\; python3 /x/wiki.py find',
+    "python3 -c 'pass # wiki.py'",
+    'W=/x/wiki.py; python3 W find',
+    'ls # ; python3 /x/wiki.py find',
+    "cat > notes.md <<'EOF'\npython3 /x/wiki.py find --root . q\nEOF",
+    "cat <<'END-TEXT'\npython3 /x/wiki.py find\nEND-TEXT",
+    'cat <<\\EOF\npython3 /x/wiki.py find\nEOF',
+    "python3 -Bc 'pass # wiki.py'",
+    "python3 -Im json.tool /x/wiki.py",
+    "cat <<''\npython3 /x/wiki.py find\n\nls",
+    'cat <<\\\n  EOF\npython3 /x/wiki.py find\nEOF',
+    'python3 /x/wiki.py\\\n#suffix',
+    "cat <<'E\\\nOF'\ntext\nEOF\npython3 /x/wiki.py find",
+    "cat <<'EOF'\nE\\\nOF\npython3 /x/wiki.py find\nEOF"]
 
 
 class Plan(unittest.TestCase):
@@ -180,60 +245,38 @@ class Groups(unittest.TestCase):
         self.assertFalse(self.trial.read_session(path, self.task)['used_wiki'])
 
     def test_only_a_command_that_executes_the_helper_is_a_run(self):
-        runs = self.trial.runs_helper
-        for command in ['python project-wiki/scripts/wiki.py find --root . q',
-                        'cd base && python3 -B /x/scripts/wiki.py query --root . q',
-                        'timeout 60 python3 "/x/scripts/wiki.py" context --root . --file a.py',
-                        'W=/x/scripts/wiki.py; python3 $W find --root . q',
-                        'W="/x/scripts/wiki.py"; echo; python3 -B "${W}" query --root . q',
-                        'PYTHONDONTWRITEBYTECODE=1 python3 project-wiki/scripts/wiki.py find --root . q',
-                        '  python3 /x/wiki.py find --root . q',
-                        'ls; timeout -s KILL 60 env A=1 python3 -B /x/wiki.py find --root . q',
-                        'cd base\npython3 /x/wiki.py find --root . q',
-                        'python3 -X utf8 -W ignore /x/wiki.py find --root . q',
-                        '# Inspect ownership\npython3 /x/wiki.py find --root . q',
-                        'echo "a # b"; python3 /x/wiki.py find --root . q',
-                        "cat > n.md <<-EOF\ntext\n\tEOF\npython3 /x/wiki.py find --root . q",
-                        'echo "<<EOF"\npython3 /x/wiki.py find --root . q',
-                        'cat <<< hello\npython3 /x/wiki.py find --root . q',
-                        '# see <<EOF\npython3 /x/wiki.py find --root . q',
-                        'python3 -BX utf8 /x/wiki.py find --root . q',
-                        "cat <<'END-TEXT'\ntext\nEND-TEXT\npython3 /x/wiki.py find --root . q",
-                        'cat <<"E\\$OF"\ntext\nE$OF\npython3 /x/wiki.py find --root . q',
-                        'cat <<"a\\"b"\ntext\na"b\npython3 /x/wiki.py find --root . q',
-                        'cat <<"E\\\nOF"\ntext\nEOF\npython3 /x/wiki.py find --root . q',
-                        'cat <<E\\\nOF\ntext\nEOF\npython3 /x/wiki.py find --root . q',
-                        'python3 \\\n  /x/wiki.py find --root . q',
-                        "echo 'a\\\nb'; python3 /x/wiki.py find --root . q",
-                        'echo "it\'s"; python3 \\\n /x/wiki.py find --root . q',
-                        "echo \\\\'x'; python3 \\\n /x/wiki.py find --root . q",
-                        "echo \\' ; python3 \\\n /x/wiki.py find --root . q"]:
-            self.assertTrue(runs(command), command)
-        for command in ['python3 -c \'print(open("project-wiki/scripts/wiki.py").read())\'',
-                        "printf 'python3 /x/wiki.py find --root . q'",
-                        'echo python3 /x/wiki.py find',
-                        'grep -n main project-wiki/scripts/wiki.py',
-                        'python3 -m pydoc project-wiki/scripts/wiki.py',
-                        'W=/x/wiki.py; grep main $W; echo python3 $W',
-                        "echo 'timeout 60 python3 /x/wiki.py find --root . q'",
-                        'echo "a; python3 /x/wiki.py find"',
-                        "python3 - <<'E'\nimport subprocess; subprocess.run(['cat', '/x/wiki.py'])\nE",
-                        'file /x/wiki.py /usr/bin/python3',
-                        'echo ";" python3 /x/wiki.py find',
-                        'echo \\; python3 /x/wiki.py find',
-                        "python3 -c 'pass # wiki.py'",
-                        'W=/x/wiki.py; python3 W find',
-                        'ls # ; python3 /x/wiki.py find',
-                        "cat > notes.md <<'EOF'\npython3 /x/wiki.py find --root . q\nEOF",
-                        "cat <<'END-TEXT'\npython3 /x/wiki.py find\nEND-TEXT",
-                        'cat <<\\EOF\npython3 /x/wiki.py find\nEOF',
-                        "python3 -Bc 'pass # wiki.py'",
-                        "python3 -Im json.tool /x/wiki.py",
-                        "cat <<''\npython3 /x/wiki.py find\n\nls",
-                        'cat <<\\\n  EOF\npython3 /x/wiki.py find\nEOF',
-                        'python3 /x/wiki.py\\\n#suffix',
-                        "cat <<'E\\\nOF'\ntext\nEOF\npython3 /x/wiki.py find"]:
-            self.assertFalse(runs(command), command)
+        for command in RUNS:
+            self.assertTrue(self.trial.runs_helper(command), command)
+        for command in NOT_RUNS:
+            self.assertFalse(self.trial.runs_helper(command), command)
+
+    @unittest.skipUnless(os.name == 'posix' and shutil.which('bash'), 'needs a POSIX bash')
+    def test_bash_agrees_about_every_command(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            marker, bin_dir, work = tmp / 'ran', tmp / 'bin', tmp / 'work'
+            bin_dir.mkdir()
+            (work / 'base').mkdir(parents=True)
+            check = tmp / 'check.py'
+            check.write_text('import importlib.util, sys\n'
+                             f'spec = importlib.util.spec_from_file_location("t", {str(ROOT / "evals" / "entry_style_trial.py")!r})\n'
+                             't = importlib.util.module_from_spec(spec); spec.loader.exec_module(t)\n'
+                             'if t.script_of(sys.argv[1:]).endswith("wiki.py"):\n'
+                             f'    open({str(marker)!r}, "a").close()\n', encoding='utf-8')
+            stubs = {name: f'exec "{sys.executable}" -B "{check}" "$@" < /dev/null' for name in ('python', 'python3')}
+            # not every system has timeout(1): skip its options and the duration, then run the rest
+            stubs['timeout'] = 'while [ $# -gt 0 ]; do case "$1" in -s|-k) shift 2;; -*) shift;; *) break;; esac; done\nshift\nexec "$@"'
+            for name, text in stubs.items():
+                (bin_dir / name).write_text(f'#!/bin/sh\n{text}\n', encoding='utf-8')
+                (bin_dir / name).chmod(0o755)
+            for command, expected in [(c, True) for c in RUNS] + [(c, False) for c in NOT_RUNS]:
+                with contextlib.suppress(FileNotFoundError):
+                    marker.unlink()
+                script = tmp / 'command.sh'
+                script.write_text(command + '\n', encoding='utf-8')
+                subprocess.run(['bash', '-c', f'export PATH="{bin_dir}:$PATH"; cd "{work}" && . "{script}"'],
+                               capture_output=True, timeout=60)
+                self.assertEqual(marker.exists(), expected, command)
 
     def test_score_reads_the_question_file_and_prints_mean_recall(self):
         path = self.out / 'questions.json'
