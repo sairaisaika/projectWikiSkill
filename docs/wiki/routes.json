@@ -2862,7 +2862,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "fa18d15de2d4e2d9d36701f2d02de5c30c806e02",
+              "revision": "d45d241b2cbb5bcb6d903fa10b2e34bc7c458e29",
               "statement_sha256": "8a955473694873f08a73e135fd4f0de045f03beeee280b4824fb9ac55cea69c6",
               "targets": [
                 {
@@ -2888,7 +2888,7 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "survey",
-                  "sha256": "d5d84c9822b61a96df1bce3011ebb5258f44db94e9920af6ba1dc7015fc17682",
+                  "sha256": "6c21b63907965adfd7bdac0d64de22d4cfbaa16986f0867358e2dde756e4e891",
                   "line": 1048,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
@@ -3104,7 +3104,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "fa18d15de2d4e2d9d36701f2d02de5c30c806e02",
+              "revision": "d45d241b2cbb5bcb6d903fa10b2e34bc7c458e29",
               "statement_sha256": "d4305276ee070ade0da41aacf4c99ede63147ab5bb833d4d73004616bbcb11d6",
               "targets": [
                 {
@@ -3122,7 +3122,7 @@
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "write",
                   "sha256": "b5dc1ac66acafc0ff27164c3af418867d627428fef513e89a874283c74936825",
-                  "line": 1342,
+                  "line": 1345,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -3130,7 +3130,7 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "survey",
-                  "sha256": "d5d84c9822b61a96df1bce3011ebb5258f44db94e9920af6ba1dc7015fc17682",
+                  "sha256": "6c21b63907965adfd7bdac0d64de22d4cfbaa16986f0867358e2dde756e4e891",
                   "line": 1048,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
@@ -3157,7 +3157,7 @@
                   "kind": "file",
                   "path": "tests/test_left_out_citations.py",
                   "selector": "",
-                  "sha256": "e6c48d27684bf8bbe8594ff9c4f0bb0b82e0c51a40d31027365c50cefb00c1fa",
+                  "sha256": "508c68fd2ce9ee688d2beec0d1535eb5d4d1829bcc0442ccebe004d77f7649e5",
                   "line": 1,
                   "git_path": "tests/test_left_out_citations.py"
                 }
@@ -3180,7 +3180,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "fa18d15de2d4e2d9d36701f2d02de5c30c806e02",
+              "revision": "d45d241b2cbb5bcb6d903fa10b2e34bc7c458e29",
               "statement_sha256": "59f66f55fe514a757a4b41e584bfa0165e7ccf4dc874245bed53d98a1be56eb0",
               "targets": [
                 {
@@ -3197,7 +3197,7 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "survey",
-                  "sha256": "d5d84c9822b61a96df1bce3011ebb5258f44db94e9920af6ba1dc7015fc17682",
+                  "sha256": "6c21b63907965adfd7bdac0d64de22d4cfbaa16986f0867358e2dde756e4e891",
                   "line": 1048,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
@@ -3224,7 +3224,7 @@
                   "kind": "file",
                   "path": "tests/test_left_out_citations.py",
                   "selector": "",
-                  "sha256": "e6c48d27684bf8bbe8594ff9c4f0bb0b82e0c51a40d31027365c50cefb00c1fa",
+                  "sha256": "508c68fd2ce9ee688d2beec0d1535eb5d4d1829bcc0442ccebe004d77f7649e5",
                   "line": 1,
                   "git_path": "tests/test_left_out_citations.py"
                 }
@@ -3259,7 +3259,7 @@
           "review": {
             "section": "project-wiki/references/route-contract.md#routes-derived-by-adopt",
             "baseline": {
-              "revision": "fa18d15de2d4e2d9d36701f2d02de5c30c806e02",
+              "revision": "d45d241b2cbb5bcb6d903fa10b2e34bc7c458e29",
               "statement_sha256": "52cd72457ddfb8e75eefe19d3f365a25aff9af51f75a37a8b923aa55ecbac297",
               "targets": [
                 {
@@ -3267,7 +3267,7 @@
                   "kind": "section",
                   "path": "project-wiki/references/route-contract.md",
                   "selector": "routes-derived-by-adopt",
-                  "sha256": "8836a99ea61216483324f85fe9229c43278a340dc295a798fb5077e1fb622b44",
+                  "sha256": "2cb945bd69d02dd2c54786e0d791fa108cd842b254278ecdac4448390f9c5770",
                   "line": 574,
                   "git_path": "project-wiki/references/route-contract.md"
                 },
@@ -3321,7 +3321,7 @@
                   "kind": "file",
                   "path": "tests/test_left_out_citations.py",
                   "selector": "",
-                  "sha256": "e6c48d27684bf8bbe8594ff9c4f0bb0b82e0c51a40d31027365c50cefb00c1fa",
+                  "sha256": "508c68fd2ce9ee688d2beec0d1535eb5d4d1829bcc0442ccebe004d77f7649e5",
                   "line": 1,
                   "git_path": "tests/test_left_out_citations.py"
                 }
