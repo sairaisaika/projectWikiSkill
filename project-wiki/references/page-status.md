@@ -133,9 +133,12 @@ example is not taken for a plan. Write the plan so that the subset holds:
 - Not read: code (a fence inside a list item opens up to three columns past the item's
   content, so an example inside a list item stays code; at the top level, and inside an
   HTML block, a fence line indented four spaces or more is not a fence and does not hide
-  what follows; a closing fence indented four spaces or more does not close it), lines
+  what follows; a closing fence indented four spaces or more, relative to its list item,
+  does not close it, a line that leaves the list item does, and only spaces and tabs may
+  surround a fence), lines
   indented four spaces or more, HTML comments, and raw HTML blocks apart from their
-  `<img>` elements. `<pre>`, `<script>`, `<style>` and `<textarea>` blocks run to their
+  `<img>` elements, read across the whole block so that an `<img>` inside another tag's
+  quoted attribute is not one. `<pre>`, `<script>`, `<style>` and `<textarea>` blocks run to their
   closing tag, processing instructions (`<?`) to `?>`, CDATA sections to `]]>` and
   declarations (`<!` and a letter) to `>`, across blank lines; other HTML blocks end at
   a blank line. `<!-->` and `<!--->` are complete, empty comments.
@@ -160,10 +163,10 @@ The project-wiki repository's tests compare the reader with GitHub's own renderi
 102 sample pages of tables and diagrams, 30 of headings and 13 of markers. The reader
 reads no more than GitHub shows on any of them. It reads the same on all but ten of
 the first group, each written outside the subset, and misses only the two underlined
-headings inside a quote or list item. The tests also hold 2,790 random plans whose
+headings inside a quote or list item. The tests also hold 3,059 random plans whose
 rendering on GitHub breaks one of the rules above (an empty acceptance or evidence cell,
 an unknown state, an untraced task or a missing part); the check fails every one. On a
-further 3,200 random plans not recorded there, no plan passed the check whose rendering
+further 4,400 random plans not recorded there, no plan passed the check whose rendering
 broke a rule. The comparison covers these samples; a form they do not include is not
 proven.
 

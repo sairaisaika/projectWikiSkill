@@ -2325,6 +2325,8 @@ PLAN_RAW_BLOCK = re.compile(r' {0,3}(?:<(pre|script|style|textarea)(?:[ \t>]|$)|
 PLAN_COMMENT = re.compile(r'<!--(?:-?>|[\s\S]*?-->)')  # <!--> and <!---> are empty comments
 PLAN_TAG = re.compile(r'<(?:([A-Za-z][A-Za-z0-9-]*)((?:\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'|'
                       r'[^\s"\'=<>`]+))?)*)\s*/?|/[A-Za-z][A-Za-z0-9-]*\s*)>')  # a closing tag has no attributes
+PLAN_OPEN_QUOTE = re.compile(r'<[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'|'
+                             r'[^\s"\'=<>`]+))?)*\s+[A-Za-z_:][\w.:-]*\s*=\s*["\']')  # an open tag whose last quote is open
 PLAN_ATTRIBUTE = re.compile(r'\s+([A-Za-z_:][\w.:-]*)(?:\s*=\s*("[^"]*"|\'[^\']*\'|[^\s"\'=<>`]+))?')
 PLAN_ENTITY = re.compile(r'&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});')
 PLAN_REFERENCE_IMAGE = re.compile(r'!\[(' + PLAN_LABEL + r'*)\](?:\[(' + PLAN_LABEL + r'*)\]|(?![\[(]))')
@@ -2550,7 +2552,7 @@ def plan_images(text, references):
 
 
 def plan_img_tags(text):
-    """img elements in a raw HTML line: tags read whole, so an img inside another tag's attribute is not one."""
+    """img elements in raw HTML: tags read whole, so an img inside another tag's attribute is not one."""
     count, at = 0, 0
     while at < len(text):
         comment = PLAN_COMMENT.match(text, at) if text.startswith('<!--', at) else None
@@ -2558,6 +2560,8 @@ def plan_img_tags(text):
             at = comment.end()
             continue
         tag = PLAN_TAG.match(text, at) if text[at] == '<' else None
+        if not tag and PLAN_OPEN_QUOTE.match(text, at):
+            break  # a quoted attribute that does not close here: what follows may be inside it
         count += bool(tag) and plan_is_img(tag)
         at = tag.end() if tag else at + 1
     return count
@@ -2589,23 +2593,28 @@ def plan_page(text):
             blank = True
             continue
         if fence is not None:
-            marker, mermaid, body, opened = fence
-            closing = re.fullmatch(r'(`{3,}|~{3,})\s*', stripped) if depth < 4 else None
-            if closing and closing.group(1)[0] == marker[0] and len(closing.group(1)) >= len(marker):
-                entries.append((opened, '', 'mermaid' if mermaid and body else 'gap'))
+            marker, mermaid, body, opened, base = fence
+            if stripped and depth < base:
+                entries.append((opened, '', 'gap'))  # the line leaves the list item, which closes the fence
                 fence, blank = None, True
             else:
-                fence = (marker, mermaid, body or bool(stripped), opened)
-            continue
+                closing = re.fullmatch(r' *(`{3,}|~{3,})[ \t]*', expanded[base:]) if depth - base < 4 else None
+                if closing and closing.group(1)[0] == marker[0] and len(closing.group(1)) >= len(marker):
+                    entries.append((opened, '', 'mermaid' if mermaid and body else 'gap'))
+                    fence, blank = None, True
+                else:
+                    fence = (marker, mermaid, body or bool(stripped), opened, base)
+                continue
         item = PLAN_LIST_ITEM.match(expanded) if stripped and depth < listing + 4 else None
         if item:
             listing = item.end() if expanded[item.end():].strip() else item.end(1) + 1  # where the item's content starts
-        elif stripped and depth < 4 and blank_before:
-            listing = 0  # a paragraph after a blank line ends the list
-        opening = None if html or depth >= listing + 4 else PLAN_FENCE.match(stripped)
+        elif stripped and depth < min(listing, 4) and blank_before:
+            listing = 0  # a line after a blank line, indented less than the item's content, ends the list
+        opening = None if html or depth >= listing + 4 else PLAN_FENCE.match(expanded, depth)
         if opening and not (opening.group(1)[0] == '`' and '`' in opening.group(2)):
             info = opening.group(2).split()
-            fence = (opening.group(1), depth < 4 and bool(info) and info[0] == 'mermaid', False, number)
+            base = listing if depth >= listing else 0  # the indent of the list item the fence is in
+            fence = (opening.group(1), depth < 4 and bool(info) and info[0] == 'mermaid', False, number, base)
             continue
         blank_before = not stripped
         if depth >= 4:
@@ -2691,7 +2700,12 @@ def plan_reading(entries, references=frozenset()):
             boundary = False
             continue
         if kind == 'html':
-            diagrams += plan_img_tags(text)
+            block = [text]
+            while index + 1 < len(entries) and entries[index + 1][1] == 'html':
+                index += 1
+                block.append(entries[index][0])
+                prose.append('')
+            diagrams += plan_img_tags('\n'.join(block))  # a block is read whole: a tag may run over lines
         prose.append(text if kind == 'md' else '')
         boundary = kind != 'md' or not text.strip() or bool(PLAN_ATX.match(text))
         index += 1

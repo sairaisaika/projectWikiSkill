@@ -284,9 +284,14 @@ class GitHubRendering(PlanCase):
         page = GOOD.replace('| ID | Requirement | Acceptance |', 'Requirements:\n| ID | Requirement | Acceptance |')
         self.assertIn('no requirement rows (R-n)', self.problems(page))
 
-    def test_a_fence_at_any_indent_hides_what_follows(self):
+    def test_a_line_that_leaves_a_list_item_closes_its_fence(self):
+        # checked against GitHub's renderer: the marker is outside the list item, so the fence ends before it
         page = '# Orders\n\n- Example:\n\n    ```\n<!-- pws:plan -->\n    ```\n'
         code, report = self.check(page)
+        self.assertEqual(code, 1, report)
+        self.assertIn('plan_sections', report)
+        inside = '# Orders\n\n- Example:\n\n    ```\n    <!-- pws:plan -->\n    ```\n'
+        code, report = self.check(inside)
         self.assertEqual(code, 0, report)
         self.assertNotIn('plan_sections', report)
 
@@ -483,6 +488,43 @@ class GitHubRendering(PlanCase):
             with self.subTest(before=before):
                 self.assertIn('no diagram (a mermaid block or an image)', self.problems(before + broken))
 
+    def test_an_img_inside_an_attribute_across_lines_is_not_an_image(self):
+        # checked against GitHub's renderer: the img text is inside the title attribute
+        for diagram in ('<div title="\n<img src=plan.svg>\n"></div>\n', 'Text <span title="\n<img src=plan.svg>\n">x</span>\n'):
+            with self.subTest(diagram=diagram):
+                self.assertIn('no diagram (a mermaid block or an image)', self.problems(GOOD.replace(MERMAID, diagram)))
+
+    def test_a_fence_closed_inside_a_list_item_does_not_hide_a_later_plan(self):
+        # checked against GitHub's renderer: the fence closes inside the item and the image below is shown
+        example = '- Example:\n\n    ```text\n    example\n    ```\n\n'
+        self.assertIn('no diagram (a mermaid block or an image)', self.problems(example + GOOD.replace(MERMAID, '')))
+        # checked against GitHub's renderer: a closing fence indented less than the item's content leaves the item
+        # and opens a new fence, which runs to the diagram's closing fence and hides the opening marker
+        self.assertIn('closing plan marker without an opening one', self.problems('- a\n\n  ```\n  x\n ```\n\n' + GOOD))
+        unclosed = '- Example:\n\n    ```text\n    example\n\n'
+        self.assertIn('no diagram (a mermaid block or an image)', self.problems(unclosed + GOOD.replace(MERMAID, '')))
+
+    def test_fences_inside_list_items_are_measured_from_the_item(self):
+        # checked against GitHub's renderer
+        hidden = '- d\n\n    ```\n  ![m](plan.svg)\n    ```\n'  # a fence two columns into the item hides the image
+        self.assertIn('no diagram (a mermaid block or an image)', self.problems(GOOD.replace(MERMAID, hidden)))
+        self.passes(GOOD.replace(MERMAID, '- d\n\n  ```\n  x\n     ```\n\n  ![m](plan.svg)\n'))  # closed three columns in
+        self.passes(GOOD.replace(MERMAID, '- item\n\nPara\n\n    ```\n\n  ![m](plan.svg)\n'))  # the list has ended
+
+    def test_a_quote_that_never_closes_hides_the_rest_of_the_html_block(self):
+        # checked against GitHub's renderer: the img and the text after it are inside the title attribute
+        self.assertIn('no diagram (a mermaid block or an image)',
+                      self.problems(GOOD.replace(MERMAID, '<div title="\n<img src=plan.svg>\n')))
+
+    def test_a_fence_starts_after_spaces_only(self):
+        # checked against GitHub's renderer: a no-break space before the fence makes it paragraph text
+        self.passes('\u00a0```\n\n' + GOOD)
+
+    def test_only_spaces_and_tabs_close_a_fence(self):
+        # checked against GitHub's renderer: a no-break space after the closing fence leaves it open
+        page = GOOD.replace(MERMAID, MERMAID.rstrip('\n') + ' \n')
+        self.assertTrue(self.problems(page))
+
     def test_an_image_inside_an_image_description_is_not_shown_on_its_own(self):
         # checked against GitHub's renderer: the outer image is one image with the inner one in its alt text
         self.assertIn('no diagram (a mermaid block or an image)',
@@ -614,7 +656,7 @@ class RecordedGitHubVerdicts(unittest.TestCase):
     data = json.loads((ROOT / 'tests/data/plan_github_verdicts.json').read_text(encoding='utf-8'))
 
     def test_a_plan_that_fails_as_github_shows_it_fails_the_check(self):
-        self.assertEqual(len(self.data['plans']), 2790)
+        self.assertEqual(len(self.data['plans']), 3059)
         for plan in self.data['plans']:
             with self.subTest(text=plan['text']):
                 self.assertTrue(plan['github_problems'])
