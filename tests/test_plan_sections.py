@@ -544,6 +544,19 @@ class GitHubRendering(PlanCase):
         self.assertIn('no diagram (a mermaid block or an image)',
                       self.problems(GOOD.replace(MERMAID, 'text\n2. [q]: plan.svg\n\n![m][q]\n')))
 
+    def test_tags_github_filters_are_shown_as_text(self):
+        # checked against GitHub's renderer: <script> and <title> are escaped and shown; <b> is not
+        for state in ('<script>proposed</script>', '<TITLE>proposed</TITLE>', 'proposed</script>'):
+            with self.subTest(state=state):
+                page = GOOD.replace('| proposed | |', f'| {state} | |')
+                self.assertTrue(any('is not proposed' in problem for problem in self.problems(page)))
+        self.passes(GOOD.replace('| proposed | |', '| <b>proposed</b> | |'))
+
+    def test_only_markdown_line_endings_end_a_line(self):
+        # checked against GitHub's renderer: a line separator does not split a table into rows
+        page = GOOD.replace('| ID | Requirement | Acceptance |\n|---|', '| ID | Requirement | Acceptance |\u2028|---|')
+        self.assertIn('no requirement rows (R-n)', self.problems(page))
+
     def test_emphasis_is_taken_off_a_state_only_where_github_pairs_it(self):
         # checked against GitHub's renderer: the leading * is shown when the closing run pairs with an inner one
         for state in ('*verified **verified**', '*verified *_verified_*'):
@@ -594,7 +607,10 @@ class GitHubRendering(PlanCase):
     def test_an_emphasized_requirement_reference_names_it(self):
         self.passes(GOOD.replace('| T-2 | Cached totals | R-2 |', '| T-2 | Cached totals | _R-2_ |'))
         self.passes(GOOD.replace('| T-2 | Cached totals | R-2 |', '| T-2 | Cached totals | *R-2* |'))
-        for cell in ('R-2_x', 'x_R-2_', '**R-2**x', '*R-2*`R-2`', '_R-2'):
+        # checked against GitHub's renderer: an underscore next to a line separator is not emphasis
+        self.passes(GOOD.replace('| T-2 | Cached totals | R-2 |', '| T-2 | Cached totals | \u3000_R-2_ |'))
+        self.passes(GOOD.replace('| T-2 | Cached totals | R-2 |', '| T-2 | Cached totals | \u2028*R-2* |'))
+        for cell in ('R-2_x', 'x_R-2_', '**R-2**x', '*R-2*`R-2`', '_R-2', '\u2028_R-2_', '_R-2_\u2028'):
             with self.subTest(cell=cell):
                 page = GOOD.replace('| T-2 | Cached totals | R-2 |', f'| T-2 | Cached totals | {cell} |')
                 self.assertIn('T-2 names no requirement of this plan', self.problems(page))
@@ -707,7 +723,7 @@ class RecordedGitHubVerdicts(unittest.TestCase):
     data = json.loads((ROOT / 'tests/data/plan_github_verdicts.json').read_text(encoding='utf-8'))
 
     def test_a_plan_that_fails_as_github_shows_it_fails_the_check(self):
-        self.assertEqual(len(self.data['plans']), 3324)
+        self.assertEqual(len(self.data['plans']), 3591)
         for plan in self.data['plans']:
             with self.subTest(text=plan['text']):
                 self.assertTrue(plan['github_problems'])

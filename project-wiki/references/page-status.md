@@ -144,12 +144,15 @@ example is not taken for a plan. Write the plan so that the subset holds:
   declarations (`<!` and a letter) to `>`, across blank lines; other HTML blocks end at
   a blank line; a line starts one of these only with a well-formed tag (`<a b=<>` is
   text). `<!-->` and `<!--->` are complete, empty comments.
+- Lines end only at a line feed or a carriage return, as in Markdown, not at other
+  Unicode line or paragraph separators.
 - Cells are split before comments are removed, so a pipe inside a comment still
   separates cells. A cell is then read left to right as GitHub shows it: code as
   written (so `` `<b>proposed</b>` `` is not a state, and neither is an escaped
   `\_proposed\_`), comments, tags, processing instructions and declarations hidden,
   character references decoded (a decoded `*` or `_` is not emphasis), links shown as
-  their text, using the page's reference definitions (labels match with inner white
+  their text (the tags GitHub filters, such as `<script>` and `<title>`, stay as text),
+  using the page's reference definitions (labels match with inner white
   space collapsed and case ignored). Escaped brackets and parentheses
   do not close a link or an image. A requirement named only in
   hidden content is not named. A cell that shows nothing (only a comment, empty tags
@@ -166,10 +169,10 @@ The project-wiki repository's tests compare the reader with GitHub's own renderi
 102 sample pages of tables and diagrams, 30 of headings and 13 of markers. The reader
 reads no more than GitHub shows on any of them. It reads the same on all but ten of
 the first group, each written outside the subset, and misses only the underlined
-heading inside a list item. The tests also hold 3,324 random plans whose
+heading inside a list item. The tests also hold 3,591 random plans whose
 rendering on GitHub breaks one of the rules above (an empty acceptance or evidence cell,
 an unknown state, an untraced task or a missing part); the check fails every one. On a
-further 3,200 random plans not recorded there, no plan passed the check whose rendering
+further 3,600 random plans not recorded there, no plan passed the check whose rendering
 broke a rule. The comparison covers these samples; a form they do not include is not
 proven.
 

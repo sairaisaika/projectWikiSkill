@@ -2336,6 +2336,7 @@ PLAN_ESCAPED = {'*': '\ue002', '_': '\ue003'}  # escaped emphasis marks, shown b
 PLAN_LINK_TEXT = r'((?:' + PLAN_LABEL + r'|\[' + PLAN_LABEL + r'*\])*)'
 PLAN_INLINE_LINK = re.compile(r'\[' + PLAN_LINK_TEXT + r'\]\([ \t]*' + PLAN_TARGET + r'?' + PLAN_TITLE + r'\)')
 PLAN_REFERENCE_LINK = re.compile(r'\[' + PLAN_LINK_TEXT + r'\](?:\[(' + PLAN_LABEL + r'*)\]|(?![\[(]))')
+PLAN_FILTERED_TAGS = {'title', 'textarea', 'style', 'xmp', 'iframe', 'noembed', 'noframes', 'script', 'plaintext'}
 PLAN_HIDDEN_HTML = re.compile(r'<\?[\s\S]*?\?>|<![A-Za-z][^>]*>|<!\[CDATA\[[\s\S]*?\]\]>')
 PLAN_ROW = re.compile(r' {0,3}\|')
 PLAN_LIST_ITEM = re.compile(r' *([-+*]|\d{1,9}[.)])(?: {1,4}(?! )|$)')
@@ -2452,6 +2453,10 @@ def plan_scan(text, references=frozenset()):
             at = hidden.end()
             continue
         tag = PLAN_TAG.match(text, at) if char == '<' else None
+        if tag and (tag.group(1) or tag.group(0)[2:].rstrip('> \t\n')).lower() in PLAN_FILTERED_TAGS:
+            shown.append(''.join(PLAN_ESCAPED.get(char, char) for char in tag.group(0)))  # GitHub shows it as text
+            at = tag.end()
+            continue
         if tag:
             if plan_is_img(tag):
                 images += 1
@@ -2500,11 +2505,12 @@ def plan_scan(text, references=frozenset()):
     return ''.join(shown), images
 
 
-def plan_plain(text):
+def plan_plain(text, strip=True):
     """Shown text without the marks plan_scan leaves for code and escaped emphasis."""
     for mark, char in PLAN_ESCAPED.items():
         text = text.replace(char, mark)
-    return text.replace(PLAN_CODE_OPEN, '').replace(PLAN_CODE_CLOSE, '').strip()
+    text = text.replace(PLAN_CODE_OPEN, '').replace(PLAN_CODE_CLOSE, '')
+    return text.strip() if strip else text
 
 
 def plan_visible(cell, marks=False, references=frozenset()):
@@ -2527,14 +2533,25 @@ def plan_words(cell, references=frozenset()):
     return plan_plain(plan_text(plan_visible(cell, marks=True, references=references)))
 
 
+def plan_named(text):
+    """Requirement IDs a cell names: alone, or wrapped in emphasis GitHub shows as emphasis. An underscore opens or
+    closes emphasis only next to white space, punctuation or the edge of the cell."""
+    def edge(char):
+        return not char or char in ' \t\n\r\f' or unicodedata.category(char)[0] in 'ZPS' and \
+            unicodedata.category(char) not in ('Zl', 'Zp')
+    return {match.group(2) for match in PLAN_NAMED.finditer(text)
+            if '_' not in match.group(1) or edge(text[match.start() - 1:match.start()]) and edge(text[match.end():match.end() + 1])}
+
+
 def plan_cells(line):
-    """Cells of a table row that begins with a pipe; an escaped pipe stays in its cell."""
-    line = line.strip()
+    """Cells of a table row that begins with a pipe; an escaped pipe stays in its cell. Only spaces and tabs are
+    trimmed, as in Markdown."""
+    line = line.strip(' \t')
     if line.startswith('|'):
         line = line[1:]
     if line.endswith('|') and not line.endswith('\\|'):
         line = line[:-1]
-    return [cell.strip() for cell in re.split(r'(?<!\\)\|', line)]
+    return [cell.strip(' \t') for cell in re.split(r'(?<!\\)\|', line)]
 
 
 def plan_delimiter(line, width):
@@ -2570,6 +2587,12 @@ def plan_img_tags(text):
     return count
 
 
+def plan_lines(text):
+    """Lines as Markdown splits them: only a line feed, a carriage return or both end a line."""
+    lines = re.split(r'\r\n|\r|\n', text)
+    return lines[:-1] if lines and lines[-1] == '' else lines
+
+
 def plan_page(text):
     """The page as the plan reader sees it: (line number, text, kind) and the page's link reference labels.
 
@@ -2582,7 +2605,7 @@ def plan_page(text):
     listing, blank_before = 0, True  # content indent of the list item the line may belong to; line before was blank
     quote_fence = None  # the fence of code open inside a block quote
     definitions = []  # (line number, label, target) of each definition line; label None for a title line under one
-    for number, line in enumerate(text.splitlines(), 1):
+    for number, line in enumerate(plan_lines(text), 1):
         expanded = line.expandtabs(4)
         stripped = expanded.strip()
         depth = len(expanded) - len(expanded.lstrip(' '))
@@ -2694,7 +2717,7 @@ def plan_page(text):
         entries.append((number, '' if definitions and definitions[-1][0] == number else visible,
                         'html' if html else 'md'))
         blank = not stripped or not html and bool(PLAN_ATX.match(visible) or re.fullmatch(r' {0,3}-{3,}[ \t]*', visible))
-    lines, runs = text.splitlines(), []
+    lines, runs = plan_lines(text), []
     for found in definitions:
         if runs and runs[-1][-1][0] == found[0] - 1:
             runs[-1].append(found)
@@ -2776,7 +2799,7 @@ def plan_problems(entries, references=frozenset()):
     if not tasks:
         problems.append('no task rows (T-n)')
     for name, cells, header in tasks:
-        named = {match.group(2) for cell in cells[1:] for match in PLAN_NAMED.finditer(plan_visible(cell, references=references))}
+        named = {name for cell in cells[1:] for name in plan_named(plan_plain(plan_scan(cell, references)[0], strip=False))}
         if not named & set(requirements):
             problems.append(f'{name} names no requirement of this plan')
         state_column, evidence_column = plan_column(header, 'state', references), plan_column(header, 'evidence', references)
