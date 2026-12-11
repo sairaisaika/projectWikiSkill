@@ -131,11 +131,14 @@ def load_tasks(task_set, questions):
     return TASK_SETS[task_set or 'first']
 
 
-# A shell command uses the wiki when it runs the helper with Python, not when it only names the file (grep, cat).
-HELPER_RUN = re.compile(r'\bpython[0-9.]*\s+(?:-\S+\s+)*\S*wiki\.py\b')
-
-
-HELPER_NAME = re.compile(r'\b(\w+)=["\']?\S*wiki\.py\b')
+# A shell command uses the wiki when it runs the helper with Python, not when it only names the file (grep, cat,
+# a `python -c` one-liner, or text passed to echo or printf). Python must start a command: at the start, after a
+# separator, after `timeout N` or `env A=B`, or after variable assignments; then interpreter flags, then the
+# helper's path as the script to run (so `-c CODE` and `-m MODULE` never match).
+START = r'(?:^|[;&|(\n]\s*|\btimeout\s+\S+\s+|\benv\s+(?:\S+=\S+\s+)*)'
+PYTHON = START + r'(?:\w+=\S*\s+)*python[0-9.]*\s+(?:-[A-Za-z]\S*\s+)*'
+HELPER_RUN = re.compile(PYTHON + r'["\']?[^\s"\'();|&]*wiki\.py["\']?(?=\s|$)')
+HELPER_NAME = re.compile(r'\b(\w+)=["\']?[^\s"\'();|&]*wiki\.py["\']?(?=[\s;]|$)')
 
 
 def runs_helper(command):
@@ -143,7 +146,7 @@ def runs_helper(command):
     command = command or ''
     if HELPER_RUN.search(command):
         return True
-    return any(re.search(r'\bpython[0-9.]*\s+(?:-\S+\s+)*["\']?\$\{?' + name + r'\b', command)
+    return any(re.search(PYTHON + r'["\']?\$\{?' + name + r'\}?["\']?(?=\s|$)', command)
                for name in HELPER_NAME.findall(command))
 
 

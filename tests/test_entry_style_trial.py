@@ -179,6 +179,23 @@ class Groups(unittest.TestCase):
                         encoding='utf-8')
         self.assertFalse(self.trial.read_session(path, self.task)['used_wiki'])
 
+    def test_only_a_command_that_executes_the_helper_is_a_run(self):
+        runs = self.trial.runs_helper
+        for command in ['python project-wiki/scripts/wiki.py find --root . q',
+                        'cd base && python3 -B /x/scripts/wiki.py query --root . q',
+                        'timeout 60 python3 "/x/scripts/wiki.py" context --root . --file a.py',
+                        'W=/x/scripts/wiki.py; python3 $W find --root . q',
+                        'W="/x/scripts/wiki.py"; echo; python3 -B "${W}" query --root . q',
+                        'PYTHONDONTWRITEBYTECODE=1 python3 project-wiki/scripts/wiki.py find --root . q']:
+            self.assertTrue(runs(command), command)
+        for command in ['python3 -c \'print(open("project-wiki/scripts/wiki.py").read())\'',
+                        "printf 'python3 /x/wiki.py find --root . q'",
+                        'echo python3 /x/wiki.py find',
+                        'grep -n main project-wiki/scripts/wiki.py',
+                        'python3 -m pydoc project-wiki/scripts/wiki.py',
+                        'W=/x/wiki.py; grep main $W; echo python3 $W']:
+            self.assertFalse(runs(command), command)
+
     def test_score_reads_the_question_file_and_prints_mean_recall(self):
         path = self.out / 'questions.json'
         path.write_text(json.dumps([self.task]), encoding='utf-8')

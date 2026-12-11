@@ -86,8 +86,10 @@ answer that also names a wrong place is not marked down, and the other 93 answer
   opened almost no file directly, and spent 21% fewer tokens and a quarter less reported cost. Recall went from
   1.00 to 0.96, the one run that ended on a progress line.
 - With `AGENTS.md`, Sonnet spent 10% fewer tokens; lookups fell slightly (8.3 to 7.9) and reported cost by 2%.
-- Every required place was named in 93 of 96 runs and in 15 of the 16 pilot runs, by both arms. The project's source
-  files carry comments listing what to change, written while its wiki was kept, so missing a place did not occur
-  here either; whether answers also named wrong places was not audited.
+- Every required place was named in 93 of 96 runs: 47 of 48 without `AGENTS.md` and 46 of 48 with it. The three
+  others ended on a progress line, so whether their answer would have named every place is not known. In the pilot,
+  15 of 16 named every place; the one exception named a different write check from the table's. Whether any answer
+  also named a wrong place was not audited. The project's source files carry comments listing what to change,
+  written while its wiki was kept, which may be why an agent without the wiki rarely missed a place.
 - One project, eight questions on two areas, three runs per cell, correctness by fixed spellings, sub-agents
   disallowed. The manifest was derived and unreviewed. Reported Haiku costs are as the sessions reported them.
