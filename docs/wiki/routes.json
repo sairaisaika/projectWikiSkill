@@ -4188,7 +4188,7 @@
         },
         {
           "command": "python -m unittest discover -s tests -p test_plan_sections.py",
-          "scope": "Includes a comparison with GitHub's recorded rendering of 114 sample pages in tests/data/plan_github_renderings.json"
+          "scope": "Includes a comparison with GitHub's recorded rendering of 145 sample pages in tests/data/plan_github_renderings.json"
         }
       ],
       "reviewed_at": "2026-12-11",

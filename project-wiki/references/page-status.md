@@ -95,14 +95,15 @@ route cites. `wiki.py check` then reports `plan_sections` and fails until the pl
   column headed State, Status or 状态, and evidence in a column headed Evidence, 证据 or
   依据 once deployed or verified.
 
-A header is matched whole, ignoring case, emphasis and a note in parentheses, so
-"Evidence required" is not the evidence column. A state starts its cell; a note may
+A header is matched whole, ignoring case, a note in parentheses and emphasis or code
+marks around the whole cell (`**State**`, `_proposed_`), so "Evidence required" is not
+the evidence column and `pro_posed` is not a state. A state starts its cell; a note may
 follow after a space or punctuation, as in `verified (2026-12-10)` or `提议，等批准`,
 but `proposedish` is not a state. The row ID is the whole first cell.
 
-The check reads a plain subset of GitHub Markdown. It never reads more than GitHub
-shows, so an unusual form can make a marked plan fail but never pass, and never turns
-an example into a plan. Write the plan so that the subset holds:
+The check reads a plain subset of GitHub Markdown. It is built to read no more than
+GitHub shows, so that an unusual form makes a marked plan fail rather than pass, and an
+example is not taken for a plan. Write the plan so that the subset holds:
 
 - Put a blank line before each table, and begin every header, delimiter and data row
   with a pipe. A line that does not begin with a pipe ends the table. Cells past the
@@ -111,19 +112,27 @@ an example into a plan. Write the plan so that the subset holds:
   a list item.
 - A diagram is a Mermaid block (info string starting with the word `mermaid`) that is
   not empty, or an image GitHub shows: Markdown image syntax with an inline target or
-  a reference label defined on the page, or an HTML `<img>` with a `src` attribute.
-  Escaped image syntax, and images in code spans, do not count.
+  a reference label defined on the page, or an HTML `<img>` with a `src` attribute,
+  closed on the same line. A target is one URL, optionally followed by a title in
+  quotes or parentheses; a target followed by a bare word is not an image. Escaped image syntax,
+  and images in code spans, do not count.
 - Not read: code (a fence is recognised at any indent, so an example inside a list item
-  stays code), lines indented four spaces or more, HTML comments, and raw HTML blocks
-  apart from their `<img>` elements. A cell holding only a comment is empty.
+  stays code; a closing fence indented four spaces or more does not close it), lines
+  indented four spaces or more, HTML comments, and raw HTML blocks apart from their
+  `<img>` elements. `<pre>`, `<script>`, `<style>` and `<textarea>` blocks run to their
+  closing tag, across blank lines; other HTML blocks end at a blank line.
+- Cells are split before comments are removed, so a pipe inside a comment still
+  separates cells. A cell that shows nothing (only a comment, empty tags such as
+  `<span></span>`, or `&nbsp;`) is empty; an `<img>` counts as content.
 - Plan headings may be written with `#` or underlined with `=` or `-`; an underlined
   heading inside a quote or list item is not listed.
 
 The project-wiki repository's tests compare the reader with GitHub's own rendering of
-83 sample pages of tables and diagrams, 23 of headings and 12 of markers. The reader
-never reads more than GitHub shows on them. It reads the same on all but nine of the
-first group, each written outside the subset, and misses only the two underlined
-headings inside a quote or list item.
+102 sample pages of tables and diagrams, 30 of headings and 13 of markers. The reader
+reads no more than GitHub shows on any of them. It reads the same on all but nine of
+the first group, each written outside the subset, and misses only the two underlined
+headings inside a quote or list item. The comparison covers these samples; a form they
+do not include is not proven.
 
 A marker counts only on a line of its own outside code; a second opening marker before
 the closing one, and a closing marker with no opening one, are problems. A heading

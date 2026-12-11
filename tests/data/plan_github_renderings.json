@@ -962,6 +962,172 @@
    "tables": [],
    "diagrams": 0,
    "reads_less": false
+  },
+  {
+   "text": "```text\nx\n    ```\n![m](plan.svg)\n```\n",
+   "tables": [],
+   "diagrams": 0,
+   "reads_less": false
+  },
+  {
+   "text": "```text\nx\n    ```\n| ID | Acceptance |\n|---|---|\n| R-1 | x |\n",
+   "tables": [],
+   "diagrams": 0,
+   "reads_less": false
+  },
+  {
+   "text": "<pre>\n\n| ID | Acceptance |\n|---|---|\n| R-1 | x |\n\n</pre>\n",
+   "tables": [],
+   "diagrams": 0,
+   "reads_less": false
+  },
+  {
+   "text": "<script>\n\n![m](plan.svg)\n\n</script>\n",
+   "tables": [],
+   "diagrams": 0,
+   "reads_less": false
+  },
+  {
+   "text": "<style>\n\n| ID | Acceptance |\n|---|---|\n| R-1 | x |\n</style>\n\n| ID | Acceptance |\n|---|---|\n| R-2 | y |\n",
+   "tables": [
+    [
+     [
+      "ID",
+      "Acceptance"
+     ],
+     [
+      [
+       "R-2",
+       "y"
+      ]
+     ]
+    ]
+   ],
+   "diagrams": 0,
+   "reads_less": false
+  },
+  {
+   "text": "| ID | Ac<!-- | -->ceptance |\n|---|---|\n| R-1 | x |\n",
+   "tables": [],
+   "diagrams": 0,
+   "reads_less": false
+  },
+  {
+   "text": "| ID | Acceptance |\n|---|---|\n| R-1 | a <!-- | --> b |\n",
+   "tables": [
+    [
+     [
+      "ID",
+      "Acceptance"
+     ],
+     [
+      [
+       "R-1",
+       "a <!--"
+      ]
+     ]
+    ]
+   ],
+   "diagrams": 0,
+   "reads_less": false
+  },
+  {
+   "text": "![m](plan.svg garbage)\n",
+   "tables": [],
+   "diagrams": 0,
+   "reads_less": false
+  },
+  {
+   "text": "![m](plan.svg \"title\")\n",
+   "tables": [],
+   "diagrams": 1,
+   "reads_less": false
+  },
+  {
+   "text": "![m](plan.svg 'title')\n",
+   "tables": [],
+   "diagrams": 1,
+   "reads_less": false
+  },
+  {
+   "text": "![m](plan.svg (title))\n",
+   "tables": [],
+   "diagrams": 1,
+   "reads_less": false
+  },
+  {
+   "text": "<img src=\"plan.svg\"\n",
+   "tables": [],
+   "diagrams": 0,
+   "reads_less": false
+  },
+  {
+   "text": "see <img\nsrc=\"plan.svg\"> here\n",
+   "tables": [],
+   "diagrams": 1,
+   "reads_less": false
+  },
+  {
+   "text": "<img\nsrc=\"plan.svg\">\n",
+   "tables": [],
+   "diagrams": 1,
+   "reads_less": false
+  },
+  {
+   "text": "<img src=\"plan.svg\" alt=\"m\"\n>\n",
+   "tables": [],
+   "diagrams": 0,
+   "reads_less": false
+  },
+  {
+   "text": "![m][g]\n\n[g]: plan.svg garbage\n",
+   "tables": [],
+   "diagrams": 0,
+   "reads_less": false
+  },
+  {
+   "text": "![m][g]\n\n[g]: plan.svg \"title\"\n",
+   "tables": [],
+   "diagrams": 1,
+   "reads_less": false
+  },
+  {
+   "text": "| ID | Acceptance |\n|---|---|\n| R-1 | <span></span> |\n",
+   "tables": [
+    [
+     [
+      "ID",
+      "Acceptance"
+     ],
+     [
+      [
+       "R-1",
+       ""
+      ]
+     ]
+    ]
+   ],
+   "diagrams": 0,
+   "reads_less": false
+  },
+  {
+   "text": "| ID | Acceptance |\n|---|---|\n| R-1 | &nbsp; |\n",
+   "tables": [
+    [
+     [
+      "ID",
+      "Acceptance"
+     ],
+     [
+      [
+       "R-1",
+       ""
+      ]
+     ]
+    ]
+   ],
+   "diagrams": 0,
+   "reads_less": false
   }
  ],
  "headings": [
@@ -1085,6 +1251,42 @@
   {
    "text": "<!--\n# Plan\n-->\n",
    "headings": []
+  },
+  {
+   "text": "## Roadmap <!-- note -->\n",
+   "headings": [
+    "Roadmap"
+   ]
+  },
+  {
+   "text": "## Plan <!-- a\nb -->\n",
+   "headings": []
+  },
+  {
+   "text": "## Pl_an\n",
+   "headings": []
+  },
+  {
+   "text": "## _Plan_\n",
+   "headings": [
+    "Plan"
+   ]
+  },
+  {
+   "text": "## **Roadmap**\n",
+   "headings": [
+    "Roadmap"
+   ]
+  },
+  {
+   "text": "## `Plan`\n",
+   "headings": [
+    "Plan"
+   ]
+  },
+  {
+   "text": "<pre>\n\n# Plan\n\n</pre>\n",
+   "headings": []
   }
  ],
  "markers": [
@@ -1134,6 +1336,10 @@
   },
   {
    "text": "<div>\n\n    <!-- pws:plan -->\n</div>\n",
+   "code": true
+  },
+  {
+   "text": "```\n    ```\n<!-- pws:plan -->\n```\n",
    "code": true
   }
  ]

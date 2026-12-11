@@ -66,6 +66,11 @@ class PlanCase(unittest.TestCase):
             code = wiki.main(['check', '--root', str(self.root)])
         return code, json.loads(output.getvalue())
 
+    def passes(self, page):
+        code, report = self.check(page)
+        self.assertEqual(code, 0, report)
+        self.assertEqual(report['plan_sections']['plans'][0]['problems'], [])
+
     def problems(self, page):
         code, report = self.check(page)
         self.assertEqual(code, 1, report)
@@ -284,6 +289,57 @@ class GitHubRendering(PlanCase):
         self.assertEqual(code, 0, report)
         self.assertNotIn('plan_sections', report)
 
+    def test_an_indented_closing_fence_does_not_end_the_code(self):
+        page = GOOD.replace(MERMAID, '```text\nx\n    ```\n![m](plan.svg)\n```\n')
+        self.assertIn('no diagram (a mermaid block or an image)', self.problems(page))
+        example = '# Orders\n\n```text\nx\n    ```\n<!-- pws:plan -->\n```\n'
+        code, report = self.check(example)
+        self.assertEqual(code, 0, report)
+        self.assertNotIn('plan_sections', report)
+
+    def test_a_pre_block_runs_to_its_closing_tag(self):
+        tasks = GOOD[GOOD.index('| ID | Outcome'):GOOD.index('<!-- /pws:plan -->')]
+        page = GOOD.replace(tasks, '<pre>\n\n' + tasks + '\n</pre>\n')
+        self.assertIn('no task rows (T-n)', self.problems(page))
+
+    def test_a_comment_does_not_hide_a_cell_boundary(self):
+        page = GOOD.replace('| ID | Requirement | Acceptance |', '| ID | Requirement | Ac<!-- | -->ceptance |')
+        self.assertIn('no requirement rows (R-n)', self.problems(page))
+
+    def test_an_image_needs_valid_link_syntax(self):
+        for diagram in ('![m](plan.svg garbage)\n', '<img src="plan.svg"\n', '<img src="plan.svg" alt="m"\n>\n',
+                        '![m][g]\n\n[g]: plan.svg garbage\n'):
+            with self.subTest(diagram=diagram):
+                self.assertIn('no diagram (a mermaid block or an image)', self.problems(GOOD.replace(MERMAID, diagram)))
+        for diagram in ('![m](plan.svg "title")\n', "![m](plan.svg 'title')\n", '![m](plan.svg (title))\n',
+                        '![m][g]\n\n[g]: plan.svg "title"\n', '<img alt="m" src="plan.svg">\n'):
+            with self.subTest(diagram=diagram):
+                self.passes(GOOD.replace(MERMAID, diagram))
+
+    def test_only_wrapping_emphasis_is_removed(self):
+        for state in ('pro_posed', 've*rified', 'pro`posed'):
+            with self.subTest(state=state):
+                page = GOOD.replace('| proposed |', '| ' + state + ' |')
+                self.assertTrue(any('is not proposed' in problem for problem in self.problems(page)))
+        for state in ('_proposed_', '**proposed**', '`proposed`', '*__proposed__*'):
+            with self.subTest(state=state):
+                self.passes(GOOD.replace('| proposed |', '| ' + state + ' |'))
+        self.assertIn('no requirement rows (R-n)', self.problems(GOOD.replace('| R-1 |', '| R_-1 |').replace('| R-2 |', '| R-_2 |')))
+
+    def test_a_comment_on_a_heading_line(self):
+        code, report = self.check('# Orders\n\n## Roadmap <!-- note -->\n\nLater.\n\n## Plan <!-- a\nb -->\n\nText.\n')
+        self.assertEqual(code, 0, report)
+        self.assertEqual([entry['heading'] for entry in report['plan_sections']['unmarked']], ['Roadmap'])
+
+    def test_a_cell_that_shows_nothing_is_empty(self):
+        for empty in ('<span></span>', '&nbsp;', '<!-- later -->', '<b> </b>'):
+            with self.subTest(empty=empty):
+                page = GOOD.replace('| verified | abc1234 |', '| verified | ' + empty + ' |')
+                self.assertIn('T-1 is verified without evidence', self.problems(page))
+                page = GOOD.replace('| WHEN the page opens THEN the card renders within 200 ms |', '| ' + empty + ' |')
+                self.assertIn('R-2 has no acceptance criteria', self.problems(page))
+        self.passes(GOOD.replace('| abc1234 |', '| <img src="proof.png"> |'))
+
     def test_a_comment_line_after_a_blank_line_does_not_hide_a_table(self):
         page = GOOD.replace('| ID | Requirement | Acceptance |', '<!-- note -->\n| ID | Requirement | Acceptance |')
         self.assertEqual(self.check(page)[0], 0)
@@ -348,7 +404,7 @@ class RecordedGitHubRenderings(unittest.TestCase):
         return html.unescape(re.sub(r'<[^>]+>', '', cell)).strip()
 
     def test_the_reader_never_reads_more_than_github(self):
-        self.assertEqual(len(self.data['blocks']), 83)
+        self.assertEqual(len(self.data['blocks']), 102)
         for case in self.data['blocks']:
             entries, references = wiki.plan_page(case['text'])
             tables, diagrams = wiki.plan_reading([(line, kind) for _, line, kind in entries], references)
@@ -379,7 +435,7 @@ class RecordedGitHubRenderings(unittest.TestCase):
 
     def test_a_marker_github_shows_as_code_is_not_read(self):
         shown_as_code = [case for case in self.data['markers'] if case['code']]
-        self.assertEqual(len(shown_as_code), 7)
+        self.assertEqual(len(shown_as_code), 8)
         for case in shown_as_code:
             with tempfile.TemporaryDirectory() as temp:
                 (Path(temp) / 'p.md').write_text(case['text'], encoding='utf-8', newline='\n')
