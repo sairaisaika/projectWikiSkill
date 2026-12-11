@@ -410,7 +410,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#wiki-helper",
             "baseline": {
-              "revision": "649bcc622be869b3881338c8a8f80b6f7a010d82",
+              "revision": "dabbcd02767d3482941f26618817a14dba6fd8a4",
               "statement_sha256": "e34857e6ff762af697ae41d92d429d0215bacfe405a09d9c62ce0186c9ffce68",
               "targets": [
                 {
@@ -427,8 +427,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "run_check",
-                  "sha256": "e59cb89ddeb2b693f143aab2a7aa2dea5dd3c4bf535500e0411685f45a78283d",
-                  "line": 2779,
+                  "sha256": "e80b247a62744579508828386934585a1b9f66f9bda12ac0f1260807805c73d2",
+                  "line": 2941,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -437,7 +437,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "run_build",
                   "sha256": "7d186edcff2e139c4b32352d5a9276e70db69ded296032ab308413c502f0544f",
-                  "line": 2750,
+                  "line": 2912,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -899,7 +899,7 @@
           "reason": "This repository's own manifest; its generated index is left out because it records every route's digests",
           "whole_file": true,
           "line": null,
-          "sha256": "c5af5af40caa450e23b9915741d78da2eb27e36744c2e03e02985eb7fea41195"
+          "sha256": "6029f9f83145135ffe589e6719c43031ed1232a8540f3cb388a60b7960b59468"
         },
         {
           "id": "evaluation-tasks",
@@ -5037,7 +5037,41 @@
             "tests/test_skill_package.py"
           ],
           "review": {
-            "section": "docs/wiki/engineering-entry.md#per-change-surface-convention"
+            "section": "docs/wiki/engineering-entry.md#per-change-surface-convention",
+            "baseline": {
+              "revision": "dabbcd02767d3482941f26618817a14dba6fd8a4",
+              "statement_sha256": "8a66ba6418848725d66b486b4643f5106b7bf865842612845029909d311070a6",
+              "targets": [
+                {
+                  "key": "section",
+                  "kind": "section",
+                  "path": "docs/wiki/engineering-entry.md",
+                  "selector": "per-change-surface-convention",
+                  "sha256": "de06f01ab1a7c74c827780500989a98040891d39a88a00b13393bd0a19407802",
+                  "line": 157,
+                  "git_path": "docs/wiki/engineering-entry.md"
+                },
+                {
+                  "key": "source:skill",
+                  "kind": "file",
+                  "path": "project-wiki/SKILL.md",
+                  "selector": "",
+                  "sha256": "86ef4d0d74a27fcaa6bf2ffbd83b51dae3a38bcdd26612fdf05f8e4fda34a1b8",
+                  "line": 1,
+                  "git_path": "project-wiki/SKILL.md"
+                },
+                {
+                  "key": "test:tests/test_skill_package.py",
+                  "kind": "file",
+                  "path": "tests/test_skill_package.py",
+                  "selector": "",
+                  "sha256": "3bd343f57a7a4106725807a053ef73fda7b3fc00fac93c57966688dbb78cdb72",
+                  "line": 1,
+                  "git_path": "tests/test_skill_package.py"
+                }
+              ],
+              "repository_url": null
+            }
           }
         }
       ],
