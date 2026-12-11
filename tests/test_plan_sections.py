@@ -171,11 +171,9 @@ class MarkdownForms(PlanCase):
         page = GOOD.replace(MERMAID, '```mermaid\n\n```\n')
         self.assertEqual(self.problems(page), ['no diagram (a mermaid block or an image)'])
 
-    def test_tables_without_outer_pipes_are_read(self):
+    def test_rows_must_begin_with_a_pipe(self):
         lines = [line.strip('|').strip() if line.startswith('|') else line for line in GOOD.split('\n')]
-        code, report = self.check('\n'.join(lines))
-        self.assertEqual(code, 0, report)
-        self.assertEqual(report['plan_sections']['plans'][0]['tasks'], 2)
+        self.assertEqual(self.problems('\n'.join(lines)), ['no requirement rows (R-n)', 'no task rows (T-n)'])
 
     def test_rows_without_a_delimiter_row_are_not_a_table(self):
         page = '\n'.join(line for line in GOOD.split('\n') if not line.startswith('|---'))
@@ -266,14 +264,53 @@ class GitHubRendering(PlanCase):
         page = GOOD.replace('| ID | Outcome |', '<div>\n| ID | Outcome |')
         self.assertEqual(self.problems(page), ['no task rows (T-n)'])
 
-    def test_a_table_in_a_list_item_continuation_is_read(self):
-        page = GOOD.replace('| ID | Outcome | Requirements | Depends on | State | Evidence |\n|---|---|---|---|---|---|\n'
-                            '| T-1 | Card component | R-1 | none | verified | abc1234 |\n'
-                            '| T-2 | Cached totals | R-2 | T-1 | proposed | |\n',
-                            '- Tasks\n\n    | ID | Outcome | Requirements | Depends on | State | Evidence |\n'
-                            '    |---|---|---|---|---|---|\n    | T-1 | Card component | R-1 | none | verified | abc1234 |\n'
-                            '    | T-2 | Cached totals | R-2 | T-1 | proposed | |\n')
+    def test_a_table_in_a_list_item_is_not_read(self):
+        page = GOOD.replace('| ID | Outcome |', '- Tasks\n\n    | ID | Outcome |')
+        self.assertEqual(self.problems(page), ['no task rows (T-n)'])
+
+    def test_a_fenced_example_in_a_list_item_is_code(self):
+        page = '# Orders\n\n- Example:\n\n    ```markdown\n    <!-- pws:plan -->\n    ```\n'
+        code, report = self.check(page)
+        self.assertEqual(code, 0, report)
+        self.assertNotIn('plan_sections', report)
+
+    def test_a_table_needs_a_blank_line_before_it(self):
+        page = GOOD.replace('| ID | Requirement | Acceptance |', 'Requirements:\n| ID | Requirement | Acceptance |')
+        self.assertIn('no requirement rows (R-n)', self.problems(page))
+
+    def test_a_fence_at_any_indent_hides_what_follows(self):
+        page = '# Orders\n\n- Example:\n\n    ```\n<!-- pws:plan -->\n    ```\n'
+        code, report = self.check(page)
+        self.assertEqual(code, 0, report)
+        self.assertNotIn('plan_sections', report)
+
+    def test_a_comment_line_after_a_blank_line_does_not_hide_a_table(self):
+        page = GOOD.replace('| ID | Requirement | Acceptance |', '<!-- note -->\n| ID | Requirement | Acceptance |')
         self.assertEqual(self.check(page)[0], 0)
+
+    def test_a_mermaid_block_inside_a_comment_is_not_a_diagram(self):
+        page = GOOD.replace(MERMAID, '<!--\n```mermaid\nflowchart LR\n  A --- B\n```\n-->\n')
+        self.assertEqual(self.problems(page), ['no diagram (a mermaid block or an image)'])
+
+    def test_a_list_item_or_rule_ends_a_table(self):
+        for breaker in ('- break\n', '***\n'):
+            with self.subTest(breaker=breaker):
+                page = GOOD.replace('|---|---|---|---|---|---|\n', '|---|---|---|---|---|---|\n' + breaker)
+                self.assertEqual(self.problems(page), ['no task rows (T-n)'])
+
+    def test_an_image_past_the_header_width_is_not_a_diagram(self):
+        page = GOOD.replace(MERMAID, '').replace('| proposed | |', '| proposed | | ![m](plan.svg) |')
+        self.assertEqual(self.problems(page), ['no diagram (a mermaid block or an image)'])
+
+    def test_img_needs_a_src_attribute(self):
+        self.assertEqual(self.problems(GOOD.replace(MERMAID, '<img data-src="plan.svg">\n')),
+                         ['no diagram (a mermaid block or an image)'])
+        self.assertEqual(self.check(GOOD.replace(MERMAID, '<img src = "plan.svg">\n'))[0], 0)
+
+    def test_a_comment_is_not_content(self):
+        page = (GOOD.replace('| WHEN the page opens THEN the card renders within 200 ms |', '| <!-- TODO --> |')
+                .replace('| verified | abc1234 |', '| verified | <!-- later --> |'))
+        self.assertEqual(self.problems(page), ['R-2 has no acceptance criteria', 'T-1 is verified without evidence'])
 
     def test_literal_image_syntax_is_not_a_diagram(self):
         for literal in ('\\![m](plan.svg)\n', '<!-- ![m](plan.svg) -->\n', 'a `x\n![m](plan.svg)\ny` b\n',
@@ -310,31 +347,39 @@ class RecordedGitHubRenderings(unittest.TestCase):
         cell = re.sub(r'!\[[^\]]*\]\([^)]*\)', '', re.sub(r'\\\|', '|', re.sub(r'[*_`]', '', cell)))
         return html.unescape(re.sub(r'<[^>]+>', '', cell)).strip()
 
-    def test_tables_and_diagrams_match_github(self):
-        self.assertEqual(len(self.data['blocks']), 65)
+    def test_the_reader_never_reads_more_than_github(self):
+        self.assertEqual(len(self.data['blocks']), 83)
         for case in self.data['blocks']:
-            lines, references = wiki.plan_page(case['text'])
-            block = [line for _, line in lines]
+            entries, references = wiki.plan_page(case['text'])
+            tables, diagrams = wiki.plan_reading([(line, kind) for _, line, kind in entries], references)
             tables = [[[self.clean(c) for c in header], [[self.clean(c) for c in row] for row in rows]]
-                      for header, rows in wiki.plan_tables(block)]
-            diagrams = sum(line == '```mermaid' for line in block) + wiki.plan_images('\n'.join(block), references)
+                      for header, rows in tables]
             with self.subTest(text=case['text']):
-                if case['container_limit']:
-                    self.assertEqual((tables, diagrams), ([], 0))
-                else:
+                self.assertLessEqual(diagrams, case['diagrams'])
+                for header, rows in tables:
+                    shown = [table for table in case['tables'] if table[0] == header]
+                    self.assertTrue(shown and all(row in shown[0][1] for row in rows), (tables, case['tables']))
+                if not case['reads_less']:
                     self.assertEqual((tables, diagrams), (case['tables'], case['diagrams']))
 
-    def test_plan_headings_match_github(self):
+    def test_reading_less_is_limited_to_the_named_forms(self):
+        self.assertEqual(sum(case['reads_less'] for case in self.data['blocks']), 9)
+
+    def test_plan_headings_are_ones_github_shows(self):
+        missed = 0
         for case in self.data['headings']:
             with tempfile.TemporaryDirectory() as temp:
                 (Path(temp) / 'p.md').write_text(case['text'], encoding='utf-8', newline='\n')
                 found = wiki.plan_sections(Path(temp), {'routes': [{'docs': ['p.md']}]})
+            listed = [entry['heading'] for entry in (found or {}).get('unmarked', [])]
             with self.subTest(text=case['text']):
-                self.assertEqual([entry['heading'] for entry in (found or {}).get('unmarked', [])], case['headings'])
+                self.assertTrue(all(heading in case['headings'] for heading in listed))
+            missed += listed != case['headings']
+        self.assertEqual(missed, 2)  # setext headings inside a quote or a list item
 
     def test_a_marker_github_shows_as_code_is_not_read(self):
         shown_as_code = [case for case in self.data['markers'] if case['code']]
-        self.assertGreaterEqual(len(shown_as_code), 4)
+        self.assertEqual(len(shown_as_code), 7)
         for case in shown_as_code:
             with tempfile.TemporaryDirectory() as temp:
                 (Path(temp) / 'p.md').write_text(case['text'], encoding='utf-8', newline='\n')

@@ -100,24 +100,30 @@ A header is matched whole, ignoring case, emphasis and a note in parentheses, so
 follow after a space or punctuation, as in `verified (2026-12-10)` or `提议，等批准`,
 but `proposedish` is not a state. The row ID is the whole first cell.
 
-The page is read as GitHub renders it, and the reader was compared with GitHub's
-renderer on 92 sample pages:
+The check reads a plain subset of GitHub Markdown. It never reads more than GitHub
+shows, so an unusual form can make a marked plan fail but never pass, and never turns
+an example into a plan. Write the plan so that the subset holds:
 
-- Tables are GitHub tables: a header row, then a delimiter row, with or without the
-  outer pipes. Cells past the header's width are not shown, so they are not read. A
-  blank line, a heading, a code block, a quote, a comment line or an HTML block ends a
-  table; a line without pipes right after its rows is still a row.
-- Code is not read: fenced blocks close only on the same character at least as long,
-  and a line indented four spaces after a blank line is code unless it continues a list
-  item. Raw HTML blocks are not tables.
-- A diagram is a Mermaid block (info string exactly `mermaid`) that is not empty, or an
-  image: Markdown image syntax with an inline target or with a reference label defined
-  on the page, or an HTML `<img>` element with a `src`. Escaped image syntax, and
-  images inside comments or inline code, do not count.
-- Headings may be written with `#` or underlined with `=` or `-`, and may sit in a quote
-  or list item.
-- Tables and Mermaid blocks inside a block quote or a list item's first line are not
-  read; put the plan's tables and diagram at the top level.
+- Put a blank line before each table, and begin every header, delimiter and data row
+  with a pipe. A line that does not begin with a pipe ends the table. Cells past the
+  header's width are not shown, so they are not read.
+- Keep the plan's tables and its diagram at the top level, not inside a block quote or
+  a list item.
+- A diagram is a Mermaid block (info string starting with the word `mermaid`) that is
+  not empty, or an image GitHub shows: Markdown image syntax with an inline target or
+  a reference label defined on the page, or an HTML `<img>` with a `src` attribute.
+  Escaped image syntax, and images in code spans, do not count.
+- Not read: code (a fence is recognised at any indent, so an example inside a list item
+  stays code), lines indented four spaces or more, HTML comments, and raw HTML blocks
+  apart from their `<img>` elements. A cell holding only a comment is empty.
+- Plan headings may be written with `#` or underlined with `=` or `-`; an underlined
+  heading inside a quote or list item is not listed.
+
+The project-wiki repository's tests compare the reader with GitHub's own rendering of
+83 sample pages of tables and diagrams, 23 of headings and 12 of markers. The reader
+never reads more than GitHub shows on them. It reads the same on all but nine of the
+first group, each written outside the subset, and misses only the two underlined
+headings inside a quote or list item.
 
 A marker counts only on a line of its own outside code; a second opening marker before
 the closing one, and a closing marker with no opening one, are problems. A heading

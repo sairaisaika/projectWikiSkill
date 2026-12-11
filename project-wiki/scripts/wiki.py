@@ -2310,16 +2310,17 @@ PLAN_CODE_SPAN = re.compile(r'(`+)(?!`)((?:(?!\n[ \t]*\n)[\s\S])*?)(?<!`)\1(?!`)
 PLAN_ATX = re.compile(r' {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$')
 PLAN_SETEXT = re.compile(r' {0,3}(=+|-+)[ \t]*$')
 PLAN_HTML_BLOCK = re.compile(r' {0,3}</?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h1|h2|h3|h4|h5|h6|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:[ \t>]|/>|$)', re.I)
-PLAN_HTML_LINE = re.compile(r' {0,3}(?:<!--|</?[A-Za-z][A-Za-z0-9-]*(?:\s[^>]*)?/?>\s*$)')
-PLAN_LIST = re.compile(r' {0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)')
+PLAN_HTML_LINE = re.compile(r' {0,3}</?[A-Za-z][A-Za-z0-9-]*(?:\s[^>]*)?/?>\s*$')
 PLAN_CONTAINER = re.compile(r' {0,3}(?:>[ \t]?|(?:[-*+]|\d{1,9}[.)])[ \t]+)')
+PLAN_IMG = re.compile(r'<img\b[^>]*?\ssrc\s*=\s*(?:"[^"\s]+"|\'[^\'\s]+\'|[^\s"\'>]+)', re.I)
+PLAN_ROW = re.compile(r' {0,3}\|')
 PLAN_SCOPE = ('Shape of marked plan sections on pages a route cites: requirement rows with acceptance criteria, '
               'a diagram, task rows traced to those requirements with a known state and evidence once deployed or '
               'verified. Not whether the plan is right.')
 
 
 def plan_cells(line):
-    """Cells of a GitHub table row; the outer pipes are optional and an escaped pipe stays in its cell."""
+    """Cells of a table row that begins with a pipe; an escaped pipe stays in its cell."""
     line = line.strip()
     if line.startswith('|'):
         line = line[1:]
@@ -2330,7 +2331,7 @@ def plan_cells(line):
 
 def plan_delimiter(line, width):
     cells = plan_cells(line)
-    return '|' in line and len(cells) == width and all(PLAN_DELIMITER.fullmatch(cell) for cell in cells)
+    return bool(PLAN_ROW.match(line)) and len(cells) == width and all(PLAN_DELIMITER.fullmatch(cell) for cell in cells)
 
 
 def plan_column(header, kind):
@@ -2340,40 +2341,107 @@ def plan_column(header, kind):
 
 
 def plan_images(text, references):
-    """Images in block text outside HTML comments and code spans, not escaped: inline, reference-style with a
-    defined label, or an HTML img element with a src."""
-    text = PLAN_CODE_SPAN.sub('', re.sub(r'<!--[\s\S]*?(?:-->|$)', '', text))
-    count = len(re.findall(r'(?<!\\)!\[[^\]]*\]\([ \t]*(?:<[^>\n]+>|[^)\s]+)[^)]*\)', text))
-    count += len(re.findall(r'<img\s[^>]*src=', text, re.I))
+    """Images in Markdown text outside code spans, not escaped: inline, reference-style with a defined label, or an
+    HTML img element with a src attribute."""
+    text = PLAN_CODE_SPAN.sub('', text)
+    count = len(re.findall(r'(?<!\\)!\[[^\]]*\]\([ \t]*(?:<[^>\n]+>|[^)\s]+)[^)]*\)', text)) + len(PLAN_IMG.findall(text))
     for alt, label in re.findall(r'(?<!\\)!\[([^\]]*)\](?:\[([^\]]*)\]|(?![\[(]))', text):
         count += (label or alt).strip().lower() in references
     return count
 
 
-def plan_tables(lines):
-    """GitHub tables in a list of lines: (header cells, rows of cells), each row cut or padded to the header's width."""
-    tables, index = [], 0
-    while index < len(lines):
-        header = plan_cells(lines[index]) if '|' in lines[index] else None
-        if not header or index + 1 >= len(lines) or not plan_delimiter(lines[index + 1], len(header)):
-            index += 1
+def plan_page(text):
+    """The page as the plan reader sees it: (line number, text, kind) and the page's link reference labels.
+
+    kind is 'md' for Markdown the reader reads, 'html' for a raw HTML block line (only img elements count),
+    'marker' for a plan marker on a line of its own, 'mermaid' for a Mermaid block with content, and 'gap' for what
+    is not read: code, lines indented four spaces or more, and comments. A fence is recognised at any indent, so an
+    example inside a list item stays code. The reader may see less than GitHub shows, never more."""
+    entries, references, fence, comment, html, blank = [], set(), None, False, False, True
+    for number, line in enumerate(text.splitlines(), 1):
+        expanded = line.expandtabs(4)
+        stripped = expanded.strip()
+        depth = len(expanded) - len(expanded.lstrip(' '))
+        if comment:
+            comment = '-->' not in line
+            entries.append((number, '', 'gap'))
             continue
-        rows, index = [], index + 2
-        while index < len(lines) and lines[index].strip() and not re.match(r' {0,3}(#|```|~~~|>|<!--)', lines[index]) \
-                and not PLAN_HTML_BLOCK.match(lines[index]):
-            cells = plan_cells(lines[index])[:len(header)]
-            rows.append(cells + [''] * (len(header) - len(cells)))
-            index += 1
-        tables.append((header, rows))
-    return tables
+        if fence is not None:
+            marker, mermaid, body, opened = fence
+            closing = re.fullmatch(r'(`{3,}|~{3,})\s*', stripped)
+            if closing and closing.group(1)[0] == marker[0] and len(closing.group(1)) >= len(marker):
+                entries.append((opened, '', 'mermaid' if mermaid and body else 'gap'))
+                fence, blank = None, True
+            else:
+                fence = (marker, mermaid, body or bool(stripped), opened)
+            continue
+        opening = PLAN_FENCE.match(stripped)
+        if opening and not (opening.group(1)[0] == '`' and '`' in opening.group(2)):
+            info = opening.group(2).split()
+            fence = (opening.group(1), depth < 4 and not html and bool(info) and info[0] == 'mermaid', False, number)
+            continue
+        if depth >= 4:
+            entries.append((number, '', 'gap'))
+            blank = False
+            continue
+        if stripped in (PLAN_OPEN, PLAN_CLOSE):
+            entries.append((number, stripped, 'marker'))
+            blank = False
+            continue
+        visible = re.sub(r'<!--[\s\S]*?-->', '', line)
+        if '<!--' in visible:
+            visible, comment = visible.split('<!--', 1)[0], True
+        if stripped and not visible.strip():
+            entries.append((number, '', 'gap'))  # a comment ends a paragraph or a table
+            blank = not html
+            continue
+        if html and not stripped:
+            html = False
+        elif not html and stripped and (PLAN_HTML_BLOCK.match(visible) or blank and PLAN_HTML_LINE.match(visible)):
+            html = True
+        definition = None if html else re.match(r' {0,3}\[([^\]]+)\]:\s*\S', visible)
+        if definition:
+            references.add(definition.group(1).strip().lower())
+        entries.append((number, visible, 'html' if html else 'md'))
+        blank = not stripped
+    return entries, frozenset(references)
 
 
-def plan_problems(lines, references=frozenset()):
-    """Problems of one marked plan block. Code blocks are already removed; a non-empty mermaid block is the line
-    '```mermaid'. references: the page's link reference labels, lower case."""
+def plan_reading(entries, references=frozenset()):
+    """Tables and the diagram count of plan_page entries given as (text, kind).
+
+    A table starts after a blank line, a heading, a marker or a line that is not read, with a header row and a
+    delimiter row that begin with a pipe; its rows are the following lines that begin with a pipe, cut or padded to
+    the header's width. Images count in prose, in raw HTML img elements and in the cells a table shows."""
+    tables, prose, index, boundary = [], [], 0, True
+    diagrams = sum(kind == 'mermaid' for _, kind in entries)
+    row = lambda at: at < len(entries) and entries[at][1] == 'md' and PLAN_ROW.match(entries[at][0])
+    while index < len(entries):
+        text, kind = entries[index]
+        if boundary and row(index) and row(index + 1) and plan_delimiter(entries[index + 1][0], len(plan_cells(text))):
+            header, rows, index = plan_cells(text), [], index + 2
+            while row(index):
+                cells = plan_cells(entries[index][0])[:len(header)]
+                rows.append(cells + [''] * (len(header) - len(cells)))
+                index += 1
+            tables.append((header, rows))
+            boundary = False
+            continue
+        if kind == 'html':
+            diagrams += len(PLAN_IMG.findall(text))
+        prose.append(text if kind == 'md' else '')
+        boundary = kind != 'md' or not text.strip() or bool(PLAN_ATX.match(text))
+        index += 1
+    diagrams += plan_images('\n'.join(prose), references)
+    diagrams += sum(plan_images(cell, references) for header, rows in tables for cells in [header] + rows for cell in cells)
+    return tables, diagrams
+
+
+def plan_problems(entries, references=frozenset()):
+    """Problems of one marked plan block, given its plan_page entries as (text, kind)."""
     requirements, tasks, problems, kind_seen = {}, [], [], set()
-    diagrams = sum(line == '```mermaid' for line in lines) + plan_images('\n'.join(lines), references)
-    for header, rows in plan_tables(lines):
+    tables, diagrams = plan_reading(entries, references)
+    for header, rows in tables:
         for cells in rows:
             found = PLAN_ID.fullmatch(re.sub(r'[*_`]', '', cells[0]).strip())
             if not found:
@@ -2398,70 +2466,18 @@ def plan_problems(lines, references=frozenset()):
         if not named & set(requirements):
             problems.append(f'{name} names no requirement of this plan')
         state_column, evidence_column = plan_column(header, 'state'), plan_column(header, 'evidence')
-        state_text = cells[state_column] if state_column is not None and state_column < len(cells) else ''
+        state_text = cells[state_column] if state_column is not None else ''
         found = PLAN_STATE.match(re.sub(r'[*_`]', '', state_text).strip().lower())
         state = PLAN_STATES[found.group(1)] if found else None
         if state_column is None:
             problems.append(f'{name} has no state column')
         elif state is None:
             problems.append(f"{name} state '{state_text}' is not proposed, accepted, in source, deployed, verified or dropped")
-        elif state in ('deployed', 'verified'):
-            evidence = cells[evidence_column] if evidence_column is not None and evidence_column < len(cells) else ''
-            if not evidence:
-                problems.append(f'{name} is {state} without evidence')
+        elif state in ('deployed', 'verified') and not (cells[evidence_column] if evidence_column is not None else ''):
+            problems.append(f'{name} is {state} without evidence')
     if not diagrams:
         problems.append('no diagram (a mermaid block or an image)')
     return len(requirements), len(tasks), diagrams, problems
-
-
-def plan_page(text):
-    """Lines outside code, and the page's link reference labels, lower case. A code block leaves a blank line so
-    that it ends a table; a non-empty mermaid block leaves the line '```mermaid'. A fence closes only on the same
-    character, at least as long, with nothing after it. A line indented four spaces or more after a blank line,
-    or after such a line, is indented code."""
-    kept, references, fence, indented, blank, listed, html = [], set(), None, False, True, False, False
-    for number, line in enumerate(text.splitlines(), 1):
-        expanded = line.expandtabs(4)
-        stripped = line.strip()
-        depth = len(expanded) - len(expanded.lstrip(' '))
-        opening = PLAN_FENCE.match(stripped) if depth < 4 else None
-        if fence is not None:
-            marker, mermaid, body, opened = fence
-            if opening and opening.group(1)[0] == marker[0] and len(opening.group(1)) >= len(marker) \
-                    and not opening.group(2).strip():
-                kept.append((opened, '```mermaid' if mermaid and body else ''))
-                fence, blank = None, True
-            elif stripped:
-                fence = (marker, mermaid, True, opened)
-            continue
-        if stripped and depth >= 4 and (blank or indented) and not listed:
-            indented = True
-            kept.append((number, ''))
-            continue
-        if stripped:
-            indented = False
-            if PLAN_LIST.match(expanded):
-                listed = True
-            elif depth == 0 and blank:
-                listed = False
-        if opening and not (opening.group(1)[0] == '`' and '`' in opening.group(2)):
-            info = opening.group(2).strip().split()
-            fence = (opening.group(1), bool(info) and info[0] == 'mermaid', False, number)
-            continue
-        if html or (stripped and (PLAN_HTML_BLOCK.match(line) or blank and PLAN_HTML_LINE.match(line))
-                    and stripped not in (PLAN_OPEN, PLAN_CLOSE)):
-            html = bool(stripped)  # raw HTML until a blank line: no table, but images and markers still count
-            kept.extend(((number, ''), (number, line)))
-            blank = not stripped
-            continue
-        definition = re.match(r' {0,3}\[([^\]]+)\]:\s*\S', line)
-        if definition:
-            references.add(definition.group(1).strip().lower())
-        kept.append((number, line))
-        blank = not stripped
-    if fence is not None:
-        kept.append((fence[3], ''))
-    return kept, frozenset(references)
 
 
 def plan_sections(root, manifest):
@@ -2473,7 +2489,7 @@ def plan_sections(root, manifest):
         path = root / page
         if not path.is_file():
             continue
-        lines, references = plan_page(path.read_text(encoding='utf-8-sig', errors='replace'))
+        entries, references = plan_page(path.read_text(encoding='utf-8-sig', errors='replace'))
         block, start, extra, pending, paragraph, table = None, None, [], [], [], False
 
         def finish(problems_first):
@@ -2481,15 +2497,14 @@ def plan_sections(root, manifest):
             plans.append({'page': page, 'line': start, 'requirements': counts[0], 'tasks': counts[1],
                           'diagrams': counts[2], 'problems': problems_first + counts[3]})
 
-        for number, line in lines:
-            stripped = line.strip()
-            if stripped == PLAN_OPEN:
+        for number, line, kind in entries:
+            if kind == 'marker' and line == PLAN_OPEN:
                 if block is not None:
                     extra.append('plan marker opened again before it was closed')
                     continue
                 block, start, extra, pending = [], number, [], []  # every section enclosing the marker is marked
                 continue
-            if stripped == PLAN_CLOSE:
+            if kind == 'marker':
                 if block is None:
                     plans.append({'page': page, 'line': number, 'requirements': 0, 'tasks': 0, 'diagrams': 0,
                                   'problems': ['closing plan marker without an opening one']})
@@ -2498,7 +2513,10 @@ def plan_sections(root, manifest):
                     block = None
                 continue
             if block is not None:
-                block.append(line)
+                block.append((line, kind))
+                continue
+            if kind != 'md':
+                paragraph, table = [], False
                 continue
             inner = line
             while PLAN_CONTAINER.match(inner):
@@ -2513,7 +2531,7 @@ def plan_sections(root, manifest):
             if table and line.strip() and not heading:
                 continue  # a row of the table above, even without pipes
             table = bool(paragraph and '|' in paragraph[-1][1] and plan_delimiter(line, len(plan_cells(paragraph[-1][1]))))
-            if heading or table or not line.strip() or line.startswith('```'):
+            if heading or table or not line.strip():
                 paragraph = []
             else:
                 paragraph.append((number, line))

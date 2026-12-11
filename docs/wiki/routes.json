@@ -4100,14 +4100,14 @@
           "role": "implementation",
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "plan_page",
-          "reason": "Removes code blocks as CommonMark closes them, keeps non-empty Mermaid blocks and collects image reference labels"
+          "reason": "Classifies each line: Markdown read, raw HTML, marker, non-empty Mermaid block, or not read (code at any indent, indented lines, comments)"
         },
         {
           "id": "tables",
           "role": "implementation",
           "path": "project-wiki/scripts/wiki.py",
-          "symbol": "plan_tables",
-          "reason": "Reads GitHub tables: header and delimiter rows, rows cut to the header width, block boundaries end a table"
+          "symbol": "plan_reading",
+          "reason": "Reads tables whose rows begin with a pipe after a boundary, cut to the header width, and counts the diagrams GitHub shows"
         },
         {
           "id": "images",
@@ -4135,7 +4135,8 @@
         "project-wiki/references/page-status.md#mark-the-plan-so-check-reads-it"
       ],
       "tests": [
-        "tests/test_plan_sections.py"
+        "tests/test_plan_sections.py",
+        "tests/data/plan_github_renderings.json"
       ],
       "interface": {
         "inputs": [
@@ -4186,8 +4187,8 @@
           "scope": "Synthetic pages: shape detection, Chinese headers and states, code blocks, unmarked headings."
         },
         {
-          "command": "(maintainer) compare the reader with GitHub's GFM renderer on sample pages",
-          "scope": "92 synthetic pages rendered with gh api markdown; 3 container cases differ by design"
+          "command": "python -m unittest discover -s tests -p test_plan_sections.py",
+          "scope": "Includes a comparison with GitHub's recorded rendering of 114 sample pages in tests/data/plan_github_renderings.json"
         }
       ],
       "reviewed_at": "2026-12-11",
@@ -4206,7 +4207,7 @@
       },
       "unknowns": [
         "How often real plans are written as tables; a prose plan is not read.",
-        "Tables and Mermaid blocks inside block quotes or list items are not read; GitHub renders them."
+        "Forms outside the subset (rows without a leading pipe, tables in quotes or list items) are read as absent, which can fail a plan GitHub shows correctly."
       ]
     }
   ],

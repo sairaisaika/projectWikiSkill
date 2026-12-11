@@ -38,13 +38,13 @@
     ]
    ],
    "diagrams": 1,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "ID | Requirement | Acceptance\n---------|\nR-1 | a | WHEN x THEN y\n",
    "tables": [],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "ID | Acceptance\n--- | ---\nR-1 | WHEN x\n",
@@ -63,13 +63,13 @@
     ]
    ],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": true
   },
   {
    "text": "| ID | Acceptance |\n| R-1 | WHEN x |\n",
    "tables": [],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "| ID | Acceptance |\n|:--|--:|\n| R-1 | WHEN x |\n| R-2 |\n",
@@ -92,7 +92,7 @@
     ]
    ],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "| ID | Acceptance |\n|---|---|\n| R-1 | WHEN x | extra R-9 |\n",
@@ -111,7 +111,7 @@
     ]
    ],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "| ID | Acceptance |\n|---|---|\n| R-1 | a \\| b |\n",
@@ -130,7 +130,7 @@
     ]
    ],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "| ID | Acceptance |\n|---|---|\n```text\nx\n```\n| R-1 | WHEN x |\n",
@@ -144,7 +144,7 @@
     ]
    ],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "| ID | Acceptance |\n|---|---|\n| R-1 | WHEN x |\n> quote\n| R-2 | y |\n",
@@ -163,7 +163,7 @@
     ]
    ],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "| ID | Acceptance |\n|---|---|\n| R-1 | WHEN x |\n# Heading\n| R-2 | y |\n",
@@ -182,7 +182,7 @@
     ]
    ],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "| ID | Acceptance |\n|---|---|\n| R-1 | WHEN x |\nplain text line\n| R-2 | y |\n",
@@ -209,7 +209,7 @@
     ]
    ],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": true
   },
   {
    "text": "para line\n| ID | Acceptance |\n|---|---|\n| R-1 | WHEN x |\n",
@@ -228,13 +228,13 @@
     ]
    ],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": true
   },
   {
    "text": "| ID | Acceptance |\n|---|---|---|\n| R-1 | WHEN x |\n",
    "tables": [],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "| ID |\n|---|\n| R-1 |\n",
@@ -251,7 +251,7 @@
     ]
    ],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "|ID|Acceptance|\n|-|-|\n|R-1|x|\n",
@@ -270,7 +270,7 @@
     ]
    ],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "| **R-1** | x |\n|---|---|\n| R-2 | y |\n",
@@ -289,7 +289,7 @@
     ]
    ],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "| ID | Acceptance |\n|---|---|\n| **R-1** | x |\n| `R-2` | y |\n| R-3a | z |\n",
@@ -316,13 +316,13 @@
     ]
    ],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "    | ID | Acceptance |\n    |---|---|\n    | R-1 | WHEN x |\n",
    "tables": [],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "- item\n\n    | ID | Acceptance |\n    |---|---|\n    | R-1 | WHEN x |\n",
@@ -341,163 +341,163 @@
     ]
    ],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": true
   },
   {
    "text": "````markdown\n```\n| ID | Acceptance |\n|---|---|\n| R-1 | x |\n```\n````\n",
    "tables": [],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "```text\n~~~\n| ID | Acceptance |\n|---|---|\n| R-1 | x |\n```\n",
    "tables": [],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "```\n| ID | Acceptance |\n|---|---|\n| R-1 | x |\n",
    "tables": [],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "~~~mermaid\ngraph TD\n  A-->B\n~~~\n",
    "tables": [],
    "diagrams": 1,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "````mermaid\ngraph TD\n  A-->B\n````\n",
    "tables": [],
    "diagrams": 1,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "```mermaid\n\n```\n",
    "tables": [],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "```mermaid\n```\n",
    "tables": [],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "```Mermaid\ngraph TD\n  A-->B\n```\n",
    "tables": [],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "``` mermaid extra\ngraph TD\n  A-->B\n```\n",
    "tables": [],
    "diagrams": 1,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "  ```mermaid\n  graph TD\n  ```\n",
    "tables": [],
    "diagrams": 1,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "![m](plan.svg)\n",
    "tables": [],
    "diagrams": 1,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "![m](plan.svg \"title\")\n",
    "tables": [],
    "diagrams": 1,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "\\![m](plan.svg)\n",
    "tables": [],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "`![m](plan.svg)`\n",
    "tables": [],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "a `x\n![m](plan.svg)\ny` b\n",
    "tables": [],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "<!-- ![m](plan.svg) -->\n",
    "tables": [],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "<!--\n![m](plan.svg)\n-->\n",
    "tables": [],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "![m][g]\n\n[g]: plan.svg\n",
    "tables": [],
    "diagrams": 1,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "![m][g]\n",
    "tables": [],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "![g][]\n\n[g]: plan.svg\n",
    "tables": [],
    "diagrams": 1,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "![g]\n\n[g]: plan.svg\n",
    "tables": [],
    "diagrams": 1,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "<img src=\"plan.svg\" alt=\"m\">\n",
    "tables": [],
    "diagrams": 1,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "[![m](plan.svg)](link)\n",
    "tables": [],
    "diagrams": 1,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "![](plan.svg)\n",
    "tables": [],
    "diagrams": 1,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "![m]( plan.svg )\n",
    "tables": [],
    "diagrams": 1,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "![m](<plan file.svg>)\n",
    "tables": [],
    "diagrams": 1,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "> | ID | Acceptance |\n> |---|---|\n> | R-1 | WHEN x |\n",
@@ -516,7 +516,7 @@
     ]
    ],
    "diagrams": 0,
-   "container_limit": true
+   "reads_less": true
   },
   {
    "text": "- | ID | Acceptance |\n  |---|---|\n  | R-1 | WHEN x |\n",
@@ -535,7 +535,7 @@
     ]
    ],
    "diagrams": 0,
-   "container_limit": true
+   "reads_less": true
   },
   {
    "text": "<details>\n\n| ID | Acceptance |\n|---|---|\n| R-1 | WHEN x |\n\n</details>\n",
@@ -554,13 +554,13 @@
     ]
    ],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "<div>\n| ID | Acceptance |\n|---|---|\n| R-1 | WHEN x |\n</div>\n",
    "tables": [],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "| ID | Acceptance |\n|---|---|\n| R-1 | `a | b` |\n",
@@ -579,7 +579,7 @@
     ]
    ],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "| ID | Acceptance |\n|---|---|\n| R-1 | ![m](plan.svg) |\n",
@@ -598,49 +598,49 @@
     ]
    ],
    "diagrams": 1,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "> ![m](plan.svg)\n",
    "tables": [],
    "diagrams": 1,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "> ```mermaid\n> graph TD\n> ```\n",
    "tables": [],
    "diagrams": 1,
-   "container_limit": true
+   "reads_less": true
   },
   {
    "text": "- ![m](plan.svg)\n",
    "tables": [],
    "diagrams": 1,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "[m]: plan.svg\n\n```\n![m]\n```\n",
    "tables": [],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "<!-- x\n\n![m](plan.svg)\n",
    "tables": [],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "``\n![m](plan.svg)\n``\n",
    "tables": [],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "![m](plan.svg\n",
    "tables": [],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "| ID | Acceptance |\n| --- | --- |\n| R-1 | x |\n\n| ID | State |\n|---|---|\n| T-1 | proposed |\n",
@@ -671,7 +671,7 @@
     ]
    ],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "|ID|Acceptance|\n|---|---|\n|R-1|x|\n|T-1|y|\n",
@@ -694,7 +694,7 @@
     ]
    ],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "<!-- pws:plan -->\n| ID | Acceptance |\n|---|---|\n| R-1 | x |\n<!-- /pws:plan -->\n",
@@ -713,13 +713,13 @@
     ]
    ],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "text\n<div>\n| ID | Acceptance |\n|---|---|\n| R-1 | x |\n",
    "tables": [],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "<DIV class=\"a\">\n\n| ID | Acceptance |\n|---|---|\n| R-1 | x |\n",
@@ -738,19 +738,230 @@
     ]
    ],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "<span>\n| ID | Acceptance |\n|---|---|\n| R-1 | x |\n",
    "tables": [],
    "diagrams": 0,
-   "container_limit": false
+   "reads_less": false
   },
   {
    "text": "<div>\n<img src=\"plan.svg\">\n</div>\n",
    "tables": [],
    "diagrams": 1,
-   "container_limit": false
+   "reads_less": false
+  },
+  {
+   "text": "- Example:\n\n    ```markdown\n    <!-- pws:plan -->\n    | ID | Acceptance |\n    |---|---|\n    | R-1 | x |\n    ```\n",
+   "tables": [],
+   "diagrams": 0,
+   "reads_less": false
+  },
+  {
+   "text": "<!-- note -->\n| ID | Acceptance |\n|---|---|\n| R-1 | x |\n",
+   "tables": [
+    [
+     [
+      "ID",
+      "Acceptance"
+     ],
+     [
+      [
+       "R-1",
+       "x"
+      ]
+     ]
+    ]
+   ],
+   "diagrams": 0,
+   "reads_less": false
+  },
+  {
+   "text": "text\n\n<!-- note -->\n| ID | Acceptance |\n|---|---|\n| R-1 | x |\n",
+   "tables": [
+    [
+     [
+      "ID",
+      "Acceptance"
+     ],
+     [
+      [
+       "R-1",
+       "x"
+      ]
+     ]
+    ]
+   ],
+   "diagrams": 0,
+   "reads_less": false
+  },
+  {
+   "text": "<!--\n```mermaid\ngraph TD\n  A-->B\n```\n-->\n",
+   "tables": [],
+   "diagrams": 0,
+   "reads_less": false
+  },
+  {
+   "text": "| ID | Acceptance |\n|---|---|\n- break\n| R-1 | x |\n",
+   "tables": [
+    [
+     [
+      "ID",
+      "Acceptance"
+     ],
+     []
+    ]
+   ],
+   "diagrams": 0,
+   "reads_less": false
+  },
+  {
+   "text": "| ID | Acceptance |\n|---|---|\n#not-a-heading\n| R-1 | x |\n",
+   "tables": [
+    [
+     [
+      "ID",
+      "Acceptance"
+     ],
+     [
+      [
+       "#not-a-heading",
+       ""
+      ],
+      [
+       "R-1",
+       "x"
+      ]
+     ]
+    ]
+   ],
+   "diagrams": 0,
+   "reads_less": true
+  },
+  {
+   "text": "| ID | Acceptance |\n|---|---|\n| R-1 | x | ![m](plan.svg) |\n",
+   "tables": [
+    [
+     [
+      "ID",
+      "Acceptance"
+     ],
+     [
+      [
+       "R-1",
+       "x"
+      ]
+     ]
+    ]
+   ],
+   "diagrams": 0,
+   "reads_less": false
+  },
+  {
+   "text": "<img data-src=\"plan.svg\">\n",
+   "tables": [],
+   "diagrams": 1,
+   "reads_less": true
+  },
+  {
+   "text": "<img src = \"plan.svg\">\n",
+   "tables": [],
+   "diagrams": 1,
+   "reads_less": false
+  },
+  {
+   "text": "text <img src=\"plan.svg\"> text\n",
+   "tables": [],
+   "diagrams": 1,
+   "reads_less": false
+  },
+  {
+   "text": "| ID | Acceptance |\n|---|---|\n| R-1 | <!-- TODO --> |\n",
+   "tables": [
+    [
+     [
+      "ID",
+      "Acceptance"
+     ],
+     [
+      [
+       "R-1",
+       ""
+      ]
+     ]
+    ]
+   ],
+   "diagrams": 0,
+   "reads_less": false
+  },
+  {
+   "text": "```mermaid extra\ngraph TD\n  A-->B\n```\n",
+   "tables": [],
+   "diagrams": 1,
+   "reads_less": false
+  },
+  {
+   "text": "| ID | Acceptance |\n|---|---|\n| R-1 | x |\n***\n| R-2 | y |\n",
+   "tables": [
+    [
+     [
+      "ID",
+      "Acceptance"
+     ],
+     [
+      [
+       "R-1",
+       "x"
+      ]
+     ]
+    ]
+   ],
+   "diagrams": 0,
+   "reads_less": false
+  },
+  {
+   "text": "| ID | Acceptance |\n|---|---|\n| R-1 | x |\n1. item\n| R-2 | y |\n",
+   "tables": [
+    [
+     [
+      "ID",
+      "Acceptance"
+     ],
+     [
+      [
+       "R-1",
+       "x"
+      ]
+     ]
+    ]
+   ],
+   "diagrams": 0,
+   "reads_less": false
+  },
+  {
+   "text": "<div>\n\n![m](plan.svg)\n\n</div>\n",
+   "tables": [],
+   "diagrams": 1,
+   "reads_less": false
+  },
+  {
+   "text": "<div>![m](plan.svg)</div>\n",
+   "tables": [],
+   "diagrams": 0,
+   "reads_less": false
+  },
+  {
+   "text": "- a\n  ```mermaid\n  graph TD\n  ```\n",
+   "tables": [],
+   "diagrams": 1,
+   "reads_less": false
+  },
+  {
+   "text": "    ```mermaid\n    graph TD\n    ```\n",
+   "tables": [],
+   "diagrams": 0,
+   "reads_less": false
   }
  ],
  "headings": [
@@ -854,6 +1065,26 @@
    "headings": [
     "Plan"
    ]
+  },
+  {
+   "text": "> Plan\n> ===\n",
+   "headings": [
+    "Plan"
+   ]
+  },
+  {
+   "text": "- Plan\n  ---\n",
+   "headings": [
+    "Plan"
+   ]
+  },
+  {
+   "text": "<div>\n# Plan\n</div>\n",
+   "headings": []
+  },
+  {
+   "text": "<!--\n# Plan\n-->\n",
+   "headings": []
   }
  ],
  "markers": [
@@ -888,6 +1119,22 @@
   {
    "text": "   <!-- pws:plan -->\n",
    "code": false
+  },
+  {
+   "text": "- Example:\n\n    ```\n    <!-- pws:plan -->\n    ```\n",
+   "code": true
+  },
+  {
+   "text": "<!--\n<!-- pws:plan -->\n-->\n",
+   "code": false
+  },
+  {
+   "text": "> ```\n> <!-- pws:plan -->\n> ```\n",
+   "code": true
+  },
+  {
+   "text": "<div>\n\n    <!-- pws:plan -->\n</div>\n",
+   "code": true
   }
  ]
 }
