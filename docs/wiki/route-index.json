@@ -4034,7 +4034,7 @@
           "review": {
             "section": "project-wiki/references/route-contract.md#routes-derived-by-adopt",
             "baseline": {
-              "revision": "21abba479cbd6bfbcc7b6ba470086dd0fab3d07b",
+              "revision": "fbf2eab0311d56b1f68e22316bf90027400eda40",
               "statement_sha256": "49943d035fa17e8fa35ae69b5febaf0b963f5b68223d9f9b3309e4831e1c6106",
               "targets": [
                 {
@@ -4087,7 +4087,7 @@
                   "kind": "file",
                   "path": "tests/test_path_only_citations.py",
                   "selector": "",
-                  "sha256": "d58a847fa3ad355f1d9708e9ed84e7b96ea180ee766af56e8cca71e746069950",
+                  "sha256": "0f6a7ee03ff228e97da34675dee15952fdc2f2b3959be45dd4bf391b54bfcdb7",
                   "line": 1,
                   "git_path": "tests/test_path_only_citations.py"
                 }
