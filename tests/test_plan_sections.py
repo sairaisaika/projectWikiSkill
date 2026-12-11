@@ -383,6 +383,59 @@ class GitHubRendering(PlanCase):
         self.passes(GOOD.replace('| abc1234 |', '| [ ][x] |'))
         self.passes(GOOD.replace('| abc1234 |', '| </span title="x"> |'))
 
+    def test_reference_links_use_the_pages_definitions(self):
+        defined = GOOD.replace(MERMAID, MERMAID + '\n[proof]: https://example.org\n')
+        page = defined.replace('| verified | abc1234 |', '| verified | [ ][proof] |')
+        self.assertIn('T-1 is verified without evidence', self.problems(page))
+        page = defined.replace('| WHEN the page opens THEN the card renders within 200 ms |', '| [][proof] |')
+        self.assertIn('R-2 has no acceptance criteria', self.problems(page))
+        self.passes(defined.replace('| abc1234 |', '| [abc1234][proof] |'))
+
+    def test_escaped_delimiters_do_not_close_an_image(self):
+        for diagram in ('![m\\](plan.svg)\n', '![m](plan.svg\\)\n', '![m](plan.svg "t\\")\n'):
+            with self.subTest(diagram=diagram):
+                self.assertIn('no diagram (a mermaid block or an image)', self.problems(GOOD.replace(MERMAID, diagram)))
+
+    def test_instructions_cdata_and_declarations_run_to_their_end(self):
+        tasks = GOOD[GOOD.index('| ID | Outcome'):GOOD.index('<!-- /pws:plan -->')]
+        for start, end in (('<?hidden', '?>'), ('<![CDATA[', ']]>'), ('<!X', '>')):
+            with self.subTest(start=start):
+                page = GOOD.replace(tasks, start + '\n\n' + tasks + '\n' + end + '\n')
+                self.assertIn('no task rows (T-n)', self.problems(page))
+
+    def test_character_references_are_not_emphasis(self):
+        for state in ('&#42;proposed&#42;', '&#95;proposed&#95;', '*proposed&#42;'):
+            with self.subTest(state=state):
+                page = GOOD.replace('| proposed |', '| ' + state + ' |')
+                self.assertTrue(any('is not proposed' in problem for problem in self.problems(page)))
+
+    def test_where_a_definition_counts(self):
+        # each checked against GitHub's renderer
+        self.passes(GOOD.replace(MERMAID, '![m][g]\n\n# Diagram location\n[g]: plan.svg\n'))
+        self.passes(GOOD.replace(MERMAID, '![m][g]\n\n---\n[g]: plan.svg\n'))
+        self.assertIn('no diagram (a mermaid block or an image)',
+                      self.problems(GOOD.replace(MERMAID, '| a |\n|---|\n| b |\n[g]: plan.svg\n\n![m][g]\n')))
+
+    def test_a_block_that_closes_on_its_first_line_ends_there(self):
+        # checked against GitHub's renderer: the table after a one-line instruction or declaration is shown
+        tasks = GOOD[GOOD.index('| ID | Outcome'):GOOD.index('<!-- /pws:plan -->')]
+        for line in ('<?x ?>', '<!X y>', '<![CDATA[ x ]]>'):
+            with self.subTest(line=line):
+                self.passes(GOOD.replace(tasks, line + '\n\n' + tasks))
+
+    def test_two_dashes_do_not_close_a_paragraph(self):
+        # checked against GitHub's renderer: "--" alone is paragraph text, so the definition below it is text too
+        self.assertIn('no diagram (a mermaid block or an image)',
+                      self.problems(GOOD.replace(MERMAID, '![m][g]\n\n--\n[g]: plan.svg\n')))
+
+    def test_short_comments_are_empty_comments(self):
+        for empty in ('<!-->', '<!--->'):
+            with self.subTest(empty=empty):
+                page = GOOD.replace('| verified | abc1234 |', '| verified | ' + empty + ' |')
+                self.assertIn('T-1 is verified without evidence', self.problems(page))
+        page = GOOD.replace('| T-2 | Cached totals | R-2 |', '| T-2 | Cached totals | R-2<!-->x |')
+        self.assertIn('T-2 names no requirement of this plan', self.problems(page))
+
     def test_processing_instructions_and_declarations_are_hidden(self):
         for empty in ('<?x ?>', '<!X y>', '<![CDATA[ ]]>'):
             with self.subTest(empty=empty):
@@ -457,7 +510,7 @@ class RecordedGitHubVerdicts(unittest.TestCase):
     data = json.loads((ROOT / 'tests/data/plan_github_verdicts.json').read_text(encoding='utf-8'))
 
     def test_a_plan_that_fails_as_github_shows_it_fails_the_check(self):
-        self.assertEqual(len(self.data['plans']), 741)
+        self.assertEqual(len(self.data['plans']), 1276)
         for plan in self.data['plans']:
             with self.subTest(text=plan['text']):
                 self.assertTrue(plan['github_problems'])

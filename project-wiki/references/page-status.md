@@ -120,17 +120,22 @@ example is not taken for a plan. Write the plan so that the subset holds:
   stays code; a closing fence indented four spaces or more does not close it), lines
   indented four spaces or more, HTML comments, and raw HTML blocks apart from their
   `<img>` elements. `<pre>`, `<script>`, `<style>` and `<textarea>` blocks run to their
-  closing tag, across blank lines; other HTML blocks end at a blank line.
+  closing tag, processing instructions (`<?`) to `?>`, CDATA sections to `]]>` and
+  declarations (`<!` and a letter) to `>`, across blank lines; other HTML blocks end at
+  a blank line. `<!-->` and `<!--->` are complete, empty comments.
 - Cells are split before comments are removed, so a pipe inside a comment still
   separates cells. A cell is then read left to right as GitHub shows it: code as
   written (so `` `<b>proposed</b>` `` is not a state, and neither is an escaped
   `\_proposed\_`), comments, tags, processing instructions and declarations hidden,
-  character references decoded, links shown as their text. A requirement named only in
+  character references decoded (a decoded `*` or `_` is not emphasis), links shown as
+  their text, using the page's reference definitions. Escaped brackets and parentheses
+  do not close a link or an image. A requirement named only in
   hidden content is not named. A cell that shows nothing (only a comment, empty tags
   such as `<span></span>`, an empty link, or a reference to a space or an invisible
   character such as `&#32;` or `&#x200B;`) is empty; an `<img>` counts as content.
 - A reference definition counts only where GitHub reads one: after a blank line,
-  a heading, a table or another definition, not inside a paragraph.
+  a heading, a line of three or more `-` or another definition; directly below a
+  paragraph line or a table row it does not.
 - Plan headings may be written with `#` or underlined with `=` or `-`; an underlined
   heading inside a quote or list item is not listed.
 
@@ -138,10 +143,10 @@ The project-wiki repository's tests compare the reader with GitHub's own renderi
 102 sample pages of tables and diagrams, 30 of headings and 13 of markers. The reader
 reads no more than GitHub shows on any of them. It reads the same on all but eleven of
 the first group, each written outside the subset, and misses only the two underlined
-headings inside a quote or list item. The tests also hold 741 random plans whose
+headings inside a quote or list item. The tests also hold 1,276 random plans whose
 rendering on GitHub breaks one of the rules above (an empty acceptance or evidence cell,
 an unknown state, an untraced task or a missing part); the check fails every one. On a
-further 400 random plans not recorded there, no plan passed the check whose rendering
+further 2,400 random plans not recorded there, no plan passed the check whose rendering
 broke a rule. The comparison covers these samples; a form they do not include is not
 proven.
 

@@ -2314,21 +2314,24 @@ PLAN_HTML_BLOCK = re.compile(r' {0,3}</?(?:address|article|aside|base|basefont|b
 PLAN_HTML_LINE = re.compile(r' {0,3}</?[A-Za-z][A-Za-z0-9-]*(?:\s[^>]*)?/?>\s*$')
 PLAN_CONTAINER = re.compile(r' {0,3}(?:>[ \t]?|(?:[-*+]|\d{1,9}[.)])[ \t]+)')
 PLAN_IMG = re.compile(r'<img\b[^>\n]*?\ssrc\s*=\s*(?:"[^"\s]+"|\'[^\'\s]+\'|[^\s"\'>]+)[^>\n]*>', re.I)
-PLAN_TITLE = r'(?:[ \t]+(?:"[^"]*"|\'[^\']*\'|\([^()]*\)))?[ \t]*'
-PLAN_INLINE_IMAGE = re.compile(r'(?<!\\)!\[[^\]]*\]\([ \t]*(?:<[^<>\n]*>|[^\s()<>]+)' + PLAN_TITLE + r'\)')
-PLAN_DEFINITION = re.compile(r' {0,3}\[([^\]]+)\]:[ \t]*(?:<[^<>\n]*>|\S+)' + PLAN_TITLE + r'$')
-PLAN_RAW_BLOCK = re.compile(r' {0,3}<(pre|script|style|textarea)(?:[ \t>]|$)', re.I)
-PLAN_COMMENT = re.compile(r'<!--[\s\S]*?-->')
+PLAN_TITLE = r'(?:[ \t]+(?:"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|\((?:\\.|[^()\\])*\)))?[ \t]*'
+PLAN_LABEL = r'(?:\\.|[^\[\]\\])'  # a character of link text or a label: escaped, or not a bracket
+PLAN_TARGET = r'(?:<(?:\\.|[^<>\n\\])*>|(?:\\.|[^\s()<>\\])+)'
+PLAN_INLINE_IMAGE = re.compile(r'(?<!\\)!\[' + PLAN_LABEL + r'*\]\([ \t]*' + PLAN_TARGET + PLAN_TITLE + r'\)')
+PLAN_DEFINITION = re.compile(r' {0,3}\[(' + PLAN_LABEL + r'+)\]:[ \t]*(?:<(?:\\.|[^<>\n\\])*>|\S+)' + PLAN_TITLE + r'$')
+PLAN_RAW_BLOCK = re.compile(r' {0,3}(?:<(pre|script|style|textarea)(?:[ \t>]|$)|(<\?)|(<!\[CDATA\[)|(<![A-Za-z]))', re.I)
+PLAN_COMMENT = re.compile(r'<!--(?:-?>|[\s\S]*?-->)')  # <!--> and <!---> are empty comments
 PLAN_TAG = re.compile(r'<(?:([A-Za-z][A-Za-z0-9-]*)((?:\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'|'
                       r'[^\s"\'=<>`]+))?)*)\s*/?|/[A-Za-z][A-Za-z0-9-]*\s*)>')  # a closing tag has no attributes
 PLAN_SRC = re.compile(r'(?:^|\s)src\s*=\s*(?:"[^"\s]+"|\'[^\'\s]+\'|[^\s"\'=<>`]+)', re.I)
 PLAN_ENTITY = re.compile(r'&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});')
-PLAN_REFERENCE_IMAGE = re.compile(r'!\[([^\]]*)\](?:\[([^\]]*)\]|(?![\[(]))')
+PLAN_REFERENCE_IMAGE = re.compile(r'!\[(' + PLAN_LABEL + r'*)\](?:\[(' + PLAN_LABEL + r'*)\]|(?![\[(]))')
 PLAN_PUNCTUATION = set('!"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~')
 PLAN_PICTURE, PLAN_CODE_OPEN, PLAN_CODE_CLOSE = '\ufffc', '\ue000', '\ue001'
 PLAN_ESCAPED = {'*': '\ue002', '_': '\ue003'}  # escaped emphasis marks, shown but not emphasis
-PLAN_INLINE_LINK = re.compile(r'\[((?:[^\[\]]|\[[^\[\]]*\])*)\]\([ \t]*(?:<[^<>\n]*>|[^\s()<>]*)' + PLAN_TITLE + r'\)')
-PLAN_REFERENCE_LINK = re.compile(r'\[((?:[^\[\]]|\[[^\[\]]*\])*)\](?:\[([^\]]*)\]|(?![\[(]))')
+PLAN_LINK_TEXT = r'((?:' + PLAN_LABEL + r'|\[' + PLAN_LABEL + r'*\])*)'
+PLAN_INLINE_LINK = re.compile(r'\[' + PLAN_LINK_TEXT + r'\]\([ \t]*' + PLAN_TARGET + r'?' + PLAN_TITLE + r'\)')
+PLAN_REFERENCE_LINK = re.compile(r'\[' + PLAN_LINK_TEXT + r'\](?:\[(' + PLAN_LABEL + r'*)\]|(?![\[(]))')
 PLAN_HIDDEN_HTML = re.compile(r'<\?[\s\S]*?\?>|<![A-Za-z][^>]*>|<!\[CDATA\[[\s\S]*?\]\]>')
 PLAN_ROW = re.compile(r' {0,3}\|')
 PLAN_SCOPE = ('Shape of marked plan sections on pages a route cites: requirement rows with acceptance criteria, '
@@ -2376,8 +2379,9 @@ def plan_scan(text, references=frozenset()):
             shown.append(run)
             at += len(run)
             continue
-        if text.startswith('<!--', at) and text.find('-->', at + 4) >= 0:
-            at = text.find('-->', at + 4) + 3
+        comment = PLAN_COMMENT.match(text, at) if text.startswith('<!--', at) else None
+        if comment:
+            at = comment.end()
             continue
         hidden = PLAN_HIDDEN_HTML.match(text, at) if char == '<' else None
         if hidden:
@@ -2392,7 +2396,7 @@ def plan_scan(text, references=frozenset()):
             continue
         entity = PLAN_ENTITY.match(text, at) if char == '&' else None
         if entity:
-            shown.append(unescape(entity.group(0)))
+            shown.append(''.join(PLAN_ESCAPED.get(char, char) for char in unescape(entity.group(0))))
             at = entity.end()
             continue
         image = PLAN_INLINE_IMAGE.match(text, at) if char == '!' else None
@@ -2425,21 +2429,21 @@ def plan_plain(text):
     return text.replace(PLAN_CODE_OPEN, '').replace(PLAN_CODE_CLOSE, '').strip()
 
 
-def plan_visible(cell, marks=False):
+def plan_visible(cell, marks=False, references=frozenset()):
     """What a table cell shows; with marks, code and escaped emphasis stay marked so emphasis is not taken off them."""
-    text = plan_scan(cell)[0]
+    text = plan_scan(cell, references)[0]
     return text if marks else plan_plain(text)
 
 
-def plan_shown(cell):
+def plan_shown(cell, references=frozenset()):
     """Whether a cell shows anything: a picture or a character that is not white space or invisible."""
     return any(not (char.isspace() or unicodedata.category(char) in ('Cc', 'Cf', 'Zs', 'Zl', 'Zp'))
-               for char in plan_visible(cell))
+               for char in plan_visible(cell, references=references))
 
 
-def plan_words(cell):
+def plan_words(cell, references=frozenset()):
     """The shown text of a cell with emphasis around the whole of it taken off; code stays as written."""
-    return plan_plain(plan_text(plan_visible(cell, marks=True)))
+    return plan_plain(plan_text(plan_visible(cell, marks=True, references=references)))
 
 
 def plan_cells(line):
@@ -2473,8 +2477,9 @@ def plan_img_tags(text):
     """img elements in a raw HTML line: tags read whole, so an img inside another tag's attribute is not one."""
     count, at = 0, 0
     while at < len(text):
-        if text.startswith('<!--', at) and text.find('-->', at + 4) >= 0:
-            at = text.find('-->', at + 4) + 3
+        comment = PLAN_COMMENT.match(text, at) if text.startswith('<!--', at) else None
+        if comment:
+            at = comment.end()
             continue
         tag = PLAN_TAG.match(text, at) if text[at] == '<' else None
         count += bool(tag) and plan_is_img(tag)
@@ -2500,9 +2505,9 @@ def plan_page(text):
             entries.append((number, '', 'gap'))
             continue
         if raw is not None:
-            if re.search('</' + raw + '>', line, re.I):
+            if raw.search(line):
                 raw = None
-            entries.append((number, '', 'gap'))  # pre, script, style and textarea end at their closing tag
+            entries.append((number, '', 'gap'))  # a raw-text block, instruction, CDATA or declaration runs to its end
             blank = True
             continue
         if fence is not None:
@@ -2529,7 +2534,9 @@ def plan_page(text):
             continue
         opened = PLAN_RAW_BLOCK.match(line)
         if opened and not html:
-            raw = None if re.search('</' + opened.group(1) + '>', line, re.I) else opened.group(1).lower()
+            end = re.compile('</' + opened.group(1) + '>', re.I) if opened.group(1) else re.compile(
+                re.escape('?>' if opened.group(2) else ']]>' if opened.group(3) else '>'))
+            raw = None if end.search(line, opened.end()) else end
             entries.append((number, '', 'gap'))
             blank = raw is None
             continue
@@ -2553,7 +2560,7 @@ def plan_page(text):
             references.add(definition.group(1).strip().lower())
         defining = bool(definition)
         entries.append((number, visible, 'html' if html else 'md'))
-        blank = not stripped
+        blank = not stripped or not html and bool(PLAN_ATX.match(visible) or re.fullmatch(r' {0,3}-{3,}[ \t]*', visible))
     return entries, frozenset(references)
 
 
@@ -2593,7 +2600,7 @@ def plan_problems(entries, references=frozenset()):
     tables, diagrams = plan_reading(entries, references)
     for header, rows in tables:
         for cells in rows:
-            found = PLAN_ID.fullmatch(plan_words(cells[0]))
+            found = PLAN_ID.fullmatch(plan_words(cells[0], references))
             if not found:
                 continue
             name = found.group(0)
@@ -2601,7 +2608,7 @@ def plan_problems(entries, references=frozenset()):
                 column = plan_column(header, 'acceptance')
                 if column is None:
                     kind_seen.add('requirement table has no acceptance column')
-                elif not plan_shown(cells[column]):
+                elif not plan_shown(cells[column], references):
                     problems.append(f'{name} has no acceptance criteria')
                 requirements[name] = True
             else:
@@ -2612,18 +2619,18 @@ def plan_problems(entries, references=frozenset()):
     if not tasks:
         problems.append('no task rows (T-n)')
     for name, cells, header in tasks:
-        named = {match.group(0) for cell in cells[1:] for match in PLAN_ID.finditer(plan_visible(cell)) if match.group(1) == 'R'}
+        named = {match.group(0) for cell in cells[1:] for match in PLAN_ID.finditer(plan_visible(cell, references=references)) if match.group(1) == 'R'}
         if not named & set(requirements):
             problems.append(f'{name} names no requirement of this plan')
         state_column, evidence_column = plan_column(header, 'state'), plan_column(header, 'evidence')
         state_text = cells[state_column] if state_column is not None else ''
-        found = PLAN_STATE.match(plan_words(state_text).lower())
+        found = PLAN_STATE.match(plan_words(state_text, references).lower())
         state = PLAN_STATES[found.group(1)] if found else None
         if state_column is None:
             problems.append(f'{name} has no state column')
         elif state is None:
             problems.append(f"{name} state '{state_text}' is not proposed, accepted, in source, deployed, verified or dropped")
-        elif state in ('deployed', 'verified') and not plan_shown(cells[evidence_column] if evidence_column is not None else ''):
+        elif state in ('deployed', 'verified') and not plan_shown(cells[evidence_column] if evidence_column is not None else '', references):
             problems.append(f'{name} is {state} without evidence')
     if not diagrams:
         problems.append('no diagram (a mermaid block or an image)')
