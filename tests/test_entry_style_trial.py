@@ -186,14 +186,22 @@ class Groups(unittest.TestCase):
                         'timeout 60 python3 "/x/scripts/wiki.py" context --root . --file a.py',
                         'W=/x/scripts/wiki.py; python3 $W find --root . q',
                         'W="/x/scripts/wiki.py"; echo; python3 -B "${W}" query --root . q',
-                        'PYTHONDONTWRITEBYTECODE=1 python3 project-wiki/scripts/wiki.py find --root . q']:
+                        'PYTHONDONTWRITEBYTECODE=1 python3 project-wiki/scripts/wiki.py find --root . q',
+                        '  python3 /x/wiki.py find --root . q',
+                        'ls; timeout -s KILL 60 env A=1 python3 -B /x/wiki.py find --root . q',
+                        'cd base\npython3 /x/wiki.py find --root . q',
+                        'python3 -X utf8 -W ignore /x/wiki.py find --root . q']:
             self.assertTrue(runs(command), command)
         for command in ['python3 -c \'print(open("project-wiki/scripts/wiki.py").read())\'',
                         "printf 'python3 /x/wiki.py find --root . q'",
                         'echo python3 /x/wiki.py find',
                         'grep -n main project-wiki/scripts/wiki.py',
                         'python3 -m pydoc project-wiki/scripts/wiki.py',
-                        'W=/x/wiki.py; grep main $W; echo python3 $W']:
+                        'W=/x/wiki.py; grep main $W; echo python3 $W',
+                        "echo 'timeout 60 python3 /x/wiki.py find --root . q'",
+                        'echo "a; python3 /x/wiki.py find"',
+                        "python3 - <<'E'\nimport subprocess; subprocess.run(['cat', '/x/wiki.py'])\nE",
+                        'file /x/wiki.py /usr/bin/python3']:
             self.assertFalse(runs(command), command)
 
     def test_score_reads_the_question_file_and_prints_mean_recall(self):

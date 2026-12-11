@@ -34,6 +34,7 @@ read from the recorded tool calls and correctness from fixed substrings of the f
 import concurrent.futures
 import json
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -131,23 +132,54 @@ def load_tasks(task_set, questions):
     return TASK_SETS[task_set or 'first']
 
 
-# A shell command uses the wiki when it runs the helper with Python, not when it only names the file (grep, cat,
-# a `python -c` one-liner, or text passed to echo or printf). Python must start a command: at the start, after a
-# separator, after `timeout N` or `env A=B`, or after variable assignments; then interpreter flags, then the
-# helper's path as the script to run (so `-c CODE` and `-m MODULE` never match).
-START = r'(?:^|[;&|(\n]\s*|\btimeout\s+\S+\s+|\benv\s+(?:\S+=\S+\s+)*)'
-PYTHON = START + r'(?:\w+=\S*\s+)*python[0-9.]*\s+(?:-[A-Za-z]\S*\s+)*'
-HELPER_RUN = re.compile(PYTHON + r'["\']?[^\s"\'();|&]*wiki\.py["\']?(?=\s|$)')
-HELPER_NAME = re.compile(r'\b(\w+)=["\']?[^\s"\'();|&]*wiki\.py["\']?(?=[\s;]|$)')
+# A shell command uses the wiki when it runs the helper with Python, not when it only names the file (grep, cat, a
+# `python -c` one-liner, or text passed to echo). The command is split into shell words, quotes respected, and each
+# simple command is read on its own: after variable assignments and a `timeout` or `env` prefix, its program must be
+# Python and, after interpreter flags, its script the helper's path, written out or as a variable holding it. A run
+# started from Python code inside the command (subprocess in a here-document) is not seen, so it is not counted.
+SEPARATORS = {';', '&', '&&', '|', '||', '(', ')', ';;'}
+ASSIGNMENT = re.compile(r'^(\w+)=(.*)$')
+
+
+def simple_commands(command):
+    words = shlex.shlex(command.replace('\n', ' ; '), posix=True, punctuation_chars=';&|()')
+    words.whitespace_split = True
+    current = []
+    for word in words:
+        if word in SEPARATORS:
+            if current:
+                yield current
+            current = []
+        else:
+            current.append(word)
+    if current:
+        yield current
 
 
 def runs_helper(command):
     """Whether a shell command runs the helper, directly or through a variable holding its path."""
-    command = command or ''
-    if HELPER_RUN.search(command):
-        return True
-    return any(re.search(PYTHON + r'["\']?\$\{?' + name + r'\}?["\']?(?=\s|$)', command)
-               for name in HELPER_NAME.findall(command))
+    try:
+        commands = list(simple_commands(command or ''))
+    except ValueError:  # unbalanced quotes, as in a here-document: no simple command can be read reliably
+        return False
+    held = {match.group(1) for words in commands for word in words
+            for match in [ASSIGNMENT.match(word)] if match and match.group(2).endswith('wiki.py')}
+    for words in commands:
+        words = list(words)
+        while words and (ASSIGNMENT.match(words[0]) or words[0] in ('env', 'timeout')):
+            if words.pop(0) == 'timeout':
+                while words and words[0].startswith('-'):
+                    del words[:2 if words[0] in ('-s', '-k') else 1]  # these two take a value
+                del words[:1]  # the duration
+        if not words or not re.fullmatch(r'(?:\S*/)?python[0-9.]*', words[0]):
+            continue
+        rest = words[1:]
+        while rest and rest[0].startswith('-'):  # `-c CODE` and `-m MODULE` leave the code or module as the script
+            del rest[:2 if rest[0] in ('-X', '-W') else 1]  # these two take a value
+        script = rest[0] if rest else ''
+        if script.endswith('wiki.py') or script.strip('${}') in held:
+            return True
+    return False
 
 
 def run_file(out, arm, task, run):
