@@ -584,7 +584,7 @@ lists all).
 | `manifest` | `docs/wiki/routes.json` loads |
 | `pages-routed` | Every page is named in some route's `docs` |
 | `routes-follow-pages` | Every declaration a page binds is a source of the route derived from it; a route whose `boundary` is no longer, word for word, the one adopt wrote for the page it lists first is not compared. Sources adopt derived that their page no longer binds are listed under `no_longer_bound` and do not change the state |
-| `citations-bound` | No citation of an existing file is left without a bound declaration |
+| `citations-bound` | No citation of an existing file is left without a bound declaration; a citation that names only the file counts once a route holds that file |
 | `cited-paths-exist` | No cited path is missing from the working tree |
 | `rules` | Every route states at least one rule |
 | `single-sources` | Every implementation that the project's own pages call the one to use has a reuse rule |
@@ -600,8 +600,14 @@ When the page writes the binding itself (`path » name` or `path::name`) and no
 declaration is recognised, the single line that mentions the name is accepted.
 That line can be a use and not a definition: the citation carries `match: mention`,
 the derived source says so in its `reason`, and `draft.mention_bindings` counts them.
-Unbound citations are listed with a reason: `no_name_on_line`, `name_not_found`,
-`name_not_unique`, `path_not_unique` or `unreadable`. A shortened path resolves when
+A citation whose line names only the file, with no name in code spans, is
+`whole_file`: it is about the file. A line that names something stays with that
+name; when the name is not found there the citation is unbound and never falls back
+to the file. `page_counts` counts `whole_file` apart from `bound`.
+Unbound citations are listed with a reason: `name_not_found`, `name_not_unique`,
+`path_not_unique` or `unreadable` (a file named only by path that is not readable
+UTF-8). `citations-bound` also lists each `whole_file` citation of a file that no
+route holds as a source or a test, with the reason `path_only_not_routed`. A shortened path resolves when
 exactly one file ends with it. An unresolved path with a directory is reported as
 missing only when its first directory exists in the project. The others are not
 counted as missing: `outside_project_total` gives their number and `--detail` lists
@@ -612,7 +618,13 @@ A derived route has `kind: behavior`, `evidence.implementation: unknown`, a
 `boundary` that says it was derived and not reviewed, the page and its citing
 sections as `docs`, the page title, second-level headings and any `Keywords:` or
 `关键词：` line as `aliases`, and one `implementation` source for each bound
-declaration. It has no `rules` and no `reviewed_at`. A skeleton route for a file no
+declaration. After those come `whole_file` sources, one for each file the page
+names only by path and binds no declaration in, each with a `reason` that says it
+is the whole file named by path only; `draft.whole_file_sources` counts them. A
+route holds at most 150 sources: whole files fill the room the declarations leave,
+and `whole_file_omitted` names each page with whole files left out and how many.
+A page that binds more than 150 declarations is an index and gets no route; its
+whole files stay listed under `citations-bound`. It has no `rules` and no `reviewed_at`. A skeleton route for a file no
 page mentions has no `docs`; its sources are the file's public top-level
 declarations, at most twelve.
 
@@ -633,7 +645,9 @@ without `--follow-pages` the manifest is not rewritten when a routed page later
 changes, only reported.
 
 `adopt --write --follow-pages` adds, to each route adopt derived, a source for every
-declaration its page binds and the route lacks. A route is followed when its
+declaration its page binds and the route lacks, and a `whole_file` source for every
+file its page names only by path, within the same limit of 150, unless the route
+already names that file in any way. A route is followed when its
 `boundary` is, word for word, the one adopt wrote for the page it lists first in
 `docs`, and it has no `reviewed_at`. A boundary with words added, or another first
 page, counts as taken over: the route is neither compared nor followed. A route

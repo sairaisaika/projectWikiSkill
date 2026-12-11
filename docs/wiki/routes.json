@@ -2735,6 +2735,27 @@
           "reason": "Writes one derived source the same way for a new route and for a followed one"
         },
         {
+          "id": "resolve-page",
+          "role": "implementation",
+          "path": "project-wiki/scripts/adoption.py",
+          "symbol": "resolve_page",
+          "reason": "Decides each citation: bound, whole_file, unbound or gone"
+        },
+        {
+          "id": "page-sources",
+          "role": "implementation",
+          "path": "project-wiki/scripts/adoption.py",
+          "symbol": "page_sources",
+          "reason": "What a derived route holds: declarations, then whole files within the limit"
+        },
+        {
+          "id": "not-held",
+          "role": "implementation",
+          "path": "project-wiki/scripts/adoption.py",
+          "symbol": "not_held",
+          "reason": "Whether a route lacks a source; a file it names in any way needs no whole-file source"
+        },
+        {
           "id": "manifest-load",
           "role": "contract",
           "path": "project-wiki/scripts/wiki.py",
@@ -3155,6 +3176,22 @@
           "tests": [
             "tests/test_unrouted_additions.py"
           ]
+        },
+        {
+          "id": "path-only-citations-name-the-file",
+          "statement": "A citation whose line names only a file becomes a whole_file source of the route derived from its page, after the declarations the page binds and only while the route holds at most 150 sources; a file the page or the followed route already names is not added again, and a name that is not found never becomes the whole file.",
+          "source_ids": [
+            "resolve-page",
+            "page-sources",
+            "not-held",
+            "derived-source"
+          ],
+          "tests": [
+            "tests/test_path_only_citations.py"
+          ],
+          "review": {
+            "section": "project-wiki/references/route-contract.md#routes-derived-by-adopt"
+          }
         }
       ],
       "impact": [
@@ -3166,7 +3203,8 @@
         "tests/test_single_sources.py",
         "tests/test_reuse_notice.py",
         "tests/test_follow_pages.py",
-        "tests/test_unrouted_additions.py"
+        "tests/test_unrouted_additions.py",
+        "tests/test_path_only_citations.py"
       ],
       "checks": [
         {

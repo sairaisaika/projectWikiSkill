@@ -66,6 +66,12 @@ flowchart LR
   outside Python as the whole file, so a whole-file source reuses that boundary
   (`cited_digest`, `review_source_targets`). A reuse rule and a call edge still need a
   named declaration. `audit` counts whole-file sources per route apart from the others.
+  `adopt` gives a citation whose line names only a file the state `whole_file`
+  (`resolve_page`); `bound_sources` adds such files after the declarations a page binds,
+  except files the page also binds by name, and `page_sources` keeps a derived route
+  within 150 sources, declarations first. Following a page adds a whole file only
+  when its route names that file in no way (`not_held`). A name that is not found
+  never becomes the whole file.
 - **Left out on purpose.** The root `left_out` lists files and directories, each with a
   reason, that no reader needs to find. `adopt` subtracts them from `code-covered`
   unless a page or a route refers to the file, and lists an entry that leaves nothing
