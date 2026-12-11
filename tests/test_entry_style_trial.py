@@ -193,7 +193,12 @@ class Groups(unittest.TestCase):
                         'python3 -X utf8 -W ignore /x/wiki.py find --root . q',
                         '# Inspect ownership\npython3 /x/wiki.py find --root . q',
                         'echo "a # b"; python3 /x/wiki.py find --root . q',
-                        "cat > n.md <<-EOF\ntext\n\tEOF\npython3 /x/wiki.py find --root . q"]:
+                        "cat > n.md <<-EOF\ntext\n\tEOF\npython3 /x/wiki.py find --root . q",
+                        'echo "<<EOF"\npython3 /x/wiki.py find --root . q',
+                        'cat <<< hello\npython3 /x/wiki.py find --root . q',
+                        '# see <<EOF\npython3 /x/wiki.py find --root . q',
+                        'python3 -BX utf8 /x/wiki.py find --root . q',
+                        "cat <<'END-TEXT'\ntext\nEND-TEXT\npython3 /x/wiki.py find --root . q"]:
             self.assertTrue(runs(command), command)
         for command in ['python3 -c \'print(open("project-wiki/scripts/wiki.py").read())\'',
                         "printf 'python3 /x/wiki.py find --root . q'",
@@ -210,7 +215,11 @@ class Groups(unittest.TestCase):
                         "python3 -c 'pass # wiki.py'",
                         'W=/x/wiki.py; python3 W find',
                         'ls # ; python3 /x/wiki.py find',
-                        "cat > notes.md <<'EOF'\npython3 /x/wiki.py find --root . q\nEOF"]:
+                        "cat > notes.md <<'EOF'\npython3 /x/wiki.py find --root . q\nEOF",
+                        "cat <<'END-TEXT'\npython3 /x/wiki.py find\nEND-TEXT",
+                        'cat <<\\EOF\npython3 /x/wiki.py find\nEOF',
+                        "python3 -Bc 'pass # wiki.py'",
+                        "python3 -Im json.tool /x/wiki.py"]:
             self.assertFalse(runs(command), command)
 
     def test_score_reads_the_question_file_and_prints_mean_recall(self):

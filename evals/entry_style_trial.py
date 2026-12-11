@@ -133,41 +133,59 @@ def load_tasks(task_set, questions):
 
 
 # A shell command uses the wiki when it runs the helper with Python, not when it only names the file (grep, cat, a
-# `python -c` one-liner, text passed to echo, or a line of a here-document). Here-document bodies are dropped, the
-# rest is split at separators, newlines and comments outside quotes and escapes, and each simple command is read as
+# `python -c` one-liner, text passed to echo, or a line of a here-document). Outside quotes and escapes, the command is
+# split at separators and newlines, comments and here-document bodies are skipped, and each simple command is read as
 # shell words: after variable assignments and a `timeout` or `env` prefix, its program must be Python and, after
 # interpreter flags, its script the helper's path, written out or as a variable holding it. A run started from
 # Python code inside the command (subprocess in a here-document) is not seen, so it is not counted.
-HEREDOC = re.compile(r'<<(-?)\s*([\'"]?)(\w+)\2')
-
-
-def without_heredoc_bodies(command):
-    kept, ends = [], []
-    for line in command.split('\n'):
-        if ends:
-            strip, word = ends[0]
-            if (line.lstrip('\t') if strip else line) == word:
-                ends.pop(0)
-            continue
-        kept.append(line)
-        ends.extend((bool(dash), word) for dash, _, word in HEREDOC.findall(line))
-    return '\n'.join(kept)
 ASSIGNMENT = re.compile(r'^(\w+)=(.*)$')
 VARIABLE = re.compile(r'^\$\{?(\w+)\}?$')
 
 
+def heredoc_word(command, at):
+    """The here-document delimiter that starts at `at`, with quotes and escapes removed, and the index after it."""
+    word, quote = [], None
+    while at < len(command):
+        char = command[at]
+        if quote:
+            if char == quote:
+                quote = None
+            else:
+                word.append(char)
+        elif char in '\'"':
+            quote = char
+        elif char == '\\' and at + 1 < len(command):
+            at += 1
+            word.append(command[at])
+        elif char.isspace() or char in ';&|()<>':
+            break
+        else:
+            word.append(char)
+        at += 1
+    return ''.join(word), at
+
+
+def skip_bodies(command, at, bodies):
+    """The index of the newline that ends the last pending here-document body, given the newline at `at`."""
+    for dash, word in bodies:
+        while at < len(command):
+            end = command.find('\n', at + 1)
+            end = len(command) if end < 0 else end
+            line = command[at + 1:end]
+            at = end
+            if (line.lstrip('\t') if dash else line) == word:
+                break
+    return at
+
+
 def simple_commands(command):
-    """The command's simple commands as shell words. Separators and `#` count only outside quotes and escapes."""
-    segment, single, double, escaped, comment = [], False, False, False, False
-    pieces = []
-    command = without_heredoc_bodies(command)
-    for at, char in enumerate(command):
-        if comment:
-            comment = char != '\n'
-            if not comment:
-                pieces.append(''.join(segment))
-                segment = []
-            continue
+    """The command's simple commands as shell words. Separators, `#` and `<<` count only outside quotes and escapes,
+    and here-document bodies are skipped."""
+    segment, pieces, bodies = [], [], []
+    single = double = escaped = False
+    at = 0
+    while at < len(command):
+        char = command[at]
         if escaped:
             escaped = False
         elif char == '\\' and not single:
@@ -177,22 +195,55 @@ def simple_commands(command):
         elif char == '"' and not single:
             double = not double
         elif not single and not double:
+            if char == '#' and (at == 0 or command[at - 1].isspace()):
+                end = command.find('\n', at)
+                at = len(command) if end < 0 else end
+                continue
+            if command.startswith('<<', at):  # a here-string `<<<` leaves an empty delimiter and no body
+                at += 2
+                dash = command.startswith('-', at)
+                at += dash
+                while at < len(command) and command[at] in ' \t':
+                    at += 1
+                word, at = heredoc_word(command, at)
+                if word:
+                    bodies.append((dash, word))
+                continue
             if char in ';&|()\n':
                 pieces.append(''.join(segment))
                 segment = []
-                continue
-            if char == '#' and (at == 0 or command[at - 1].isspace()):
-                comment = True
+                if char == '\n' and bodies:
+                    at = skip_bodies(command, at, bodies)
+                    bodies = []
+                at += 1
                 continue
         segment.append(char)
+        at += 1
     pieces.append(''.join(segment))
     for piece in pieces:
         try:
             words = shlex.split(piece)
-        except ValueError:  # unbalanced quotes, as in a here-document body
+        except ValueError:  # unbalanced quotes
             continue
         if words:
             yield words
+
+
+def script_of(arguments):
+    """What Python runs given its arguments: the script path, or '' for code (-c), a module (-m) or none."""
+    rest = list(arguments)
+    while rest and rest[0].startswith('-') and rest[0] != '-':
+        flag = rest.pop(0)
+        if flag.startswith('--'):
+            continue
+        for place, letter in enumerate(flag[1:], 1):
+            if letter in 'cm':
+                return ''
+            if letter in 'XW':  # takes a value: the rest of this word, or the next word
+                if place == len(flag) - 1 and rest:
+                    rest.pop(0)
+                break
+    return rest[0] if rest else ''
 
 
 def runs_helper(command):
@@ -209,10 +260,7 @@ def runs_helper(command):
                 del words[:1]  # the duration
         if not words or not re.fullmatch(r'(?:\S*/)?python[0-9.]*', words[0]):
             continue
-        rest = words[1:]
-        while rest and rest[0].startswith('-') and rest[0] not in ('-c', '-m'):
-            del rest[:2 if rest[0] in ('-X', '-W') else 1]  # these two take a value
-        script = rest[0] if rest else ''  # after -c or -m the script is code or a module, never the helper
+        script = script_of(words[1:])
         variable = VARIABLE.match(script)
         if script.endswith('wiki.py') or (variable and variable.group(1) in held):
             return True
