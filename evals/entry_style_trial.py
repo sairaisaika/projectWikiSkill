@@ -162,6 +162,7 @@ def heredoc_word(command, at):
                 word.extend(('\\', following))
             else:
                 word.append(following)
+                quoted = True  # an escaped character quotes the delimiter, as `\EOF` does
         elif quote == '"':
             if char == '"':
                 quote = None
@@ -175,6 +176,13 @@ def heredoc_word(command, at):
             word.append(char)
         at += 1
     return ''.join(word), quoted, at
+
+
+def past_continuations(command, at):
+    """The index after any backslash-newline pairs that start at `at`."""
+    while command.startswith('\\\n', at):
+        at += 2
+    return at
 
 
 def skip_bodies(command, at, bodies):
@@ -228,10 +236,11 @@ def simple_commands(command):
             end = command.find('\n', at)
             at = len(command) if end < 0 else end
             continue
-        elif command.startswith('<<', at):  # a here-string `<<<` leaves an empty delimiter and no body
-            at += 2
+        elif char == '<' and command.startswith('<', past_continuations(command, at + 1)):
+            # `<<`, possibly split by line continuations; a here-string `<<<` leaves an empty delimiter and no body
+            at = past_continuations(command, past_continuations(command, at + 1) + 1)
             dash = command.startswith('-', at)
-            at += dash
+            at += dash  # blanks and continuations after it are skipped next
             while at < len(command) and (command[at] in ' \t' or command.startswith('\\\n', at)):
                 at += 2 if command[at] == '\\' else 1
             word, quoted, at = heredoc_word(command, at)

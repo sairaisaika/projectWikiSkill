@@ -63,7 +63,8 @@ RUNS = ['python project-wiki/scripts/wiki.py find --root . q',
     '# inspect \\\npython3 /x/wiki.py find --root . q',
     'cat <<EOF\nE\\\nOF\npython3 /x/wiki.py find --root . q',
     'echo \\ #x; python3 /x/wiki.py find --root . q',
-    'cat <<"a\\b"\ntext\na\\b\npython3 /x/wiki.py find --root . q']
+    'cat <<"a\\b"\ntext\na\\b\npython3 /x/wiki.py find --root . q',
+    'cat <<\\\n-EOF\ntext\n\tEOF\npython3 /x/wiki.py find --root . q']
 
 NOT_RUNS = ['python3 -c \'print(open("project-wiki/scripts/wiki.py").read())\'',
     "printf 'python3 /x/wiki.py find --root . q'",
@@ -89,7 +90,11 @@ NOT_RUNS = ['python3 -c \'print(open("project-wiki/scripts/wiki.py").read())\'',
     'cat <<\\\n  EOF\npython3 /x/wiki.py find\nEOF',
     'python3 /x/wiki.py\\\n#suffix',
     "cat <<'E\\\nOF'\ntext\nEOF\npython3 /x/wiki.py find",
-    "cat <<'EOF'\nE\\\nOF\npython3 /x/wiki.py find\nEOF"]
+    "cat <<'EOF'\nE\\\nOF\npython3 /x/wiki.py find\nEOF",
+    'cat <<\\EOF\nE\\\nOF\npython3 /x/wiki.py find\nEOF',
+    'cat <\\\n<EOF\npython3 /x/wiki.py find\nEOF',
+    'cat << \\\n EOF\npython3 /x/wiki.py find\nEOF',
+    'cat <<-\\\n EOF\npython3 /x/wiki.py find\n\tEOF']
 
 
 class Plan(unittest.TestCase):
