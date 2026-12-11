@@ -486,7 +486,10 @@
           ],
           "tests": [
             "tests/test_reuse_rules.py"
-          ]
+          ],
+          "review": {
+            "section": "project-wiki/references/route-contract.md#field-semantics"
+          }
         },
         {
           "id": "one-call-reads-once",
