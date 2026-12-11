@@ -1,9 +1,11 @@
 """check reads marked plan sections on cited Wiki pages: requirements with acceptance, a diagram, traced task rows."""
 import contextlib
+import html
 import importlib.util
 import io
 import json
 from pathlib import Path
+import re
 import tempfile
 import unittest
 
@@ -236,6 +238,109 @@ class MarkdownForms(PlanCase):
         self.assertEqual(code, 0, report)
         self.assertEqual(report['plan_sections']['unmarked'], [])
 
+
+
+class GitHubRendering(PlanCase):
+    """Cases checked against GitHub's GFM renderer: what GitHub shows as a table, image, diagram or heading."""
+
+    def test_indented_code_is_not_read(self):
+        page = '# Orders\n\nExample:\n\n    <!-- pws:plan -->\n    text\n    <!-- /pws:plan -->\n'
+        code, report = self.check(page)
+        self.assertEqual(code, 0, report)
+        self.assertNotIn('plan_sections', report)
+
+    def test_cells_past_the_header_width_do_not_trace(self):
+        page = GOOD.replace('| T-2 | Cached totals | R-2 | T-1 | proposed | |',
+                            '| T-2 | Cached totals | R-9 | T-1 | proposed | | R-1 |')
+        self.assertEqual(self.problems(page), ['T-2 names no requirement of this plan'])
+
+    def test_a_code_block_ends_a_table(self):
+        page = GOOD.replace('|---|---|---|---|---|---|\n', '|---|---|---|---|---|---|\n```text\nx\n```\n')
+        self.assertEqual(self.problems(page), ['no task rows (T-n)'])
+
+    def test_a_comment_line_ends_a_table(self):
+        page = GOOD.replace('|---|---|---|---|---|---|\n', '|---|---|---|---|---|---|\n<!-- note -->\n')
+        self.assertEqual(self.problems(page), ['no task rows (T-n)'])
+
+    def test_a_table_in_a_raw_html_block_is_not_read(self):
+        page = GOOD.replace('| ID | Outcome |', '<div>\n| ID | Outcome |')
+        self.assertEqual(self.problems(page), ['no task rows (T-n)'])
+
+    def test_a_table_in_a_list_item_continuation_is_read(self):
+        page = GOOD.replace('| ID | Outcome | Requirements | Depends on | State | Evidence |\n|---|---|---|---|---|---|\n'
+                            '| T-1 | Card component | R-1 | none | verified | abc1234 |\n'
+                            '| T-2 | Cached totals | R-2 | T-1 | proposed | |\n',
+                            '- Tasks\n\n    | ID | Outcome | Requirements | Depends on | State | Evidence |\n'
+                            '    |---|---|---|---|---|---|\n    | T-1 | Card component | R-1 | none | verified | abc1234 |\n'
+                            '    | T-2 | Cached totals | R-2 | T-1 | proposed | |\n')
+        self.assertEqual(self.check(page)[0], 0)
+
+    def test_literal_image_syntax_is_not_a_diagram(self):
+        for literal in ('\\![m](plan.svg)\n', '<!-- ![m](plan.svg) -->\n', 'a `x\n![m](plan.svg)\ny` b\n',
+                        '```Mermaid\ngraph TD\n  A-->B\n```\n'):
+            with self.subTest(literal=literal):
+                self.assertEqual(self.problems(GOOD.replace(MERMAID, literal)),
+                                 ['no diagram (a mermaid block or an image)'])
+
+    def test_other_image_forms_are_diagrams(self):
+        for image in ('![graph]\n\n[graph]: plan.svg\n', '![m]( plan.svg )\n', '<img src="plan.svg">\n',
+                      '~~~mermaid\ngraph TD\n  A-->B\n~~~\n'):
+            with self.subTest(image=image):
+                self.assertEqual(self.check(GOOD.replace(MERMAID, image))[0], 0)
+
+    def test_headings_are_read_as_github_reads_them(self):
+        cases = {'Plan\n====\n': ['Plan'], '## Plan#\n': [], '## *Roadmap*\n': ['Roadmap'], '> # Plan\n': ['Plan'],
+                 '| a |\n|---|\nPlan\n---\n': [], '#Plan\n': [], '    ## Plan\n': []}
+        for text, expected in cases.items():
+            with self.subTest(text=text):
+                code, report = self.check(text)
+                self.assertEqual(code, 0, report)
+                found = report.get('plan_sections', {'unmarked': []})['unmarked']
+                self.assertEqual([entry['heading'] for entry in found], expected)
+
+
+class RecordedGitHubRenderings(unittest.TestCase):
+    """tests/data/plan_github_renderings.json holds what GitHub's GFM renderer showed for sample pages: table cells
+    (backticks and emphasis removed), diagrams, plan headings, and whether a marker line was shown as code."""
+
+    data = json.loads((ROOT / 'tests/data/plan_github_renderings.json').read_text(encoding='utf-8'))
+
+    @staticmethod
+    def clean(cell):
+        cell = re.sub(r'!\[[^\]]*\]\([^)]*\)', '', re.sub(r'\\\|', '|', re.sub(r'[*_`]', '', cell)))
+        return html.unescape(re.sub(r'<[^>]+>', '', cell)).strip()
+
+    def test_tables_and_diagrams_match_github(self):
+        self.assertEqual(len(self.data['blocks']), 65)
+        for case in self.data['blocks']:
+            lines, references = wiki.plan_page(case['text'])
+            block = [line for _, line in lines]
+            tables = [[[self.clean(c) for c in header], [[self.clean(c) for c in row] for row in rows]]
+                      for header, rows in wiki.plan_tables(block)]
+            diagrams = sum(line == '```mermaid' for line in block) + wiki.plan_images('\n'.join(block), references)
+            with self.subTest(text=case['text']):
+                if case['container_limit']:
+                    self.assertEqual((tables, diagrams), ([], 0))
+                else:
+                    self.assertEqual((tables, diagrams), (case['tables'], case['diagrams']))
+
+    def test_plan_headings_match_github(self):
+        for case in self.data['headings']:
+            with tempfile.TemporaryDirectory() as temp:
+                (Path(temp) / 'p.md').write_text(case['text'], encoding='utf-8', newline='\n')
+                found = wiki.plan_sections(Path(temp), {'routes': [{'docs': ['p.md']}]})
+            with self.subTest(text=case['text']):
+                self.assertEqual([entry['heading'] for entry in (found or {}).get('unmarked', [])], case['headings'])
+
+    def test_a_marker_github_shows_as_code_is_not_read(self):
+        shown_as_code = [case for case in self.data['markers'] if case['code']]
+        self.assertGreaterEqual(len(shown_as_code), 4)
+        for case in shown_as_code:
+            with tempfile.TemporaryDirectory() as temp:
+                (Path(temp) / 'p.md').write_text(case['text'], encoding='utf-8', newline='\n')
+                found = wiki.plan_sections(Path(temp), {'routes': [{'docs': ['p.md']}]})
+            with self.subTest(text=case['text']):
+                self.assertFalse(found and found['plans'])
 
 if __name__ == '__main__':
     unittest.main()

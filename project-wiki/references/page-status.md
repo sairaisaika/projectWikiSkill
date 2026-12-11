@@ -98,16 +98,32 @@ route cites. `wiki.py check` then reports `plan_sections` and fails until the pl
 A header is matched whole, ignoring case, emphasis and a note in parentheses, so
 "Evidence required" is not the evidence column. A state starts its cell; a note may
 follow after a space or punctuation, as in `verified (2026-12-10)` or `提议，等批准`,
-but `proposedish` is not a state. Tables are GitHub tables: a header row, then a
-delimiter row, with or without the outer pipes. The row ID is the whole first cell.
-Code blocks follow CommonMark: a fence closes only with the same character, at least as
-long. A Mermaid block counts as a diagram; nothing else inside a code block is read, nor
-an image inside inline code. A marker counts only on a line of its own; a second
-opening marker before the closing one, and a closing marker with no opening one, are
-problems. A heading named Plan, Roadmap, 计划,
-规划 or 路线图 whose section holds no marker is listed under `unmarked`, enclosing
-headings included; it does not fail the check. The check reads shape only; whether the
-plan is right stays a review.
+but `proposedish` is not a state. The row ID is the whole first cell.
+
+The page is read as GitHub renders it, and the reader was compared with GitHub's
+renderer on 92 sample pages:
+
+- Tables are GitHub tables: a header row, then a delimiter row, with or without the
+  outer pipes. Cells past the header's width are not shown, so they are not read. A
+  blank line, a heading, a code block, a quote, a comment line or an HTML block ends a
+  table; a line without pipes right after its rows is still a row.
+- Code is not read: fenced blocks close only on the same character at least as long,
+  and a line indented four spaces after a blank line is code unless it continues a list
+  item. Raw HTML blocks are not tables.
+- A diagram is a Mermaid block (info string exactly `mermaid`) that is not empty, or an
+  image: Markdown image syntax with an inline target or with a reference label defined
+  on the page, or an HTML `<img>` element with a `src`. Escaped image syntax, and
+  images inside comments or inline code, do not count.
+- Headings may be written with `#` or underlined with `=` or `-`, and may sit in a quote
+  or list item.
+- Tables and Mermaid blocks inside a block quote or a list item's first line are not
+  read; put the plan's tables and diagram at the top level.
+
+A marker counts only on a line of its own outside code; a second opening marker before
+the closing one, and a closing marker with no opening one, are problems. A heading
+named Plan, Roadmap, 计划, 规划 or 路线图 whose section holds no marker is listed under
+`unmarked`, enclosing headings included; it does not fail the check. The check reads
+shape only; whether the plan is right stays a review.
 
 ### Milestone dependency graph
 

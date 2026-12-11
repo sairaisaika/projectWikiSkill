@@ -1,0 +1,893 @@
+{
+ "source": "GitHub GFM renderer (POST /markdown, mode gfm), 2026-12-11",
+ "blocks": [
+  {
+   "text": "| ID | Requirement | Acceptance |\n|---|---|---|\n| R-1 | a | WHEN x THEN y |\n\n| ID | Outcome | Requirements | State | Evidence |\n|---|---|---|---|---|\n| T-1 | b | R-1 | verified | abc |\n\n```mermaid\nflowchart LR\n  A --> B\n```\n",
+   "tables": [
+    [
+     [
+      "ID",
+      "Requirement",
+      "Acceptance"
+     ],
+     [
+      [
+       "R-1",
+       "a",
+       "WHEN x THEN y"
+      ]
+     ]
+    ],
+    [
+     [
+      "ID",
+      "Outcome",
+      "Requirements",
+      "State",
+      "Evidence"
+     ],
+     [
+      [
+       "T-1",
+       "b",
+       "R-1",
+       "verified",
+       "abc"
+      ]
+     ]
+    ]
+   ],
+   "diagrams": 1,
+   "container_limit": false
+  },
+  {
+   "text": "ID | Requirement | Acceptance\n---------|\nR-1 | a | WHEN x THEN y\n",
+   "tables": [],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "ID | Acceptance\n--- | ---\nR-1 | WHEN x\n",
+   "tables": [
+    [
+     [
+      "ID",
+      "Acceptance"
+     ],
+     [
+      [
+       "R-1",
+       "WHEN x"
+      ]
+     ]
+    ]
+   ],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "| ID | Acceptance |\n| R-1 | WHEN x |\n",
+   "tables": [],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "| ID | Acceptance |\n|:--|--:|\n| R-1 | WHEN x |\n| R-2 |\n",
+   "tables": [
+    [
+     [
+      "ID",
+      "Acceptance"
+     ],
+     [
+      [
+       "R-1",
+       "WHEN x"
+      ],
+      [
+       "R-2",
+       ""
+      ]
+     ]
+    ]
+   ],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "| ID | Acceptance |\n|---|---|\n| R-1 | WHEN x | extra R-9 |\n",
+   "tables": [
+    [
+     [
+      "ID",
+      "Acceptance"
+     ],
+     [
+      [
+       "R-1",
+       "WHEN x"
+      ]
+     ]
+    ]
+   ],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "| ID | Acceptance |\n|---|---|\n| R-1 | a \\| b |\n",
+   "tables": [
+    [
+     [
+      "ID",
+      "Acceptance"
+     ],
+     [
+      [
+       "R-1",
+       "a | b"
+      ]
+     ]
+    ]
+   ],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "| ID | Acceptance |\n|---|---|\n```text\nx\n```\n| R-1 | WHEN x |\n",
+   "tables": [
+    [
+     [
+      "ID",
+      "Acceptance"
+     ],
+     []
+    ]
+   ],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "| ID | Acceptance |\n|---|---|\n| R-1 | WHEN x |\n> quote\n| R-2 | y |\n",
+   "tables": [
+    [
+     [
+      "ID",
+      "Acceptance"
+     ],
+     [
+      [
+       "R-1",
+       "WHEN x"
+      ]
+     ]
+    ]
+   ],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "| ID | Acceptance |\n|---|---|\n| R-1 | WHEN x |\n# Heading\n| R-2 | y |\n",
+   "tables": [
+    [
+     [
+      "ID",
+      "Acceptance"
+     ],
+     [
+      [
+       "R-1",
+       "WHEN x"
+      ]
+     ]
+    ]
+   ],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "| ID | Acceptance |\n|---|---|\n| R-1 | WHEN x |\nplain text line\n| R-2 | y |\n",
+   "tables": [
+    [
+     [
+      "ID",
+      "Acceptance"
+     ],
+     [
+      [
+       "R-1",
+       "WHEN x"
+      ],
+      [
+       "plain text line",
+       ""
+      ],
+      [
+       "R-2",
+       "y"
+      ]
+     ]
+    ]
+   ],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "para line\n| ID | Acceptance |\n|---|---|\n| R-1 | WHEN x |\n",
+   "tables": [
+    [
+     [
+      "ID",
+      "Acceptance"
+     ],
+     [
+      [
+       "R-1",
+       "WHEN x"
+      ]
+     ]
+    ]
+   ],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "| ID | Acceptance |\n|---|---|---|\n| R-1 | WHEN x |\n",
+   "tables": [],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "| ID |\n|---|\n| R-1 |\n",
+   "tables": [
+    [
+     [
+      "ID"
+     ],
+     [
+      [
+       "R-1"
+      ]
+     ]
+    ]
+   ],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "|ID|Acceptance|\n|-|-|\n|R-1|x|\n",
+   "tables": [
+    [
+     [
+      "ID",
+      "Acceptance"
+     ],
+     [
+      [
+       "R-1",
+       "x"
+      ]
+     ]
+    ]
+   ],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "| **R-1** | x |\n|---|---|\n| R-2 | y |\n",
+   "tables": [
+    [
+     [
+      "R-1",
+      "x"
+     ],
+     [
+      [
+       "R-2",
+       "y"
+      ]
+     ]
+    ]
+   ],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "| ID | Acceptance |\n|---|---|\n| **R-1** | x |\n| `R-2` | y |\n| R-3a | z |\n",
+   "tables": [
+    [
+     [
+      "ID",
+      "Acceptance"
+     ],
+     [
+      [
+       "R-1",
+       "x"
+      ],
+      [
+       "R-2",
+       "y"
+      ],
+      [
+       "R-3a",
+       "z"
+      ]
+     ]
+    ]
+   ],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "    | ID | Acceptance |\n    |---|---|\n    | R-1 | WHEN x |\n",
+   "tables": [],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "- item\n\n    | ID | Acceptance |\n    |---|---|\n    | R-1 | WHEN x |\n",
+   "tables": [
+    [
+     [
+      "ID",
+      "Acceptance"
+     ],
+     [
+      [
+       "R-1",
+       "WHEN x"
+      ]
+     ]
+    ]
+   ],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "````markdown\n```\n| ID | Acceptance |\n|---|---|\n| R-1 | x |\n```\n````\n",
+   "tables": [],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "```text\n~~~\n| ID | Acceptance |\n|---|---|\n| R-1 | x |\n```\n",
+   "tables": [],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "```\n| ID | Acceptance |\n|---|---|\n| R-1 | x |\n",
+   "tables": [],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "~~~mermaid\ngraph TD\n  A-->B\n~~~\n",
+   "tables": [],
+   "diagrams": 1,
+   "container_limit": false
+  },
+  {
+   "text": "````mermaid\ngraph TD\n  A-->B\n````\n",
+   "tables": [],
+   "diagrams": 1,
+   "container_limit": false
+  },
+  {
+   "text": "```mermaid\n\n```\n",
+   "tables": [],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "```mermaid\n```\n",
+   "tables": [],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "```Mermaid\ngraph TD\n  A-->B\n```\n",
+   "tables": [],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "``` mermaid extra\ngraph TD\n  A-->B\n```\n",
+   "tables": [],
+   "diagrams": 1,
+   "container_limit": false
+  },
+  {
+   "text": "  ```mermaid\n  graph TD\n  ```\n",
+   "tables": [],
+   "diagrams": 1,
+   "container_limit": false
+  },
+  {
+   "text": "![m](plan.svg)\n",
+   "tables": [],
+   "diagrams": 1,
+   "container_limit": false
+  },
+  {
+   "text": "![m](plan.svg \"title\")\n",
+   "tables": [],
+   "diagrams": 1,
+   "container_limit": false
+  },
+  {
+   "text": "\\![m](plan.svg)\n",
+   "tables": [],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "`![m](plan.svg)`\n",
+   "tables": [],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "a `x\n![m](plan.svg)\ny` b\n",
+   "tables": [],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "<!-- ![m](plan.svg) -->\n",
+   "tables": [],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "<!--\n![m](plan.svg)\n-->\n",
+   "tables": [],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "![m][g]\n\n[g]: plan.svg\n",
+   "tables": [],
+   "diagrams": 1,
+   "container_limit": false
+  },
+  {
+   "text": "![m][g]\n",
+   "tables": [],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "![g][]\n\n[g]: plan.svg\n",
+   "tables": [],
+   "diagrams": 1,
+   "container_limit": false
+  },
+  {
+   "text": "![g]\n\n[g]: plan.svg\n",
+   "tables": [],
+   "diagrams": 1,
+   "container_limit": false
+  },
+  {
+   "text": "<img src=\"plan.svg\" alt=\"m\">\n",
+   "tables": [],
+   "diagrams": 1,
+   "container_limit": false
+  },
+  {
+   "text": "[![m](plan.svg)](link)\n",
+   "tables": [],
+   "diagrams": 1,
+   "container_limit": false
+  },
+  {
+   "text": "![](plan.svg)\n",
+   "tables": [],
+   "diagrams": 1,
+   "container_limit": false
+  },
+  {
+   "text": "![m]( plan.svg )\n",
+   "tables": [],
+   "diagrams": 1,
+   "container_limit": false
+  },
+  {
+   "text": "![m](<plan file.svg>)\n",
+   "tables": [],
+   "diagrams": 1,
+   "container_limit": false
+  },
+  {
+   "text": "> | ID | Acceptance |\n> |---|---|\n> | R-1 | WHEN x |\n",
+   "tables": [
+    [
+     [
+      "ID",
+      "Acceptance"
+     ],
+     [
+      [
+       "R-1",
+       "WHEN x"
+      ]
+     ]
+    ]
+   ],
+   "diagrams": 0,
+   "container_limit": true
+  },
+  {
+   "text": "- | ID | Acceptance |\n  |---|---|\n  | R-1 | WHEN x |\n",
+   "tables": [
+    [
+     [
+      "ID",
+      "Acceptance"
+     ],
+     [
+      [
+       "R-1",
+       "WHEN x"
+      ]
+     ]
+    ]
+   ],
+   "diagrams": 0,
+   "container_limit": true
+  },
+  {
+   "text": "<details>\n\n| ID | Acceptance |\n|---|---|\n| R-1 | WHEN x |\n\n</details>\n",
+   "tables": [
+    [
+     [
+      "ID",
+      "Acceptance"
+     ],
+     [
+      [
+       "R-1",
+       "WHEN x"
+      ]
+     ]
+    ]
+   ],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "<div>\n| ID | Acceptance |\n|---|---|\n| R-1 | WHEN x |\n</div>\n",
+   "tables": [],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "| ID | Acceptance |\n|---|---|\n| R-1 | `a | b` |\n",
+   "tables": [
+    [
+     [
+      "ID",
+      "Acceptance"
+     ],
+     [
+      [
+       "R-1",
+       "a"
+      ]
+     ]
+    ]
+   ],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "| ID | Acceptance |\n|---|---|\n| R-1 | ![m](plan.svg) |\n",
+   "tables": [
+    [
+     [
+      "ID",
+      "Acceptance"
+     ],
+     [
+      [
+       "R-1",
+       ""
+      ]
+     ]
+    ]
+   ],
+   "diagrams": 1,
+   "container_limit": false
+  },
+  {
+   "text": "> ![m](plan.svg)\n",
+   "tables": [],
+   "diagrams": 1,
+   "container_limit": false
+  },
+  {
+   "text": "> ```mermaid\n> graph TD\n> ```\n",
+   "tables": [],
+   "diagrams": 1,
+   "container_limit": true
+  },
+  {
+   "text": "- ![m](plan.svg)\n",
+   "tables": [],
+   "diagrams": 1,
+   "container_limit": false
+  },
+  {
+   "text": "[m]: plan.svg\n\n```\n![m]\n```\n",
+   "tables": [],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "<!-- x\n\n![m](plan.svg)\n",
+   "tables": [],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "``\n![m](plan.svg)\n``\n",
+   "tables": [],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "![m](plan.svg\n",
+   "tables": [],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "| ID | Acceptance |\n| --- | --- |\n| R-1 | x |\n\n| ID | State |\n|---|---|\n| T-1 | proposed |\n",
+   "tables": [
+    [
+     [
+      "ID",
+      "Acceptance"
+     ],
+     [
+      [
+       "R-1",
+       "x"
+      ]
+     ]
+    ],
+    [
+     [
+      "ID",
+      "State"
+     ],
+     [
+      [
+       "T-1",
+       "proposed"
+      ]
+     ]
+    ]
+   ],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "|ID|Acceptance|\n|---|---|\n|R-1|x|\n|T-1|y|\n",
+   "tables": [
+    [
+     [
+      "ID",
+      "Acceptance"
+     ],
+     [
+      [
+       "R-1",
+       "x"
+      ],
+      [
+       "T-1",
+       "y"
+      ]
+     ]
+    ]
+   ],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "<!-- pws:plan -->\n| ID | Acceptance |\n|---|---|\n| R-1 | x |\n<!-- /pws:plan -->\n",
+   "tables": [
+    [
+     [
+      "ID",
+      "Acceptance"
+     ],
+     [
+      [
+       "R-1",
+       "x"
+      ]
+     ]
+    ]
+   ],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "text\n<div>\n| ID | Acceptance |\n|---|---|\n| R-1 | x |\n",
+   "tables": [],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "<DIV class=\"a\">\n\n| ID | Acceptance |\n|---|---|\n| R-1 | x |\n",
+   "tables": [
+    [
+     [
+      "ID",
+      "Acceptance"
+     ],
+     [
+      [
+       "R-1",
+       "x"
+      ]
+     ]
+    ]
+   ],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "<span>\n| ID | Acceptance |\n|---|---|\n| R-1 | x |\n",
+   "tables": [],
+   "diagrams": 0,
+   "container_limit": false
+  },
+  {
+   "text": "<div>\n<img src=\"plan.svg\">\n</div>\n",
+   "tables": [],
+   "diagrams": 1,
+   "container_limit": false
+  }
+ ],
+ "headings": [
+  {
+   "text": "# Plan\n",
+   "headings": [
+    "Plan"
+   ]
+  },
+  {
+   "text": "## Plan #\n",
+   "headings": [
+    "Plan"
+   ]
+  },
+  {
+   "text": "## Plan#\n",
+   "headings": []
+  },
+  {
+   "text": "#Plan\n",
+   "headings": []
+  },
+  {
+   "text": "Plan\n====\n",
+   "headings": [
+    "Plan"
+   ]
+  },
+  {
+   "text": "Plan\n----\n",
+   "headings": [
+    "Plan"
+   ]
+  },
+  {
+   "text": "Intro\nPlan\n====\n",
+   "headings": []
+  },
+  {
+   "text": "   ## Roadmap\n",
+   "headings": [
+    "Roadmap"
+   ]
+  },
+  {
+   "text": "    ## Roadmap\n",
+   "headings": []
+  },
+  {
+   "text": "## *Plan*\n",
+   "headings": [
+    "Plan"
+   ]
+  },
+  {
+   "text": "## Plan\n\n### Roadmap\n",
+   "headings": [
+    "Plan",
+    "Roadmap"
+   ]
+  },
+  {
+   "text": "```\n# Plan\n```\n",
+   "headings": []
+  },
+  {
+   "text": "> # Plan\n",
+   "headings": [
+    "Plan"
+   ]
+  },
+  {
+   "text": "- # Plan\n",
+   "headings": [
+    "Plan"
+   ]
+  },
+  {
+   "text": "| a |\n|---|\nPlan\n---\n",
+   "headings": []
+  },
+  {
+   "text": "###### 计划\n",
+   "headings": [
+    "计划"
+   ]
+  },
+  {
+   "text": "####### Plan\n",
+   "headings": []
+  },
+  {
+   "text": "## Plans ##\n",
+   "headings": [
+    "Plans"
+   ]
+  },
+  {
+   "text": "text\n\nPlan\n===\n\n- a\n",
+   "headings": [
+    "Plan"
+   ]
+  }
+ ],
+ "markers": [
+  {
+   "text": "<!-- pws:plan -->\n",
+   "code": false
+  },
+  {
+   "text": "    <!-- pws:plan -->\n",
+   "code": true
+  },
+  {
+   "text": "x\n    <!-- pws:plan -->\n",
+   "code": false
+  },
+  {
+   "text": "```\n<!-- pws:plan -->\n```\n",
+   "code": true
+  },
+  {
+   "text": "`<!-- pws:plan -->`\n",
+   "code": true
+  },
+  {
+   "text": "\t<!-- pws:plan -->\n",
+   "code": true
+  },
+  {
+   "text": "- a\n\n    <!-- pws:plan -->\n",
+   "code": false
+  },
+  {
+   "text": "   <!-- pws:plan -->\n",
+   "code": false
+  }
+ ]
+}

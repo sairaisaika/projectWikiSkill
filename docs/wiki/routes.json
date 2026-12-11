@@ -4106,8 +4106,15 @@
           "id": "tables",
           "role": "implementation",
           "path": "project-wiki/scripts/wiki.py",
-          "symbol": "plan_cells",
-          "reason": "Splits a GitHub table row with optional outer pipes"
+          "symbol": "plan_tables",
+          "reason": "Reads GitHub tables: header and delimiter rows, rows cut to the header width, block boundaries end a table"
+        },
+        {
+          "id": "images",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "plan_images",
+          "reason": "Counts images outside comments, code spans and escapes, including reference images with a defined label"
         },
         {
           "id": "problems",
@@ -4161,6 +4168,7 @@
             "sections",
             "page",
             "tables",
+            "images",
             "problems",
             "check"
           ],
@@ -4176,6 +4184,10 @@
         {
           "command": "python -m unittest discover -s tests -p test_plan_sections.py",
           "scope": "Synthetic pages: shape detection, Chinese headers and states, code blocks, unmarked headings."
+        },
+        {
+          "command": "(maintainer) compare the reader with GitHub's GFM renderer on sample pages",
+          "scope": "92 synthetic pages rendered with gh api markdown; 3 container cases differ by design"
         }
       ],
       "reviewed_at": "2026-12-11",
@@ -4193,7 +4205,8 @@
         ]
       },
       "unknowns": [
-        "How often real plans are written as tables; a prose plan is not read."
+        "How often real plans are written as tables; a prose plan is not read.",
+        "Tables and Mermaid blocks inside block quotes or list items are not read; GitHub renders them."
       ]
     }
   ],
