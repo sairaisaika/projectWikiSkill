@@ -673,8 +673,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "argparse subcommands query|task|list|audit|build|check|evaluate|find|status|eval|context and exit codes; opt-in review receipts; dispatch only, the parser is build_parser and build/check live in run_build/run_check",
           "symbol": "main",
-          "line": 2851,
-          "sha256": "93dd471cdb14d75af94f1b816bb1f6b9b6e89ef323db995a96e235fccf7832df"
+          "line": 2986,
+          "sha256": "1f0aedc9933a20eb984588059caf35234febb322b77bdf7cd5af027814091d7b"
         },
         {
           "id": "build-command",
@@ -682,8 +682,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "run_build",
           "reason": "The only step that writes the generated route index",
-          "line": 2780,
-          "sha256": "93dd471cdb14d75af94f1b816bb1f6b9b6e89ef323db995a96e235fccf7832df"
+          "line": 2912,
+          "sha256": "1f0aedc9933a20eb984588059caf35234febb322b77bdf7cd5af027814091d7b"
         },
         {
           "id": "check-command",
@@ -691,8 +691,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "run_check",
           "reason": "Compares the stored index with current sources and reports; contains no write",
-          "line": 2809,
-          "sha256": "93dd471cdb14d75af94f1b816bb1f6b9b6e89ef323db995a96e235fccf7832df"
+          "line": 2941,
+          "sha256": "1f0aedc9933a20eb984588059caf35234febb322b77bdf7cd5af027814091d7b"
         },
         {
           "id": "route",
@@ -701,7 +701,7 @@
           "reason": "Validates one schema 1/2 route record, its sources, docs, rules and evidence",
           "symbol": "resolve_route",
           "line": 818,
-          "sha256": "93dd471cdb14d75af94f1b816bb1f6b9b6e89ef323db995a96e235fccf7832df"
+          "sha256": "1f0aedc9933a20eb984588059caf35234febb322b77bdf7cd5af027814091d7b"
         },
         {
           "id": "locate",
@@ -710,7 +710,7 @@
           "reason": "Exactly one Python symbol or needle match per source; no first-match fallback",
           "symbol": "resolve_source",
           "line": 310,
-          "sha256": "93dd471cdb14d75af94f1b816bb1f6b9b6e89ef323db995a96e235fccf7832df"
+          "sha256": "1f0aedc9933a20eb984588059caf35234febb322b77bdf7cd5af027814091d7b"
         },
         {
           "id": "audit",
@@ -719,7 +719,7 @@
           "reason": "Per-route structural score against min_structural_score; readiness",
           "symbol": "audit",
           "line": 969,
-          "sha256": "93dd471cdb14d75af94f1b816bb1f6b9b6e89ef323db995a96e235fccf7832df"
+          "sha256": "1f0aedc9933a20eb984588059caf35234febb322b77bdf7cd5af027814091d7b"
         },
         {
           "id": "rank",
@@ -728,7 +728,7 @@
           "reason": "Alias/title/id matching that orders query hits",
           "symbol": "rank",
           "line": 1281,
-          "sha256": "93dd471cdb14d75af94f1b816bb1f6b9b6e89ef323db995a96e235fccf7832df"
+          "sha256": "1f0aedc9933a20eb984588059caf35234febb322b77bdf7cd5af027814091d7b"
         },
         {
           "id": "ci",
@@ -746,7 +746,7 @@
           "symbol": "diagram_review",
           "reason": "Bounded changed-file candidates through existing diagram source IDs",
           "line": 1091,
-          "sha256": "93dd471cdb14d75af94f1b816bb1f6b9b6e89ef323db995a96e235fccf7832df"
+          "sha256": "1f0aedc9933a20eb984588059caf35234febb322b77bdf7cd5af027814091d7b"
         },
         {
           "id": "section-review",
@@ -755,7 +755,7 @@
           "symbol": "section_reviews",
           "reason": "Existing rule evidence drift and retained explicit Git review baseline",
           "line": 2277,
-          "sha256": "93dd471cdb14d75af94f1b816bb1f6b9b6e89ef323db995a96e235fccf7832df"
+          "sha256": "1f0aedc9933a20eb984588059caf35234febb322b77bdf7cd5af027814091d7b"
         },
         {
           "id": "record-review",
@@ -763,8 +763,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "record_review",
           "reason": "Explicit committed evidence review receipt; never an automatic rebuild acknowledgement",
-          "line": 2297,
-          "sha256": "93dd471cdb14d75af94f1b816bb1f6b9b6e89ef323db995a96e235fccf7832df"
+          "line": 2429,
+          "sha256": "1f0aedc9933a20eb984588059caf35234febb322b77bdf7cd5af027814091d7b"
         },
         {
           "id": "diagram-reviews",
@@ -773,7 +773,7 @@
           "symbol": "diagram_reviews",
           "reason": "Receipts on opted-in diagrams, reported by check --reviews and never a navigation gate",
           "line": 2287,
-          "sha256": "93dd471cdb14d75af94f1b816bb1f6b9b6e89ef323db995a96e235fccf7832df"
+          "sha256": "1f0aedc9933a20eb984588059caf35234febb322b77bdf7cd5af027814091d7b"
         },
         {
           "id": "context",
@@ -781,8 +781,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "context_lines",
           "reason": "Fresh project context with file co-owners, task tie refusal, rule sources and next pages",
-          "line": 3094,
-          "sha256": "93dd471cdb14d75af94f1b816bb1f6b9b6e89ef323db995a96e235fccf7832df"
+          "line": 3229,
+          "sha256": "1f0aedc9933a20eb984588059caf35234febb322b77bdf7cd5af027814091d7b"
         },
         {
           "id": "file-history",
@@ -791,7 +791,7 @@
           "symbol": "file_history",
           "reason": "Recent changes to requested files, asked of Git at query time with fixed read-only queries",
           "line": 1778,
-          "sha256": "93dd471cdb14d75af94f1b816bb1f6b9b6e89ef323db995a96e235fccf7832df"
+          "sha256": "1f0aedc9933a20eb984588059caf35234febb322b77bdf7cd5af027814091d7b"
         },
         {
           "id": "observer",
@@ -818,7 +818,7 @@
           "symbol": "reuse_matches",
           "reason": "Matches a question to reuse rules apart from route ranking; reviewed first, at most three",
           "line": 1381,
-          "sha256": "93dd471cdb14d75af94f1b816bb1f6b9b6e89ef323db995a96e235fccf7832df"
+          "sha256": "1f0aedc9933a20eb984588059caf35234febb322b77bdf7cd5af027814091d7b"
         },
         {
           "id": "reuse-terms",
@@ -827,7 +827,7 @@
           "symbol": "reuse_terms",
           "reason": "The words a reuse rule and a question are compared by",
           "line": 1309,
-          "sha256": "93dd471cdb14d75af94f1b816bb1f6b9b6e89ef323db995a96e235fccf7832df"
+          "sha256": "1f0aedc9933a20eb984588059caf35234febb322b77bdf7cd5af027814091d7b"
         },
         {
           "id": "reuse-notices",
@@ -835,8 +835,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "reuse_notices",
           "reason": "Decides whether the notice scan runs: only with a base tree and at least one reuse rule",
-          "line": 2792,
-          "sha256": "93dd471cdb14d75af94f1b816bb1f6b9b6e89ef323db995a96e235fccf7832df"
+          "line": 2924,
+          "sha256": "1f0aedc9933a20eb984588059caf35234febb322b77bdf7cd5af027814091d7b"
         },
         {
           "id": "reading-once",
@@ -845,7 +845,7 @@
           "symbol": "reading_once",
           "reason": "Keeps what route resolution in one find, query or context call has resolved, scanned and read, for that call and thread only",
           "line": 280,
-          "sha256": "93dd471cdb14d75af94f1b816bb1f6b9b6e89ef323db995a96e235fccf7832df"
+          "sha256": "1f0aedc9933a20eb984588059caf35234febb322b77bdf7cd5af027814091d7b"
         },
         {
           "id": "brief-matches",
@@ -854,7 +854,7 @@
           "symbol": "brief_matches",
           "reason": "The brief answer of query: routes, sections and source positions",
           "line": 1447,
-          "sha256": "93dd471cdb14d75af94f1b816bb1f6b9b6e89ef323db995a96e235fccf7832df"
+          "sha256": "1f0aedc9933a20eb984588059caf35234febb322b77bdf7cd5af027814091d7b"
         },
         {
           "id": "unnamed-candidates",
@@ -863,7 +863,7 @@
           "symbol": "unnamed_candidates",
           "reason": "Routes that share words with a question no route name matched, read from the manifest alone",
           "line": 1341,
-          "sha256": "93dd471cdb14d75af94f1b816bb1f6b9b6e89ef323db995a96e235fccf7832df"
+          "sha256": "1f0aedc9933a20eb984588059caf35234febb322b77bdf7cd5af027814091d7b"
         },
         {
           "id": "candidate-terms",
@@ -872,7 +872,7 @@
           "symbol": "candidate_terms",
           "reason": "The words a question and a route are compared by when no name matched",
           "line": 1316,
-          "sha256": "93dd471cdb14d75af94f1b816bb1f6b9b6e89ef323db995a96e235fccf7832df"
+          "sha256": "1f0aedc9933a20eb984588059caf35234febb322b77bdf7cd5af027814091d7b"
         },
         {
           "id": "unrouted-additions",
@@ -880,8 +880,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "unrouted_additions",
           "reason": "Hands check the notice on code files a change added that no route names",
-          "line": 2803,
-          "sha256": "93dd471cdb14d75af94f1b816bb1f6b9b6e89ef323db995a96e235fccf7832df"
+          "line": 2935,
+          "sha256": "1f0aedc9933a20eb984588059caf35234febb322b77bdf7cd5af027814091d7b"
         },
         {
           "id": "where",
@@ -890,7 +890,7 @@
           "symbol": "where",
           "reason": "Prints a source as path:line, or as the whole file",
           "line": 1442,
-          "sha256": "93dd471cdb14d75af94f1b816bb1f6b9b6e89ef323db995a96e235fccf7832df"
+          "sha256": "1f0aedc9933a20eb984588059caf35234febb322b77bdf7cd5af027814091d7b"
         },
         {
           "id": "this-manifest",
@@ -899,7 +899,7 @@
           "reason": "This repository's own manifest; its generated index is left out because it records every route's digests",
           "whole_file": true,
           "line": null,
-          "sha256": "7fb37ff6a6d49f7e94244170a51384e0b2b550f8673c6ab1f67162f932963969"
+          "sha256": "36a12e2dfaed4c7a797988972143f4ed2dc41e873e12e025a0403fe74132ecf9"
         },
         {
           "id": "evaluation-tasks",
@@ -4264,8 +4264,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "adopt subcommand and its flags",
           "needle": "commands.add_parser('adopt'",
-          "line": 2760,
-          "sha256": "93dd471cdb14d75af94f1b816bb1f6b9b6e89ef323db995a96e235fccf7832df"
+          "line": 2892,
+          "sha256": "1f0aedc9933a20eb984588059caf35234febb322b77bdf7cd5af027814091d7b"
         },
         {
           "id": "run",
@@ -4273,8 +4273,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "Loads adoption.py, passes the helper functions in and prints the result",
           "symbol": "run_adopt",
-          "line": 2839,
-          "sha256": "93dd471cdb14d75af94f1b816bb1f6b9b6e89ef323db995a96e235fccf7832df"
+          "line": 2974,
+          "sha256": "1f0aedc9933a20eb984588059caf35234febb322b77bdf7cd5af027814091d7b"
         },
         {
           "id": "survey",
@@ -4336,8 +4336,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "The answer every other command gives without a manifest names adopt as the next step",
           "needle": "'next_step': ('Run wiki.py adopt to see which existing pages already cite code",
-          "line": 2992,
-          "sha256": "93dd471cdb14d75af94f1b816bb1f6b9b6e89ef323db995a96e235fccf7832df"
+          "line": 3127,
+          "sha256": "1f0aedc9933a20eb984588059caf35234febb322b77bdf7cd5af027814091d7b"
         },
         {
           "id": "statements",
@@ -4427,7 +4427,7 @@
           "symbol": "load",
           "reason": "Checks the shape of left_out for every command",
           "line": 113,
-          "sha256": "93dd471cdb14d75af94f1b816bb1f6b9b6e89ef323db995a96e235fccf7832df"
+          "sha256": "1f0aedc9933a20eb984588059caf35234febb322b77bdf7cd5af027814091d7b"
         },
         {
           "id": "additions",
@@ -4934,8 +4934,8 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "terms TERM [--rename NEW] | --path FILE [--key K] | --check",
           "needle": "if args.command == 'terms':",
-          "line": 2880,
-          "sha256": "93dd471cdb14d75af94f1b816bb1f6b9b6e89ef323db995a96e235fccf7832df"
+          "line": 3015,
+          "sha256": "1f0aedc9933a20eb984588059caf35234febb322b77bdf7cd5af027814091d7b"
         },
         {
           "id": "prepare",
@@ -5072,7 +5072,7 @@
           "reason": "The entry a host loads: when to use the wiki and how much to read",
           "whole_file": true,
           "line": null,
-          "sha256": "e971a4143c8b6ec3593181d7e13da928e494e1aa95261b49887e8271afe37ba2"
+          "sha256": "0e863ee5029b55dc92f4168d951ce6319e52745b55e124f1c4822a654f762269"
         },
         {
           "id": "agent-metadata",
@@ -5304,6 +5304,165 @@
           "whole_file": true,
           "line": null,
           "sha256": "6015a6284afbc521674272a46c5114e76e03c4da54b164cdc86b7a9044328536"
+        }
+      ]
+    },
+    {
+      "id": "plan-sections",
+      "title": "Plan sections in the SDD shape (page-status guide, wiki.py plan_sections)",
+      "kind": "behavior",
+      "aliases": [
+        "plan section",
+        "plan sections",
+        "SDD plan",
+        "spec-driven plan",
+        "pws:plan",
+        "plan marker",
+        "requirements design tasks",
+        "acceptance criteria",
+        "milestone graph",
+        "unmarked plan",
+        "计划章节",
+        "规格驱动计划",
+        "需求 设计 任务",
+        "验收标准",
+        "里程碑图"
+      ],
+      "sources": [
+        {
+          "id": "guide",
+          "role": "declaration",
+          "path": "project-wiki/references/page-status.md",
+          "whole_file": true,
+          "reason": "States the plan shape: requirements with acceptance, design with a diagram, traced task rows, and the marker check reads"
+        },
+        {
+          "id": "sections",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "plan_sections",
+          "reason": "Finds marked plan blocks and unmarked plan headings on the Markdown pages routes cite; skips code blocks"
+        },
+        {
+          "id": "problems",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "plan_problems",
+          "reason": "Reads one block's requirement and task tables and diagrams and names what is missing"
+        },
+        {
+          "id": "check",
+          "role": "caller",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "run_check",
+          "reason": "Reports plan_sections and makes ready false while a marked plan has a problem"
+        }
+      ],
+      "docs": [
+        "project-wiki/references/page-status.md#mark-the-plan-so-check-reads-it"
+      ],
+      "tests": [
+        "tests/test_plan_sections.py"
+      ],
+      "interface": {
+        "inputs": [
+          "Markdown pages that a route's docs cite; a plan block between <!-- pws:plan --> and <!-- /pws:plan -->"
+        ],
+        "outputs": [
+          "check output plan_sections: per plan its page, line, counts of requirements, tasks and diagrams, and problems; unmarked plan headings"
+        ],
+        "errors": [
+          "None raised: an unreadable byte is replaced, a missing page is skipped"
+        ],
+        "compatibility": "A project with no marked plan and no plan-like heading gets no plan_sections key and the same readiness as before; an unmarked heading is listed and never fails check.",
+        "failure_modes": {
+          "returned": [
+            "Each missing part is a problem string; check exits 1 while any marked plan has one"
+          ],
+          "thrown": [
+            "None identified"
+          ],
+          "unsupported": [
+            "Whether the requirements, design or tasks are right; pages no route cites; plans written as prose without tables"
+          ]
+        }
+      },
+      "rules": [
+        {
+          "id": "marked-plan-has-sdd-shape",
+          "statement": "check fails while a marked plan section lacks a requirement row with acceptance criteria, a diagram, or task rows that each name one of its requirements with a known state and, once deployed or verified, evidence; a plan-like heading without a marker is listed and never fails check.",
+          "source_ids": [
+            "sections",
+            "problems",
+            "check"
+          ],
+          "tests": [
+            "tests/test_plan_sections.py"
+          ]
+        }
+      ],
+      "impact": [
+        "Projects that mark a plan get a failing check until it has the shape; unmarked projects only see a list of plan-like headings."
+      ],
+      "checks": [
+        {
+          "command": "python -m unittest discover -s tests -p test_plan_sections.py",
+          "scope": "Synthetic pages: shape detection, Chinese headers and states, code blocks, unmarked headings."
+        }
+      ],
+      "reviewed_at": "2026-12-11",
+      "boundary": "Shape only: rows, columns, IDs, states and the presence of a diagram. Whether the plan is right stays a review.",
+      "evidence": {
+        "implementation": "implemented",
+        "observations": [
+          {
+            "level": "source",
+            "reference": "project-wiki/scripts/wiki.py",
+            "claim": "plan_sections and plan_problems exist and run_check reports plan_sections.",
+            "revision": "working tree",
+            "observed_at": "2026-12-11"
+          }
+        ]
+      },
+      "unknowns": [
+        "How often real plans are written as tables; a prose plan is not read."
+      ],
+      "locations": [
+        {
+          "id": "guide",
+          "role": "declaration",
+          "path": "project-wiki/references/page-status.md",
+          "whole_file": true,
+          "reason": "States the plan shape: requirements with acceptance, design with a diagram, traced task rows, and the marker check reads",
+          "line": null,
+          "sha256": "e0caf060041bafc7acdf5286e0714e5feac4f99813ba16fcbf899b4e45098132"
+        },
+        {
+          "id": "sections",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "plan_sections",
+          "reason": "Finds marked plan blocks and unmarked plan headings on the Markdown pages routes cite; skips code blocks",
+          "line": 2375,
+          "sha256": "1f0aedc9933a20eb984588059caf35234febb322b77bdf7cd5af027814091d7b"
+        },
+        {
+          "id": "problems",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "plan_problems",
+          "reason": "Reads one block's requirement and task tables and diagrams and names what is missing",
+          "line": 2319,
+          "sha256": "1f0aedc9933a20eb984588059caf35234febb322b77bdf7cd5af027814091d7b"
+        },
+        {
+          "id": "check",
+          "role": "caller",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "run_check",
+          "reason": "Reports plan_sections and makes ready false while a marked plan has a problem",
+          "line": 2941,
+          "sha256": "1f0aedc9933a20eb984588059caf35234febb322b77bdf7cd5af027814091d7b"
         }
       ]
     }

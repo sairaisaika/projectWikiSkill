@@ -366,7 +366,10 @@ Locate the task's actual edit seam as well as its declaration: a large factory i
 often too broad. Mark internal seams; documenting one does not make it public API.
 Review catch boundaries and shared rule consumers before generalizing failures.
 For plans, name outcomes, causal dependencies, affected interfaces, deliverables,
-exit evidence, and unresolved decisions. Mark proposed APIs as proposed.
+exit evidence, and unresolved decisions. Mark proposed APIs as proposed. A plan
+section on a page follows requirements → design → tasks, with acceptance criteria
+on each requirement, at least one diagram, and each task traced to a requirement;
+mark it so `check` reads it ([plan section](references/page-status.md#plan-section-requirements-design-and-tasks-on-the-owning-page)).
 
 Use one shared source of truth across tightly related repositories, with short
 entry links in each repository. Record responsibility and runtime boundaries;

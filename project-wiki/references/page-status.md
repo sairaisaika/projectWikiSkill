@@ -39,15 +39,33 @@ Rules that keep the line meaningful:
   one ledger item) and confirm the line moves. A figure that does not move across such a
   control is not measuring what its label says.
 
-## Plan section: planned work lives on the owning page
+## Plan section: requirements, design and tasks on the owning page
 
 Plans kept in chat or in a side document are lost at the next handoff. Put planned work
-for a feature on the page that owns the feature, as rows:
+for a feature on the page that owns the feature, in the order spec-driven development
+uses: what must be true, how it will be built, and the work that gets there. Each part
+is short, and each points at the next.
+
+**Requirements.** One row per outcome a user or caller will notice:
 
 | Column | Content |
 |---|---|
-| ID | stable within the page |
-| Outcome | the user-visible result, not the task list |
+| ID | `R-1`, `R-2`, … stable within the page |
+| Requirement | the outcome, in the user's or caller's terms |
+| Acceptance | conditions someone can check: `WHEN … THEN …` or `WHEN … THE SYSTEM SHALL …` |
+
+**Design.** The approach, as decisions and at least one diagram: the components and
+interfaces the work touches, a sequence or state diagram where order or state decides
+behaviour, and the milestone graph below. Mark proposed APIs as proposed. A decision
+names what it chose, what it ruled out and why.
+
+**Tasks.** One row per deliverable:
+
+| Column | Content |
+|---|---|
+| ID | `T-1`, `T-2`, … stable within the page |
+| Outcome | the result, not the steps |
+| Requirements | the `R-` rows it serves |
 | Lands in | owner section, interfaces or files expected to change |
 | Depends on | other rows, decisions, external preconditions |
 | State | proposed → accepted → in source → deployed → verified; or dropped, with the reason |
@@ -59,12 +77,30 @@ for a feature on the page that owns the feature, as rows:
   release. This is the link that makes removal follow delivery.
 - When a row is verified, move its lasting facts into the page's current-state text and
   keep the row as a dated one-line history entry, so the plan does not become a second
-  description of the system.
+  description of the system. Long working records (trial logs, review rounds) go to a
+  history page the row links to, not into the plan.
+
+### Mark the plan so `check` reads it
+
+Put `<!-- pws:plan -->` before the plan and `<!-- /pws:plan -->` after it, on a page a
+route cites. `wiki.py check` then reports `plan_sections` and fails until the plan has:
+
+- at least one requirement row (`R-n`), each with acceptance criteria in a column whose
+  header contains "acceptance" or "验收";
+- at least one diagram: a Mermaid block or an image;
+- at least one task row (`T-n`), each naming a requirement of the same plan, with a
+  state from the list above (or 提议, 已接受, 已入源码, 已部署, 已验证, 已放弃) in a
+  "state", "status" or "状态" column, and evidence in an "evidence", "证据" or "依据"
+  column once deployed or verified.
+
+Rows and images inside other code blocks are not read. A heading named Plan, Roadmap,
+计划, 规划 or 路线图 whose section holds no marker is listed under `unmarked`; it does not
+fail the check. The check reads shape only; whether the plan is right stays a review.
 
 ### Milestone dependency graph
 
-In a plan with several outcomes or owners, put a small milestone diagram beside
-the plan rows before implementation. Draw the outcomes that change a decision
+Every plan carries a milestone diagram beside its task rows before implementation:
+it is the plan's required diagram unless another one serves better. Draw the outcomes that change a decision
 about starting work, handing it off, or accepting it. A Mermaid flowchart works
 when the questions are ordering and dependencies. Use dates when a real calendar
 commitment drives the decision.
@@ -79,8 +115,8 @@ commitment drives the decision.
   the cited owner sections. When a milestone changes, follow outgoing links to
   the affected rows. On acceptance, record the checked revision or receipt on
   the owner page and update the graph if dependencies changed.
-- A short plan can stay as rows. Add the graph when it saves a reader from
-  reconstructing dependencies across the plan or several Wiki pages.
+- In a short plan the graph can be two or three nodes; it still shows what waits on
+  what, which rows alone leave the reader to reconstruct.
 
 Four practices from one reader trial on one graph, with language-model readers. Try
 them and check the result on your own graph:
@@ -152,6 +188,8 @@ pages remain the only source.
 - Deleting because the ledger says removable, without re-checking consumers at that time.
 - A plan document that the owning pages do not link, or plan rows that restate current
   behaviour after delivery.
+- A plan that is a chronological log: task rows with no requirement, requirements with
+  no acceptance, and no diagram of what waits on what.
 
 ## Minimal shape
 
@@ -159,7 +197,11 @@ pages remain the only source.
 > Status: completion 5/8 reviewed (2 gaps, 1 to verify) · debt 3/5 closed · plan 1/3 deployed · retirement 2 waiting (1 removable) · verified <date> <revision>
 
 ## Plan
-| ID | Outcome | Lands in | Depends on | State | Evidence |
+<!-- pws:plan -->
+| ID | Requirement | Acceptance |
+(design decisions and at least one diagram)
+| ID | Outcome | Requirements | Lands in | Depends on | State | Evidence |
+<!-- /pws:plan -->
 
 ## Retirement
 | ID | What | Replaced by | Still used by | Removable when | State |

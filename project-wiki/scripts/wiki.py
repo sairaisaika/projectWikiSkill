@@ -2294,6 +2294,138 @@ def diagram_reviews(root, manifest, route_id=None):
             'scope': 'Mermaid blocks and cited sources as they were at the recorded commit; not whether the drawing is correct'}
 
 
+PLAN_OPEN, PLAN_CLOSE = '<!-- pws:plan -->', '<!-- /pws:plan -->'
+PLAN_STATES = {'proposed': 'proposed', 'accepted': 'accepted', 'in source': 'in source', 'deployed': 'deployed',
+               'verified': 'verified', 'dropped': 'dropped', '提议': 'proposed', '已接受': 'accepted',
+               '已入源码': 'in source', '已部署': 'deployed', '已验证': 'verified', '已放弃': 'dropped'}
+PLAN_HEADINGS = {'plan', 'plans', 'roadmap', '计划', '规划', '路线图'}
+PLAN_COLUMNS = {'acceptance': ('acceptance', '验收'), 'state': ('state', 'status', '状态'),
+                'evidence': ('evidence', '证据', '依据')}
+PLAN_ID = re.compile(r'\b([RT])-(\d+)\b')
+PLAN_SCOPE = ('Shape of marked plan sections on pages a route cites: requirement rows with acceptance criteria, '
+              'a diagram, task rows traced to those requirements with a known state and evidence once deployed or '
+              'verified. Not whether the plan is right.')
+
+
+def plan_cells(line):
+    return [cell.strip() for cell in re.split(r'(?<!\\)\|', line.strip().strip('|'))]
+
+
+def plan_column(header, kind):
+    return next((index for index, cell in enumerate(header)
+                 if any(word in cell.lower() for word in PLAN_COLUMNS[kind])), None)
+
+
+def plan_problems(lines):
+    """Problems of one marked plan block, given its lines with code fences other than mermaid already removed."""
+    requirements, tasks, problems, diagrams = {}, [], [], 0
+    header, kind_seen = None, set()
+    for line in lines:
+        if line.startswith('```mermaid') or re.search(r'!\[[^\]]*\]\([^)]+\)', line):
+            diagrams += 1
+        if not line.lstrip().startswith('|'):
+            header = None
+            continue
+        cells = plan_cells(line)
+        if header is None:
+            header = cells
+            continue
+        if all(re.fullmatch(r':?-{2,}:?', cell) for cell in cells if cell):
+            continue
+        found = PLAN_ID.search(cells[0]) if cells else None
+        if not found:
+            continue
+        name = found.group(0)
+        value = lambda column: cells[column] if column is not None and column < len(cells) else ''
+        if found.group(1) == 'R':
+            column = plan_column(header, 'acceptance')
+            if column is None:
+                kind_seen.add('requirement table has no acceptance column')
+            elif not value(column):
+                problems.append(f'{name} has no acceptance criteria')
+            requirements[name] = True
+        else:
+            tasks.append((name, cells, header))
+    problems = sorted(kind_seen) + problems
+    if not requirements:
+        problems.append('no requirement rows (R-n)')
+    if not tasks:
+        problems.append('no task rows (T-n)')
+    for name, cells, header in tasks:
+        named = {match.group(0) for cell in cells[1:] for match in PLAN_ID.finditer(cell) if match.group(1) == 'R'}
+        if not named & set(requirements):
+            problems.append(f'{name} names no requirement of this plan')
+        state_column, evidence_column = plan_column(header, 'state'), plan_column(header, 'evidence')
+        state_text = cells[state_column] if state_column is not None and state_column < len(cells) else ''
+        state = next((PLAN_STATES[word] for word in sorted(PLAN_STATES, key=len, reverse=True)
+                      if state_text.lower().startswith(word)), None)
+        if state_column is None:
+            problems.append(f'{name} has no state column')
+        elif state is None:
+            problems.append(f"{name} state '{state_text}' is not proposed, accepted, in source, deployed, verified or dropped")
+        elif state in ('deployed', 'verified'):
+            evidence = cells[evidence_column] if evidence_column is not None and evidence_column < len(cells) else ''
+            if not evidence:
+                problems.append(f'{name} is {state} without evidence')
+    if not diagrams:
+        problems.append('no diagram (a mermaid block or an image)')
+    return len(requirements), len(tasks), diagrams, problems
+
+
+def plan_sections(root, manifest):
+    """Marked plan sections on the Markdown pages routes cite, and plan-like headings that carry no marker."""
+    pages = sorted({doc.split('#', 1)[0] for row in manifest['routes'] for doc in row.get('docs', [])
+                    if isinstance(doc, str) and doc.split('#', 1)[0].endswith('.md')})
+    plans, unmarked = [], []
+    for page in pages:
+        path = root / page
+        if not path.is_file():
+            continue
+        block, start, fence, pending = None, None, None, None
+        for number, line in enumerate(path.read_text(encoding='utf-8-sig', errors='replace').splitlines(), 1):
+            stripped = line.strip()
+            if fence is not None:
+                if stripped.startswith(fence):
+                    fence = None
+                continue
+            if stripped.startswith('```') or stripped.startswith('~~~'):
+                fence = stripped[:3]
+                mermaid = stripped[3:].strip().lower() == 'mermaid'
+                if block is not None and mermaid:
+                    block.append('```mermaid')
+                continue
+            if stripped == PLAN_OPEN and block is None:
+                block, start, pending = [], number, None  # the marker marks the plan heading it sits under
+                continue
+            if stripped == PLAN_CLOSE and block is not None:
+                counts = plan_problems(block)
+                plans.append({'page': page, 'line': start, 'requirements': counts[0], 'tasks': counts[1],
+                              'diagrams': counts[2], 'problems': counts[3]})
+                block = None
+                continue
+            if block is not None:
+                block.append(line)
+                continue
+            heading = re.match(r'(#{1,6})\s+(.*?)\s*#*$', stripped)
+            if heading:
+                level = len(heading.group(1))
+                if pending and level <= pending[1]:
+                    unmarked.append(pending[0])
+                    pending = None
+                if heading.group(2).lower() in PLAN_HEADINGS:
+                    pending = ({'page': page, 'line': number, 'heading': heading.group(2)}, level)
+        if pending:
+            unmarked.append(pending[0])
+        if block is not None:
+            counts = plan_problems(block)
+            plans.append({'page': page, 'line': start, 'requirements': counts[0], 'tasks': counts[1],
+                          'diagrams': counts[2], 'problems': ['plan marker is not closed'] + counts[3]})
+    if not plans and not unmarked:
+        return None
+    return {'ready': all(not plan['problems'] for plan in plans), 'plans': plans, 'unmarked': unmarked,
+            'scope': PLAN_SCOPE}
+
+
 def record_review(root, manifest, route_id, rule_id, revision, repository_url=None, diagram=None):
     manifest_path = local(root, 'docs/wiki/routes.json')
     if manifest_path != root / 'docs/wiki/routes.json':
@@ -2817,8 +2949,10 @@ def run_check(root, manifest, args, report, current, reviews, drawn, authored):
     compared = base_comparison(root, manifest, args.base_root.resolve()) if args.base_root else None
     if compared and (compared['rules_to_review'] or compared['diagrams_to_review']):
         compared['next'] = BASE_COMPARISON_NEXT
+    plans = plan_sections(root, manifest)
     ready = (not stale and (reviews is None or reviews['ready']) and (drawn is None or drawn['ready'])
-             and not (calls and calls['unresolved']) and not (compared and 'next' in compared))
+             and not (calls and calls['unresolved']) and not (compared and 'next' in compared)
+             and (plans is None or plans['ready']))
     emit({'valid': True, 'snapshot_stale': stale, 'ready': ready,
           **({'base_comparison': compared} if compared is not None else {}),
           **({'reuse_notices': reuse_notices(root, manifest, args.base_root.resolve()),
@@ -2827,6 +2961,7 @@ def run_check(root, manifest, args, report, current, reviews, drawn, authored):
           **({'diagram_calls': calls} if calls else {}),
           **({'section_reviews': reviews} if reviews is not None else {}),
           **({'diagram_reviews': drawn} if drawn and drawn['diagrams'] else {}),
+          **({'plan_sections': plans} if plans is not None else {}),
           **({'navigation_gate': navigation_view(STALE_INDEX_GATE if stale else None)}
              if reviews and reviews['rules'] else {}),
           'route_count': len(current['routes']), 'structural_minimum': report['structural_minimum'],

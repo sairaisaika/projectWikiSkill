@@ -4021,6 +4021,127 @@
           }
         ]
       }
+    },
+    {
+      "id": "plan-sections",
+      "title": "Plan sections in the SDD shape (page-status guide, wiki.py plan_sections)",
+      "kind": "behavior",
+      "aliases": [
+        "plan section",
+        "plan sections",
+        "SDD plan",
+        "spec-driven plan",
+        "pws:plan",
+        "plan marker",
+        "requirements design tasks",
+        "acceptance criteria",
+        "milestone graph",
+        "unmarked plan",
+        "计划章节",
+        "规格驱动计划",
+        "需求 设计 任务",
+        "验收标准",
+        "里程碑图"
+      ],
+      "sources": [
+        {
+          "id": "guide",
+          "role": "declaration",
+          "path": "project-wiki/references/page-status.md",
+          "whole_file": true,
+          "reason": "States the plan shape: requirements with acceptance, design with a diagram, traced task rows, and the marker check reads"
+        },
+        {
+          "id": "sections",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "plan_sections",
+          "reason": "Finds marked plan blocks and unmarked plan headings on the Markdown pages routes cite; skips code blocks"
+        },
+        {
+          "id": "problems",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "plan_problems",
+          "reason": "Reads one block's requirement and task tables and diagrams and names what is missing"
+        },
+        {
+          "id": "check",
+          "role": "caller",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "run_check",
+          "reason": "Reports plan_sections and makes ready false while a marked plan has a problem"
+        }
+      ],
+      "docs": [
+        "project-wiki/references/page-status.md#mark-the-plan-so-check-reads-it"
+      ],
+      "tests": [
+        "tests/test_plan_sections.py"
+      ],
+      "interface": {
+        "inputs": [
+          "Markdown pages that a route's docs cite; a plan block between <!-- pws:plan --> and <!-- /pws:plan -->"
+        ],
+        "outputs": [
+          "check output plan_sections: per plan its page, line, counts of requirements, tasks and diagrams, and problems; unmarked plan headings"
+        ],
+        "errors": [
+          "None raised: an unreadable byte is replaced, a missing page is skipped"
+        ],
+        "compatibility": "A project with no marked plan and no plan-like heading gets no plan_sections key and the same readiness as before; an unmarked heading is listed and never fails check.",
+        "failure_modes": {
+          "returned": [
+            "Each missing part is a problem string; check exits 1 while any marked plan has one"
+          ],
+          "thrown": [
+            "None identified"
+          ],
+          "unsupported": [
+            "Whether the requirements, design or tasks are right; pages no route cites; plans written as prose without tables"
+          ]
+        }
+      },
+      "rules": [
+        {
+          "id": "marked-plan-has-sdd-shape",
+          "statement": "check fails while a marked plan section lacks a requirement row with acceptance criteria, a diagram, or task rows that each name one of its requirements with a known state and, once deployed or verified, evidence; a plan-like heading without a marker is listed and never fails check.",
+          "source_ids": [
+            "sections",
+            "problems",
+            "check"
+          ],
+          "tests": [
+            "tests/test_plan_sections.py"
+          ]
+        }
+      ],
+      "impact": [
+        "Projects that mark a plan get a failing check until it has the shape; unmarked projects only see a list of plan-like headings."
+      ],
+      "checks": [
+        {
+          "command": "python -m unittest discover -s tests -p test_plan_sections.py",
+          "scope": "Synthetic pages: shape detection, Chinese headers and states, code blocks, unmarked headings."
+        }
+      ],
+      "reviewed_at": "2026-12-11",
+      "boundary": "Shape only: rows, columns, IDs, states and the presence of a diagram. Whether the plan is right stays a review.",
+      "evidence": {
+        "implementation": "implemented",
+        "observations": [
+          {
+            "level": "source",
+            "reference": "project-wiki/scripts/wiki.py",
+            "claim": "plan_sections and plan_problems exist and run_check reports plan_sections.",
+            "revision": "working tree",
+            "observed_at": "2026-12-11"
+          }
+        ]
+      },
+      "unknowns": [
+        "How often real plans are written as tables; a prose plan is not read."
+      ]
     }
   ],
   "left_out": [
