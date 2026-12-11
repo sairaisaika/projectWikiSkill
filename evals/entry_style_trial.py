@@ -16,6 +16,11 @@ text to stdout). Then:
                                     [--repeat N]
   entry_style_trial.py score OUT [--rows] [--set NAME]
 
+Either command takes `--questions FILE` instead of `--set`: a JSON list of questions kept outside this repository,
+for a private project. A question there may give `groups` instead of `all` and `any`: a list of places the answer
+must name, each a list of accepted spellings. Its `recall` is the share of groups named, and it is correct when all
+are. `other_shell` counts shell commands that are not the wiki helper, since some hosts' settings allow them.
+
 `--set` picks a question set: `first` (the default, the 2026-12-09 questions) or `second` (questions whose
 answers sit in places a search finds less directly: reuse and notice paths, rules, owners and tests). `--repeat`
 runs each question and arm N times into `ARM__TASK__rK.jsonl`; a run whose transcript already ends with a result
@@ -118,6 +123,13 @@ SECOND = [
 TASK_SETS = {'first': TASKS, 'second': SECOND}
 
 
+def load_tasks(task_set, questions):
+    """A built-in set, or a JSON list of questions kept outside this repository (for a private project)."""
+    if questions:
+        return json.loads(Path(questions).read_text(encoding='utf-8'))
+    return TASK_SETS[task_set or 'first']
+
+
 def run_file(out, arm, task, run):
     return out / f'{arm}__{task["id"]}__r{run}.jsonl'
 
@@ -162,7 +174,7 @@ def run(base, out, model, jobs, only, arms=ARMS, tasks=TASKS, repeat=1):
 
 def read_session(path, task):
     tools, wiki_calls, skill, first_wiki, final, usage, cost = [], 0, False, None, '', {}, None
-    opened, output_chars, missing_command = set(), 0, 0
+    opened, output_chars, missing_command, other_shell = set(), 0, 0, 0
     for line in path.read_text(encoding='utf-8', errors='replace').splitlines():
         try:
             event = json.loads(line)
@@ -175,6 +187,8 @@ def read_session(path, task):
                 tools.append(name)
                 if name == 'Read':
                     opened.add(block.get('input', {}).get('file_path'))
+                # A host whose own settings allow the shell runs grep or cat here; count them apart from reads.
+                other_shell += name == 'Bash' and 'wiki.py' not in text
                 if (name == 'Bash' and 'wiki.py' in text) or (name == 'Skill' and 'project-wiki' in text):
                     wiki_calls += name == 'Bash'
                     skill = skill or name == 'Skill'
@@ -186,11 +200,18 @@ def read_session(path, task):
         if event.get('type') == 'result':
             final, usage, cost = event.get('result') or '', event.get('usage') or {}, event.get('total_cost_usd')
     low = final.lower()
+    if task.get('groups'):
+        # Each group is one place the answer must name, in any of several spellings.
+        named = sum(any(word.lower() in low for word in group) for group in task['groups'])
+        recall, correct = named / len(task['groups']), named == len(task['groups'])
+    else:
+        recall = None
+        correct = all(w.lower() in low for w in task['all']) and any(w.lower() in low for w in task['any'])
     return {'task': task['id'], 'used_wiki': bool(wiki_calls or skill), 'through_skill': skill,
             'wiki_first_at': first_wiki, 'tool_calls': len(tools),
             'reads': sum(name in ('Read', 'Grep', 'Glob') for name in tools), 'files_opened': len(opened),
-            'tool_output_chars': output_chars, 'command_not_found': missing_command,
-            'correct': all(w.lower() in low for w in task['all']) and any(w.lower() in low for w in task['any']),
+            'tool_output_chars': output_chars, 'command_not_found': missing_command, 'other_shell': other_shell,
+            'correct': correct, 'recall': recall,
             'tokens': sum(usage.get(key, 0) or 0 for key in (
                 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens')),
             'cost': cost}
@@ -207,8 +228,8 @@ def transcripts(out, arm, task):
     return sorted(found.items())
 
 
-def score(out, show_rows, task_set='first'):
-    tasks = TASK_SETS[task_set]
+def score(out, show_rows, tasks='first'):
+    tasks = TASK_SETS[tasks] if isinstance(tasks, str) else tasks
     stored = [(task, arm, run, path) for task in tasks for arm in ARMS for run, path in transcripts(out, arm, task)]
     # An unfinished run has no answer and no cost yet; scoring it would count it wrong and lower every mean.
     unfinished = [path.name for _, _, _, path in stored if not finished(path)]
@@ -225,6 +246,11 @@ def score(out, show_rows, task_set='first'):
             print(f'{arm:12} {n:4} {sum(r["used_wiki"] for r in mine):9} {sum(r["wiki_first_at"] == 1 for r in mine):10} '
                   f'{sum(r["correct"] for r in mine):7} {mean("reads"):9.1f} {mean("tool_calls"):9.1f} '
                   f'{mean("tool_output_chars"):16.0f} {mean("tokens"):10.0f} {mean("cost"):8.3f}')
+    for arm in ARMS:
+        recalls = [row['recall'] for row in rows if row['arm'] == arm and row['recall'] is not None]
+        if recalls:
+            print(f'mean recall {arm} {sum(recalls) / len(recalls):.2f}; other shell commands per run '
+                  f'{sum(r["other_shell"] for r in rows if r["arm"] == arm) / len([r for r in rows if r["arm"] == arm]):.1f}')
     if unfinished:
         print(f'unfinished runs left out: {len(unfinished)} ({", ".join(sorted(unfinished))})')
     print('correct runs per question')
@@ -248,11 +274,12 @@ def main(argv):
             print(f'unknown arm in {arms}; choose from {ARMS}')
             return 2
         run(Path(argv[1]), Path(argv[2]), option('--model', 'sonnet'), int(option('--jobs', '3')), option('--only', None),
-            arms, TASK_SETS[option('--set', 'first')], int(option('--repeat', '1')))
+            arms, load_tasks(option('--set', None), option('--questions', None)), int(option('--repeat', '1')))
         return 0
     if len(argv) >= 2 and argv[0] == 'score':
         rest = argv[2:]
-        score(Path(argv[1]), '--rows' in rest, rest[rest.index('--set') + 1] if '--set' in rest else 'first')
+        pick = lambda name: rest[rest.index(name) + 1] if name in rest else None  # noqa: E731
+        score(Path(argv[1]), '--rows' in rest, load_tasks(pick('--set'), pick('--questions')))
         return 0
     print(__doc__)
     return 2

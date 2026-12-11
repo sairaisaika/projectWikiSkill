@@ -119,5 +119,51 @@ class Score(unittest.TestCase):
         self.assertEqual([(row['arm'], row['run'], row['correct']) for row in rows], [('agents', 1, True)])
 
 
+
+class Groups(unittest.TestCase):
+    """Questions read from a file outside the repository, scored by how many required places an answer names."""
+
+    def setUp(self):
+        self.trial = load()
+        self.out = Path(tempfile.mkdtemp())
+        self.task = {'id': 'q1', 'prompt': 'add a colour family',
+                     'groups': [['palettes.ts'], ['appearance.ts'], ['migration', 'CHECK']]}
+
+    def test_a_question_file_replaces_the_built_in_sets(self):
+        path = self.out / 'questions.json'
+        path.write_text(json.dumps([self.task]), encoding='utf-8')
+        self.assertEqual(self.trial.load_tasks(None, str(path)), [self.task])
+        self.assertEqual(self.trial.load_tasks('second', None), self.trial.TASK_SETS['second'])
+
+    def test_recall_is_the_share_of_groups_named_and_correct_needs_all(self):
+        path = self.out / 'x.jsonl'
+        path.write_text(stream([], 'Edit palettes.ts and add a migration.'), encoding='utf-8')
+        row = self.trial.read_session(path, self.task)
+        self.assertEqual((row['correct'], round(row['recall'], 2)), (False, 0.67))
+        path.write_text(stream([], 'palettes.ts, contracts/appearance.ts and the CHECK'), encoding='utf-8')
+        row = self.trial.read_session(path, self.task)
+        self.assertEqual((row['correct'], row['recall']), (True, 1.0))
+        path.write_text(stream([], 'Write a migration that changes the CHECK.'), encoding='utf-8')
+        self.assertEqual(round(self.trial.read_session(path, self.task)['recall'], 2), 0.33)
+
+    def test_shell_commands_other_than_the_wiki_are_counted(self):
+        path = self.out / 'x.jsonl'
+        path.write_text(stream([('Bash', {'command': 'grep -rn palette src'}),
+                                ('Bash', {'command': 'python3 /x/wiki.py find --root . q'})], 'palettes.ts'),
+                        encoding='utf-8')
+        row = self.trial.read_session(path, self.task)
+        self.assertEqual((row['other_shell'], row['used_wiki']), (1, True))
+
+    def test_score_reads_the_question_file_and_prints_mean_recall(self):
+        path = self.out / 'questions.json'
+        path.write_text(json.dumps([self.task]), encoding='utf-8')
+        self.trial.run_file(self.out, 'agents', self.task, 1).write_text(stream([], 'palettes.ts'), encoding='utf-8')
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            rows = self.trial.score(self.out, False, self.trial.load_tasks(None, str(path)))
+        self.assertEqual(len(rows), 1)
+        self.assertIn('mean recall agents 0.33', printed.getvalue())
+
+
 if __name__ == '__main__':
     unittest.main()
