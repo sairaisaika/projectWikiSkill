@@ -899,7 +899,7 @@
           "reason": "This repository's own manifest; its generated index is left out because it records every route's digests",
           "whole_file": true,
           "line": null,
-          "sha256": "7fb37ff6a6d49f7e94244170a51384e0b2b550f8673c6ab1f67162f932963969"
+          "sha256": "4342ee1274f0731ee5fb48dcdae7e59ca2ba77c63c61b872fc049e599a40173c"
         },
         {
           "id": "evaluation-tasks",
@@ -5127,7 +5127,7 @@
           "id": "entry-style",
           "role": "implementation",
           "path": "evals/entry_style_trial.py",
-          "reason": "Runs the chosen arms, question set and repeats in parallel; a run whose transcript already ends with a result is not started again",
+          "reason": "Runs the chosen arms, question set and repeats in parallel; a run whose transcript already holds a result is not started again",
           "symbol": "run"
         },
         {
@@ -5255,10 +5255,10 @@
           "id": "entry-style",
           "role": "implementation",
           "path": "evals/entry_style_trial.py",
-          "reason": "Runs the chosen arms, question set and repeats in parallel; a run whose transcript already ends with a result is not started again",
+          "reason": "Runs the chosen arms, question set and repeats in parallel; a run whose transcript already holds a result is not started again",
           "symbol": "run",
-          "line": 154,
-          "sha256": "96d8682c010daf186397d5a05e095acc8b5fcb39f3f05766128cd8b5194f7878"
+          "line": 346,
+          "sha256": "40e84ede26be33fb041e6b26218df93b543cabd27e923271a359496d78eed9b7"
         },
         {
           "id": "retrieval",

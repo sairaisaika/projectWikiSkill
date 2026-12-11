@@ -3907,7 +3907,7 @@
           "id": "entry-style",
           "role": "implementation",
           "path": "evals/entry_style_trial.py",
-          "reason": "Runs the chosen arms, question set and repeats in parallel; a run whose transcript already ends with a result is not started again",
+          "reason": "Runs the chosen arms, question set and repeats in parallel; a run whose transcript already holds a result is not started again",
           "symbol": "run"
         },
         {
