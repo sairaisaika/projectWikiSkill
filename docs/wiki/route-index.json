@@ -207,6 +207,34 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "where",
           "reason": "Prints a source as path:line, or as the whole file"
+        },
+        {
+          "id": "this-manifest",
+          "role": "declaration",
+          "path": "docs/wiki/routes.json",
+          "reason": "This repository's own manifest; its generated index is left out because it records every route's digests",
+          "whole_file": true
+        },
+        {
+          "id": "evaluation-tasks",
+          "role": "declaration",
+          "path": "evals/tasks.json",
+          "reason": "The task set evaluate runs against the fixture project in CI",
+          "whole_file": true
+        },
+        {
+          "id": "saved-fixture-structure",
+          "role": "declaration",
+          "path": "evals/reports/fixture-structure.json",
+          "reason": "Saved audit of the fixture project; a test requires it to equal live output, so a change to the audit regenerates it",
+          "whole_file": true
+        },
+        {
+          "id": "saved-fixture-routing",
+          "role": "declaration",
+          "path": "evals/reports/fixture-routing.json",
+          "reason": "Saved evaluate result for the fixture project; a test requires it to equal live output",
+          "whole_file": true
         }
       ],
       "docs": [
@@ -596,7 +624,11 @@
         "tests/test_reuse_rules.py",
         "tests/test_lookup_cost.py",
         "tests/test_unverified_candidates.py",
-        "tests/test_whole_file_sources.py"
+        "tests/test_whole_file_sources.py",
+        "tests/test_base_comparison.py",
+        "tests/test_rule_carryover.py",
+        "tests/test_terminal_cli.py",
+        "tests/test_python_floor.py"
       ],
       "checks": [
         {
@@ -859,6 +891,42 @@
           "reason": "Prints a source as path:line, or as the whole file",
           "line": 1442,
           "sha256": "93dd471cdb14d75af94f1b816bb1f6b9b6e89ef323db995a96e235fccf7832df"
+        },
+        {
+          "id": "this-manifest",
+          "role": "declaration",
+          "path": "docs/wiki/routes.json",
+          "reason": "This repository's own manifest; its generated index is left out because it records every route's digests",
+          "whole_file": true,
+          "line": null,
+          "sha256": "18acef4370643ad12036d60fd4cb9e059c204029aea0140cf82dbce0d7beda57"
+        },
+        {
+          "id": "evaluation-tasks",
+          "role": "declaration",
+          "path": "evals/tasks.json",
+          "reason": "The task set evaluate runs against the fixture project in CI",
+          "whole_file": true,
+          "line": null,
+          "sha256": "4249ccdd3a5d510a2191d2f0d677b1d64d251f9ef36eab2e01ec66841f395d2a"
+        },
+        {
+          "id": "saved-fixture-structure",
+          "role": "declaration",
+          "path": "evals/reports/fixture-structure.json",
+          "reason": "Saved audit of the fixture project; a test requires it to equal live output, so a change to the audit regenerates it",
+          "whole_file": true,
+          "line": null,
+          "sha256": "3781b486d240fb37a2406f1bdd793c6e53dc5d89cef507b2eead6e9f4f5dfb33"
+        },
+        {
+          "id": "saved-fixture-routing",
+          "role": "declaration",
+          "path": "evals/reports/fixture-routing.json",
+          "reason": "Saved evaluate result for the fixture project; a test requires it to equal live output",
+          "whole_file": true,
+          "line": null,
+          "sha256": "11b1faa65a6015d7e3fbe3cb26ee74189d74a4c46cafbbf4a5b6a8fd223ce069"
         }
       ]
     },
@@ -1591,7 +1659,9 @@
         "tests/test_readonly_baseline.py",
         "tests/test_lifecycle.py",
         "tests/test_context_reading.py",
-        "tests/test_reading_flow.py"
+        "tests/test_reading_flow.py",
+        "tests/test_apply_saved_state.py",
+        "tests/test_state_preview.py"
       ],
       "checks": [
         {
@@ -2676,6 +2746,13 @@
           "path": "scripts/release_channels.py",
           "reason": "Verifies the retained offline artifact against the pinned catalog before planning",
           "symbol": "verify_promotion_bundle"
+        },
+        {
+          "id": "sync-wrapper",
+          "role": "caller",
+          "path": "scripts/pws-sync",
+          "reason": "Shell wrapper that runs pws_sync.py; tested with the release sync",
+          "whole_file": true
         }
       ],
       "docs": [
@@ -2990,6 +3067,15 @@
           "symbol": "verify_promotion_bundle",
           "line": 94,
           "sha256": "465d179306b38250427fd6e4194086213cb50a25417ea7205ad085405b11e8c1"
+        },
+        {
+          "id": "sync-wrapper",
+          "role": "caller",
+          "path": "scripts/pws-sync",
+          "reason": "Shell wrapper that runs pws_sync.py; tested with the release sync",
+          "whole_file": true,
+          "line": null,
+          "sha256": "5cf466e23e7b4348b59fce27c0e1d2df7926368e7d9406ddd69fdb88ec960c07"
         }
       ]
     },
@@ -3356,6 +3442,11 @@
         "observations": []
       },
       "reviewed_at": "2026-11-21",
+      "tests": [
+        "tests/test_repository_hygiene.py",
+        "tests/test_repository_visibility.py",
+        "tests/test_file_placement.py"
+      ],
       "locations": []
     },
     {
@@ -3954,13 +4045,14 @@
         },
         {
           "id": "left-out-needs-a-reason",
-          "statement": "A left_out entry is a project-relative file, or a directory ending in a slash, written once and with a reason; any other shape makes the manifest invalid. adopt subtracts the code files it names from code-covered unless a page, a route source or a route test refers to the file, and lists an entry that leaves nothing out without changing the state of the item.",
+          "statement": "A left_out entry is a project-relative file, or a directory ending in a slash, written once and with a reason; any other shape makes the manifest invalid. adopt subtracts the code files it names from code-covered unless a page, a route source or a route test refers to the file, counts a citation that names only such a file apart in citations-bound instead of listing it, and lists an entry that does neither without changing the state of the item.",
           "source_ids": [
             "survey",
             "manifest-load"
           ],
           "tests": [
-            "tests/test_follow_pages.py"
+            "tests/test_follow_pages.py",
+            "tests/test_left_out_citations.py"
           ],
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
@@ -4107,7 +4199,8 @@
         "tests/test_reuse_notice.py",
         "tests/test_follow_pages.py",
         "tests/test_unrouted_additions.py",
-        "tests/test_path_only_citations.py"
+        "tests/test_path_only_citations.py",
+        "tests/test_left_out_citations.py"
       ],
       "checks": [
         {
@@ -4161,7 +4254,7 @@
           "reason": "Builds the checklist and the draft routes; contains no write",
           "symbol": "survey",
           "line": 1046,
-          "sha256": "cb317f0a01daa6ec32f24ed43ce0093e5a171dc0a1924f9859b2428d5b82c9e1"
+          "sha256": "1514ae7a82adae659a1d8866ff0eeecb48d67049b278609d6c6468759afce1d9"
         },
         {
           "id": "path",
@@ -4170,7 +4263,7 @@
           "reason": "Decides whether a cited token is a file here, a shortened path, missing or outside the project",
           "symbol": "Resolver.path",
           "line": 178,
-          "sha256": "cb317f0a01daa6ec32f24ed43ce0093e5a171dc0a1924f9859b2428d5b82c9e1"
+          "sha256": "1514ae7a82adae659a1d8866ff0eeecb48d67049b278609d6c6468759afce1d9"
         },
         {
           "id": "bind",
@@ -4179,7 +4272,7 @@
           "reason": "Accepts a name only when it is declared exactly once in the cited file",
           "symbol": "Resolver._bind",
           "line": 218,
-          "sha256": "cb317f0a01daa6ec32f24ed43ce0093e5a171dc0a1924f9859b2428d5b82c9e1"
+          "sha256": "1514ae7a82adae659a1d8866ff0eeecb48d67049b278609d6c6468759afce1d9"
         },
         {
           "id": "draft",
@@ -4188,7 +4281,7 @@
           "reason": "Shape of a route derived from a page",
           "symbol": "draft_route",
           "line": 463,
-          "sha256": "cb317f0a01daa6ec32f24ed43ce0093e5a171dc0a1924f9859b2428d5b82c9e1"
+          "sha256": "1514ae7a82adae659a1d8866ff0eeecb48d67049b278609d6c6468759afce1d9"
         },
         {
           "id": "skeleton",
@@ -4197,7 +4290,7 @@
           "reason": "Shape of a route derived from a file no page mentions",
           "symbol": "skeleton_route",
           "line": 480,
-          "sha256": "cb317f0a01daa6ec32f24ed43ce0093e5a171dc0a1924f9859b2428d5b82c9e1"
+          "sha256": "1514ae7a82adae659a1d8866ff0eeecb48d67049b278609d6c6468759afce1d9"
         },
         {
           "id": "write",
@@ -4205,8 +4298,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "reason": "The only place adopt writes: create the manifest, append drafts, or add sources to routes it derived",
           "symbol": "write",
-          "line": 1316,
-          "sha256": "cb317f0a01daa6ec32f24ed43ce0093e5a171dc0a1924f9859b2428d5b82c9e1"
+          "line": 1339,
+          "sha256": "1514ae7a82adae659a1d8866ff0eeecb48d67049b278609d6c6468759afce1d9"
         },
         {
           "id": "missing-manifest",
@@ -4224,7 +4317,7 @@
           "symbol": "statement_candidates",
           "reason": "Reads Markdown for strong single-source wording that names one implementation",
           "line": 516,
-          "sha256": "cb317f0a01daa6ec32f24ed43ce0093e5a171dc0a1924f9859b2428d5b82c9e1"
+          "sha256": "1514ae7a82adae659a1d8866ff0eeecb48d67049b278609d6c6468759afce1d9"
         },
         {
           "id": "shared",
@@ -4233,7 +4326,7 @@
           "symbol": "shared_exports",
           "reason": "Counts importers of names exported once; lists, never drafts",
           "line": 555,
-          "sha256": "cb317f0a01daa6ec32f24ed43ce0093e5a171dc0a1924f9859b2428d5b82c9e1"
+          "sha256": "1514ae7a82adae659a1d8866ff0eeecb48d67049b278609d6c6468759afce1d9"
         },
         {
           "id": "single-route",
@@ -4242,7 +4335,7 @@
           "symbol": "single_source_route",
           "reason": "Shape of an accepted single-source route and its derived reuse rule",
           "line": 1019,
-          "sha256": "cb317f0a01daa6ec32f24ed43ce0093e5a171dc0a1924f9859b2428d5b82c9e1"
+          "sha256": "1514ae7a82adae659a1d8866ff0eeecb48d67049b278609d6c6468759afce1d9"
         },
         {
           "id": "notices",
@@ -4251,7 +4344,7 @@
           "symbol": "duplicate_notices",
           "reason": "Finds declarations added since the base tree that resemble a reuse rule's implementation",
           "line": 829,
-          "sha256": "cb317f0a01daa6ec32f24ed43ce0093e5a171dc0a1924f9859b2428d5b82c9e1"
+          "sha256": "1514ae7a82adae659a1d8866ff0eeecb48d67049b278609d6c6468759afce1d9"
         },
         {
           "id": "name-words",
@@ -4260,7 +4353,7 @@
           "symbol": "shared_name_words",
           "reason": "When two names count as alike",
           "line": 616,
-          "sha256": "cb317f0a01daa6ec32f24ed43ce0093e5a171dc0a1924f9859b2428d5b82c9e1"
+          "sha256": "1514ae7a82adae659a1d8866ff0eeecb48d67049b278609d6c6468759afce1d9"
         },
         {
           "id": "derived-source",
@@ -4269,7 +4362,7 @@
           "symbol": "derived_source",
           "reason": "Writes one derived source the same way for a new route and for a followed one",
           "line": 452,
-          "sha256": "cb317f0a01daa6ec32f24ed43ce0093e5a171dc0a1924f9859b2428d5b82c9e1"
+          "sha256": "1514ae7a82adae659a1d8866ff0eeecb48d67049b278609d6c6468759afce1d9"
         },
         {
           "id": "resolve-page",
@@ -4278,7 +4371,7 @@
           "symbol": "resolve_page",
           "reason": "Decides each citation: bound, whole_file, unbound or gone",
           "line": 336,
-          "sha256": "cb317f0a01daa6ec32f24ed43ce0093e5a171dc0a1924f9859b2428d5b82c9e1"
+          "sha256": "1514ae7a82adae659a1d8866ff0eeecb48d67049b278609d6c6468759afce1d9"
         },
         {
           "id": "page-sources",
@@ -4287,7 +4380,7 @@
           "symbol": "page_sources",
           "reason": "What a derived route holds: declarations, then whole files within the limit",
           "line": 429,
-          "sha256": "cb317f0a01daa6ec32f24ed43ce0093e5a171dc0a1924f9859b2428d5b82c9e1"
+          "sha256": "1514ae7a82adae659a1d8866ff0eeecb48d67049b278609d6c6468759afce1d9"
         },
         {
           "id": "lacking",
@@ -4296,7 +4389,7 @@
           "symbol": "lacking",
           "reason": "What following adds to a derived route: missing declarations, then whole files within the limit",
           "line": 440,
-          "sha256": "cb317f0a01daa6ec32f24ed43ce0093e5a171dc0a1924f9859b2428d5b82c9e1"
+          "sha256": "1514ae7a82adae659a1d8866ff0eeecb48d67049b278609d6c6468759afce1d9"
         },
         {
           "id": "manifest-load",
@@ -4314,7 +4407,7 @@
           "symbol": "unrouted_additions",
           "reason": "Lists code files added since the base tree that no route and no left_out entry names",
           "line": 972,
-          "sha256": "cb317f0a01daa6ec32f24ed43ce0093e5a171dc0a1924f9859b2428d5b82c9e1"
+          "sha256": "1514ae7a82adae659a1d8866ff0eeecb48d67049b278609d6c6468759afce1d9"
         }
       ]
     },
@@ -4445,7 +4538,8 @@
         "references/maintenance.md quotes the command line and the result fields; changing either changes that page."
       ],
       "tests": [
-        "tests/test_storage_inventory.py"
+        "tests/test_storage_inventory.py",
+        "tests/test_maintenance_closeout.py"
       ],
       "checks": [
         {
@@ -4629,6 +4723,553 @@
         "Whether every merged change updated its row has not been audited."
       ],
       "locations": []
+    },
+    {
+      "id": "term-bindings",
+      "title": "Glossary terms bound to their source locations (.project-wiki/terms.json, wiki.py terms)",
+      "kind": "interface",
+      "aliases": [
+        "term bindings",
+        "terms.json",
+        ".project-wiki/terms.json",
+        "glossary term",
+        "glossary",
+        "rename preview",
+        "term drift",
+        "wiki.py terms",
+        "term_bindings.py",
+        "术语绑定",
+        "术语表",
+        "改名预览"
+      ],
+      "sources": [
+        {
+          "id": "declaration",
+          "role": "declaration",
+          "path": "project-wiki/scripts/term_bindings.py",
+          "reason": "Reads the optional sidecar once and keeps its exact bytes",
+          "symbol": "declaration_bytes"
+        },
+        {
+          "id": "parse",
+          "role": "implementation",
+          "path": "project-wiki/scripts/term_bindings.py",
+          "reason": "Validates each binding: term, implementation symbol, surfaces and owner page; fails closed",
+          "symbol": "parse"
+        },
+        {
+          "id": "matches",
+          "role": "implementation",
+          "path": "project-wiki/scripts/term_bindings.py",
+          "reason": "Selects the bindings for one file and an optional key path",
+          "symbol": "matches"
+        },
+        {
+          "id": "check",
+          "role": "implementation",
+          "path": "project-wiki/scripts/term_bindings.py",
+          "reason": "Structural drift: a surface value, symbol or owner page no longer where the binding says",
+          "symbol": "check"
+        },
+        {
+          "id": "cli",
+          "role": "caller",
+          "path": "project-wiki/scripts/wiki.py",
+          "reason": "terms TERM [--rename NEW] | --path FILE [--key K] | --check",
+          "needle": "if args.command == 'terms':"
+        },
+        {
+          "id": "prepare",
+          "role": "consumer",
+          "path": "project-wiki/scripts/workflow.py",
+          "reason": "File-first preparation records the declaration digest and the terms that match the files",
+          "symbol": "prepare"
+        },
+        {
+          "id": "freshness",
+          "role": "consumer",
+          "path": "project-wiki/scripts/workflow.py",
+          "reason": "A capture is stale when the declaration changed after it was prepared",
+          "symbol": "check_capture"
+        }
+      ],
+      "docs": [
+        "project-wiki/references/native-wiki-adoption.md#bind-declared-terms-to-their-source-locations",
+        "project-wiki/references/collaboration-workflow.md#file-first-preparation"
+      ],
+      "tests": [
+        "tests/test_term_bindings.py"
+      ],
+      "interface": {
+        "inputs": [
+          "Optional .project-wiki/terms.json; wiki.py terms TERM [--rename NEW], --path FILE [--key K] or --check"
+        ],
+        "outputs": [
+          "The binding, its surfaces and owner page; drift lines for --check; a list of places for --rename"
+        ],
+        "errors": [
+          "A malformed declaration or a path outside the checkout fails closed"
+        ],
+        "compatibility": "Without the sidecar every command behaves as before; preparation output is byte-identical.",
+        "failure_modes": {
+          "returned": [
+            "Drift is structural: a value or symbol moved or vanished; meaning is not judged"
+          ],
+          "thrown": [
+            "ValueError for a malformed declaration or a path that escapes the checkout"
+          ],
+          "unsupported": [
+            "No rename is applied; no semantic equivalence between terms"
+          ]
+        }
+      },
+      "rules": [
+        {
+          "id": "rename-is-a-preview",
+          "statement": "terms --rename lists the surfaces, symbol and owner page a rename would touch and writes nothing.",
+          "source_ids": [
+            "cli",
+            "matches"
+          ],
+          "tests": [
+            "tests/test_term_bindings.py"
+          ]
+        }
+      ],
+      "impact": [
+        "Read-only: nothing in the checkout is written by lookup, check or rename preview."
+      ],
+      "checks": [
+        {
+          "command": "python project-wiki/scripts/wiki.py terms --root . --check",
+          "scope": "Structural drift of the declared bindings only."
+        }
+      ],
+      "reviewed_at": "2026-12-10",
+      "boundary": "Bindings are structural: they say where a term is declared and shown, not what it means. Lookup, check and rename preview write nothing.",
+      "evidence": {
+        "implementation": "implemented",
+        "observations": [
+          {
+            "level": "source",
+            "reference": "project-wiki/scripts/term_bindings.py",
+            "claim": "declaration_bytes, parse, matches and check exist as named; wiki.py has the terms command and workflow.py calls terms_module from prepare and check_capture.",
+            "revision": "404a528 working tree",
+            "observed_at": "2026-12-10"
+          }
+        ]
+      },
+      "unknowns": [
+        "How often agents use term lookups in practice has not been measured."
+      ],
+      "locations": [
+        {
+          "id": "declaration",
+          "role": "declaration",
+          "path": "project-wiki/scripts/term_bindings.py",
+          "reason": "Reads the optional sidecar once and keeps its exact bytes",
+          "symbol": "declaration_bytes",
+          "line": 29,
+          "sha256": "29debbc67e442f61e9627dd55e5b4cd52f30945c83507c5154b58347c6d2155e"
+        },
+        {
+          "id": "parse",
+          "role": "implementation",
+          "path": "project-wiki/scripts/term_bindings.py",
+          "reason": "Validates each binding: term, implementation symbol, surfaces and owner page; fails closed",
+          "symbol": "parse",
+          "line": 59,
+          "sha256": "29debbc67e442f61e9627dd55e5b4cd52f30945c83507c5154b58347c6d2155e"
+        },
+        {
+          "id": "matches",
+          "role": "implementation",
+          "path": "project-wiki/scripts/term_bindings.py",
+          "reason": "Selects the bindings for one file and an optional key path",
+          "symbol": "matches",
+          "line": 107,
+          "sha256": "29debbc67e442f61e9627dd55e5b4cd52f30945c83507c5154b58347c6d2155e"
+        },
+        {
+          "id": "check",
+          "role": "implementation",
+          "path": "project-wiki/scripts/term_bindings.py",
+          "reason": "Structural drift: a surface value, symbol or owner page no longer where the binding says",
+          "symbol": "check",
+          "line": 211,
+          "sha256": "29debbc67e442f61e9627dd55e5b4cd52f30945c83507c5154b58347c6d2155e"
+        },
+        {
+          "id": "cli",
+          "role": "caller",
+          "path": "project-wiki/scripts/wiki.py",
+          "reason": "terms TERM [--rename NEW] | --path FILE [--key K] | --check",
+          "needle": "if args.command == 'terms':",
+          "line": 2880,
+          "sha256": "93dd471cdb14d75af94f1b816bb1f6b9b6e89ef323db995a96e235fccf7832df"
+        },
+        {
+          "id": "prepare",
+          "role": "consumer",
+          "path": "project-wiki/scripts/workflow.py",
+          "reason": "File-first preparation records the declaration digest and the terms that match the files",
+          "symbol": "prepare",
+          "line": 936,
+          "sha256": "2586a344de9cc9bdaa6a09e9107595098d1bc4d1a2afe81a2fc29774db14ed64"
+        },
+        {
+          "id": "freshness",
+          "role": "consumer",
+          "path": "project-wiki/scripts/workflow.py",
+          "reason": "A capture is stale when the declaration changed after it was prepared",
+          "symbol": "check_capture",
+          "line": 404,
+          "sha256": "2586a344de9cc9bdaa6a09e9107595098d1bc4d1a2afe81a2fc29774db14ed64"
+        }
+      ]
+    },
+    {
+      "id": "skill-entry",
+      "title": "Skill entry and host metadata (SKILL.md, agents/openai.yaml)",
+      "kind": "interface",
+      "aliases": [
+        "SKILL.md",
+        "skill entry",
+        "skill description",
+        "openai.yaml",
+        "agent metadata",
+        "proportional entry",
+        "skill frontmatter",
+        "技能入口",
+        "技能描述"
+      ],
+      "sources": [
+        {
+          "id": "skill",
+          "role": "implementation",
+          "path": "project-wiki/SKILL.md",
+          "reason": "The entry a host loads: when to use the wiki and how much to read",
+          "whole_file": true
+        },
+        {
+          "id": "agent-metadata",
+          "role": "declaration",
+          "path": "project-wiki/agents/openai.yaml",
+          "reason": "Display name and default prompt for Codex hosts",
+          "whole_file": true
+        },
+        {
+          "id": "package",
+          "role": "consumer",
+          "path": "scripts/package_plugin.py",
+          "reason": "Copies SKILL.md, the references and agents/openai.yaml into skills/project-wiki",
+          "symbol": "build"
+        }
+      ],
+      "docs": [
+        "docs/wiki/engineering-entry.md#per-change-surface-convention"
+      ],
+      "tests": [
+        "tests/test_skill_package.py",
+        "tests/test_log_contract_navigation.py",
+        "tests/test_maintenance_closeout.py"
+      ],
+      "interface": {
+        "inputs": [
+          "SKILL.md frontmatter and body; agents/openai.yaml"
+        ],
+        "outputs": [
+          "What a host lists and loads for the skill"
+        ],
+        "errors": [
+          "A broken link or anchor in SKILL.md or a reference fails test_skill_package"
+        ],
+        "compatibility": "Packaged unchanged under skills/project-wiki by package_plugin.py.",
+        "failure_modes": {
+          "returned": [
+            "None at run time: a host reads these files; nothing runs them"
+          ],
+          "thrown": [
+            "None at run time: a host reads these files; nothing runs them"
+          ],
+          "unsupported": [
+            "Whether a host actually loads the skill is observed in host trials, not here"
+          ]
+        }
+      },
+      "rules": [
+        {
+          "id": "links-resolve-inside-the-repository",
+          "statement": "Every link and anchor in SKILL.md and the references resolves to a file and heading inside the repository.",
+          "source_ids": [
+            "skill"
+          ],
+          "tests": [
+            "tests/test_skill_package.py"
+          ]
+        }
+      ],
+      "impact": [
+        "Changes what every host reads first; the package carries the same bytes."
+      ],
+      "checks": [
+        {
+          "command": "python -m unittest discover -s tests -p test_skill_package.py",
+          "scope": "Metadata, links and anchors; not host behaviour."
+        }
+      ],
+      "reviewed_at": "2026-12-10",
+      "boundary": "What a host reads first. Packaging copies these files unchanged; whether a host loads them is observed in host trials, not here.",
+      "evidence": {
+        "implementation": "implemented",
+        "observations": [
+          {
+            "level": "source",
+            "reference": "project-wiki/SKILL.md",
+            "claim": "SKILL.md and agents/openai.yaml exist and are packaged.",
+            "revision": "404a528 working tree",
+            "observed_at": "2026-12-10"
+          }
+        ]
+      },
+      "unknowns": [
+        "Whether a given host loads the skill is known only from host trials."
+      ],
+      "locations": [
+        {
+          "id": "skill",
+          "role": "implementation",
+          "path": "project-wiki/SKILL.md",
+          "reason": "The entry a host loads: when to use the wiki and how much to read",
+          "whole_file": true,
+          "line": null,
+          "sha256": "e971a4143c8b6ec3593181d7e13da928e494e1aa95261b49887e8271afe37ba2"
+        },
+        {
+          "id": "agent-metadata",
+          "role": "declaration",
+          "path": "project-wiki/agents/openai.yaml",
+          "reason": "Display name and default prompt for Codex hosts",
+          "whole_file": true,
+          "line": null,
+          "sha256": "11e007478bebdb46dcb6bfb1d2f40633a0dcd576fbafab707bc317890415b1e2"
+        },
+        {
+          "id": "package",
+          "role": "consumer",
+          "path": "scripts/package_plugin.py",
+          "reason": "Copies SKILL.md, the references and agents/openai.yaml into skills/project-wiki",
+          "symbol": "build",
+          "line": 56,
+          "sha256": "6c24a66dee78aed5a3d80e5ad94636cb87c7d9f7be9d8278f8a52d840f555d21"
+        }
+      ]
+    },
+    {
+      "id": "evaluation-trials",
+      "title": "Evaluation trials: context, entry style, retrieval cost and reuse (evals/*_trial.py)",
+      "kind": "interface",
+      "aliases": [
+        "evaluation trial",
+        "context trial",
+        "entry style trial",
+        "retrieval trial",
+        "reuse trial",
+        "historical replay harness",
+        "render diagrams",
+        "diagram rendering",
+        "browser request ownership",
+        "实测脚本",
+        "检索成本实测",
+        "入口方式实测",
+        "复用实测"
+      ],
+      "sources": [
+        {
+          "id": "context-prepare",
+          "role": "implementation",
+          "path": "evals/context_trial.py",
+          "reason": "Materializes one fixture commit per case and copies it to each arm with or without a skill copy",
+          "symbol": "prepare"
+        },
+        {
+          "id": "entry-style",
+          "role": "implementation",
+          "path": "evals/entry_style_trial.py",
+          "reason": "Runs the entry-style arms in parallel and collects their transcripts",
+          "symbol": "run"
+        },
+        {
+          "id": "retrieval",
+          "role": "implementation",
+          "path": "evals/retrieval_trial.py",
+          "reason": "One read-only retrieval question in one arm: answer, files read and token cost",
+          "symbol": "run_one"
+        },
+        {
+          "id": "reuse",
+          "role": "implementation",
+          "path": "evals/reuse_edit_trial.py",
+          "reason": "One feature request in one arm: did the agent reuse the shared implementation",
+          "symbol": "run_one"
+        },
+        {
+          "id": "render-diagrams",
+          "role": "implementation",
+          "path": "evals/render-diagrams.mjs",
+          "reason": "Optional visual acceptance: renders the fixture diagrams in a browser",
+          "whole_file": true
+        },
+        {
+          "id": "rendering-receipt",
+          "role": "declaration",
+          "path": "evals/reports/diagram-rendering.json",
+          "reason": "Saved render receipt; a test requires its digests to equal the fixture diagrams",
+          "whole_file": true
+        },
+        {
+          "id": "browser-ownership",
+          "role": "implementation",
+          "path": "evals/fixtures/browser-request-ownership.mjs",
+          "reason": "Standalone browser fixture for the request-ownership report",
+          "whole_file": true
+        }
+      ],
+      "docs": [
+        "docs/wiki/sdd-roadmap.md#入口方式的实测",
+        "docs/wiki/sdd-roadmap.md#只读检索的成本",
+        "docs/wiki/sdd-roadmap.md#历史回放"
+      ],
+      "tests": [
+        "tests/test_context_trial.py",
+        "tests/test_skill_package.py"
+      ],
+      "interface": {
+        "inputs": [
+          "Context trial: the repository, full base and candidate commit SHAs, a host and a new output directory. Entry, retrieval and reuse trials: prepared copies, a model and their tasks"
+        ],
+        "outputs": [
+          "Context trial: protocol.json and one checkout per case and arm. Other trials: one host transcript per arm and task (and repetition) under the output directory"
+        ],
+        "errors": [
+          "prepare raises ValueError for an output directory that exists or lies inside a Git worktree and for a revision that is not a full commit SHA; main exits 1 with the message"
+        ],
+        "compatibility": "Development tools; not packaged and not imported by the helper.",
+        "failure_modes": {
+          "returned": [
+            "A host run's exit code is returned with the time it took; its transcript stays on disk"
+          ],
+          "thrown": [
+            "subprocess.TimeoutExpired when a host run exceeds its time limit (900 s for the entry trial, 1200 s for retrieval)"
+          ],
+          "unsupported": [
+            "The runners and scorers of the entry, retrieval and reuse trials have no tests; they are checked by running them"
+          ]
+        }
+      },
+      "rules": [
+        {
+          "id": "arms-share-one-fixture",
+          "statement": "Every arm of a context-trial case is a clean checkout of the same fixture commit without the protocol file; only the installed skill copy differs, and the baseline arm has none.",
+          "source_ids": [
+            "context-prepare"
+          ],
+          "tests": [
+            "tests/test_context_trial.py"
+          ]
+        }
+      ],
+      "unknowns": [
+        "Only prepare in context_trial.py is tested; the other trials are measured by running them."
+      ],
+      "impact": [
+        "Writes only under the chosen output directory; the repository under test is copied, not changed."
+      ],
+      "checks": [
+        {
+          "command": "python -m unittest discover -s tests -p test_context_trial.py",
+          "scope": "The context trial preparation only."
+        }
+      ],
+      "reviewed_at": "2026-12-10",
+      "boundary": "Development tools that measure the skill. They are not packaged and the helper does not import them; only the context trial preparation is tested.",
+      "evidence": {
+        "implementation": "implemented",
+        "observations": [
+          {
+            "level": "source",
+            "reference": "evals/context_trial.py",
+            "claim": "prepare in context_trial.py, run in entry_style_trial.py and run_one in retrieval_trial.py and reuse_edit_trial.py exist as named.",
+            "revision": "404a528 working tree",
+            "observed_at": "2026-12-10"
+          }
+        ]
+      },
+      "locations": [
+        {
+          "id": "context-prepare",
+          "role": "implementation",
+          "path": "evals/context_trial.py",
+          "reason": "Materializes one fixture commit per case and copies it to each arm with or without a skill copy",
+          "symbol": "prepare",
+          "line": 113,
+          "sha256": "147a26d9829b2130d961aa0f435c93e19cc53475405d833670390d12085e136f"
+        },
+        {
+          "id": "entry-style",
+          "role": "implementation",
+          "path": "evals/entry_style_trial.py",
+          "reason": "Runs the entry-style arms in parallel and collects their transcripts",
+          "symbol": "run",
+          "line": 75,
+          "sha256": "f355ce331799f4c286f094e7e6d0f89654107328acd5b91ff4f7ba5abb014fd2"
+        },
+        {
+          "id": "retrieval",
+          "role": "implementation",
+          "path": "evals/retrieval_trial.py",
+          "reason": "One read-only retrieval question in one arm: answer, files read and token cost",
+          "symbol": "run_one",
+          "line": 40,
+          "sha256": "01833ca1319af9357b86268fd7917fc33e4f874ca7f1fe8f05b0aecd4cdee335"
+        },
+        {
+          "id": "reuse",
+          "role": "implementation",
+          "path": "evals/reuse_edit_trial.py",
+          "reason": "One feature request in one arm: did the agent reuse the shared implementation",
+          "symbol": "run_one",
+          "line": 105,
+          "sha256": "bb07ac90ca9d197d2d114bfd82ed3a7807c5cc84232e5db9a54bc5054f3e83a2"
+        },
+        {
+          "id": "render-diagrams",
+          "role": "implementation",
+          "path": "evals/render-diagrams.mjs",
+          "reason": "Optional visual acceptance: renders the fixture diagrams in a browser",
+          "whole_file": true,
+          "line": null,
+          "sha256": "0ec7d760f4df5ad5a6e5a97d4a065957a5c961c8d1d6c1242ea920bb059f21f5"
+        },
+        {
+          "id": "rendering-receipt",
+          "role": "declaration",
+          "path": "evals/reports/diagram-rendering.json",
+          "reason": "Saved render receipt; a test requires its digests to equal the fixture diagrams",
+          "whole_file": true,
+          "line": null,
+          "sha256": "1111b7ad989edfc4c96224a155309cb56cf31c44d55a0580c321abd698781a40"
+        },
+        {
+          "id": "browser-ownership",
+          "role": "implementation",
+          "path": "evals/fixtures/browser-request-ownership.mjs",
+          "reason": "Standalone browser fixture for the request-ownership report",
+          "whole_file": true,
+          "line": null,
+          "sha256": "6015a6284afbc521674272a46c5114e76e03c4da54b164cdc86b7a9044328536"
+        }
+      ]
     }
   ],
   "task_maps": [

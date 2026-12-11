@@ -1206,19 +1206,34 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
         # The page stopped citing the declaration, or still cites it and the selector no longer matches (a renamed
         # symbol, a rewritten declaring line). Nothing removes these: a rule, a diagram or a later edit may depend on one.
         checklist[-1]['no_longer_bound'] = {'total': len(dropped), 'items': dropped if detail else dropped[:ITEM_LIMIT]}
+    entries = manifest.get('left_out', []) if manifest else []
+
+    def held(path):
+        # One answer for both kinds of row: a file a route holds, as a source or as a test, is not a gap.
+        return path in routed_files or path in named_tests
+
+    def kept_apart(path):
+        return any(left_out_names(entry, path) for entry in entries)
+
     unbound = [{'path': row['path'], 'page': page['path'], 'line': row['line'], 'reason': row['reason'],
                 **({'name': row['name']} if 'name' in row else {})}
                for page in selected for row in page['citations']
-               if row['state'] == 'unbound' and row['path'] not in routed_files]
-    unbound += [{'path': row['path'], 'page': page['path'], 'line': row['line'], 'reason': 'path_only_not_routed'}
-                for page in selected for row in page['citations']
-                if row['state'] == 'whole_file' and row['path'] not in routed_files and row['path'] not in named_tests]
+               if row['state'] == 'unbound' and not held(row['path'])]
+    path_only = [{'path': row['path'], 'page': page['path'], 'line': row['line'], 'reason': 'path_only_not_routed'}
+                 for page in selected for row in page['citations']
+                 if row['state'] == 'whole_file' and not held(row['path'])]
+    # Only a citation that names nothing but the file is set apart; a name that is not found stays a finding.
+    hidden = [row for row in path_only if kept_apart(row['path'])]
+    unbound += [row for row in path_only if not kept_apart(row['path'])]
     item('citations-bound', not unbound,
-         f'{len(unbound)} citations name no declaration that could be bound, or a file no route holds',
+         f'{len(unbound)} citations name no declaration that could be bound, or a file no route holds'
+         + (f'; {len(hidden)} more name a file left out on purpose' if hidden else ''),
          'On the citing line, name the declaration the text is about, for example `path » name`; a name must be '
          'declared exactly once in that file. A line that names only a file becomes a whole-file source of the route '
          'adopt --write drafts or follows for its page; a page that binds more than '
-         f'{INDEX_LIMIT} declarations is an index and gets none.', unbound)
+         f'{INDEX_LIMIT} declarations is an index and gets none. Record a file no reader needs to find under '
+         'left_out in the manifest, with its reason.', unbound)
+    checklist[-1]['left_out'] = {'total': len(hidden), 'items': hidden if detail else hidden[:ITEM_LIMIT]}
     gone = [{'path': row['path'], 'page': page['path'], 'line': row['line'], 'section': row['section']}
             for page in selected for row in page['citations'] if row['state'] == 'gone']
     outside = [row for page in selected for row in page['elsewhere']]
@@ -1246,15 +1261,23 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
             groups.setdefault('/'.join(posixpath.dirname(name).split('/')[:2]) or '.', []).append(name)
         referred = as_listed(wiki, root, cited_everywhere | set(routed_files) | named_tests, set(tree))
         left, unused = set(), []
-        entries = manifest.get('left_out', []) if manifest else []
         for entry in entries:
+            named = [name for name in tree if left_out_names(entry, name)]
             matched = [name for name in code if left_out_names(entry, name)]
             apart = [name for name in matched if name not in referred]
             left.update(apart)
-            if not apart:
+            if not apart and not any(left_out_names(entry, row['path']) for row in hidden):
                 # Like a lint suppression that suppresses nothing: listed, so the entry does not outlive its reason.
-                unused.append({'path': entry['path'], 'why': 'a page or a route refers to every file it names'
-                                                             if matched else 'matches no code file'})
+                if not named:
+                    why = 'matches no file'
+                elif not matched:
+                    why = 'names no code file and no file a page cites by path alone'
+                elif len(matched) == len(named):
+                    why = 'a page or a route refers to every file it names'
+                else:
+                    why = ('a page or a route refers to every code file it names, and no page cites one of its '
+                           'other files by path alone')
+                unused.append({'path': entry['path'], 'why': why})
         uncovered = []
         for directory, members in groups.items():
             missing = [name for name in members if name not in referred and name not in left]

@@ -460,10 +460,10 @@ class LeftOut(Case):
         self.leave_out(('tools/legacy/', 'Scripts.'), ('tools/legacy/one.py', 'Also named alone.'))
         self.assertEqual(self.covered()['left_out']['files'], 2)
 
-    def test_an_entry_that_matches_no_code_file_is_listed_as_unused(self):
+    def test_an_entry_that_matches_no_file_is_listed_as_unused(self):
         self.leave_out(('tools/removed/', 'Was here once.'), ('src/orphan.py', 'A sample.'))
         row = self.covered()
-        self.assertEqual(row['left_out']['unused'], [{'path': 'tools/removed/', 'why': 'matches no code file'}])
+        self.assertEqual(row['left_out']['unused'], [{'path': 'tools/removed/', 'why': 'matches no file'}])
         self.assertIn('1 left_out entry leaves nothing out', row['summary'])
         self.assertEqual(row['state'], 'missing')
 
@@ -484,7 +484,7 @@ class LeftOut(Case):
     def test_a_path_without_a_slash_at_the_end_names_one_file_and_not_what_starts_with_it(self):
         self.leave_out(('src/orphan', 'Meant the file, wrote less.'))
         row = self.covered()
-        self.assertEqual(row['left_out'], {'entries': 1, 'files': 0, 'unused': [{'path': 'src/orphan', 'why': 'matches no code file'}]})
+        self.assertEqual(row['left_out'], {'entries': 1, 'files': 0, 'unused': [{'path': 'src/orphan', 'why': 'matches no file'}]})
 
     def test_a_file_a_route_names_with_a_leading_dot_stays_covered(self):
         manifest = self.manifest()

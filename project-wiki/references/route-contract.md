@@ -584,7 +584,7 @@ lists all).
 | `manifest` | `docs/wiki/routes.json` loads |
 | `pages-routed` | Every page is named in some route's `docs` |
 | `routes-follow-pages` | Every declaration a page binds is a source of the route derived from it; a route whose `boundary` is no longer, word for word, the one adopt wrote for the page it lists first is not compared. Sources adopt derived that their page no longer binds are listed under `no_longer_bound` and do not change the state |
-| `citations-bound` | No citation of an existing file is left without a bound declaration; a citation that names only the file counts once a route holds that file |
+| `citations-bound` | No citation of an existing file is left without a bound declaration; a citation that names only the file counts once a route holds that file, or once a `left_out` entry names it |
 | `cited-paths-exist` | No cited path is missing from the working tree |
 | `rules` | Every route states at least one rule |
 | `single-sources` | Every implementation that the project's own pages call the one to use has a reuse rule |
@@ -604,10 +604,13 @@ A citation whose line names only the file, with no name in code spans, is
 `whole_file`: it is about the file. A line that names something stays with that
 name; when the name is not found there the citation is unbound and never falls back
 to the file. `page_counts` counts `whole_file` apart from `bound`.
-Unbound citations are listed with a reason: `name_not_found`, `name_not_unique`,
+Unbound citations of a file that no route holds as a source or a test are listed with a reason: `name_not_found`, `name_not_unique`,
 `path_not_unique` or `unreadable` (a file named only by path that is not readable
 UTF-8). `citations-bound` also lists each `whole_file` citation of a file that no
-route holds as a source or a test, with the reason `path_only_not_routed`. A shortened path resolves when
+route holds as a source or a test, with the reason `path_only_not_routed`, unless a
+`left_out` entry names the file: such a citation is counted under `left_out.total`
+(`left_out.items` lists them) and in the summary, not in the items. A name that is not
+found stays listed even when its file is left out. A shortened path resolves when
 exactly one file ends with it. An unresolved path with a directory is reported as
 missing only when its first directory exists in the project. The others are not
 counted as missing: `outside_project_total` gives their number and `--detail` lists
@@ -678,7 +681,7 @@ not followed. Paths are compared in one spelling: `./src/a.py` in a source or a
 test, and `src/./a.py` in a page, are `src/a.py`, which is also what a derived
 source records.
 
-The optional root `left_out` records code that is kept out of the wiki on purpose:
+The optional root `left_out` records files that are kept out of the wiki on purpose:
 
 ```json
 "left_out": [{"path": "tools/legacy/", "reason": "One-off migration scripts; nobody extends them."}]
@@ -687,12 +690,18 @@ The optional root `left_out` records code that is kept out of the wiki on purpos
 `path` is a project-relative file, or a directory when it ends with `/`; it is
 compared literally, without patterns. `reason` is required. An entry of another
 shape, a path written twice, or one with a backslash, a colon, `.` or `..` makes the
-manifest invalid for every command. Only `adopt` uses the entries: the code files
-they name are subtracted from `code-covered` and counted in its summary, unless a
-page, a route source or a route test refers to the file, which then stays covered.
-An entry that leaves nothing out, because it matches no code file or because every
-file it names is referred to, is listed under `left_out.unused` with the reason. It
-does not change the state of the item. A directory entry keeps leaving out whatever
+manifest invalid for every command. An entry may name any file, code or not. `adopt`
+uses the entries twice: the code files they name are subtracted from `code-covered`
+and counted in its summary, unless a page, a route source or a route test refers to
+the file, which then stays covered; and a citation that names only such a file is
+counted apart in `citations-bound` instead of being listed, unless a route holds the
+file. `check --base-root` leaves the code files they name out of the unrouted
+additions. An entry that does neither in `adopt` is listed under
+`left_out.unused` with the reason: it matches no file; it names no code file and no
+file a page cites by path alone; a page or a route refers to every file it names; or,
+for an entry that names code and other files, a page or a route refers to every code
+file and no page cites one of the others by path alone. It does not change the state
+of the item. A directory entry keeps leaving out whatever
 is added below it later, so review the entries when the directory changes purpose.
 The generated index does not contain `left_out`.
 
