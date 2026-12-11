@@ -2335,6 +2335,7 @@ PLAN_INLINE_LINK = re.compile(r'\[' + PLAN_LINK_TEXT + r'\]\([ \t]*' + PLAN_TARG
 PLAN_REFERENCE_LINK = re.compile(r'\[' + PLAN_LINK_TEXT + r'\](?:\[(' + PLAN_LABEL + r'*)\]|(?![\[(]))')
 PLAN_HIDDEN_HTML = re.compile(r'<\?[\s\S]*?\?>|<![A-Za-z][^>]*>|<!\[CDATA\[[\s\S]*?\]\]>')
 PLAN_ROW = re.compile(r' {0,3}\|')
+PLAN_DELIMITER_LINE = re.compile(r'[ \t]*\|?(?:[ \t]*:?-+:?[ \t]*\|)*[ \t]*:?-+:?[ \t]*\|?[ \t]*')
 PLAN_SCOPE = ('Shape of marked plan sections on pages a route cites: requirement rows with acceptance criteria, '
               'a diagram, task rows traced to those requirements with a known state and evidence once deployed or '
               'verified. Not whether the plan is right.')
@@ -2356,6 +2357,7 @@ def plan_source(target):
     target = target.strip()
     if target.startswith('<') and target.endswith('>'):
         target = target[1:-1].strip()
+    target = unescape(re.sub(r'\\([!-/:-@\[-`{-~])', r'\1', target)).strip()  # decoded, as GitHub reads it
     scheme = re.match(r'([A-Za-z][A-Za-z0-9+.-]*):', target)
     return bool(target) and target[0] not in '#?' and (not scheme or scheme.group(1).lower() in ('http', 'https'))
 
@@ -2460,9 +2462,12 @@ def plan_visible(cell, marks=False, references=frozenset()):
 
 
 def plan_shown(cell, references=frozenset()):
-    """Whether a cell shows anything: a picture or a character that is not white space or invisible."""
+    """Whether a cell shows anything: a picture or a character that is not white space or invisible. Outside code,
+    a bare * or _ is not counted: around content that shows nothing it is emphasis, which shows nothing itself."""
+    text = re.sub(PLAN_CODE_OPEN + '.*?' + PLAN_CODE_CLOSE, lambda code: code.group(0).replace('*', 'x').replace('_', 'x'),
+                  plan_visible(cell, marks=True, references=references), flags=re.S)
     return any(not (char.isspace() or unicodedata.category(char) in ('Cc', 'Cf', 'Zs', 'Zl', 'Zp'))
-               for char in plan_visible(cell, references=references))
+               for char in plan_plain(text.replace('*', ' ').replace('_', ' ')))
 
 
 def plan_words(cell, references=frozenset()):
@@ -2520,6 +2525,7 @@ def plan_page(text):
     example inside a list item stays code. The reader may see less than GitHub shows, never more."""
     entries, references, fence, comment, html, blank, raw = [], set(), None, False, False, True, None
     defining = False  # the line before was a reference definition
+    definitions = []  # (line number, label, target) of each definition line; label None for a title line under one
     for number, line in enumerate(text.splitlines(), 1):
         expanded = line.expandtabs(4)
         stripped = expanded.strip()
@@ -2581,12 +2587,29 @@ def plan_page(text):
             html = True
         definition = None if html or not (blank or defining) else PLAN_DEFINITION.match(PLAN_COMMENT.sub('', visible))
         if definition:
-            references.add(plan_label(definition.group(1)))
-            if plan_source(definition.group(2)):
-                references.add(PLAN_PICTURE_LABEL + plan_label(definition.group(1)))
+            definitions.append((number, definition.group(1), definition.group(2)))
+        elif defining and stripped[:1] in ('"', "'", '('):
+            definitions.append((number, None, None))  # a title under a definition: not read
         defining = bool(definition)
-        entries.append((number, visible, 'html' if html else 'md'))
+        entries.append((number, '' if definitions and definitions[-1][0] == number else visible,
+                        'html' if html else 'md'))
         blank = not stripped or not html and bool(PLAN_ATX.match(visible) or re.fullmatch(r' {0,3}-{3,}[ \t]*', visible))
+    lines, runs = text.splitlines(), []
+    for found in definitions:
+        if runs and runs[-1][-1][0] == found[0] - 1:
+            runs[-1].append(found)
+        else:
+            runs.append([found])
+    for run in runs:
+        after = run[-1][0]  # index of the line after the run
+        if after + 1 < len(lines) and lines[after].strip() and PLAN_DELIMITER_LINE.fullmatch(lines[after + 1]):
+            continue  # GitHub shows definitions directly above a table header as text
+        for _, label, target in run:
+            if label is None or plan_label(label) in references:
+                continue  # the first definition of a label is the one GitHub uses
+            references.add(plan_label(label))
+            if plan_source(target):
+                references.add(PLAN_PICTURE_LABEL + plan_label(label))
     return entries, frozenset(references)
 
 

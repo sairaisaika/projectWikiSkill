@@ -119,7 +119,13 @@ example is not taken for a plan. Write the plan so that the subset holds:
   another attribute's value). A target is one URL, optionally followed by a title in
   quotes or parentheses; a target followed by a bare word is not an image. GitHub
   empties a target that is only a `#fragment` or a `?query`, or that names a scheme
-  other than http or https, so such an image shows nothing and does not count. Escaped image syntax,
+  other than http or https, so such an image shows nothing and does not count; the
+  target is judged after escapes and character references are decoded, so `&#35;x`
+  is `#x`. A reference definition shows nothing itself, title included; the first
+  definition of a label is the one that counts, and definitions written directly
+  above a table's header row are shown as text and define nothing. Outside code, a bare
+  `*` or `_` does not count as content: around a link or a reference that shows nothing
+  it is emphasis, which shows nothing either, so a cell of only such marks is empty. Escaped image syntax,
   and images in code spans, do not count.
 - Not read: code (a fence is recognised at any indent, so an example inside a list item
   stays code; a closing fence indented four spaces or more does not close it), lines
@@ -149,7 +155,7 @@ The project-wiki repository's tests compare the reader with GitHub's own renderi
 102 sample pages of tables and diagrams, 30 of headings and 13 of markers. The reader
 reads no more than GitHub shows on any of them. It reads the same on all but ten of
 the first group, each written outside the subset, and misses only the two underlined
-headings inside a quote or list item. The tests also hold 1,812 random plans whose
+headings inside a quote or list item. The tests also hold 2,338 random plans whose
 rendering on GitHub breaks one of the rules above (an empty acceptance or evidence cell,
 an unknown state, an untraced task or a missing part); the check fails every one. On a
 further 3,200 random plans not recorded there, no plan passed the check whose rendering

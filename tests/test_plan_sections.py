@@ -463,6 +463,35 @@ class GitHubRendering(PlanCase):
         page = GOOD.replace(MERMAID, MERMAID + '\n[g]: #x\n').replace('| verified | abc1234 |', '| verified | ![m](#) ![m][g] |')
         self.assertIn('T-1 is verified without evidence', self.problems(page))
 
+    def test_a_definition_shows_nothing_and_the_first_one_counts(self):
+        # checked against GitHub's renderer
+        for diagram in ('[unused]: plan.svg "![m](plan.svg)"\n', '[unused]: plan.svg\n"![m](plan.svg)"\n',
+                        '![m][g]\n\n[g]: #x\n[g]: plan.svg\n', '![m][g]\n\n[g]: plan.svg\n| a |\n|---|\n| b |\n',
+                        '![m][g]\n\n[g]: plan.svg\n[h]: a.svg\n| a |\n|---|\n| b |\n'):
+            with self.subTest(diagram=diagram):
+                self.assertIn('no diagram (a mermaid block or an image)', self.problems(GOOD.replace(MERMAID, diagram)))
+        for diagram in ('![m][g]\n\n[g]: plan.svg\n[g]: #x\n', '![m][g]\n\n[g]: plan.svg\n\n| a |\n|---|\n| b |\n',
+                        '![m][g]\n\n[g]: plan.svg\nfoo\n'):
+            with self.subTest(diagram=diagram):
+                self.passes(GOOD.replace(MERMAID, diagram))
+
+    def test_emphasis_around_nothing_shows_nothing(self):
+        # checked against GitHub's renderer: each renders as an em or strong element around nothing visible
+        for evidence in ('*[ ](#a)*', '_[ ](#a)_', '**[ ](#a)**', '*&#32;*', '*<span></span>*', '*<!-- x -->*'):
+            with self.subTest(evidence=evidence):
+                page = GOOD.replace('| verified | abc1234 |', f'| verified | {evidence} |')
+                self.assertIn('T-1 is verified without evidence', self.problems(page))
+        for evidence in ('`*`', '\\*', '&#42;', '*abc1234*'):
+            with self.subTest(evidence=evidence):
+                self.passes(GOOD.replace('| verified | abc1234 |', f'| verified | {evidence} |'))
+
+    def test_image_targets_are_decoded_before_they_are_judged(self):
+        for diagram in ('![m](&#35;x)\n', '<img src="&#35;x">\n', '![m](\\#x)\n', '![m][g]\n\n[g]: &#35;x\n'):
+            with self.subTest(diagram=diagram):
+                self.assertIn('no diagram (a mermaid block or an image)', self.problems(GOOD.replace(MERMAID, diagram)))
+        page = GOOD.replace('| verified | abc1234 |', '| verified | ![m](&#35;x) |')
+        self.assertIn('T-1 is verified without evidence', self.problems(page))
+
     def test_a_marker_inside_an_html_block_is_not_a_marker(self):
         code, report = self.check('# Orders\n\n<div title="\n<!-- pws:plan -->\n">\ntext\n</div>\n')
         self.assertEqual(code, 0, report)
@@ -550,7 +579,7 @@ class RecordedGitHubVerdicts(unittest.TestCase):
     data = json.loads((ROOT / 'tests/data/plan_github_verdicts.json').read_text(encoding='utf-8'))
 
     def test_a_plan_that_fails_as_github_shows_it_fails_the_check(self):
-        self.assertEqual(len(self.data['plans']), 1812)
+        self.assertEqual(len(self.data['plans']), 2338)
         for plan in self.data['plans']:
             with self.subTest(text=plan['text']):
                 self.assertTrue(plan['github_problems'])
