@@ -87,8 +87,9 @@ route cites. `wiki.py check` then reports `plan_sections` and fails until the pl
 
 - at least one requirement row (`R-n`), each with acceptance criteria in a column headed
   Acceptance, Acceptance criteria, 验收 or 验收标准;
-- at least one diagram: a Mermaid block that is not empty, or an image (`![alt](file)`,
-  `![alt][label]` with the label defined on the page, or `<img src=…>`);
+- at least one diagram: a Mermaid block that is not empty, or an image: Markdown image
+  syntax with an inline target or with a reference label defined on the page, or an HTML
+  `<img>` element with a `src`;
 - at least one task row (`T-n`), each naming a requirement of the same plan, with a
   state from the list above (or 提议, 已接受, 已入源码, 已部署, 已验证, 已放弃) in a
   column headed State, Status or 状态, and evidence in a column headed Evidence, 证据 or

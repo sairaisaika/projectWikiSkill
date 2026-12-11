@@ -5488,7 +5488,7 @@
           "whole_file": true,
           "reason": "States the plan shape: requirements with acceptance, design with a diagram, traced task rows, and the marker check reads",
           "line": null,
-          "sha256": "1295de88a3a624dcda8be0db014ef28e48a77f248aee43e4199394c4ee9651ac"
+          "sha256": "425155a29023725a2833c717ff6068e54851319aa2d1b581b11493603d36c34f"
         },
         {
           "id": "sections",
