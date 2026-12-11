@@ -149,5 +149,93 @@ class Plans(PlanCase):
         self.assertNotIn('plan_sections', report)
 
 
+MERMAID = '```mermaid\nflowchart LR\n  T-1 --> T-2\n```\n'
+
+
+class MarkdownForms(PlanCase):
+    """Tables, fences, images and states as CommonMark and GitHub tables define them."""
+
+    def test_a_longer_fence_is_closed_only_by_an_equal_or_longer_one(self):
+        page = '# Orders\n\n````markdown\n```\n<!-- pws:plan -->\n```\n````\n'
+        code, report = self.check(page)
+        self.assertEqual(code, 0, report)
+        self.assertNotIn('plan_sections', report)
+
+    def test_a_four_backtick_mermaid_block_counts(self):
+        page = GOOD.replace(MERMAID, '````mermaid\nflowchart LR\n  A --> B\n````\n')
+        self.assertEqual(self.check(page)[0], 0)
+
+    def test_an_empty_mermaid_block_is_not_a_diagram(self):
+        page = GOOD.replace(MERMAID, '```mermaid\n\n```\n')
+        self.assertEqual(self.problems(page), ['no diagram (a mermaid block or an image)'])
+
+    def test_tables_without_outer_pipes_are_read(self):
+        lines = [line.strip('|').strip() if line.startswith('|') else line for line in GOOD.split('\n')]
+        code, report = self.check('\n'.join(lines))
+        self.assertEqual(code, 0, report)
+        self.assertEqual(report['plan_sections']['plans'][0]['tasks'], 2)
+
+    def test_rows_without_a_delimiter_row_are_not_a_table(self):
+        page = '\n'.join(line for line in GOOD.split('\n') if not line.startswith('|---'))
+        self.assertEqual(self.problems(page), ['no requirement rows (R-n)', 'no task rows (T-n)'])
+
+    def test_a_column_is_matched_by_its_whole_header(self):
+        page = GOOD.replace('| ID | Outcome |', '| ID | Statement |')
+        self.assertEqual(self.check(page)[0], 0)
+
+    def test_an_evidence_like_header_is_not_the_evidence_column(self):
+        page = (GOOD.replace('| Depends on | State | Evidence |', '| Evidence required | State | Evidence |')
+                .replace('| none | verified | abc1234 |', '| yes | verified | |'))
+        self.assertEqual(self.problems(page), ['T-1 is verified without evidence'])
+
+    def test_an_image_in_inline_code_is_not_a_diagram(self):
+        page = GOOD.replace(MERMAID, 'Write `![milestones](plan.svg)` to add one.\n')
+        self.assertEqual(self.problems(page), ['no diagram (a mermaid block or an image)'])
+
+    def test_a_reference_image_counts(self):
+        page = GOOD.replace(MERMAID, '![milestones][graph]\n') + '\n[graph]: plan.svg\n'
+        self.assertEqual(self.check(page)[0], 0)
+
+    def test_a_reference_image_without_its_label_is_not_a_diagram(self):
+        page = GOOD.replace(MERMAID, '![milestones][graph]\n')
+        self.assertEqual(self.problems(page), ['no diagram (a mermaid block or an image)'])
+
+    def test_a_fence_of_the_other_character_does_not_close_a_block(self):
+        page = '# Orders\n\n```text\n~~~\n<!-- pws:plan -->\n```\n'
+        code, report = self.check(page)
+        self.assertEqual(code, 0, report)
+        self.assertNotIn('plan_sections', report)
+
+    def test_a_state_must_be_a_whole_token(self):
+        page = GOOD.replace('| proposed | |', '| proposedish | |')
+        self.assertEqual(self.problems(page), ["T-2 state 'proposedish' is not proposed, accepted, in source, "
+                                               "deployed, verified or dropped"])
+
+    def test_a_state_may_carry_a_note_after_punctuation(self):
+        page = GOOD.replace('| verified | abc1234 |', '| verified (2026-12-10) | abc1234 |').replace(
+            '| proposed | |', '| 提议，等批准 | |')
+        self.assertEqual(self.check(page)[0], 0)
+
+    def test_a_second_opening_marker_is_reported(self):
+        page = GOOD.replace('| ID | Outcome |', '<!-- pws:plan -->\n| ID | Outcome |')
+        self.assertIn('plan marker opened again before it was closed', self.problems(page))
+
+    def test_a_closing_marker_without_an_opening_one_is_reported(self):
+        code, report = self.check('# Orders\n\n<!-- /pws:plan -->\n')
+        self.assertEqual(code, 1, report)
+        self.assertEqual(report['plan_sections']['plans'][0]['problems'], ['closing plan marker without an opening one'])
+
+    def test_nested_unmarked_headings_are_all_listed(self):
+        code, report = self.check('# Roadmap\n\n## Plan\n\ntext\n')
+        self.assertEqual(code, 0, report)
+        self.assertEqual([entry['heading'] for entry in report['plan_sections']['unmarked']], ['Roadmap', 'Plan'])
+
+    def test_a_marker_marks_every_heading_that_encloses_it(self):
+        page = '# Roadmap\n\n' + GOOD.replace('# Orders\n\n', '')
+        code, report = self.check(page)
+        self.assertEqual(code, 0, report)
+        self.assertEqual(report['plan_sections']['unmarked'], [])
+
+
 if __name__ == '__main__':
     unittest.main()

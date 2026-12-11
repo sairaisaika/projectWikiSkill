@@ -4096,6 +4096,20 @@
           "reason": "Finds marked plan blocks and unmarked plan headings on the Markdown pages routes cite; skips code blocks"
         },
         {
+          "id": "page",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "plan_page",
+          "reason": "Removes code blocks as CommonMark closes them, keeps non-empty Mermaid blocks and collects image reference labels"
+        },
+        {
+          "id": "tables",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "plan_cells",
+          "reason": "Splits a GitHub table row with optional outer pipes"
+        },
+        {
           "id": "problems",
           "role": "implementation",
           "path": "project-wiki/scripts/wiki.py",
@@ -4145,6 +4159,8 @@
           "statement": "check fails while a marked plan section lacks a requirement row with acceptance criteria, a diagram, or task rows that each name one of its requirements with a known state and, once deployed or verified, evidence; a plan-like heading without a marker is listed and never fails check.",
           "source_ids": [
             "sections",
+            "page",
+            "tables",
             "problems",
             "check"
           ],

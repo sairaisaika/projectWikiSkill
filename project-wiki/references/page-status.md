@@ -85,17 +85,28 @@ names what it chose, what it ruled out and why.
 Put `<!-- pws:plan -->` before the plan and `<!-- /pws:plan -->` after it, on a page a
 route cites. `wiki.py check` then reports `plan_sections` and fails until the plan has:
 
-- at least one requirement row (`R-n`), each with acceptance criteria in a column whose
-  header contains "acceptance" or "验收";
-- at least one diagram: a Mermaid block or an image;
+- at least one requirement row (`R-n`), each with acceptance criteria in a column headed
+  Acceptance, Acceptance criteria, 验收 or 验收标准;
+- at least one diagram: a Mermaid block that is not empty, or an image (`![alt](file)`,
+  `![alt][label]` with the label defined on the page, or `<img src=…>`);
 - at least one task row (`T-n`), each naming a requirement of the same plan, with a
   state from the list above (or 提议, 已接受, 已入源码, 已部署, 已验证, 已放弃) in a
-  "state", "status" or "状态" column, and evidence in an "evidence", "证据" or "依据"
-  column once deployed or verified.
+  column headed State, Status or 状态, and evidence in a column headed Evidence, 证据 or
+  依据 once deployed or verified.
 
-Rows and images inside other code blocks are not read. A heading named Plan, Roadmap,
-计划, 规划 or 路线图 whose section holds no marker is listed under `unmarked`; it does not
-fail the check. The check reads shape only; whether the plan is right stays a review.
+A header is matched whole, ignoring case, emphasis and a note in parentheses, so
+"Evidence required" is not the evidence column. A state starts its cell; a note may
+follow after a space or punctuation, as in `verified (2026-12-10)` or `提议，等批准`,
+but `proposedish` is not a state. Tables are GitHub tables: a header row, then a
+delimiter row, with or without the outer pipes. The row ID is the whole first cell.
+Code blocks follow CommonMark: a fence closes only with the same character, at least as
+long. A Mermaid block counts as a diagram; nothing else inside a code block is read, nor
+an image inside inline code. A marker counts only on a line of its own; a second
+opening marker before the closing one, and a closing marker with no opening one, are
+problems. A heading named Plan, Roadmap, 计划,
+规划 or 路线图 whose section holds no marker is listed under `unmarked`, enclosing
+headings included; it does not fail the check. The check reads shape only; whether the
+plan is right stays a review.
 
 ### Milestone dependency graph
 

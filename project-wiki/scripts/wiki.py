@@ -2298,54 +2298,80 @@ PLAN_OPEN, PLAN_CLOSE = '<!-- pws:plan -->', '<!-- /pws:plan -->'
 PLAN_STATES = {'proposed': 'proposed', 'accepted': 'accepted', 'in source': 'in source', 'deployed': 'deployed',
                'verified': 'verified', 'dropped': 'dropped', '提议': 'proposed', '已接受': 'accepted',
                '已入源码': 'in source', '已部署': 'deployed', '已验证': 'verified', '已放弃': 'dropped'}
+PLAN_STATE = re.compile('(' + '|'.join(sorted(map(re.escape, PLAN_STATES), key=len, reverse=True)) +
+                        r')(?=$|[\s(（,，;；:：.。—-])')
 PLAN_HEADINGS = {'plan', 'plans', 'roadmap', '计划', '规划', '路线图'}
-PLAN_COLUMNS = {'acceptance': ('acceptance', '验收'), 'state': ('state', 'status', '状态'),
-                'evidence': ('evidence', '证据', '依据')}
+PLAN_COLUMNS = {'acceptance': {'acceptance', 'acceptance criteria', '验收', '验收标准'},
+                'state': {'state', 'status', '状态'}, 'evidence': {'evidence', '证据', '依据'}}
 PLAN_ID = re.compile(r'\b([RT])-(\d+)\b')
+PLAN_FENCE = re.compile(r'(`{3,}|~{3,})(.*)$')
+PLAN_DELIMITER = re.compile(r'\s*:?-+:?\s*')
+PLAN_CODE_SPAN = re.compile(r'(`+)(?!`).*?(?<!`)\1(?!`)')
 PLAN_SCOPE = ('Shape of marked plan sections on pages a route cites: requirement rows with acceptance criteria, '
               'a diagram, task rows traced to those requirements with a known state and evidence once deployed or '
               'verified. Not whether the plan is right.')
 
 
 def plan_cells(line):
-    return [cell.strip() for cell in re.split(r'(?<!\\)\|', line.strip().strip('|'))]
+    """Cells of a GitHub table row; the outer pipes are optional and an escaped pipe stays in its cell."""
+    line = line.strip()
+    if line.startswith('|'):
+        line = line[1:]
+    if line.endswith('|') and not line.endswith('\\|'):
+        line = line[:-1]
+    return [cell.strip() for cell in re.split(r'(?<!\\)\|', line)]
+
+
+def plan_delimiter(line, width):
+    cells = plan_cells(line)
+    return '|' in line and len(cells) == width and all(PLAN_DELIMITER.fullmatch(cell) for cell in cells)
 
 
 def plan_column(header, kind):
-    return next((index for index, cell in enumerate(header)
-                 if any(word in cell.lower() for word in PLAN_COLUMNS[kind])), None)
+    """The column whose whole header, without emphasis or a parenthesised note, is one of the kind's names."""
+    names = [re.sub(r'[*_`]', '', re.sub(r'[(（].*?[)）]', '', cell)).strip().lower() for cell in header]
+    return next((index for index, name in enumerate(names) if name in PLAN_COLUMNS[kind]), None)
 
 
-def plan_problems(lines):
-    """Problems of one marked plan block, given its lines with code fences other than mermaid already removed."""
+def plan_images(line, references):
+    """Images on a line outside code spans: inline, or reference-style with a defined label."""
+    line = PLAN_CODE_SPAN.sub('', line)
+    count = len(re.findall(r'!\[[^\]]*\]\([^)\s]+[^)]*\)', line)) + len(re.findall(r'<img\s[^>]*src=', line, re.I))
+    for alt, label in re.findall(r'!\[([^\]]*)\]\[([^\]]*)\]', line):
+        count += (label or alt).strip().lower() in references
+    return count
+
+
+def plan_problems(lines, references=frozenset()):
+    """Problems of one marked plan block. Code blocks are already removed; a non-empty mermaid block is the line
+    '```mermaid'. references: the page's link reference labels, lower case."""
     requirements, tasks, problems, diagrams = {}, [], [], 0
-    header, kind_seen = None, set()
+    kind_seen, index = set(), 0
     for line in lines:
-        if line.startswith('```mermaid') or re.search(r'!\[[^\]]*\]\([^)]+\)', line):
-            diagrams += 1
-        if not line.lstrip().startswith('|'):
-            header = None
+        diagrams += 1 if line == '```mermaid' else plan_images(line, references)
+    while index < len(lines):
+        header_line = lines[index]
+        header = plan_cells(header_line) if '|' in header_line else None
+        if not header or index + 1 >= len(lines) or not plan_delimiter(lines[index + 1], len(header)):
+            index += 1
             continue
-        cells = plan_cells(line)
-        if header is None:
-            header = cells
-            continue
-        if all(re.fullmatch(r':?-{2,}:?', cell) for cell in cells if cell):
-            continue
-        found = PLAN_ID.search(cells[0]) if cells else None
-        if not found:
-            continue
-        name = found.group(0)
-        value = lambda column: cells[column] if column is not None and column < len(cells) else ''
-        if found.group(1) == 'R':
-            column = plan_column(header, 'acceptance')
-            if column is None:
-                kind_seen.add('requirement table has no acceptance column')
-            elif not value(column):
-                problems.append(f'{name} has no acceptance criteria')
-            requirements[name] = True
-        else:
-            tasks.append((name, cells, header))
+        index += 2
+        while index < len(lines) and lines[index].strip() and not re.match(r'\s{0,3}(#|```|~~~)', lines[index]):
+            cells = plan_cells(lines[index])
+            index += 1
+            found = PLAN_ID.fullmatch(re.sub(r'[*_`]', '', cells[0]).strip()) if cells else None
+            if not found:
+                continue
+            name = found.group(0)
+            if found.group(1) == 'R':
+                column = plan_column(header, 'acceptance')
+                if column is None:
+                    kind_seen.add('requirement table has no acceptance column')
+                elif column >= len(cells) or not cells[column]:
+                    problems.append(f'{name} has no acceptance criteria')
+                requirements[name] = True
+            else:
+                tasks.append((name, cells, header))
     problems = sorted(kind_seen) + problems
     if not requirements:
         problems.append('no requirement rows (R-n)')
@@ -2357,8 +2383,8 @@ def plan_problems(lines):
             problems.append(f'{name} names no requirement of this plan')
         state_column, evidence_column = plan_column(header, 'state'), plan_column(header, 'evidence')
         state_text = cells[state_column] if state_column is not None and state_column < len(cells) else ''
-        state = next((PLAN_STATES[word] for word in sorted(PLAN_STATES, key=len, reverse=True)
-                      if state_text.lower().startswith(word)), None)
+        found = PLAN_STATE.match(re.sub(r'[*_`]', '', state_text).strip().lower())
+        state = PLAN_STATES[found.group(1)] if found else None
         if state_column is None:
             problems.append(f'{name} has no state column')
         elif state is None:
@@ -2372,8 +2398,36 @@ def plan_problems(lines):
     return len(requirements), len(tasks), diagrams, problems
 
 
+def plan_page(text):
+    """Lines outside code blocks, with each non-empty mermaid block as the line '```mermaid', and the page's link
+    reference labels. A fence closes only on the same character, at least as long, with nothing after it."""
+    kept, references, fence = [], set(), None
+    for number, line in enumerate(text.splitlines(), 1):
+        stripped = line.strip()
+        opening = PLAN_FENCE.match(stripped) if len(line) - len(line.lstrip(' ')) < 4 else None
+        if fence is not None:
+            marker, mermaid, body, opened = fence
+            if opening and opening.group(1)[0] == marker[0] and len(opening.group(1)) >= len(marker) \
+                    and not opening.group(2).strip():
+                if mermaid and body:
+                    kept.append((opened, '```mermaid'))
+                fence = None
+            elif stripped:
+                fence = (marker, mermaid, True, opened)
+            continue
+        if opening and not (opening.group(1)[0] == '`' and '`' in opening.group(2)):
+            info = opening.group(2).strip().split()
+            fence = (opening.group(1), bool(info) and info[0].lower() == 'mermaid', False, number)
+            continue
+        definition = re.match(r'\s{0,3}\[([^\]]+)\]:\s*\S', line)
+        if definition:
+            references.add(definition.group(1).strip().lower())
+        kept.append((number, line))
+    return kept, frozenset(references)
+
+
 def plan_sections(root, manifest):
-    """Marked plan sections on the Markdown pages routes cite, and plan-like headings that carry no marker."""
+    """Marked plan sections on the Markdown pages routes cite, and plan-like headings whose section holds no marker."""
     pages = sorted({doc.split('#', 1)[0] for row in manifest['routes'] for doc in row.get('docs', [])
                     if isinstance(doc, str) and doc.split('#', 1)[0].endswith('.md')})
     plans, unmarked = [], []
@@ -2381,45 +2435,44 @@ def plan_sections(root, manifest):
         path = root / page
         if not path.is_file():
             continue
-        block, start, fence, pending = None, None, None, None
-        for number, line in enumerate(path.read_text(encoding='utf-8-sig', errors='replace').splitlines(), 1):
+        lines, references = plan_page(path.read_text(encoding='utf-8-sig', errors='replace'))
+        block, start, extra, pending = None, None, [], []
+
+        def finish(problems_first):
+            counts = plan_problems(block, references)
+            plans.append({'page': page, 'line': start, 'requirements': counts[0], 'tasks': counts[1],
+                          'diagrams': counts[2], 'problems': problems_first + counts[3]})
+
+        for number, line in lines:
             stripped = line.strip()
-            if fence is not None:
-                if stripped.startswith(fence):
-                    fence = None
+            if stripped == PLAN_OPEN:
+                if block is not None:
+                    extra.append('plan marker opened again before it was closed')
+                    continue
+                block, start, extra, pending = [], number, [], []  # every section enclosing the marker is marked
                 continue
-            if stripped.startswith('```') or stripped.startswith('~~~'):
-                fence = stripped[:3]
-                mermaid = stripped[3:].strip().lower() == 'mermaid'
-                if block is not None and mermaid:
-                    block.append('```mermaid')
-                continue
-            if stripped == PLAN_OPEN and block is None:
-                block, start, pending = [], number, None  # the marker marks the plan heading it sits under
-                continue
-            if stripped == PLAN_CLOSE and block is not None:
-                counts = plan_problems(block)
-                plans.append({'page': page, 'line': start, 'requirements': counts[0], 'tasks': counts[1],
-                              'diagrams': counts[2], 'problems': counts[3]})
-                block = None
+            if stripped == PLAN_CLOSE:
+                if block is None:
+                    plans.append({'page': page, 'line': number, 'requirements': 0, 'tasks': 0, 'diagrams': 0,
+                                  'problems': ['closing plan marker without an opening one']})
+                else:
+                    finish(extra)
+                    block = None
                 continue
             if block is not None:
                 block.append(line)
                 continue
-            heading = re.match(r'(#{1,6})\s+(.*?)\s*#*$', stripped)
+            heading = re.match(r'\s{0,3}(#{1,6})\s+(.*?)\s*#*$', line)
             if heading:
                 level = len(heading.group(1))
-                if pending and level <= pending[1]:
-                    unmarked.append(pending[0])
-                    pending = None
-                if heading.group(2).lower() in PLAN_HEADINGS:
-                    pending = ({'page': page, 'line': number, 'heading': heading.group(2)}, level)
-        if pending:
-            unmarked.append(pending[0])
+                while pending and pending[-1][1] >= level:
+                    unmarked.append(pending.pop()[0])
+                if heading.group(2).strip().lower() in PLAN_HEADINGS:
+                    pending.append(({'page': page, 'line': number, 'heading': heading.group(2).strip()}, level))
+        unmarked.extend(entry for entry, _ in pending)
         if block is not None:
-            counts = plan_problems(block)
-            plans.append({'page': page, 'line': start, 'requirements': counts[0], 'tasks': counts[1],
-                          'diagrams': counts[2], 'problems': ['plan marker is not closed'] + counts[3]})
+            finish(['plan marker is not closed'] + extra)
+    unmarked.sort(key=lambda entry: (entry['page'], entry['line']))
     if not plans and not unmarked:
         return None
     return {'ready': all(not plan['problems'] for plan in plans), 'plans': plans, 'unmarked': unmarked,
