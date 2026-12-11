@@ -4161,7 +4161,7 @@
           "reason": "Builds the checklist and the draft routes; contains no write",
           "symbol": "survey",
           "line": 1046,
-          "sha256": "18264780d25b0151a7794d77f80c4235a4ccd9463c68f7c22c687a389876c0a0"
+          "sha256": "cb317f0a01daa6ec32f24ed43ce0093e5a171dc0a1924f9859b2428d5b82c9e1"
         },
         {
           "id": "path",
@@ -4170,7 +4170,7 @@
           "reason": "Decides whether a cited token is a file here, a shortened path, missing or outside the project",
           "symbol": "Resolver.path",
           "line": 178,
-          "sha256": "18264780d25b0151a7794d77f80c4235a4ccd9463c68f7c22c687a389876c0a0"
+          "sha256": "cb317f0a01daa6ec32f24ed43ce0093e5a171dc0a1924f9859b2428d5b82c9e1"
         },
         {
           "id": "bind",
@@ -4179,7 +4179,7 @@
           "reason": "Accepts a name only when it is declared exactly once in the cited file",
           "symbol": "Resolver._bind",
           "line": 218,
-          "sha256": "18264780d25b0151a7794d77f80c4235a4ccd9463c68f7c22c687a389876c0a0"
+          "sha256": "cb317f0a01daa6ec32f24ed43ce0093e5a171dc0a1924f9859b2428d5b82c9e1"
         },
         {
           "id": "draft",
@@ -4188,7 +4188,7 @@
           "reason": "Shape of a route derived from a page",
           "symbol": "draft_route",
           "line": 463,
-          "sha256": "18264780d25b0151a7794d77f80c4235a4ccd9463c68f7c22c687a389876c0a0"
+          "sha256": "cb317f0a01daa6ec32f24ed43ce0093e5a171dc0a1924f9859b2428d5b82c9e1"
         },
         {
           "id": "skeleton",
@@ -4197,7 +4197,7 @@
           "reason": "Shape of a route derived from a file no page mentions",
           "symbol": "skeleton_route",
           "line": 480,
-          "sha256": "18264780d25b0151a7794d77f80c4235a4ccd9463c68f7c22c687a389876c0a0"
+          "sha256": "cb317f0a01daa6ec32f24ed43ce0093e5a171dc0a1924f9859b2428d5b82c9e1"
         },
         {
           "id": "write",
@@ -4206,7 +4206,7 @@
           "reason": "The only place adopt writes: create the manifest, append drafts, or add sources to routes it derived",
           "symbol": "write",
           "line": 1316,
-          "sha256": "18264780d25b0151a7794d77f80c4235a4ccd9463c68f7c22c687a389876c0a0"
+          "sha256": "cb317f0a01daa6ec32f24ed43ce0093e5a171dc0a1924f9859b2428d5b82c9e1"
         },
         {
           "id": "missing-manifest",
@@ -4224,7 +4224,7 @@
           "symbol": "statement_candidates",
           "reason": "Reads Markdown for strong single-source wording that names one implementation",
           "line": 516,
-          "sha256": "18264780d25b0151a7794d77f80c4235a4ccd9463c68f7c22c687a389876c0a0"
+          "sha256": "cb317f0a01daa6ec32f24ed43ce0093e5a171dc0a1924f9859b2428d5b82c9e1"
         },
         {
           "id": "shared",
@@ -4233,7 +4233,7 @@
           "symbol": "shared_exports",
           "reason": "Counts importers of names exported once; lists, never drafts",
           "line": 555,
-          "sha256": "18264780d25b0151a7794d77f80c4235a4ccd9463c68f7c22c687a389876c0a0"
+          "sha256": "cb317f0a01daa6ec32f24ed43ce0093e5a171dc0a1924f9859b2428d5b82c9e1"
         },
         {
           "id": "single-route",
@@ -4242,7 +4242,7 @@
           "symbol": "single_source_route",
           "reason": "Shape of an accepted single-source route and its derived reuse rule",
           "line": 1019,
-          "sha256": "18264780d25b0151a7794d77f80c4235a4ccd9463c68f7c22c687a389876c0a0"
+          "sha256": "cb317f0a01daa6ec32f24ed43ce0093e5a171dc0a1924f9859b2428d5b82c9e1"
         },
         {
           "id": "notices",
@@ -4251,7 +4251,7 @@
           "symbol": "duplicate_notices",
           "reason": "Finds declarations added since the base tree that resemble a reuse rule's implementation",
           "line": 829,
-          "sha256": "18264780d25b0151a7794d77f80c4235a4ccd9463c68f7c22c687a389876c0a0"
+          "sha256": "cb317f0a01daa6ec32f24ed43ce0093e5a171dc0a1924f9859b2428d5b82c9e1"
         },
         {
           "id": "name-words",
@@ -4260,7 +4260,7 @@
           "symbol": "shared_name_words",
           "reason": "When two names count as alike",
           "line": 616,
-          "sha256": "18264780d25b0151a7794d77f80c4235a4ccd9463c68f7c22c687a389876c0a0"
+          "sha256": "cb317f0a01daa6ec32f24ed43ce0093e5a171dc0a1924f9859b2428d5b82c9e1"
         },
         {
           "id": "derived-source",
@@ -4269,7 +4269,7 @@
           "symbol": "derived_source",
           "reason": "Writes one derived source the same way for a new route and for a followed one",
           "line": 452,
-          "sha256": "18264780d25b0151a7794d77f80c4235a4ccd9463c68f7c22c687a389876c0a0"
+          "sha256": "cb317f0a01daa6ec32f24ed43ce0093e5a171dc0a1924f9859b2428d5b82c9e1"
         },
         {
           "id": "resolve-page",
@@ -4278,7 +4278,7 @@
           "symbol": "resolve_page",
           "reason": "Decides each citation: bound, whole_file, unbound or gone",
           "line": 336,
-          "sha256": "18264780d25b0151a7794d77f80c4235a4ccd9463c68f7c22c687a389876c0a0"
+          "sha256": "cb317f0a01daa6ec32f24ed43ce0093e5a171dc0a1924f9859b2428d5b82c9e1"
         },
         {
           "id": "page-sources",
@@ -4287,7 +4287,7 @@
           "symbol": "page_sources",
           "reason": "What a derived route holds: declarations, then whole files within the limit",
           "line": 429,
-          "sha256": "18264780d25b0151a7794d77f80c4235a4ccd9463c68f7c22c687a389876c0a0"
+          "sha256": "cb317f0a01daa6ec32f24ed43ce0093e5a171dc0a1924f9859b2428d5b82c9e1"
         },
         {
           "id": "lacking",
@@ -4296,7 +4296,7 @@
           "symbol": "lacking",
           "reason": "What following adds to a derived route: missing declarations, then whole files within the limit",
           "line": 440,
-          "sha256": "18264780d25b0151a7794d77f80c4235a4ccd9463c68f7c22c687a389876c0a0"
+          "sha256": "cb317f0a01daa6ec32f24ed43ce0093e5a171dc0a1924f9859b2428d5b82c9e1"
         },
         {
           "id": "manifest-load",
@@ -4314,7 +4314,7 @@
           "symbol": "unrouted_additions",
           "reason": "Lists code files added since the base tree that no route and no left_out entry names",
           "line": 972,
-          "sha256": "18264780d25b0151a7794d77f80c4235a4ccd9463c68f7c22c687a389876c0a0"
+          "sha256": "cb317f0a01daa6ec32f24ed43ce0093e5a171dc0a1924f9859b2428d5b82c9e1"
         }
       ]
     },

@@ -123,6 +123,25 @@ class Survey(Case):
         self.assertIn(('rates.py', 'rate'), self.sources(draft))
         self.assertNotIn(('rates.py', 'whole file'), self.sources(draft))
 
+    def test_a_file_name_that_matches_several_files_stays_a_name(self):
+        self.put('src/http.py', 'class Response:\n    def json(self):\n        return {}\n')
+        self.put('a/Response.json', '{}\n')
+        self.put('b/Response.json', '{}\n')
+        self.put('wiki/http.md', '# HTTP\n\nThe body is read by `Response.json` in `src/http.py`.\n')
+        _, report = self.adopt('--detail')
+        draft = next(row for row in report['draft_routes'] if row['id'] == 'wiki-http')
+        self.assertEqual(self.sources(draft), [('src/http.py', 'Response.json')])
+
+    def test_a_link_to_a_file_does_not_erase_a_name_written_in_its_own_span(self):
+        self.put('src/http.py', 'class Response:\n    def json(self):\n        return {}\n')
+        self.put('wiki/Response.json', '{}\n')
+        self.put('wiki/http.md', '# HTTP\n\nThe body is read by `Response.json()` in `src/http.py`; '
+                                 'see [payload](Response.json).\n')
+        _, report = self.adopt('--detail')
+        draft = next(row for row in report['draft_routes'] if row['id'] == 'wiki-http')
+        self.assertIn(('src/http.py', 'Response.json'), self.sources(draft))
+        self.assertNotIn(('src/http.py', 'whole file'), self.sources(draft))
+
     def test_a_path_only_citation_of_a_file_that_is_not_utf8_stays_unbound(self):
         self.put('config/billing.json', b'\xff\xfe{}')
         _, report = self.adopt('--detail')

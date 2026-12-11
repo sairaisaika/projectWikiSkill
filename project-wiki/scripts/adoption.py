@@ -299,26 +299,26 @@ def read_page(wiki, root, name, resolver):
         if '`' not in line and '](' not in line:
             continue
         spans = [match.group(1).strip() for match in SPAN.finditer(line)]
-        names = [found.group(1) for found in map(NAME_SPAN.match, spans) if found]
         tokens = []
         for span in spans:
             bound = BOUND_SPAN.match(span)
             plain = PATH_SPAN.match(span)
             if bound:
-                tokens.append((bound.group(1), bound.group(2), True))
+                tokens.append((bound.group(1), bound.group(2), True, None))
             elif plain:
-                tokens.append((plain.group(1), None, False))
+                tokens.append((plain.group(1), None, False, span))
         for target in LINK.findall(line):
             target = target.split('#', 1)[0].split('?', 1)[0]
             if target and '://' not in target and not target.startswith(('mailto:', '/')) and PATH_SPAN.match(target):
-                tokens.append((target, None, False))
+                tokens.append((target, None, False, None))
         resolved = [(token, given, explicit, *resolver.path(token, page_dir, explicit=explicit))
-                    for token, given, explicit in tokens]
-        # A bare file name such as `settings.json` also reads as a dotted name; once it resolves to a file it is
-        # that file, not a declaration to look for on the line.
-        written = {token for token, given, _, path, kind in resolved
-                   if given is None and path is not None and kind != 'elsewhere'}
-        names = [name for name in names if name not in written]
+                    for token, given, explicit, _ in tokens]
+        # A bare file name such as `settings.json` also reads as a dotted name. When that span itself resolves to
+        # one file it is the file, not a declaration to look for on the line; an ambiguous one, or a link to a file
+        # of the same name, leaves the name alone.
+        files = {origin for (_, _, _, origin), (_, _, _, _, kind) in zip(tokens, resolved)
+                 if origin is not None and kind in ('exact', 'shorthand')}
+        names = [found.group(1) for span in spans if span not in files for found in [NAME_SPAN.match(span)] if found]
         seen = set()
         for token, given, explicit, path, kind in resolved:
             if kind == 'elsewhere':
