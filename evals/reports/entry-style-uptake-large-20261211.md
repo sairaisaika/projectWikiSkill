@@ -56,23 +56,38 @@ Three runs per question, arm and model: 96 sessions, none unfinished.
 | Haiku | agents | 24 of 24 | 23 of 24 | 0.96 | 1.0 | 4.6 | 0.1 | 367,575 | $0.015 |
 
 Comparing the same question and run number across the two arms, the agents arm used fewer tokens in 16 of 24 pairs on
-Sonnet and 18 of 24 on Haiku. On Haiku every one of the eight questions averaged fewer tokens and fewer lookups with
-`AGENTS.md`; the largest difference was the booking-rule question (17.0 lookups and 865k tokens against 6.0 and
-582k).
+Sonnet and 18 of 24 on Haiku. Per question, mean over three runs, as wiki use, lookups including shell commands and
+thousands of tokens, description | agents (question topics as listed above, in that order):
+
+| Question | Sonnet | Haiku |
+|---|---|---|
+| 1 colour family | 3/3 10.7 651k \| 3/3 6.7 483k | 0/3 9.0 362k \| 3/3 3.7 329k |
+| 2 personal category | 1/3 7.7 490k \| 3/3 6.3 482k | 0/3 7.0 304k \| 3/3 2.7 262k |
+| 3 appointment action | 3/3 7.3 701k \| 3/3 10.0 620k | 0/3 14.7 534k \| 3/3 4.3 357k |
+| 4 notification link | 2/3 8.0 442k \| 3/3 7.7 451k | 0/3 10.3 366k \| 3/3 7.0 295k |
+| 5 exported-calendar field | 2/3 6.7 505k \| 3/3 5.3 436k | 0/3 4.3 246k \| 3/3 1.7 233k |
+| 6 booking rule | 3/3 10.0 759k \| 3/3 11.0 581k | 0/3 17.0 865k \| 3/3 6.0 582k |
+| 7 schedule entry button | 0/3 7.3 297k \| 3/3 6.0 365k | 0/3 10.7 566k \| 3/3 6.3 458k |
+| 8 calendar footprint | 2/3 8.7 593k \| 3/3 10.0 566k | 0/3 9.0 492k \| 3/3 5.3 426k |
+
+On Haiku every question averaged fewer tokens and fewer lookups with `AGENTS.md`. Wiki use counts only runs of the
+helper or the skill, not shell commands that merely mention `wiki.py`.
 
 The three runs scored wrong (Sonnet description once, Sonnet agents once, Haiku agents once) all ended with a progress
 line ("organising the list now") or a remark about a background command as the session's last message, which is the
-only message the scorer reads. None named a wrong place.
+only message the scorer reads; I read those three. The scorer checks only that the required places are named: an
+answer that also names a wrong place is not marked down, and the other 93 answers were not audited for that.
 
 ## What this shows and does not show
 
 - On this project the skill's description alone already brought Sonnet to the wiki in 16 of 24 runs; on the small
-  repository the same day it did so in 9 of 30. Haiku never used it without `AGENTS.md`, and always did with it.
+  repository the same day it did so in 7 of 30. Haiku never used it without `AGENTS.md`, and always did with it.
 - With `AGENTS.md`, Haiku made fewer than half the lookups (10.2 to 4.6 including shell commands, 9.8 to 1.0 reads),
-  opened almost no file directly, and spent 21% fewer tokens and a quarter less reported cost, at the same recall.
+  opened almost no file directly, and spent 21% fewer tokens and a quarter less reported cost. Recall went from
+  1.00 to 0.96, the one run that ended on a progress line.
 - With `AGENTS.md`, Sonnet spent 10% fewer tokens; lookups fell slightly (8.3 to 7.9) and reported cost by 2%.
-- No arm named a wrong place in 96 runs or in the pilot apart from the one borderline answer. The project's source
-  files carry comments listing what to change, written while its wiki was kept, so "guess the wrong place" did not
-  occur here either.
+- Every required place was named in 93 of 96 runs and in 15 of the 16 pilot runs, by both arms. The project's source
+  files carry comments listing what to change, written while its wiki was kept, so missing a place did not occur
+  here either; whether answers also named wrong places was not audited.
 - One project, eight questions on two areas, three runs per cell, correctness by fixed spellings, sub-agents
   disallowed. The manifest was derived and unreviewed. Reported Haiku costs are as the sessions reported them.

@@ -46,6 +46,13 @@ class Plan(unittest.TestCase):
         planned = self.trial.plan(self.out, ['agents'], [task], 2)
         self.assertEqual([run for _, _, run in planned], [2])
 
+    def test_a_line_logged_after_the_result_does_not_make_a_run_unfinished(self):
+        task = self.trial.TASK_SETS['first'][0]
+        path = self.trial.run_file(self.out, 'agents', task, 1)
+        path.write_text(stream([], 'done') + '{"type": "system", "subtype": "hook_response"}\n', encoding='utf-8')
+        self.assertTrue(self.trial.finished(path))
+        self.assertEqual(self.trial.plan(self.out, ['agents'], [task], 1), [])
+
     def test_a_finished_transcript_from_before_repeats_counts_as_run_one(self):
         task = self.trial.TASK_SETS['first'][0]
         (self.out / f'agents__{task["id"]}.jsonl').write_text(stream([], 'done'), encoding='utf-8')
@@ -153,6 +160,24 @@ class Groups(unittest.TestCase):
                         encoding='utf-8')
         row = self.trial.read_session(path, self.task)
         self.assertEqual((row['other_shell'], row['used_wiki']), (1, True))
+
+    def test_a_command_that_only_mentions_the_helper_is_not_wiki_use(self):
+        path = self.out / 'x.jsonl'
+        path.write_text(stream([('Bash', {'command': 'grep -n run_build project-wiki/scripts/wiki.py'}),
+                                ('Bash', {'command': 'cat project-wiki/scripts/wiki.py | head'})], 'palettes.ts'),
+                        encoding='utf-8')
+        row = self.trial.read_session(path, self.task)
+        self.assertEqual((row['other_shell'], row['used_wiki'], row['wiki_first_at']), (2, False, None))
+        path.write_text(stream([('Bash', {'command': 'cd base && python3 -B /x/scripts/wiki.py query --root . q'})],
+                               'palettes.ts'), encoding='utf-8')
+        row = self.trial.read_session(path, self.task)
+        self.assertEqual((row['other_shell'], row['used_wiki']), (0, True))
+        path.write_text(stream([('Bash', {'command': 'W=/x/scripts/wiki.py; python3 $W find --root . "q"'})],
+                               'palettes.ts'), encoding='utf-8')
+        self.assertTrue(self.trial.read_session(path, self.task)['used_wiki'])
+        path.write_text(stream([('Bash', {'command': 'W=/x/scripts/wiki.py; grep -n main $W'})], 'palettes.ts'),
+                        encoding='utf-8')
+        self.assertFalse(self.trial.read_session(path, self.task)['used_wiki'])
 
     def test_score_reads_the_question_file_and_prints_mean_recall(self):
         path = self.out / 'questions.json'

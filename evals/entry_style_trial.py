@@ -23,7 +23,7 @@ are. `other_shell` counts shell commands that are not the wiki helper, since som
 
 `--set` picks a question set: `first` (the default, the 2026-12-09 questions) or `second` (questions whose
 answers sit in places a search finds less directly: reuse and notice paths, rules, owners and tests). `--repeat`
-runs each question and arm N times into `ARM__TASK__rK.jsonl`; a run whose transcript already ends with a result
+runs each question and arm N times into `ARM__TASK__rK.jsonl`; a run whose transcript already holds a result
 is not started again, so an interrupted `run` can be repeated. A transcript named `ARM__TASK.jsonl`, from before
 repeats, is read as run 1.
 
@@ -33,6 +33,7 @@ read from the recorded tool calls and correctness from fixed substrings of the f
 """
 import concurrent.futures
 import json
+import re
 import subprocess
 import sys
 import time
@@ -130,19 +131,37 @@ def load_tasks(task_set, questions):
     return TASK_SETS[task_set or 'first']
 
 
+# A shell command uses the wiki when it runs the helper with Python, not when it only names the file (grep, cat).
+HELPER_RUN = re.compile(r'\bpython[0-9.]*\s+(?:-\S+\s+)*\S*wiki\.py\b')
+
+
+HELPER_NAME = re.compile(r'\b(\w+)=["\']?\S*wiki\.py\b')
+
+
+def runs_helper(command):
+    """Whether a shell command runs the helper, directly or through a variable holding its path."""
+    command = command or ''
+    if HELPER_RUN.search(command):
+        return True
+    return any(re.search(r'\bpython[0-9.]*\s+(?:-\S+\s+)*["\']?\$\{?' + name + r'\b', command)
+               for name in HELPER_NAME.findall(command))
+
+
 def run_file(out, arm, task, run):
     return out / f'{arm}__{task["id"]}__r{run}.jsonl'
 
 
 def finished(path):
-    """Whether a stored transcript ends with the session's result event."""
+    """Whether a stored transcript holds the session's result event. A hook may log a line after it."""
     if not path.is_file():
         return False
-    lines = path.read_text(encoding='utf-8', errors='replace').strip().splitlines()
-    try:
-        return bool(lines) and json.loads(lines[-1]).get('type') == 'result'
-    except ValueError:
-        return False
+    for line in path.read_text(encoding='utf-8', errors='replace').splitlines():
+        try:
+            if json.loads(line).get('type') == 'result':
+                return True
+        except (ValueError, AttributeError):
+            continue
+    return False
 
 
 def plan(out, arms, tasks, repeat):
@@ -188,8 +207,9 @@ def read_session(path, task):
                 if name == 'Read':
                     opened.add(block.get('input', {}).get('file_path'))
                 # A host whose own settings allow the shell runs grep or cat here; count them apart from reads.
-                other_shell += name == 'Bash' and 'wiki.py' not in text
-                if (name == 'Bash' and 'wiki.py' in text) or (name == 'Skill' and 'project-wiki' in text):
+                helper = name == 'Bash' and runs_helper(block.get('input', {}).get('command'))
+                other_shell += name == 'Bash' and not helper
+                if helper or (name == 'Skill' and 'project-wiki' in text):
                     wiki_calls += name == 'Bash'
                     skill = skill or name == 'Skill'
                     first_wiki = first_wiki or len(tools)
