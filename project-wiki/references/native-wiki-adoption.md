@@ -13,7 +13,8 @@ choice and must reuse native metadata rather than introduce hand-maintained copi
 `wiki.py adopt` is that adapter for Markdown pages. It reads the pages where they
 are and takes the bindings they already state: `path » name`, `path::name`, or a
 path with a declaration named on the same line. A line that gives only a path names
-the whole file, and becomes a `whole_file` source. From those it derives candidate
+the whole file, and becomes a `whole_file` source; a bare file name such as
+`settings.json` counts as a path once it resolves to a file. From those it derives candidate
 routes; see [routes derived by adopt](route-contract.md#routes-derived-by-adopt).
 The pages stay the authored source. The manifest written by `adopt --write` is a
 derived copy, and from then on it is a second artifact to keep: when a page later

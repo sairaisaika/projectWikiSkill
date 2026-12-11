@@ -3591,11 +3591,11 @@
           "reason": "What a derived route holds: declarations, then whole files within the limit"
         },
         {
-          "id": "not-held",
+          "id": "lacking",
           "role": "implementation",
           "path": "project-wiki/scripts/adoption.py",
-          "symbol": "not_held",
-          "reason": "Whether a route lacks a source; a file it names in any way needs no whole-file source"
+          "symbol": "lacking",
+          "reason": "What following adds to a derived route: missing declarations, then whole files within the limit"
         },
         {
           "id": "manifest-load",
@@ -3887,7 +3887,7 @@
         },
         {
           "id": "follow-adds-sources-only",
-          "statement": "adopt --write --follow-pages adds, to a route adopt derived that has no review date and whose boundary is still word for word the one adopt wrote for the page it lists first, a source for each declaration its page binds and the route lacks, and a whole_file source for each file the page names only by path and the route names in no way. It removes no source and changes no other field. A route that does not resolve with the additions is named and left as it was, and the others are still written; the survey announces the same routes and sources. Sources adopt derived that their page no longer binds are listed and kept.",
+          "statement": "adopt --write --follow-pages adds, to a route adopt derived that has no review date and whose boundary is still word for word the one adopt wrote for the page it lists first, a source for each declaration its page binds and the route lacks, and a whole_file source for each file the page names only by path and the route names as neither a source nor a test, while the route stays within 150 sources. It removes no source and changes no other field. A route that does not resolve with the additions is named and left as it was, and the others are still written; the survey announces the same routes and sources. Sources adopt derived that their page no longer binds are listed and kept.",
           "source_ids": [
             "write",
             "survey",
@@ -4021,11 +4021,11 @@
         },
         {
           "id": "path-only-citations-name-the-file",
-          "statement": "A citation whose line names only a file becomes a whole_file source of the route derived from its page, after the declarations the page binds and only while the route holds at most 150 sources; a file the page or the followed route already names is not added again, and a name that is not found never becomes the whole file.",
+          "statement": "A citation whose line names only a file, a bare file name included, becomes a whole_file source of the route derived from its page, after the declarations the page binds and only while the route holds at most 150 sources; a file the page binds by name, or the followed route names as a source or a test, is not added again, and a name that is not found never becomes the whole file.",
           "source_ids": [
             "resolve-page",
             "page-sources",
-            "not-held",
+            "lacking",
             "derived-source"
           ],
           "tests": [
@@ -4160,8 +4160,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "reason": "Builds the checklist and the draft routes; contains no write",
           "symbol": "survey",
-          "line": 1034,
-          "sha256": "3573112977285017f18ed97f6e1d956c4e48522b375e134852e2c27d8f291714"
+          "line": 1046,
+          "sha256": "18264780d25b0151a7794d77f80c4235a4ccd9463c68f7c22c687a389876c0a0"
         },
         {
           "id": "path",
@@ -4170,7 +4170,7 @@
           "reason": "Decides whether a cited token is a file here, a shortened path, missing or outside the project",
           "symbol": "Resolver.path",
           "line": 178,
-          "sha256": "3573112977285017f18ed97f6e1d956c4e48522b375e134852e2c27d8f291714"
+          "sha256": "18264780d25b0151a7794d77f80c4235a4ccd9463c68f7c22c687a389876c0a0"
         },
         {
           "id": "bind",
@@ -4179,7 +4179,7 @@
           "reason": "Accepts a name only when it is declared exactly once in the cited file",
           "symbol": "Resolver._bind",
           "line": 218,
-          "sha256": "3573112977285017f18ed97f6e1d956c4e48522b375e134852e2c27d8f291714"
+          "sha256": "18264780d25b0151a7794d77f80c4235a4ccd9463c68f7c22c687a389876c0a0"
         },
         {
           "id": "draft",
@@ -4187,8 +4187,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "reason": "Shape of a route derived from a page",
           "symbol": "draft_route",
-          "line": 451,
-          "sha256": "3573112977285017f18ed97f6e1d956c4e48522b375e134852e2c27d8f291714"
+          "line": 463,
+          "sha256": "18264780d25b0151a7794d77f80c4235a4ccd9463c68f7c22c687a389876c0a0"
         },
         {
           "id": "skeleton",
@@ -4196,8 +4196,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "reason": "Shape of a route derived from a file no page mentions",
           "symbol": "skeleton_route",
-          "line": 468,
-          "sha256": "3573112977285017f18ed97f6e1d956c4e48522b375e134852e2c27d8f291714"
+          "line": 480,
+          "sha256": "18264780d25b0151a7794d77f80c4235a4ccd9463c68f7c22c687a389876c0a0"
         },
         {
           "id": "write",
@@ -4205,8 +4205,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "reason": "The only place adopt writes: create the manifest, append drafts, or add sources to routes it derived",
           "symbol": "write",
-          "line": 1299,
-          "sha256": "3573112977285017f18ed97f6e1d956c4e48522b375e134852e2c27d8f291714"
+          "line": 1316,
+          "sha256": "18264780d25b0151a7794d77f80c4235a4ccd9463c68f7c22c687a389876c0a0"
         },
         {
           "id": "missing-manifest",
@@ -4223,8 +4223,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "symbol": "statement_candidates",
           "reason": "Reads Markdown for strong single-source wording that names one implementation",
-          "line": 504,
-          "sha256": "3573112977285017f18ed97f6e1d956c4e48522b375e134852e2c27d8f291714"
+          "line": 516,
+          "sha256": "18264780d25b0151a7794d77f80c4235a4ccd9463c68f7c22c687a389876c0a0"
         },
         {
           "id": "shared",
@@ -4232,8 +4232,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "symbol": "shared_exports",
           "reason": "Counts importers of names exported once; lists, never drafts",
-          "line": 543,
-          "sha256": "3573112977285017f18ed97f6e1d956c4e48522b375e134852e2c27d8f291714"
+          "line": 555,
+          "sha256": "18264780d25b0151a7794d77f80c4235a4ccd9463c68f7c22c687a389876c0a0"
         },
         {
           "id": "single-route",
@@ -4241,8 +4241,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "symbol": "single_source_route",
           "reason": "Shape of an accepted single-source route and its derived reuse rule",
-          "line": 1007,
-          "sha256": "3573112977285017f18ed97f6e1d956c4e48522b375e134852e2c27d8f291714"
+          "line": 1019,
+          "sha256": "18264780d25b0151a7794d77f80c4235a4ccd9463c68f7c22c687a389876c0a0"
         },
         {
           "id": "notices",
@@ -4250,8 +4250,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "symbol": "duplicate_notices",
           "reason": "Finds declarations added since the base tree that resemble a reuse rule's implementation",
-          "line": 817,
-          "sha256": "3573112977285017f18ed97f6e1d956c4e48522b375e134852e2c27d8f291714"
+          "line": 829,
+          "sha256": "18264780d25b0151a7794d77f80c4235a4ccd9463c68f7c22c687a389876c0a0"
         },
         {
           "id": "name-words",
@@ -4259,8 +4259,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "symbol": "shared_name_words",
           "reason": "When two names count as alike",
-          "line": 604,
-          "sha256": "3573112977285017f18ed97f6e1d956c4e48522b375e134852e2c27d8f291714"
+          "line": 616,
+          "sha256": "18264780d25b0151a7794d77f80c4235a4ccd9463c68f7c22c687a389876c0a0"
         },
         {
           "id": "derived-source",
@@ -4268,8 +4268,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "symbol": "derived_source",
           "reason": "Writes one derived source the same way for a new route and for a followed one",
-          "line": 440,
-          "sha256": "3573112977285017f18ed97f6e1d956c4e48522b375e134852e2c27d8f291714"
+          "line": 452,
+          "sha256": "18264780d25b0151a7794d77f80c4235a4ccd9463c68f7c22c687a389876c0a0"
         },
         {
           "id": "resolve-page",
@@ -4277,8 +4277,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "symbol": "resolve_page",
           "reason": "Decides each citation: bound, whole_file, unbound or gone",
-          "line": 330,
-          "sha256": "3573112977285017f18ed97f6e1d956c4e48522b375e134852e2c27d8f291714"
+          "line": 336,
+          "sha256": "18264780d25b0151a7794d77f80c4235a4ccd9463c68f7c22c687a389876c0a0"
         },
         {
           "id": "page-sources",
@@ -4286,17 +4286,17 @@
           "path": "project-wiki/scripts/adoption.py",
           "symbol": "page_sources",
           "reason": "What a derived route holds: declarations, then whole files within the limit",
-          "line": 423,
-          "sha256": "3573112977285017f18ed97f6e1d956c4e48522b375e134852e2c27d8f291714"
+          "line": 429,
+          "sha256": "18264780d25b0151a7794d77f80c4235a4ccd9463c68f7c22c687a389876c0a0"
         },
         {
-          "id": "not-held",
+          "id": "lacking",
           "role": "implementation",
           "path": "project-wiki/scripts/adoption.py",
-          "symbol": "not_held",
-          "reason": "Whether a route lacks a source; a file it names in any way needs no whole-file source",
-          "line": 434,
-          "sha256": "3573112977285017f18ed97f6e1d956c4e48522b375e134852e2c27d8f291714"
+          "symbol": "lacking",
+          "reason": "What following adds to a derived route: missing declarations, then whole files within the limit",
+          "line": 440,
+          "sha256": "18264780d25b0151a7794d77f80c4235a4ccd9463c68f7c22c687a389876c0a0"
         },
         {
           "id": "manifest-load",
@@ -4313,8 +4313,8 @@
           "path": "project-wiki/scripts/adoption.py",
           "symbol": "unrouted_additions",
           "reason": "Lists code files added since the base tree that no route and no left_out entry names",
-          "line": 960,
-          "sha256": "3573112977285017f18ed97f6e1d956c4e48522b375e134852e2c27d8f291714"
+          "line": 972,
+          "sha256": "18264780d25b0151a7794d77f80c4235a4ccd9463c68f7c22c687a389876c0a0"
         }
       ]
     },

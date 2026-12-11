@@ -67,10 +67,12 @@ flowchart LR
   (`cited_digest`, `review_source_targets`). A reuse rule and a call edge still need a
   named declaration. `audit` counts whole-file sources per route apart from the others.
   `adopt` gives a citation whose line names only a file the state `whole_file`
-  (`resolve_page`); `bound_sources` adds such files after the declarations a page binds,
-  except files the page also binds by name, and `page_sources` keeps a derived route
-  within 150 sources, declarations first. Following a page adds a whole file only
-  when its route names that file in no way (`not_held`). A name that is not found
+  (`resolve_page`); a bare file name that resolves to a file is a path, not a name to
+  look for. `bound_sources` adds such files after the declarations a page binds,
+  except files the page also binds by name, and `page_sources` keeps a new derived
+  route within 150 sources, declarations first. Following a page (`lacking`) adds a
+  whole file only when the route names that file as neither a source nor a test, and
+  only while the route as written stays within 150 sources. A name that is not found
   never becomes the whole file.
 - **Left out on purpose.** The root `left_out` lists files and directories, each with a
   reason, that no reader needs to find. `adopt` subtracts them from `code-covered`

@@ -2749,11 +2749,11 @@
           "reason": "What a derived route holds: declarations, then whole files within the limit"
         },
         {
-          "id": "not-held",
+          "id": "lacking",
           "role": "implementation",
           "path": "project-wiki/scripts/adoption.py",
-          "symbol": "not_held",
-          "reason": "Whether a route lacks a source; a file it names in any way needs no whole-file source"
+          "symbol": "lacking",
+          "reason": "What following adds to a derived route: missing declarations, then whole files within the limit"
         },
         {
           "id": "manifest-load",
@@ -3045,7 +3045,7 @@
         },
         {
           "id": "follow-adds-sources-only",
-          "statement": "adopt --write --follow-pages adds, to a route adopt derived that has no review date and whose boundary is still word for word the one adopt wrote for the page it lists first, a source for each declaration its page binds and the route lacks, and a whole_file source for each file the page names only by path and the route names in no way. It removes no source and changes no other field. A route that does not resolve with the additions is named and left as it was, and the others are still written; the survey announces the same routes and sources. Sources adopt derived that their page no longer binds are listed and kept.",
+          "statement": "adopt --write --follow-pages adds, to a route adopt derived that has no review date and whose boundary is still word for word the one adopt wrote for the page it lists first, a source for each declaration its page binds and the route lacks, and a whole_file source for each file the page names only by path and the route names as neither a source nor a test, while the route stays within 150 sources. It removes no source and changes no other field. A route that does not resolve with the additions is named and left as it was, and the others are still written; the survey announces the same routes and sources. Sources adopt derived that their page no longer binds are listed and kept.",
           "source_ids": [
             "write",
             "survey",
@@ -3179,11 +3179,11 @@
         },
         {
           "id": "path-only-citations-name-the-file",
-          "statement": "A citation whose line names only a file becomes a whole_file source of the route derived from its page, after the declarations the page binds and only while the route holds at most 150 sources; a file the page or the followed route already names is not added again, and a name that is not found never becomes the whole file.",
+          "statement": "A citation whose line names only a file, a bare file name included, becomes a whole_file source of the route derived from its page, after the declarations the page binds and only while the route holds at most 150 sources; a file the page binds by name, or the followed route names as a source or a test, is not added again, and a name that is not found never becomes the whole file.",
           "source_ids": [
             "resolve-page",
             "page-sources",
-            "not-held",
+            "lacking",
             "derived-source"
           ],
           "tests": [

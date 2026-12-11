@@ -622,7 +622,8 @@ declaration. After those come `whole_file` sources, one for each file the page
 names only by path and binds no declaration in, each with a `reason` that says it
 is the whole file named by path only; `draft.whole_file_sources` counts them. A
 route holds at most 150 sources: whole files fill the room the declarations leave,
-and `whole_file_omitted` names each page with whole files left out and how many.
+and `whole_file_omitted` names each page with whole files left out and how many
+(with `route` when the page's derived route had no room while being followed).
 A page that binds more than 150 declarations is an index and gets no route; its
 whole files stay listed under `citations-bound`. It has no `rules` and no `reviewed_at`. A skeleton route for a file no
 page mentions has no `docs`; its sources are the file's public top-level
@@ -646,8 +647,9 @@ changes, only reported.
 
 `adopt --write --follow-pages` adds, to each route adopt derived, a source for every
 declaration its page binds and the route lacks, and a `whole_file` source for every
-file its page names only by path, within the same limit of 150, unless the route
-already names that file in any way. A route is followed when its
+file its page names only by path while the route as written stays within 150
+sources, unless the route
+already names that file as a source or a test. A route is followed when its
 `boundary` is, word for word, the one adopt wrote for the page it lists first in
 `docs`, and it has no `reviewed_at`. A boundary with words added, or another first
 page, counts as taken over: the route is neither compared nor followed. A route

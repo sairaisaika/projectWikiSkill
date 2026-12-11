@@ -106,6 +106,23 @@ class Survey(Case):
         draft = next(row for row in report['draft_routes'] if row['id'] == 'wiki-billing')
         self.assertNotIn(('src/billing.py', 'whole file'), self.sources(draft))
 
+    def test_a_bare_file_name_at_the_root_is_a_path_not_a_declaration(self):
+        self.put('settings.json', '{"debug": false}\n')
+        self.append('wiki/billing.md', '\nConfiguration: `settings.json`.\n')
+        _, report = self.adopt('--detail')
+        draft = next(row for row in report['draft_routes'] if row['id'] == 'wiki-billing')
+        self.assertIn(('settings.json', 'whole file'), self.sources(draft))
+        rows = self.item(report, 'citations-bound')['items']
+        self.assertEqual([row['reason'] for row in rows if row['path'] == 'settings.json'], ['path_only_not_routed'])
+
+    def test_a_bare_file_name_beside_a_declaration_still_binds_the_declaration(self):
+        self.put('rates.py', 'def rate():\n    return 1\n')
+        self.append('wiki/billing.md', '\nThe rate is `rate` in `rates.py`.\n')
+        _, report = self.adopt('--detail')
+        draft = next(row for row in report['draft_routes'] if row['id'] == 'wiki-billing')
+        self.assertIn(('rates.py', 'rate'), self.sources(draft))
+        self.assertNotIn(('rates.py', 'whole file'), self.sources(draft))
+
     def test_a_path_only_citation_of_a_file_that_is_not_utf8_stays_unbound(self):
         self.put('config/billing.json', b'\xff\xfe{}')
         _, report = self.adopt('--detail')
@@ -151,6 +168,19 @@ class Limit(Case):
         self.assertEqual(report['whole_file_omitted'], [])
         listed = [row['path'] for row in self.item(report, 'citations-bound')['items']]
         self.assertIn('data/part0.sql', listed)
+
+    def test_following_keeps_a_route_within_the_limit_and_counts_what_it_left_out(self):
+        self.page(149, 1)
+        code, result = self.adopt('--write')
+        self.assertEqual(code, 0, result)
+        page = self.root / 'wiki/many.md'
+        page.write_text(page.read_text(encoding='utf-8').replace('`data/part0.sql`', '`data/other.sql`'),
+                        encoding='utf-8', newline='\n')
+        self.put('data/other.sql', 'select 9;\n')
+        _, report = self.adopt('--detail')
+        self.assertEqual(report['follow']['sources'], 0)
+        self.assertEqual(report['whole_file_omitted'], [{'page': 'wiki/many.md', 'route': 'wiki-many', 'files': 1}])
+        self.assertEqual(self.item(report, 'routes-follow-pages')['state'], 'done')
 
     def test_whole_files_alone_never_make_a_page_an_index(self):
         self.page(0, 3)
@@ -201,6 +231,16 @@ class Written(Case):
         follow = self.item(report, 'routes-follow-pages')
         self.assertEqual(follow['state'], 'done')
         self.assertEqual([row['source'] for row in follow['no_longer_bound']['items']], ['billing-py-total'])
+
+    def test_following_adds_no_whole_file_for_a_file_the_route_names_as_a_test(self):
+        self.put('tests/test_bill.py', 'def test_total():\n    assert True\n')
+        manifest = self.manifest()
+        next(row for row in manifest['routes'] if row['id'] == 'wiki-billing')['tests'] = ['tests/test_bill.py']
+        (self.root / 'docs/wiki/routes.json').write_text(json.dumps(manifest, indent=2), encoding='utf-8')
+        self.append('wiki/billing.md', '\nThe checks are in `tests/test_bill.py`.\n')
+        _, report = self.adopt('--detail')
+        self.assertEqual(report['follow']['sources'], 0)
+        self.assertEqual(self.item(report, 'routes-follow-pages')['state'], 'done')
 
     def test_a_test_file_a_route_names_is_not_listed(self):
         self.put('tests/test_ship.py', 'def test_fee():\n    assert True\n')

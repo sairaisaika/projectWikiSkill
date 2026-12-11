@@ -312,9 +312,15 @@ def read_page(wiki, root, name, resolver):
             target = target.split('#', 1)[0].split('?', 1)[0]
             if target and '://' not in target and not target.startswith(('mailto:', '/')) and PATH_SPAN.match(target):
                 tokens.append((target, None, False))
+        resolved = [(token, given, explicit, *resolver.path(token, page_dir, explicit=explicit))
+                    for token, given, explicit in tokens]
+        # A bare file name such as `settings.json` also reads as a dotted name; once it resolves to a file it is
+        # that file, not a declaration to look for on the line.
+        written = {token for token, given, _, path, kind in resolved
+                   if given is None and path is not None and kind != 'elsewhere'}
+        names = [name for name in names if name not in written]
         seen = set()
-        for token, given, explicit in tokens:
-            path, kind = resolver.path(token, page_dir, explicit=explicit)
+        for token, given, explicit, path, kind in resolved:
             if kind == 'elsewhere':
                 elsewhere.append({'path': path, 'page': name, 'line': index + 1})
             if path is None or kind == 'elsewhere' or (path, given) in seen:
@@ -431,10 +437,16 @@ def page_sources(page):
     return dict(named + whole[:room]), max(len(whole) - room, 0)
 
 
-def not_held(key, held):
-    """Whether a route holding the (path, selector) pairs `held` lacks `key`; a route that already names a file
-    in any way needs no whole-file source for it."""
-    return key not in held and not (key[1] == WHOLE and any(path == key[0] for path, _ in held))
+def lacking(page, held, paths, size):
+    """(missing, omitted) for a route derived from the page that holds the (path, selector) pairs `held`, names the
+    files `paths` as sources or tests, and has `size` sources: every declaration the page binds that the route lacks,
+    then whole files of files the route names in no way while the route stays within INDEX_LIMIT, and how many whole
+    files found no room."""
+    bound = list(bound_sources(page).items())
+    named = [(key, row) for key, row in bound if key[1] != WHOLE and key not in held]
+    whole = [(key, row) for key, row in bound if key[1] == WHOLE and key[0] not in paths]
+    room = max(INDEX_LIMIT - size - len(named), 0)
+    return named + whole[:room], max(len(whole) - room, 0)
 
 
 def derived_source(page, path, selector, row, ids):
@@ -1048,8 +1060,11 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
     pages = [read_page(wiki, root, name, resolver) for name in names if not excluded(name, exclude)]
     routes = manifest['routes'] if manifest else []
     routed_pages, routed_files, route_sources, derived_pages, named_tests = {}, {}, {}, {}, set()
+    route_paths, route_size = {}, {}
     for row in routes:
         named_tests.update(named_test_files(row))
+        route_paths[row['id']] = named_test_files(row) | {posixpath.normpath(s['path']) for s in sources_of(row)}
+        route_size[row['id']] = len(sources_of(row))
         if derived_page(row):
             derived_pages.setdefault(derived_page(row), []).append(row['id'])
         for ref in row.get('docs', []) if isinstance(row.get('docs'), list) else []:
@@ -1102,9 +1117,13 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
             for state in ('bound', 'whole_file', 'unbound', 'gone')}}
     # Whole files a page names that a derived route has no room for under INDEX_LIMIT; they stay listed under
     # citations-bound until a route holds them.
-    report['whole_file_omitted'] = [{'page': page['path'], 'files': omitted} for page in selected
-                                    for chosen, omitted in [page_sources(page)]
-                                    if omitted and len(chosen) <= INDEX_LIMIT]
+    def follow_of(page, name):
+        return lacking(page, route_sources.get(name, set()), route_paths.get(name, set()), route_size.get(name, 0))
+    report['whole_file_omitted'] = [
+        *({'page': page['path'], 'files': omitted} for page in selected if page['path'] not in routed_pages
+          for chosen, omitted in [page_sources(page)] if omitted and len(chosen) <= INDEX_LIMIT),
+        *({'page': page['path'], 'route': name, 'files': omitted} for page in selected
+          for name in derived_pages.get(page['path'], []) for _, omitted in [follow_of(page, name)] if omitted)]
     if detail:
         report['pages'] = [{'path': page['path'], 'title': page['title'], 'route': routed_pages.get(page['path']),
                             'citations': page['citations']} for page in selected]
@@ -1132,8 +1151,7 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
          'an index and gets no route.', unrouted)
     lagging = [{'route': name, 'page': page['path'], 'path': path, 'line': row['line'], **dict(selector)}
                for page in selected for name in derived_pages.get(page['path'], [])
-               for (path, selector), row in page_sources(page)[0].items()
-               if not_held((path, selector), route_sources.get(name, set()))]
+               for (path, selector), row in follow_of(page, name)[0]]
     by_id = {row['id']: row for row in routes}
     follow, followed, not_followed, dropped = {}, {}, [], []
     def plan():
@@ -1152,8 +1170,7 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
                            and source['reason'].startswith(f'Cited by {page["path"]} line ') and source['reason'].endswith(DERIVED_END)
                            and (posixpath.normpath(source['path']), selector_of(source)) not in bound]
                 dropped.extend(unbound)
-                missing = [(key, row) for key, row in page_sources(page)[0].items()
-                           if not_held(key, route_sources.get(route['id'], set()))]
+                missing = follow_of(page, route['id'])[0]
                 if not missing or manifest['schema_version'] != 2:
                     continue
                 if route.get('reviewed_at'):
@@ -1270,7 +1287,7 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
             item('index-current', not stale, summary, 'Run check to see what blocks the build, then build.')
         item('single-sources', not candidates,
              f'{len(candidates)} implementations are named as the one to use in the project\'s own pages but have no '
-             f'reuse rule; {len(shared)} names imported by {SHARED_MIN} or more files have no route',
+             f'reuse rule; {len(shared)} names imported by {SHARED_MIN} or more files are named by no route source',
              'Read each statement; for one a reader must follow, run adopt --write --single-sources --accept NAME, '
              'then add the words a requester would use as aliases. For a shared name a reader must not build again, '
              'write a reuse rule by hand.',
