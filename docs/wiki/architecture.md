@@ -67,7 +67,7 @@ flowchart LR
   (`cited_digest`, `review_source_targets`). A reuse rule and a call edge still need a
   named declaration. `audit` counts whole-file sources per route apart from the others.
   `adopt` gives a citation whose line names only a file the state `whole_file`
-  (`resolve_page`); a bare file name that resolves to a file is a path, not a name to
+  (`resolve_page`); a bare file name that resolves to exactly one file is a path, not a name to
   look for. `bound_sources` adds such files after the declarations a page binds,
   except files the page also binds by name, and `page_sources` keeps a new derived
   route within 150 sources, declarations first. Following a page (`lacking`) adds a
