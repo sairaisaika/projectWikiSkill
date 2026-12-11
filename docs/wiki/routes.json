@@ -2735,6 +2735,27 @@
           "reason": "Writes one derived source the same way for a new route and for a followed one"
         },
         {
+          "id": "resolve-page",
+          "role": "implementation",
+          "path": "project-wiki/scripts/adoption.py",
+          "symbol": "resolve_page",
+          "reason": "Decides each citation: bound, whole_file, unbound or gone"
+        },
+        {
+          "id": "page-sources",
+          "role": "implementation",
+          "path": "project-wiki/scripts/adoption.py",
+          "symbol": "page_sources",
+          "reason": "What a derived route holds: declarations, then whole files within the limit"
+        },
+        {
+          "id": "lacking",
+          "role": "implementation",
+          "path": "project-wiki/scripts/adoption.py",
+          "symbol": "lacking",
+          "reason": "What following adds to a derived route: missing declarations, then whole files within the limit"
+        },
+        {
           "id": "manifest-load",
           "role": "contract",
           "path": "project-wiki/scripts/wiki.py",
@@ -2795,7 +2816,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "20cb0fd4b74206d8874b90ebc8b15ad25e98db11",
+              "revision": "17993e414ce69bad9a26146e6a6f643e70310364",
               "statement_sha256": "8a955473694873f08a73e135fd4f0de045f03beeee280b4824fb9ac55cea69c6",
               "targets": [
                 {
@@ -2803,7 +2824,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "existing-wiki-adoption",
-                  "sha256": "77139c1cbf160300c6143509135b0d1e661365343915f05673607ad47b782229",
+                  "sha256": "c1f3d48bfaf901154ad844331ac02127441c3b3431bf536b77164e1346216f55",
                   "line": 28,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -2813,7 +2834,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "run_adopt",
                   "sha256": "bc7e7b27a41aab0d689e15b07065a99b1bf3bf327618a74ba7ab103e4ea943f3",
-                  "line": 2836,
+                  "line": 2839,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -2821,8 +2842,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "survey",
-                  "sha256": "2f78ad651892d6a47e0e70b7932ef9b07e6728d03f13b075c9e0dea23399f8de",
-                  "line": 996,
+                  "sha256": "2464d09daf4fe43d6e403388227863570f6210b515d5e75d4726428c07ad2556",
+                  "line": 1046,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -2830,7 +2851,7 @@
                   "kind": "file",
                   "path": "tests/test_adoption.py",
                   "selector": "",
-                  "sha256": "c701ec2d9d07e5140ae79733938b5fd3037b27e1e546f729171f54148882de7d",
+                  "sha256": "43b17a155fda4798f22f8d74cb23fce2ac2d097ac9f2b5dddc6a31dffe2dbd52",
                   "line": 1,
                   "git_path": "tests/test_adoption.py"
                 }
@@ -2851,7 +2872,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "20cb0fd4b74206d8874b90ebc8b15ad25e98db11",
+              "revision": "17993e414ce69bad9a26146e6a6f643e70310364",
               "statement_sha256": "0fff8b596d9113f052f1b5ced6117cc93ab21b7fc0fd1267a10354c7cc0c697c",
               "targets": [
                 {
@@ -2859,7 +2880,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "existing-wiki-adoption",
-                  "sha256": "77139c1cbf160300c6143509135b0d1e661365343915f05673607ad47b782229",
+                  "sha256": "c1f3d48bfaf901154ad844331ac02127441c3b3431bf536b77164e1346216f55",
                   "line": 28,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -2869,7 +2890,7 @@
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "write",
                   "sha256": "b5dc1ac66acafc0ff27164c3af418867d627428fef513e89a874283c74936825",
-                  "line": 1247,
+                  "line": 1316,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -2877,7 +2898,7 @@
                   "kind": "file",
                   "path": "tests/test_adoption.py",
                   "selector": "",
-                  "sha256": "c701ec2d9d07e5140ae79733938b5fd3037b27e1e546f729171f54148882de7d",
+                  "sha256": "43b17a155fda4798f22f8d74cb23fce2ac2d097ac9f2b5dddc6a31dffe2dbd52",
                   "line": 1,
                   "git_path": "tests/test_adoption.py"
                 }
@@ -2888,7 +2909,7 @@
         },
         {
           "id": "one-declaration-or-unbound",
-          "statement": "A citation becomes a source only when the named declaration is found exactly once in the cited file. A plain mention of the name counts only when the page itself wrote the binding, and is then marked as a mention.",
+          "statement": "A citation that names a declaration becomes a source only when that declaration is found exactly once in the cited file; otherwise it stays unbound and never becomes the whole file. A plain mention of the name counts only when the page itself wrote the binding, and is then marked as a mention. A citation whose line names only the file becomes a whole_file source instead.",
           "source_ids": [
             "bind"
           ],
@@ -2908,7 +2929,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "20cb0fd4b74206d8874b90ebc8b15ad25e98db11",
+              "revision": "17993e414ce69bad9a26146e6a6f643e70310364",
               "statement_sha256": "0786e98500020c8dd67964d10ba16883ce107eecf6d9c1cbff169d3c7c02d862",
               "targets": [
                 {
@@ -2916,7 +2937,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "existing-wiki-adoption",
-                  "sha256": "77139c1cbf160300c6143509135b0d1e661365343915f05673607ad47b782229",
+                  "sha256": "c1f3d48bfaf901154ad844331ac02127441c3b3431bf536b77164e1346216f55",
                   "line": 28,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -2926,7 +2947,7 @@
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "Resolver.path",
                   "sha256": "175a3df0e48b9a74ee20dd29c0b403d3505b2f7442b52b05a8843ef821c142b9",
-                  "line": 176,
+                  "line": 178,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -2934,7 +2955,7 @@
                   "kind": "file",
                   "path": "tests/test_adoption.py",
                   "selector": "",
-                  "sha256": "c701ec2d9d07e5140ae79733938b5fd3037b27e1e546f729171f54148882de7d",
+                  "sha256": "43b17a155fda4798f22f8d74cb23fce2ac2d097ac9f2b5dddc6a31dffe2dbd52",
                   "line": 1,
                   "git_path": "tests/test_adoption.py"
                 }
@@ -2956,7 +2977,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "20cb0fd4b74206d8874b90ebc8b15ad25e98db11",
+              "revision": "17993e414ce69bad9a26146e6a6f643e70310364",
               "statement_sha256": "b2a93703ad4d81952c2ba490f5b0f042a1c37951fc996ff6a11b487c469970bd",
               "targets": [
                 {
@@ -2964,7 +2985,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "existing-wiki-adoption",
-                  "sha256": "77139c1cbf160300c6143509135b0d1e661365343915f05673607ad47b782229",
+                  "sha256": "c1f3d48bfaf901154ad844331ac02127441c3b3431bf536b77164e1346216f55",
                   "line": 28,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -2973,8 +2994,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "draft_route",
-                  "sha256": "c92f724b3fe7f03f0ffdd438b6990c16ca788731d1cf4481658741a767bd4d8d",
-                  "line": 413,
+                  "sha256": "fd1a34e2734777dfac507827eaf2ed2379c260474a5d81ea9fbc8bd1faaaad24",
+                  "line": 463,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -2983,7 +3004,7 @@
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "skeleton_route",
                   "sha256": "2e9dbbaaca01e6f06d353fca0e99f1bc78b8182dde2cce4b90d57f69bb595654",
-                  "line": 430,
+                  "line": 480,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -2991,7 +3012,7 @@
                   "kind": "file",
                   "path": "tests/test_adoption.py",
                   "selector": "",
-                  "sha256": "c701ec2d9d07e5140ae79733938b5fd3037b27e1e546f729171f54148882de7d",
+                  "sha256": "43b17a155fda4798f22f8d74cb23fce2ac2d097ac9f2b5dddc6a31dffe2dbd52",
                   "line": 1,
                   "git_path": "tests/test_adoption.py"
                 }
@@ -3024,7 +3045,7 @@
         },
         {
           "id": "follow-adds-sources-only",
-          "statement": "adopt --write --follow-pages adds, to a route adopt derived that has no review date and whose boundary is still word for word the one adopt wrote for the page it lists first, a source for each declaration its page binds and the route lacks. It removes no source and changes no other field. A route that does not resolve with the additions is named and left as it was, and the others are still written; the survey announces the same routes and sources. Sources adopt derived that their page no longer binds are listed and kept.",
+          "statement": "adopt --write --follow-pages adds, to a route adopt derived that has no review date and whose boundary is still word for word the one adopt wrote for the page it lists first, a source for each declaration its page binds and the route lacks, and a whole_file source for each file the page names only by path and the route names as neither a source nor a test, while the route stays within 150 sources. It removes no source and changes no other field. A route that does not resolve with the additions is named and left as it was, and the others are still written; the survey announces the same routes and sources. Sources adopt derived that their page no longer binds are listed and kept.",
           "source_ids": [
             "write",
             "survey",
@@ -3036,15 +3057,15 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "20cb0fd4b74206d8874b90ebc8b15ad25e98db11",
-              "statement_sha256": "ae914da96462a0558f28312c2439727639d7a1a2e7537c8232488c8a06b78036",
+              "revision": "17993e414ce69bad9a26146e6a6f643e70310364",
+              "statement_sha256": "805aaf700ff442f80e809918654a94b4a9f60d0af35944b35f93e8ccf57ca18e",
               "targets": [
                 {
                   "key": "section",
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "existing-wiki-adoption",
-                  "sha256": "77139c1cbf160300c6143509135b0d1e661365343915f05673607ad47b782229",
+                  "sha256": "c1f3d48bfaf901154ad844331ac02127441c3b3431bf536b77164e1346216f55",
                   "line": 28,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -3054,7 +3075,7 @@
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "write",
                   "sha256": "b5dc1ac66acafc0ff27164c3af418867d627428fef513e89a874283c74936825",
-                  "line": 1247,
+                  "line": 1316,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -3062,8 +3083,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "survey",
-                  "sha256": "2f78ad651892d6a47e0e70b7932ef9b07e6728d03f13b075c9e0dea23399f8de",
-                  "line": 996,
+                  "sha256": "2464d09daf4fe43d6e403388227863570f6210b515d5e75d4726428c07ad2556",
+                  "line": 1046,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -3071,8 +3092,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "derived_source",
-                  "sha256": "c128c8d8e3e4c7551b7459b7d070de0378768812c0d0e6bea8884a1c05058193",
-                  "line": 406,
+                  "sha256": "b32657155a1ce022ed47b1248c10ef65bd1b023de522c562f35986968ccdf09f",
+                  "line": 452,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -3102,7 +3123,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "20cb0fd4b74206d8874b90ebc8b15ad25e98db11",
+              "revision": "17993e414ce69bad9a26146e6a6f643e70310364",
               "statement_sha256": "d4ea34a439570997006026da13f8f84b6236919601cabe7a3860236d7d3cef30",
               "targets": [
                 {
@@ -3110,7 +3131,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "existing-wiki-adoption",
-                  "sha256": "77139c1cbf160300c6143509135b0d1e661365343915f05673607ad47b782229",
+                  "sha256": "c1f3d48bfaf901154ad844331ac02127441c3b3431bf536b77164e1346216f55",
                   "line": 28,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -3119,8 +3140,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "survey",
-                  "sha256": "2f78ad651892d6a47e0e70b7932ef9b07e6728d03f13b075c9e0dea23399f8de",
-                  "line": 996,
+                  "sha256": "2464d09daf4fe43d6e403388227863570f6210b515d5e75d4726428c07ad2556",
+                  "line": 1046,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -3155,6 +3176,83 @@
           "tests": [
             "tests/test_unrouted_additions.py"
           ]
+        },
+        {
+          "id": "path-only-citations-name-the-file",
+          "statement": "A citation whose line names only a file, a bare file name included, becomes a whole_file source of the route derived from its page, after the declarations the page binds and only while the route holds at most 150 sources; a file the page binds by name, or the followed route names as a source or a test, is not added again, and a name that is not found never becomes the whole file.",
+          "source_ids": [
+            "resolve-page",
+            "page-sources",
+            "lacking",
+            "derived-source"
+          ],
+          "tests": [
+            "tests/test_path_only_citations.py"
+          ],
+          "review": {
+            "section": "project-wiki/references/route-contract.md#routes-derived-by-adopt",
+            "baseline": {
+              "revision": "fbf2eab0311d56b1f68e22316bf90027400eda40",
+              "statement_sha256": "49943d035fa17e8fa35ae69b5febaf0b963f5b68223d9f9b3309e4831e1c6106",
+              "targets": [
+                {
+                  "key": "section",
+                  "kind": "section",
+                  "path": "project-wiki/references/route-contract.md",
+                  "selector": "routes-derived-by-adopt",
+                  "sha256": "59c0f51a270e5c3907b3970784d3af9fc2b65ded1d28a3a3f37977f134f1f492",
+                  "line": 574,
+                  "git_path": "project-wiki/references/route-contract.md"
+                },
+                {
+                  "key": "source:resolve-page",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/adoption.py",
+                  "selector": "resolve_page",
+                  "sha256": "f98d597b0aeebb1a3483d6dee0d9f4110895b73cef07b2ebf7e600e377b8ebed",
+                  "line": 336,
+                  "git_path": "project-wiki/scripts/adoption.py"
+                },
+                {
+                  "key": "source:page-sources",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/adoption.py",
+                  "selector": "page_sources",
+                  "sha256": "39d2ff69f8261ea77952a8692446f495ea4f9c13976921df8ca2d8f9f97cbfd2",
+                  "line": 429,
+                  "git_path": "project-wiki/scripts/adoption.py"
+                },
+                {
+                  "key": "source:lacking",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/adoption.py",
+                  "selector": "lacking",
+                  "sha256": "a4c380ae59821ad8fcd55f81654a4e0162de39baabbc261817f578b6a065807f",
+                  "line": 440,
+                  "git_path": "project-wiki/scripts/adoption.py"
+                },
+                {
+                  "key": "source:derived-source",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/adoption.py",
+                  "selector": "derived_source",
+                  "sha256": "b32657155a1ce022ed47b1248c10ef65bd1b023de522c562f35986968ccdf09f",
+                  "line": 452,
+                  "git_path": "project-wiki/scripts/adoption.py"
+                },
+                {
+                  "key": "test:tests/test_path_only_citations.py",
+                  "kind": "file",
+                  "path": "tests/test_path_only_citations.py",
+                  "selector": "",
+                  "sha256": "0f6a7ee03ff228e97da34675dee15952fdc2f2b3959be45dd4bf391b54bfcdb7",
+                  "line": 1,
+                  "git_path": "tests/test_path_only_citations.py"
+                }
+              ],
+              "repository_url": null
+            }
+          }
         }
       ],
       "impact": [
@@ -3166,7 +3264,8 @@
         "tests/test_single_sources.py",
         "tests/test_reuse_notice.py",
         "tests/test_follow_pages.py",
-        "tests/test_unrouted_additions.py"
+        "tests/test_unrouted_additions.py",
+        "tests/test_path_only_citations.py"
       ],
       "checks": [
         {

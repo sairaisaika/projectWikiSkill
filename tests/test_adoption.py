@@ -128,8 +128,9 @@ class SurveyWithoutManifest(AdoptionCase):
         self.assertNotIn('src/tax.py', [s['path'] for s in report['draft_routes'][0]['sources']])
         unbound = {row['path']: row for row in self.item(report, 'citations-bound')['items']}
         self.assertEqual(unbound['src/tax.py']['reason'], 'name_not_unique')
-        self.assertEqual(unbound['src/scheduler.py']['reason'], 'no_name_on_line')
-        self.assertEqual(unbound['config/app.toml']['reason'], 'no_name_on_line')
+        # Named by path only: each becomes a whole-file source of the draft, listed until a route holds it.
+        self.assertEqual(unbound['src/scheduler.py']['reason'], 'path_only_not_routed')
+        self.assertEqual(unbound['config/app.toml']['reason'], 'path_only_not_routed')
 
     def test_a_page_becomes_one_route_that_claims_no_review_and_no_rule(self):
         _, report = self.adopt('--detail')
@@ -137,7 +138,7 @@ class SurveyWithoutManifest(AdoptionCase):
         route = report['draft_routes'][0]
         self.assertEqual(route['id'], 'wiki-overview')
         self.assertEqual(route['title'], 'Pricing overview')
-        self.assertEqual(route['docs'], ['wiki/overview.md', 'wiki/overview.md#price-calculation'])
+        self.assertEqual(route['docs'], ['wiki/overview.md', 'wiki/overview.md#price-calculation', 'wiki/overview.md#old-exporter', 'wiki/overview.md#only-a-path'])
         self.assertIn('Price calculation', route['aliases'])
         self.assertEqual(route['evidence'], {'implementation': 'unknown'})
         self.assertNotIn('rules', route)
@@ -413,9 +414,9 @@ class CompactByDefault(AdoptionCase):
         code, output = self.call('adopt')
         report = json.loads(output)
         self.assertNotIn('draft_routes', report)
-        self.assertEqual(report['draft'], {'routes': 1, 'sources': 2, 'mention_bindings': 0})
+        self.assertEqual(report['draft'], {'routes': 1, 'sources': 4, 'mention_bindings': 0, 'whole_file_sources': 2})
         self.assertNotIn('pages', report)
-        self.assertEqual(report['page_counts'], {'count': 2, 'bound': 2, 'unbound': 3, 'gone': 1})
+        self.assertEqual(report['page_counts'], {'count': 2, 'bound': 2, 'whole_file': 2, 'unbound': 1, 'gone': 1})
 
     def test_long_lists_are_cut_and_say_how_many_there_are(self):
         for number in range(30):
@@ -455,7 +456,7 @@ class ShapesSeenInRealWikis(AdoptionCase):
         self.put('.github/workflows/ci.yml', 'name: ci\n')
         self.page('CI is `.github/workflows/ci.yml`.')
         rows, _ = self.citations()
-        self.assertEqual([(row['path'], row['state']) for row in rows], [('.github/workflows/ci.yml', 'unbound')])
+        self.assertEqual([(row['path'], row['state']) for row in rows], [('.github/workflows/ci.yml', 'whole_file')])
 
     def test_a_path_into_a_directory_this_project_lacks_is_counted_but_not_called_gone(self):
         self.page('The app reads `other-repo/app/config.ts` and `src/removed.ts`.')
@@ -625,8 +626,8 @@ class KeptSmall(AdoptionCase):
         _, report = self.adopt('--file', 'src/pricing.py')
         self.assertNotIn('pages', report)
         self.assertEqual(report['draft_routes'], [{'id': 'wiki-overview', 'title': 'Pricing overview',
-                                                  'docs': ['wiki/overview.md', 'wiki/overview.md#price-calculation'],
-                                                  'sources': 2}])
+                                                  'docs': ['wiki/overview.md', 'wiki/overview.md#price-calculation', 'wiki/overview.md#old-exporter', 'wiki/overview.md#only-a-path'],
+                                                  'sources': 4}])
 
     def test_a_page_that_binds_a_whole_project_is_an_index_and_gets_no_route(self):
         lines = []

@@ -30,6 +30,8 @@ CODE_SUFFIXES = {'.py', '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.go', '.r
 NOT_SOURCE_SUFFIXES = {'.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.ico', '.pdf'}
 DERIVED_MARK = ' by adopt; '
 DERIVED_END = 'derived by adopt, not reviewed'
+WHOLE_NOTE = 'the whole file, named by path only, not a declaration; '
+WHOLE = (('whole_file', True),)
 UNREVIEWED_BOUNDARY = 'the boundary has not been reviewed.'
 MENTION_NOTE = 'the only line in the file that mentions the name, not a recognised declaration; '
 ITEM_LIMIT = 10
@@ -297,22 +299,28 @@ def read_page(wiki, root, name, resolver):
         if '`' not in line and '](' not in line:
             continue
         spans = [match.group(1).strip() for match in SPAN.finditer(line)]
-        names = [found.group(1) for found in map(NAME_SPAN.match, spans) if found]
         tokens = []
         for span in spans:
             bound = BOUND_SPAN.match(span)
             plain = PATH_SPAN.match(span)
             if bound:
-                tokens.append((bound.group(1), bound.group(2), True))
+                tokens.append((bound.group(1), bound.group(2), True, None))
             elif plain:
-                tokens.append((plain.group(1), None, False))
+                tokens.append((plain.group(1), None, False, span))
         for target in LINK.findall(line):
             target = target.split('#', 1)[0].split('?', 1)[0]
             if target and '://' not in target and not target.startswith(('mailto:', '/')) and PATH_SPAN.match(target):
-                tokens.append((target, None, False))
+                tokens.append((target, None, False, None))
+        resolved = [(token, given, explicit, *resolver.path(token, page_dir, explicit=explicit))
+                    for token, given, explicit, _ in tokens]
+        # A bare file name such as `settings.json` also reads as a dotted name. When that span itself resolves to
+        # one file it is the file, not a declaration to look for on the line; an ambiguous one, or a link to a file
+        # of the same name, leaves the name alone.
+        files = {origin for (_, _, _, origin), (_, _, _, _, kind) in zip(tokens, resolved)
+                 if origin is not None and kind in ('exact', 'shorthand')}
+        names = [found.group(1) for span in spans if span not in files for found in [NAME_SPAN.match(span)] if found]
         seen = set()
-        for token, given, explicit in tokens:
-            path, kind = resolver.path(token, page_dir, explicit=explicit)
+        for token, given, explicit, path, kind in resolved:
             if kind == 'elsewhere':
                 elsewhere.append({'path': path, 'page': name, 'line': index + 1})
             if path is None or kind == 'elsewhere' or (path, given) in seen:
@@ -335,6 +343,13 @@ def resolve_page(page, resolver):
             row['state'] = 'gone'
         elif kind == 'ambiguous':
             row.update(state='unbound', reason='path_not_unique')
+        elif not row.get('name') and not names:
+            # Only the path is written: the line is about the file. A line that also names something stays with the
+            # name; when the name is not found there, the citation is unbound and never falls back to the file.
+            if resolver.file_lines(row['path']) is None:
+                row.update(state='unbound', reason='unreadable')
+            else:
+                row['state'] = 'whole_file'
         else:
             given = row.get('name')
             attempts = [resolver.bind(row['path'], candidate, explicit=bool(given))
@@ -351,7 +366,10 @@ def resolve_page(page, resolver):
 
 
 def selector_of(source):
-    """The symbol or needle of a manifest source as a hashable pair; a value of the wrong kind is no selector."""
+    """The symbol or needle of a manifest source as a hashable pair, or WHOLE for a whole-file source; a value of the
+    wrong kind is no selector."""
+    if source.get('whole_file') is True:
+        return WHOLE
     return tuple((key, source[key]) for key in ('symbol', 'needle') if isinstance(source.get(key), str))
 
 
@@ -394,17 +412,49 @@ def derived_page(row):
 
 
 def bound_sources(page):
-    """Distinct (path, selector) pairs a page binds, with the first citing row."""
-    found = {}
+    """Distinct (path, selector) pairs a page binds, with the first citing row: the declarations it names, then the
+    files it names by path only and binds no declaration in."""
+    found, whole = {}, {}
     for row in page['citations']:
         if row['state'] == 'bound':
             selector = tuple((key, row[key]) for key in ('symbol', 'needle') if key in row)
             found.setdefault((row['path'], selector), row)
+        elif row['state'] == 'whole_file':
+            whole.setdefault((row['path'], WHOLE), row)
+    named = {path for path, _ in found}
+    found.update((key, row) for key, row in whole.items() if key[0] not in named)
     return found
+
+
+def page_sources(page):
+    """(sources, omitted): what a route derived from the page holds, every declaration it binds and then whole files
+    while the route stays within INDEX_LIMIT, and how many whole files found no room. More declarations than the
+    limit make the page an index, whatever its whole files."""
+    bound = list(bound_sources(page).items())
+    named = [(key, row) for key, row in bound if key[1] != WHOLE]
+    whole = [(key, row) for key, row in bound if key[1] == WHOLE]
+    room = max(INDEX_LIMIT - len(named), 0)
+    return dict(named + whole[:room]), max(len(whole) - room, 0)
+
+
+def lacking(page, held, paths, size):
+    """(missing, omitted) for a route derived from the page that holds the (path, selector) pairs `held`, names the
+    files `paths` as sources or tests, and has `size` sources: every declaration the page binds that the route lacks,
+    then whole files of files the route names in no way while the route stays within INDEX_LIMIT, and how many whole
+    files found no room."""
+    bound = list(bound_sources(page).items())
+    named = [(key, row) for key, row in bound if key[1] != WHOLE and key not in held]
+    whole = [(key, row) for key, row in bound if key[1] == WHOLE and key[0] not in paths]
+    room = max(INDEX_LIMIT - size - len(named), 0)
+    return named + whole[:room], max(len(whole) - room, 0)
 
 
 def derived_source(page, path, selector, row, ids):
     """The source adopt writes for one declaration a page binds; `ids` are the ids its route already uses."""
+    if selector == WHOLE:
+        return {'id': unique(slug(path.rsplit('/', 1)[-1] + '-file') or 'source', ids), 'role': 'implementation',
+                'reason': f'Cited by {page} line {row["line"]}; {WHOLE_NOTE}{DERIVED_END}', 'path': path,
+                'whole_file': True}
     how = MENTION_NOTE if row.get('match') == 'mention' else ''
     return {'id': unique(slug(path.rsplit('/', 1)[-1] + '-' + selector[0][1]) or 'source', ids), 'role': 'implementation',
             'reason': f'Cited by {page} line {row["line"]}; {how}{DERIVED_END}', 'path': path, **dict(selector)}
@@ -413,7 +463,7 @@ def derived_source(page, path, selector, row, ids):
 def draft_route(page, taken):
     """One candidate route for one page, built only from citations that resolved."""
     sources, ids, sections = [], set(), []
-    for (path, selector), row in bound_sources(page).items():
+    for (path, selector), row in page_sources(page)[0].items():
         sources.append(derived_source(page['path'], path, selector, row, ids))
         if row['section'] != page['path'] and row['section'] not in sections:
             sections.append(row['section'])
@@ -1010,8 +1060,11 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
     pages = [read_page(wiki, root, name, resolver) for name in names if not excluded(name, exclude)]
     routes = manifest['routes'] if manifest else []
     routed_pages, routed_files, route_sources, derived_pages, named_tests = {}, {}, {}, {}, set()
+    route_paths, route_size = {}, {}
     for row in routes:
         named_tests.update(named_test_files(row))
+        route_paths[row['id']] = named_test_files(row) | {posixpath.normpath(s['path']) for s in sources_of(row)}
+        route_size[row['id']] = len(sources_of(row))
         if derived_page(row):
             derived_pages.setdefault(derived_page(row), []).append(row['id'])
         for ref in row.get('docs', []) if isinstance(row.get('docs'), list) else []:
@@ -1061,7 +1114,16 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
     if not scoped:
         report['page_counts'] = {'count': len(pages), **{
             state: sum(row['state'] == state for page in pages for row in page['citations'])
-            for state in ('bound', 'unbound', 'gone')}}
+            for state in ('bound', 'whole_file', 'unbound', 'gone')}}
+    # Whole files a page names that a derived route has no room for under INDEX_LIMIT; they stay listed under
+    # citations-bound until a route holds them.
+    def follow_of(page, name):
+        return lacking(page, route_sources.get(name, set()), route_paths.get(name, set()), route_size.get(name, 0))
+    report['whole_file_omitted'] = [
+        *({'page': page['path'], 'files': omitted} for page in selected if page['path'] not in routed_pages
+          for chosen, omitted in [page_sources(page)] if omitted and len(chosen) <= INDEX_LIMIT),
+        *({'page': page['path'], 'route': name, 'files': omitted} for page in selected
+          for name in derived_pages.get(page['path'], []) for _, omitted in [follow_of(page, name)] if omitted)]
     if detail:
         report['pages'] = [{'path': page['path'], 'title': page['title'], 'route': routed_pages.get(page['path']),
                             'citations': page['citations']} for page in selected]
@@ -1081,7 +1143,7 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
          'Run adopt --write to create it from the bindable citations, or scope it with --file for this task.')
     unrouted = [{'page': page['path'], 'reason': (
                     'draft_available' if page['path'] in drafted else
-                    'index_page' if len(bound_sources(page)) > INDEX_LIMIT else 'no_bindable_citation')}
+                    'index_page' if len(page_sources(page)[0]) > INDEX_LIMIT else 'no_bindable_citation')}
                 for page in selected if page['path'] not in routed_pages]
     item('pages-routed', not unrouted, f'{len(selected) - len(unrouted)} of {len(selected)} pages belong to a route',
          'Pages with a draft are added by adopt --write. For the others, name a file together with one declaration '
@@ -1089,8 +1151,7 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
          'an index and gets no route.', unrouted)
     lagging = [{'route': name, 'page': page['path'], 'path': path, 'line': row['line'], **dict(selector)}
                for page in selected for name in derived_pages.get(page['path'], [])
-               for (path, selector), row in bound_sources(page).items()
-               if (path, selector) not in route_sources.get(name, set())]
+               for (path, selector), row in follow_of(page, name)[0]]
     by_id = {row['id']: row for row in routes}
     follow, followed, not_followed, dropped = {}, {}, [], []
     def plan():
@@ -1109,7 +1170,7 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
                            and source['reason'].startswith(f'Cited by {page["path"]} line ') and source['reason'].endswith(DERIVED_END)
                            and (posixpath.normpath(source['path']), selector_of(source)) not in bound]
                 dropped.extend(unbound)
-                missing = [(key, row) for key, row in bound.items() if key not in route_sources.get(route['id'], set())]
+                missing = follow_of(page, route['id'])[0]
                 if not missing or manifest['schema_version'] != 2:
                     continue
                 if route.get('reviewed_at'):
@@ -1149,9 +1210,15 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
                 **({'name': row['name']} if 'name' in row else {})}
                for page in selected for row in page['citations']
                if row['state'] == 'unbound' and row['path'] not in routed_files]
-    item('citations-bound', not unbound, f'{len(unbound)} citations have no declaration that could be bound',
+    unbound += [{'path': row['path'], 'page': page['path'], 'line': row['line'], 'reason': 'path_only_not_routed'}
+                for page in selected for row in page['citations']
+                if row['state'] == 'whole_file' and row['path'] not in routed_files and row['path'] not in named_tests]
+    item('citations-bound', not unbound,
+         f'{len(unbound)} citations name no declaration that could be bound, or a file no route holds',
          'On the citing line, name the declaration the text is about, for example `path » name`; a name must be '
-         'declared exactly once in that file.', unbound)
+         'declared exactly once in that file. A line that names only a file becomes a whole-file source of the route '
+         'adopt --write drafts or follows for its page; a page that binds more than '
+         f'{INDEX_LIMIT} declarations is an index and gets none.', unbound)
     gone = [{'path': row['path'], 'page': page['path'], 'line': row['line'], 'section': row['section']}
             for page in selected for row in page['citations'] if row['state'] == 'gone']
     outside = [row for page in selected for row in page['elsewhere']]
@@ -1220,7 +1287,7 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
             item('index-current', not stale, summary, 'Run check to see what blocks the build, then build.')
         item('single-sources', not candidates,
              f'{len(candidates)} implementations are named as the one to use in the project\'s own pages but have no '
-             f'reuse rule; {len(shared)} names imported by {SHARED_MIN} or more files have no route',
+             f'reuse rule; {len(shared)} names imported by {SHARED_MIN} or more files are named by no route source',
              'Read each statement; for one a reader must follow, run adopt --write --single-sources --accept NAME, '
              'then add the words a requester would use as aliases. For a shared name a reader must not build again, '
              'write a reuse rule by hand.',
@@ -1234,7 +1301,9 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
     report['checklist'] = checklist
     report['draft'] = {'routes': len(drafts), 'sources': sum(len(route['sources']) for route in drafts),
                        'mention_bindings': sum(MENTION_NOTE in source['reason']
-                                               for route in drafts for source in route['sources'])}
+                                               for route in drafts for source in route['sources']),
+                       'whole_file_sources': sum(source.get('whole_file') is True
+                                                 for route in drafts for source in route['sources'])}
     if detail:
         report['draft_routes'] = drafts
     elif scoped:

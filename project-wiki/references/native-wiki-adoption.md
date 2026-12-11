@@ -12,15 +12,17 @@ choice and must reuse native metadata rather than introduce hand-maintained copi
 
 `wiki.py adopt` is that adapter for Markdown pages. It reads the pages where they
 are and takes the bindings they already state: `path » name`, `path::name`, or a
-path with a declaration named on the same line. From those it derives candidate
+path with a declaration named on the same line. A line that gives only a path names
+the whole file, and becomes a `whole_file` source; a bare file name such as
+`settings.json` counts as a path when it resolves to exactly one file. From those it derives candidate
 routes; see [routes derived by adopt](route-contract.md#routes-derived-by-adopt).
 The pages stay the authored source. The manifest written by `adopt --write` is a
 derived copy, and from then on it is a second artifact to keep: when a page later
 cites something new, the checklist item `routes-follow-pages` names the declaration
 the derived route lacks, and bringing the route back in line is done by hand. Weigh
 that upkeep before writing a manifest beside a wiki that already has its own index.
-It does not derive rules, review dates or bindings for a citation that
-gives only a path, and it leaves out a page that binds more than 150 declarations,
+It does not derive rules or review dates, it never widens a name it cannot find
+to the whole file, and it leaves out a page that binds more than 150 declarations,
 which is an index of the project and not a topic. It does not run the project's
 own wiki tooling.
 
