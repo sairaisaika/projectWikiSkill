@@ -3057,8 +3057,8 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "c67b7f993ae2e218b97c302e3d05839a5b8c14e4",
-              "statement_sha256": "ae914da96462a0558f28312c2439727639d7a1a2e7537c8232488c8a06b78036",
+              "revision": "b3f8c2a5d5bf6f1520df48dd2e4dad97fe82f0d3",
+              "statement_sha256": "5d97d15bc919a2347d647677924e8c8deff4aaac46d24cc6de5ee3663e614e27",
               "targets": [
                 {
                   "key": "section",
