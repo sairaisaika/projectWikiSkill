@@ -251,6 +251,34 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "where",
           "reason": "Prints a source as path:line, or as the whole file"
+        },
+        {
+          "id": "this-manifest",
+          "role": "declaration",
+          "path": "docs/wiki/routes.json",
+          "reason": "This repository's own manifest; its generated index is left out because it records every route's digests",
+          "whole_file": true
+        },
+        {
+          "id": "evaluation-tasks",
+          "role": "declaration",
+          "path": "evals/tasks.json",
+          "reason": "The task set evaluate runs against the fixture project in CI",
+          "whole_file": true
+        },
+        {
+          "id": "saved-fixture-structure",
+          "role": "declaration",
+          "path": "evals/reports/fixture-structure.json",
+          "reason": "Saved audit of the fixture project; a test requires it to equal live output, so a change to the audit regenerates it",
+          "whole_file": true
+        },
+        {
+          "id": "saved-fixture-routing",
+          "role": "declaration",
+          "path": "evals/reports/fixture-routing.json",
+          "reason": "Saved evaluate result for the fixture project; a test requires it to equal live output",
+          "whole_file": true
         }
       ],
       "docs": [
@@ -640,7 +668,11 @@
         "tests/test_reuse_rules.py",
         "tests/test_lookup_cost.py",
         "tests/test_unverified_candidates.py",
-        "tests/test_whole_file_sources.py"
+        "tests/test_whole_file_sources.py",
+        "tests/test_base_comparison.py",
+        "tests/test_rule_carryover.py",
+        "tests/test_terminal_cli.py",
+        "tests/test_python_floor.py"
       ],
       "checks": [
         {
@@ -1278,7 +1310,9 @@
         "tests/test_readonly_baseline.py",
         "tests/test_lifecycle.py",
         "tests/test_context_reading.py",
-        "tests/test_reading_flow.py"
+        "tests/test_reading_flow.py",
+        "tests/test_apply_saved_state.py",
+        "tests/test_state_preview.py"
       ],
       "checks": [
         {
@@ -2011,6 +2045,13 @@
           "path": "scripts/release_channels.py",
           "reason": "Verifies the retained offline artifact against the pinned catalog before planning",
           "symbol": "verify_promotion_bundle"
+        },
+        {
+          "id": "sync-wrapper",
+          "role": "caller",
+          "path": "scripts/pws-sync",
+          "reason": "Executable Python entry without a suffix that calls pws_sync.main; tested with the release sync",
+          "whole_file": true
         }
       ],
       "docs": [
@@ -2515,7 +2556,12 @@
         "implementation": "planned",
         "observations": []
       },
-      "reviewed_at": "2026-11-21"
+      "reviewed_at": "2026-11-21",
+      "tests": [
+        "tests/test_repository_hygiene.py",
+        "tests/test_repository_visibility.py",
+        "tests/test_file_placement.py"
+      ]
     },
     {
       "id": "version-status",
@@ -2816,7 +2862,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "17993e414ce69bad9a26146e6a6f643e70310364",
+              "revision": "d45d241b2cbb5bcb6d903fa10b2e34bc7c458e29",
               "statement_sha256": "8a955473694873f08a73e135fd4f0de045f03beeee280b4824fb9ac55cea69c6",
               "targets": [
                 {
@@ -2824,7 +2870,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "existing-wiki-adoption",
-                  "sha256": "c1f3d48bfaf901154ad844331ac02127441c3b3431bf536b77164e1346216f55",
+                  "sha256": "2d53f67e9c1ffd9760af88c04323018ace678d61e75b3445b7def9f757163233",
                   "line": 28,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -2842,8 +2888,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "survey",
-                  "sha256": "2464d09daf4fe43d6e403388227863570f6210b515d5e75d4726428c07ad2556",
-                  "line": 1046,
+                  "sha256": "6c21b63907965adfd7bdac0d64de22d4cfbaa16986f0867358e2dde756e4e891",
+                  "line": 1048,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -2872,7 +2918,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "17993e414ce69bad9a26146e6a6f643e70310364",
+              "revision": "fa18d15de2d4e2d9d36701f2d02de5c30c806e02",
               "statement_sha256": "0fff8b596d9113f052f1b5ced6117cc93ab21b7fc0fd1267a10354c7cc0c697c",
               "targets": [
                 {
@@ -2880,7 +2926,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "existing-wiki-adoption",
-                  "sha256": "c1f3d48bfaf901154ad844331ac02127441c3b3431bf536b77164e1346216f55",
+                  "sha256": "2d53f67e9c1ffd9760af88c04323018ace678d61e75b3445b7def9f757163233",
                   "line": 28,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -2890,7 +2936,7 @@
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "write",
                   "sha256": "b5dc1ac66acafc0ff27164c3af418867d627428fef513e89a874283c74936825",
-                  "line": 1316,
+                  "line": 1342,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -2929,7 +2975,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "17993e414ce69bad9a26146e6a6f643e70310364",
+              "revision": "fa18d15de2d4e2d9d36701f2d02de5c30c806e02",
               "statement_sha256": "0786e98500020c8dd67964d10ba16883ce107eecf6d9c1cbff169d3c7c02d862",
               "targets": [
                 {
@@ -2937,7 +2983,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "existing-wiki-adoption",
-                  "sha256": "c1f3d48bfaf901154ad844331ac02127441c3b3431bf536b77164e1346216f55",
+                  "sha256": "2d53f67e9c1ffd9760af88c04323018ace678d61e75b3445b7def9f757163233",
                   "line": 28,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -2977,7 +3023,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "17993e414ce69bad9a26146e6a6f643e70310364",
+              "revision": "fa18d15de2d4e2d9d36701f2d02de5c30c806e02",
               "statement_sha256": "b2a93703ad4d81952c2ba490f5b0f042a1c37951fc996ff6a11b487c469970bd",
               "targets": [
                 {
@@ -2985,7 +3031,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "existing-wiki-adoption",
-                  "sha256": "c1f3d48bfaf901154ad844331ac02127441c3b3431bf536b77164e1346216f55",
+                  "sha256": "2d53f67e9c1ffd9760af88c04323018ace678d61e75b3445b7def9f757163233",
                   "line": 28,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -2994,8 +3040,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "draft_route",
-                  "sha256": "fd1a34e2734777dfac507827eaf2ed2379c260474a5d81ea9fbc8bd1faaaad24",
-                  "line": 463,
+                  "sha256": "5a7d9b73c343ba2b3254c9f89d592d6ed96eba2a31aa170cdae1f70b2a4a29f8",
+                  "line": 465,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -3004,7 +3050,7 @@
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "skeleton_route",
                   "sha256": "2e9dbbaaca01e6f06d353fca0e99f1bc78b8182dde2cce4b90d57f69bb595654",
-                  "line": 480,
+                  "line": 482,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -3045,27 +3091,28 @@
         },
         {
           "id": "follow-adds-sources-only",
-          "statement": "adopt --write --follow-pages adds, to a route adopt derived that has no review date and whose boundary is still word for word the one adopt wrote for the page it lists first, a source for each declaration its page binds and the route lacks, and a whole_file source for each file the page names only by path and the route names as neither a source nor a test, while the route stays within 150 sources. It removes no source and changes no other field. A route that does not resolve with the additions is named and left as it was, and the others are still written; the survey announces the same routes and sources. Sources adopt derived that their page no longer binds are listed and kept.",
+          "statement": "adopt --write --follow-pages adds, to a route adopt derived that has no review date and whose boundary is still word for word the one adopt wrote for the page it lists first, a source for each declaration its page binds and the route lacks, and a whole_file source for each file the page names only by path, the route names as neither a source nor a test and no left_out entry names, while the route stays within 150 sources. It removes no source and changes no other field. A route that does not resolve with the additions is named and left as it was, and the others are still written; the survey announces the same routes and sources. Sources adopt derived that their page no longer binds are listed and kept.",
           "source_ids": [
             "write",
             "survey",
             "derived-source"
           ],
           "tests": [
-            "tests/test_follow_pages.py"
+            "tests/test_follow_pages.py",
+            "tests/test_left_out_citations.py"
           ],
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "17993e414ce69bad9a26146e6a6f643e70310364",
-              "statement_sha256": "805aaf700ff442f80e809918654a94b4a9f60d0af35944b35f93e8ccf57ca18e",
+              "revision": "d45d241b2cbb5bcb6d903fa10b2e34bc7c458e29",
+              "statement_sha256": "d4305276ee070ade0da41aacf4c99ede63147ab5bb833d4d73004616bbcb11d6",
               "targets": [
                 {
                   "key": "section",
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "existing-wiki-adoption",
-                  "sha256": "c1f3d48bfaf901154ad844331ac02127441c3b3431bf536b77164e1346216f55",
+                  "sha256": "2d53f67e9c1ffd9760af88c04323018ace678d61e75b3445b7def9f757163233",
                   "line": 28,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -3075,7 +3122,7 @@
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "write",
                   "sha256": "b5dc1ac66acafc0ff27164c3af418867d627428fef513e89a874283c74936825",
-                  "line": 1316,
+                  "line": 1345,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -3083,8 +3130,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "survey",
-                  "sha256": "2464d09daf4fe43d6e403388227863570f6210b515d5e75d4726428c07ad2556",
-                  "line": 1046,
+                  "sha256": "6c21b63907965adfd7bdac0d64de22d4cfbaa16986f0867358e2dde756e4e891",
+                  "line": 1048,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -3093,7 +3140,7 @@
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "derived_source",
                   "sha256": "b32657155a1ce022ed47b1248c10ef65bd1b023de522c562f35986968ccdf09f",
-                  "line": 452,
+                  "line": 454,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -3101,9 +3148,18 @@
                   "kind": "file",
                   "path": "tests/test_follow_pages.py",
                   "selector": "",
-                  "sha256": "f5296bc718326bb5131f9b30cc5e84ffd15493213a9c6844b0113088026529ec",
+                  "sha256": "ddde80625a4998275470ef5e6ddd7330b00e11187a8f7870580413c22dc6ccda",
                   "line": 1,
                   "git_path": "tests/test_follow_pages.py"
+                },
+                {
+                  "key": "test:tests/test_left_out_citations.py",
+                  "kind": "file",
+                  "path": "tests/test_left_out_citations.py",
+                  "selector": "",
+                  "sha256": "508c68fd2ce9ee688d2beec0d1535eb5d4d1829bcc0442ccebe004d77f7649e5",
+                  "line": 1,
+                  "git_path": "tests/test_left_out_citations.py"
                 }
               ],
               "repository_url": null
@@ -3112,26 +3168,27 @@
         },
         {
           "id": "left-out-needs-a-reason",
-          "statement": "A left_out entry is a project-relative file, or a directory ending in a slash, written once and with a reason; any other shape makes the manifest invalid. adopt subtracts the code files it names from code-covered unless a page, a route source or a route test refers to the file, and lists an entry that leaves nothing out without changing the state of the item.",
+          "statement": "A left_out entry is a project-relative file, or a directory ending in a slash, written once and with a reason; any other shape makes the manifest invalid. adopt subtracts the code files it names from code-covered unless a page, a route source or a route test refers to the file, counts a citation that names only such a file apart in citations-bound instead of listing it, and lists an entry that does neither without changing the state of the item.",
           "source_ids": [
             "survey",
             "manifest-load"
           ],
           "tests": [
-            "tests/test_follow_pages.py"
+            "tests/test_follow_pages.py",
+            "tests/test_left_out_citations.py"
           ],
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "17993e414ce69bad9a26146e6a6f643e70310364",
-              "statement_sha256": "d4ea34a439570997006026da13f8f84b6236919601cabe7a3860236d7d3cef30",
+              "revision": "d45d241b2cbb5bcb6d903fa10b2e34bc7c458e29",
+              "statement_sha256": "59f66f55fe514a757a4b41e584bfa0165e7ccf4dc874245bed53d98a1be56eb0",
               "targets": [
                 {
                   "key": "section",
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "existing-wiki-adoption",
-                  "sha256": "c1f3d48bfaf901154ad844331ac02127441c3b3431bf536b77164e1346216f55",
+                  "sha256": "2d53f67e9c1ffd9760af88c04323018ace678d61e75b3445b7def9f757163233",
                   "line": 28,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -3140,8 +3197,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "survey",
-                  "sha256": "2464d09daf4fe43d6e403388227863570f6210b515d5e75d4726428c07ad2556",
-                  "line": 1046,
+                  "sha256": "6c21b63907965adfd7bdac0d64de22d4cfbaa16986f0867358e2dde756e4e891",
+                  "line": 1048,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -3158,9 +3215,18 @@
                   "kind": "file",
                   "path": "tests/test_follow_pages.py",
                   "selector": "",
-                  "sha256": "f5296bc718326bb5131f9b30cc5e84ffd15493213a9c6844b0113088026529ec",
+                  "sha256": "ddde80625a4998275470ef5e6ddd7330b00e11187a8f7870580413c22dc6ccda",
                   "line": 1,
                   "git_path": "tests/test_follow_pages.py"
+                },
+                {
+                  "key": "test:tests/test_left_out_citations.py",
+                  "kind": "file",
+                  "path": "tests/test_left_out_citations.py",
+                  "selector": "",
+                  "sha256": "508c68fd2ce9ee688d2beec0d1535eb5d4d1829bcc0442ccebe004d77f7649e5",
+                  "line": 1,
+                  "git_path": "tests/test_left_out_citations.py"
                 }
               ],
               "repository_url": null
@@ -3179,7 +3245,7 @@
         },
         {
           "id": "path-only-citations-name-the-file",
-          "statement": "A citation whose line names only a file, a bare file name included, becomes a whole_file source of the route derived from its page, after the declarations the page binds and only while the route holds at most 150 sources; a file the page binds by name, or the followed route names as a source or a test, is not added again, and a name that is not found never becomes the whole file.",
+          "statement": "A citation whose line names only a file, a bare file name included, becomes a whole_file source of the route derived from its page, after the declarations the page binds and only while the route holds at most 150 sources; a file the page binds by name, the followed route names as a source or a test, or a left_out entry names is not added, and a name that is not found never becomes the whole file.",
           "source_ids": [
             "resolve-page",
             "page-sources",
@@ -3187,20 +3253,21 @@
             "derived-source"
           ],
           "tests": [
-            "tests/test_path_only_citations.py"
+            "tests/test_path_only_citations.py",
+            "tests/test_left_out_citations.py"
           ],
           "review": {
             "section": "project-wiki/references/route-contract.md#routes-derived-by-adopt",
             "baseline": {
-              "revision": "fbf2eab0311d56b1f68e22316bf90027400eda40",
-              "statement_sha256": "49943d035fa17e8fa35ae69b5febaf0b963f5b68223d9f9b3309e4831e1c6106",
+              "revision": "d45d241b2cbb5bcb6d903fa10b2e34bc7c458e29",
+              "statement_sha256": "52cd72457ddfb8e75eefe19d3f365a25aff9af51f75a37a8b923aa55ecbac297",
               "targets": [
                 {
                   "key": "section",
                   "kind": "section",
                   "path": "project-wiki/references/route-contract.md",
                   "selector": "routes-derived-by-adopt",
-                  "sha256": "59c0f51a270e5c3907b3970784d3af9fc2b65ded1d28a3a3f37977f134f1f492",
+                  "sha256": "2cb945bd69d02dd2c54786e0d791fa108cd842b254278ecdac4448390f9c5770",
                   "line": 574,
                   "git_path": "project-wiki/references/route-contract.md"
                 },
@@ -3218,7 +3285,7 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "page_sources",
-                  "sha256": "39d2ff69f8261ea77952a8692446f495ea4f9c13976921df8ca2d8f9f97cbfd2",
+                  "sha256": "d388ac727c3085e0d2ea5436a3705bd1ff4a3bcc33c94d7709b897bc2e1a236e",
                   "line": 429,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
@@ -3227,8 +3294,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "lacking",
-                  "sha256": "a4c380ae59821ad8fcd55f81654a4e0162de39baabbc261817f578b6a065807f",
-                  "line": 440,
+                  "sha256": "472ab0b03f8d76758901893441ea084766e38812a6cc686161fb2393bf68339c",
+                  "line": 441,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -3237,7 +3304,7 @@
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "derived_source",
                   "sha256": "b32657155a1ce022ed47b1248c10ef65bd1b023de522c562f35986968ccdf09f",
-                  "line": 452,
+                  "line": 454,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -3248,6 +3315,15 @@
                   "sha256": "0f6a7ee03ff228e97da34675dee15952fdc2f2b3959be45dd4bf391b54bfcdb7",
                   "line": 1,
                   "git_path": "tests/test_path_only_citations.py"
+                },
+                {
+                  "key": "test:tests/test_left_out_citations.py",
+                  "kind": "file",
+                  "path": "tests/test_left_out_citations.py",
+                  "selector": "",
+                  "sha256": "508c68fd2ce9ee688d2beec0d1535eb5d4d1829bcc0442ccebe004d77f7649e5",
+                  "line": 1,
+                  "git_path": "tests/test_left_out_citations.py"
                 }
               ],
               "repository_url": null
@@ -3265,7 +3341,8 @@
         "tests/test_reuse_notice.py",
         "tests/test_follow_pages.py",
         "tests/test_unrouted_additions.py",
-        "tests/test_path_only_citations.py"
+        "tests/test_path_only_citations.py",
+        "tests/test_left_out_citations.py"
       ],
       "checks": [
         {
@@ -3421,7 +3498,8 @@
         "references/maintenance.md quotes the command line and the result fields; changing either changes that page."
       ],
       "tests": [
-        "tests/test_storage_inventory.py"
+        "tests/test_storage_inventory.py",
+        "tests/test_maintenance_closeout.py"
       ],
       "checks": [
         {
@@ -3548,6 +3626,408 @@
       "unknowns": [
         "Whether every merged change updated its row has not been audited."
       ]
+    },
+    {
+      "id": "term-bindings",
+      "title": "Glossary terms bound to their source locations (.project-wiki/terms.json, wiki.py terms)",
+      "kind": "interface",
+      "aliases": [
+        "term bindings",
+        "terms.json",
+        ".project-wiki/terms.json",
+        "glossary term",
+        "glossary",
+        "rename preview",
+        "term drift",
+        "wiki.py terms",
+        "term_bindings.py",
+        "术语绑定",
+        "术语表",
+        "改名预览"
+      ],
+      "sources": [
+        {
+          "id": "declaration",
+          "role": "declaration",
+          "path": "project-wiki/scripts/term_bindings.py",
+          "reason": "Reads the optional sidecar once and keeps its exact bytes",
+          "symbol": "declaration_bytes"
+        },
+        {
+          "id": "parse",
+          "role": "implementation",
+          "path": "project-wiki/scripts/term_bindings.py",
+          "reason": "Validates each binding: term, implementation symbol, surfaces and owner page; fails closed",
+          "symbol": "parse"
+        },
+        {
+          "id": "matches",
+          "role": "implementation",
+          "path": "project-wiki/scripts/term_bindings.py",
+          "reason": "Selects the bindings for one file and an optional key path",
+          "symbol": "matches"
+        },
+        {
+          "id": "check",
+          "role": "implementation",
+          "path": "project-wiki/scripts/term_bindings.py",
+          "reason": "Structural drift: a surface value, symbol or owner page no longer where the binding says",
+          "symbol": "check"
+        },
+        {
+          "id": "cli",
+          "role": "caller",
+          "path": "project-wiki/scripts/wiki.py",
+          "reason": "terms TERM [--rename NEW] | --path FILE [--key K] | --check",
+          "needle": "if args.command == 'terms':"
+        },
+        {
+          "id": "prepare",
+          "role": "consumer",
+          "path": "project-wiki/scripts/workflow.py",
+          "reason": "File-first preparation records the declaration digest and the terms that match the files",
+          "symbol": "prepare"
+        },
+        {
+          "id": "freshness",
+          "role": "consumer",
+          "path": "project-wiki/scripts/workflow.py",
+          "reason": "A capture is stale when the declaration changed after it was prepared",
+          "symbol": "check_capture"
+        }
+      ],
+      "docs": [
+        "project-wiki/references/native-wiki-adoption.md#bind-declared-terms-to-their-source-locations",
+        "project-wiki/references/collaboration-workflow.md#file-first-preparation"
+      ],
+      "tests": [
+        "tests/test_term_bindings.py"
+      ],
+      "interface": {
+        "inputs": [
+          "Optional .project-wiki/terms.json; wiki.py terms TERM [--rename NEW], --path FILE [--key K] or --check"
+        ],
+        "outputs": [
+          "The binding, its surfaces and owner page; drift lines for --check; a list of places for --rename"
+        ],
+        "errors": [
+          "A malformed declaration or a path outside the checkout fails closed"
+        ],
+        "compatibility": "Without the sidecar every command behaves as before; preparation output is byte-identical.",
+        "failure_modes": {
+          "returned": [
+            "Drift is structural: a value or symbol moved or vanished; meaning is not judged"
+          ],
+          "thrown": [
+            "ValueError for a malformed declaration or a path that escapes the checkout"
+          ],
+          "unsupported": [
+            "No rename is applied; no semantic equivalence between terms"
+          ]
+        }
+      },
+      "rules": [
+        {
+          "id": "rename-is-a-preview",
+          "statement": "terms --rename lists the surfaces, symbol and owner page a rename would touch and writes nothing.",
+          "source_ids": [
+            "cli",
+            "matches"
+          ],
+          "tests": [
+            "tests/test_term_bindings.py"
+          ]
+        }
+      ],
+      "impact": [
+        "Read-only: nothing in the checkout is written by lookup, check or rename preview."
+      ],
+      "checks": [
+        {
+          "command": "python project-wiki/scripts/wiki.py terms --root . --check",
+          "scope": "Structural drift of the declared bindings only."
+        }
+      ],
+      "reviewed_at": "2026-12-10",
+      "boundary": "Bindings are structural: they say where a term is declared and shown, not what it means. Lookup, check and rename preview write nothing.",
+      "evidence": {
+        "implementation": "implemented",
+        "observations": [
+          {
+            "level": "source",
+            "reference": "project-wiki/scripts/term_bindings.py",
+            "claim": "declaration_bytes, parse, matches and check exist as named; wiki.py has the terms command and workflow.py calls terms_module from prepare and check_capture.",
+            "revision": "404a528 working tree",
+            "observed_at": "2026-12-10"
+          }
+        ]
+      },
+      "unknowns": [
+        "How often agents use term lookups in practice has not been measured."
+      ]
+    },
+    {
+      "id": "skill-entry",
+      "title": "Skill entry and host metadata (SKILL.md, agents/openai.yaml)",
+      "kind": "interface",
+      "aliases": [
+        "SKILL.md",
+        "skill entry",
+        "skill description",
+        "openai.yaml",
+        "agent metadata",
+        "proportional entry",
+        "skill frontmatter",
+        "技能入口",
+        "技能描述"
+      ],
+      "sources": [
+        {
+          "id": "skill",
+          "role": "implementation",
+          "path": "project-wiki/SKILL.md",
+          "reason": "The entry a host loads: when to use the wiki and how much to read",
+          "whole_file": true
+        },
+        {
+          "id": "agent-metadata",
+          "role": "declaration",
+          "path": "project-wiki/agents/openai.yaml",
+          "reason": "Display name and default prompt for Codex hosts",
+          "whole_file": true
+        },
+        {
+          "id": "package",
+          "role": "consumer",
+          "path": "scripts/package_plugin.py",
+          "reason": "Copies SKILL.md, the references and agents/openai.yaml into skills/project-wiki",
+          "symbol": "build"
+        }
+      ],
+      "docs": [
+        "docs/wiki/engineering-entry.md#per-change-surface-convention"
+      ],
+      "tests": [
+        "tests/test_skill_package.py",
+        "tests/test_log_contract_navigation.py",
+        "tests/test_maintenance_closeout.py"
+      ],
+      "interface": {
+        "inputs": [
+          "SKILL.md frontmatter and body; agents/openai.yaml"
+        ],
+        "outputs": [
+          "What a host lists and loads for the skill"
+        ],
+        "errors": [
+          "A local link or anchor that does not resolve in README.md, SKILL.md or a reference fails test_skill_package"
+        ],
+        "compatibility": "Packaged unchanged under skills/project-wiki by package_plugin.py.",
+        "failure_modes": {
+          "returned": [
+            "None at run time: a host reads these files; nothing runs them"
+          ],
+          "thrown": [
+            "None at run time: a host reads these files; nothing runs them"
+          ],
+          "unsupported": [
+            "Whether a host actually loads the skill is observed in host trials, not here"
+          ]
+        }
+      },
+      "rules": [
+        {
+          "id": "links-resolve-inside-the-repository",
+          "statement": "Every Markdown link in README.md, SKILL.md and the references that is not an http(s) address resolves to a file inside the repository, and its anchor, if any, to a heading of that file.",
+          "source_ids": [
+            "skill"
+          ],
+          "tests": [
+            "tests/test_skill_package.py"
+          ]
+        }
+      ],
+      "impact": [
+        "Changes what every host reads first; the package carries the same bytes."
+      ],
+      "checks": [
+        {
+          "command": "python -m unittest discover -s tests -p test_skill_package.py",
+          "scope": "Metadata, links and anchors; not host behaviour."
+        }
+      ],
+      "reviewed_at": "2026-12-10",
+      "boundary": "What a host reads first. Packaging copies these files unchanged; whether a host loads them is observed in host trials, not here.",
+      "evidence": {
+        "implementation": "implemented",
+        "observations": [
+          {
+            "level": "source",
+            "reference": "project-wiki/SKILL.md",
+            "claim": "SKILL.md and agents/openai.yaml exist and are packaged.",
+            "revision": "404a528 working tree",
+            "observed_at": "2026-12-10"
+          }
+        ]
+      },
+      "unknowns": [
+        "Whether a given host loads the skill is known only from host trials."
+      ]
+    },
+    {
+      "id": "evaluation-trials",
+      "title": "Evaluation trials: context, entry style, retrieval cost and reuse (evals/*_trial.py)",
+      "kind": "interface",
+      "aliases": [
+        "evaluation trial",
+        "context trial",
+        "entry style trial",
+        "retrieval trial",
+        "reuse trial",
+        "historical replay harness",
+        "render diagrams",
+        "diagram rendering",
+        "browser request ownership",
+        "实测脚本",
+        "检索成本实测",
+        "入口方式实测",
+        "复用实测"
+      ],
+      "sources": [
+        {
+          "id": "context-prepare",
+          "role": "implementation",
+          "path": "evals/context_trial.py",
+          "reason": "Materializes one fixture commit per case and copies it to each arm with or without a skill copy",
+          "symbol": "prepare"
+        },
+        {
+          "id": "entry-style",
+          "role": "implementation",
+          "path": "evals/entry_style_trial.py",
+          "reason": "Runs the entry-style arms in parallel and collects their transcripts",
+          "symbol": "run"
+        },
+        {
+          "id": "retrieval",
+          "role": "implementation",
+          "path": "evals/retrieval_trial.py",
+          "reason": "One read-only retrieval question in one arm: answer, files read and token cost",
+          "symbol": "run_one"
+        },
+        {
+          "id": "reuse",
+          "role": "implementation",
+          "path": "evals/reuse_edit_trial.py",
+          "reason": "One feature request in one arm: did the agent reuse the shared implementation",
+          "symbol": "run_one"
+        },
+        {
+          "id": "render-diagrams",
+          "role": "implementation",
+          "path": "evals/render-diagrams.mjs",
+          "reason": "Optional visual acceptance: renders the fixture diagrams in a browser",
+          "whole_file": true
+        },
+        {
+          "id": "rendering-receipt",
+          "role": "declaration",
+          "path": "evals/reports/diagram-rendering.json",
+          "reason": "Saved render receipt; a test requires its digests to equal the fixture diagrams",
+          "whole_file": true
+        },
+        {
+          "id": "browser-ownership",
+          "role": "implementation",
+          "path": "evals/fixtures/browser-request-ownership.mjs",
+          "reason": "Standalone browser fixture for the request-ownership report",
+          "whole_file": true
+        }
+      ],
+      "docs": [
+        "docs/wiki/sdd-roadmap.md#入口方式的实测",
+        "docs/wiki/sdd-roadmap.md#只读检索的成本",
+        "docs/wiki/sdd-roadmap.md#历史回放"
+      ],
+      "tests": [
+        "tests/test_context_trial.py",
+        "tests/test_skill_package.py"
+      ],
+      "interface": {
+        "inputs": [
+          "Context trial: the repository, full base and candidate commit SHAs, a host and a new output directory. Entry, retrieval and reuse trials: prepared copies, a model and their tasks"
+        ],
+        "outputs": [
+          "Context trial: protocol.json and one checkout per case and arm. Other trials: one host transcript per arm and task (and repetition) under the output directory"
+        ],
+        "errors": [
+          "prepare raises ValueError for an output directory that exists or lies inside a Git worktree and for a revision that is not a full commit SHA; main exits 1 with the message"
+        ],
+        "compatibility": "Development tools; not packaged and not imported by the helper.",
+        "failure_modes": {
+          "returned": [
+            "A host run's exit code is returned with the time it took; its transcript stays on disk"
+          ],
+          "thrown": [
+            "subprocess.TimeoutExpired when a host run exceeds its time limit (900 s for the entry trial, 1200 s for retrieval)"
+          ],
+          "unsupported": [
+            "The runners and scorers of the entry, retrieval and reuse trials have no tests; they are checked by running them"
+          ]
+        }
+      },
+      "rules": [
+        {
+          "id": "arms-share-one-fixture",
+          "statement": "Every arm of a context-trial case is a clean checkout of the same fixture commit without the protocol file; only the installed skill copy differs, and the baseline arm has none.",
+          "source_ids": [
+            "context-prepare"
+          ],
+          "tests": [
+            "tests/test_context_trial.py"
+          ]
+        }
+      ],
+      "unknowns": [
+        "Only prepare in context_trial.py is tested; the other trials are measured by running them."
+      ],
+      "impact": [
+        "Writes under the chosen output directory; the context trial also stages a temporary directory beside it. The repository under test is read with git, not changed."
+      ],
+      "checks": [
+        {
+          "command": "python -m unittest discover -s tests -p test_context_trial.py",
+          "scope": "The context trial preparation only."
+        }
+      ],
+      "reviewed_at": "2026-12-10",
+      "boundary": "Development tools that measure the skill. They are not packaged and the helper does not import them; only the context trial preparation is tested.",
+      "evidence": {
+        "implementation": "implemented",
+        "observations": [
+          {
+            "level": "source",
+            "reference": "evals/context_trial.py",
+            "claim": "prepare in context_trial.py, run in entry_style_trial.py and run_one in retrieval_trial.py and reuse_edit_trial.py exist as named.",
+            "revision": "404a528 working tree",
+            "observed_at": "2026-12-10"
+          }
+        ]
+      }
+    }
+  ],
+  "left_out": [
+    {
+      "path": "docs/wiki/route-index.json",
+      "reason": "Generated by build from routes.json; it records every route's digests, so no route can hold it."
+    },
+    {
+      "path": "evals/fixture-project/",
+      "reason": "A separate sample project with its own manifest, checked by check --root evals/fixture-project."
+    },
+    {
+      "path": "evals/reports/",
+      "reason": "Dated evidence linked from the page that cites it; a report a test ties to live output is a route source instead."
     }
   ]
 }
