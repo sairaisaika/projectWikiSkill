@@ -899,7 +899,7 @@
           "reason": "This repository's own manifest; its generated index is left out because it records every route's digests",
           "whole_file": true,
           "line": null,
-          "sha256": "5413e235531cd105315804cc98399853c14c3f175b2f88c75db94ad41c55bd70"
+          "sha256": "7fb37ff6a6d49f7e94244170a51384e0b2b550f8673c6ab1f67162f932963969"
         },
         {
           "id": "evaluation-tasks",
@@ -5111,7 +5111,9 @@
         "实测脚本",
         "检索成本实测",
         "入口方式实测",
-        "复用实测"
+        "复用实测",
+        "entry trial",
+        "agent uptake trial"
       ],
       "sources": [
         {
@@ -5125,7 +5127,7 @@
           "id": "entry-style",
           "role": "implementation",
           "path": "evals/entry_style_trial.py",
-          "reason": "Runs the entry-style arms in parallel and collects their transcripts",
+          "reason": "Runs the chosen arms, question set and repeats in parallel; a run whose transcript already ends with a result is not started again",
           "symbol": "run"
         },
         {
@@ -5171,6 +5173,7 @@
       ],
       "tests": [
         "tests/test_context_trial.py",
+        "tests/test_entry_style_trial.py",
         "tests/test_skill_package.py"
       ],
       "interface": {
@@ -5209,7 +5212,7 @@
         }
       ],
       "unknowns": [
-        "Only prepare in context_trial.py is tested; the other trials are measured by running them."
+        "The sessions themselves are measured by running them; the retrieval and reuse trials have no tests."
       ],
       "impact": [
         "Writes under the chosen output directory; the context trial also stages a temporary directory beside it. The repository under test is read with git, not changed."
@@ -5218,10 +5221,14 @@
         {
           "command": "python -m unittest discover -s tests -p test_context_trial.py",
           "scope": "The context trial preparation only."
+        },
+        {
+          "command": "python -m unittest discover -s tests -p test_entry_style_trial.py",
+          "scope": "Entry trial planning, resume and scoring of stored transcripts; no session is started."
         }
       ],
       "reviewed_at": "2026-12-10",
-      "boundary": "Development tools that measure the skill. They are not packaged and the helper does not import them; only the context trial preparation is tested.",
+      "boundary": "Development tools that measure the skill. They are not packaged and the helper does not import them; the context trial preparation and the entry trial planning and scoring are tested.",
       "evidence": {
         "implementation": "implemented",
         "observations": [
@@ -5248,10 +5255,10 @@
           "id": "entry-style",
           "role": "implementation",
           "path": "evals/entry_style_trial.py",
-          "reason": "Runs the entry-style arms in parallel and collects their transcripts",
+          "reason": "Runs the chosen arms, question set and repeats in parallel; a run whose transcript already ends with a result is not started again",
           "symbol": "run",
-          "line": 75,
-          "sha256": "f355ce331799f4c286f094e7e6d0f89654107328acd5b91ff4f7ba5abb014fd2"
+          "line": 154,
+          "sha256": "96d8682c010daf186397d5a05e095acc8b5fcb39f3f05766128cd8b5194f7878"
         },
         {
           "id": "retrieval",

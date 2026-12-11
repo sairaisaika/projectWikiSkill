@@ -1,0 +1,123 @@
+import contextlib
+import importlib.util
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def load():
+    spec = importlib.util.spec_from_file_location('entry_style_trial', ROOT / 'evals' / 'entry_style_trial.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def stream(tools, answer):
+    """A minimal stream-json transcript: one assistant tool call per (name, input), then the result."""
+    lines = []
+    for name, given in tools:
+        lines.append({'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'name': name, 'input': given}]}})
+        lines.append({'type': 'user', 'message': {'content': [{'type': 'tool_result', 'content': 'x' * 10}]}})
+    lines.append({'type': 'result', 'result': answer, 'usage': {'input_tokens': 5, 'output_tokens': 7},
+                  'total_cost_usd': 0.5})
+    return '\n'.join(json.dumps(line) for line in lines) + '\n'
+
+
+class Plan(unittest.TestCase):
+    def setUp(self):
+        self.trial = load()
+        self.out = Path(tempfile.mkdtemp())
+
+    def test_repeats_name_one_file_per_run(self):
+        tasks = self.trial.TASK_SETS['first'][:2]
+        planned = self.trial.plan(self.out, ['description', 'agents'], tasks, 3)
+        names = sorted(self.trial.run_file(self.out, arm, task, run).name for arm, task, run in planned)
+        self.assertEqual(len(names), 12)
+        self.assertIn(f'agents__{tasks[0]["id"]}__r3.jsonl', names)
+
+    def test_a_finished_run_is_not_planned_again_and_an_unfinished_one_is(self):
+        task = self.trial.TASK_SETS['first'][0]
+        self.trial.run_file(self.out, 'agents', task, 1).write_text(stream([], 'done'), encoding='utf-8')
+        self.trial.run_file(self.out, 'agents', task, 2).write_text('{"type": "system"}\n', encoding='utf-8')
+        planned = self.trial.plan(self.out, ['agents'], [task], 2)
+        self.assertEqual([run for _, _, run in planned], [2])
+
+    def test_a_finished_transcript_from_before_repeats_counts_as_run_one(self):
+        task = self.trial.TASK_SETS['first'][0]
+        (self.out / f'agents__{task["id"]}.jsonl').write_text(stream([], 'done'), encoding='utf-8')
+        self.assertEqual([run for _, _, run in self.trial.plan(self.out, ['agents'], [task], 2)], [2])
+
+    def test_a_finished_old_name_wins_over_an_unfinished_run_one(self):
+        task = self.trial.TASK_SETS['first'][1]
+        (self.out / f'agents__{task["id"]}.jsonl').write_text(stream([], 'run_build build'), encoding='utf-8')
+        self.trial.run_file(self.out, 'agents', task, 1).write_text('{"type": "system"}\n', encoding='utf-8')
+        self.assertEqual(self.trial.plan(self.out, ['agents'], [task], 1), [])
+        with contextlib.redirect_stdout(io.StringIO()):
+            rows = self.trial.score(self.out, False, 'first')
+        self.assertEqual([(row['run'], row['correct']) for row in rows], [(1, True)])
+
+    def test_the_second_set_has_its_own_ids_and_every_task_can_be_scored(self):
+        first = {task['id'] for task in self.trial.TASK_SETS['first']}
+        second = self.trial.TASK_SETS['second']
+        self.assertGreaterEqual(len(second), 8)
+        self.assertFalse(first & {task['id'] for task in second})
+        for task in second:
+            self.assertTrue(task['all'] and task['any'], task['id'])
+
+
+class Score(unittest.TestCase):
+    def setUp(self):
+        self.trial = load()
+        self.out = Path(tempfile.mkdtemp())
+        self.task = self.trial.TASK_SETS['first'][1]  # all: run_build; any: build
+
+    def test_wiki_use_reads_and_correctness_come_from_the_transcript(self):
+        path = self.out / 'x.jsonl'
+        path.write_text(stream([('Bash', {'command': 'python project-wiki/scripts/wiki.py find --root . q'}),
+                                ('Read', {'file_path': 'a.py'}), ('Grep', {'pattern': 'b'})],
+                               'run_build, called by build'), encoding='utf-8')
+        row = self.trial.read_session(path, self.task)
+        self.assertEqual((row['used_wiki'], row['wiki_first_at'], row['reads'], row['files_opened'], row['correct']),
+                         (True, 1, 2, 1, True))
+        path.write_text(stream([('Read', {'file_path': 'a.py'})], 'write_index'), encoding='utf-8')
+        row = self.trial.read_session(path, self.task)
+        self.assertEqual((row['used_wiki'], row['correct']), (False, False))
+
+    def test_repeated_runs_are_counted_per_arm_and_per_task(self):
+        for run, answer in [(1, 'run_build via build'), (2, 'nothing'), (3, 'run_build in build')]:
+            self.trial.run_file(self.out, 'agents', self.task, run).write_text(stream([], answer), encoding='utf-8')
+        self.trial.run_file(self.out, 'description', self.task, 1).write_text(
+            stream([('Read', {'file_path': 'a.py'})], 'nothing'), encoding='utf-8')
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            rows = self.trial.score(self.out, False, 'first')
+        self.assertEqual(sorted((row['arm'], row['run']) for row in rows),
+                         [('agents', 1), ('agents', 2), ('agents', 3), ('description', 1)])
+        text = printed.getvalue()
+        self.assertRegex(text, r'agents\s+3\s+0\s+0\s+2\b')
+        self.assertIn(f'{self.task["id"]}: description 0/1 agents 2/3', text)
+
+    def test_an_unfinished_run_is_left_out_of_the_scores_and_counted_apart(self):
+        self.trial.run_file(self.out, 'agents', self.task, 1).write_text(stream([], 'run_build build'), encoding='utf-8')
+        self.trial.run_file(self.out, 'agents', self.task, 2).write_text(
+            stream([('Read', {'file_path': 'a.py'})], '').rsplit('\n', 2)[0] + '\n', encoding='utf-8')
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            rows = self.trial.score(self.out, False, 'first')
+        self.assertEqual([(row['run'], row['correct']) for row in rows], [(1, True)])
+        self.assertIn(f'{self.task["id"]}: agents 1/1', printed.getvalue())
+        self.assertIn('unfinished runs left out: 1', printed.getvalue())
+
+    def test_a_transcript_from_before_repeats_is_read_as_run_one(self):
+        (self.out / f'agents__{self.task["id"]}.jsonl').write_text(stream([], 'run_build build'), encoding='utf-8')
+        with contextlib.redirect_stdout(io.StringIO()):
+            rows = self.trial.score(self.out, False, 'first')
+        self.assertEqual([(row['arm'], row['run'], row['correct']) for row in rows], [('agents', 1, True)])
+
+
+if __name__ == '__main__':
+    unittest.main()
