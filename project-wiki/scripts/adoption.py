@@ -426,25 +426,27 @@ def bound_sources(page):
     return found
 
 
-def page_sources(page):
+def page_sources(page, apart=None):
     """(sources, omitted): what a route derived from the page holds, every declaration it binds and then whole files
     while the route stays within INDEX_LIMIT, and how many whole files found no room. More declarations than the
-    limit make the page an index, whatever its whole files."""
+    limit make the page an index, whatever its whole files. `apart` says whether a left_out entry names a file: such a
+    file is never a whole-file candidate."""
     bound = list(bound_sources(page).items())
     named = [(key, row) for key, row in bound if key[1] != WHOLE]
-    whole = [(key, row) for key, row in bound if key[1] == WHOLE]
+    whole = [(key, row) for key, row in bound if key[1] == WHOLE and not (apart and apart(key[0]))]
     room = max(INDEX_LIMIT - len(named), 0)
     return dict(named + whole[:room]), max(len(whole) - room, 0)
 
 
-def lacking(page, held, paths, size):
+def lacking(page, held, paths, size, apart=None):
     """(missing, omitted) for a route derived from the page that holds the (path, selector) pairs `held`, names the
     files `paths` as sources or tests, and has `size` sources: every declaration the page binds that the route lacks,
-    then whole files of files the route names in no way while the route stays within INDEX_LIMIT, and how many whole
-    files found no room."""
+    then whole files of files the route names in no way and no left_out entry names (`apart`) while the route stays
+    within INDEX_LIMIT, and how many whole files found no room."""
     bound = list(bound_sources(page).items())
     named = [(key, row) for key, row in bound if key[1] != WHOLE and key not in held]
-    whole = [(key, row) for key, row in bound if key[1] == WHOLE and key[0] not in paths]
+    whole = [(key, row) for key, row in bound
+             if key[1] == WHOLE and key[0] not in paths and not (apart and apart(key[0]))]
     room = max(INDEX_LIMIT - size - len(named), 0)
     return named + whole[:room], max(len(whole) - room, 0)
 
@@ -460,10 +462,10 @@ def derived_source(page, path, selector, row, ids):
             'reason': f'Cited by {page} line {row["line"]}; {how}{DERIVED_END}', 'path': path, **dict(selector)}
 
 
-def draft_route(page, taken):
+def draft_route(page, taken, apart=None):
     """One candidate route for one page, built only from citations that resolved."""
     sources, ids, sections = [], set(), []
-    for (path, selector), row in page_sources(page)[0].items():
+    for (path, selector), row in page_sources(page, apart)[0].items():
         sources.append(derived_source(page['path'], path, selector, row, ids))
         if row['section'] != page['path'] and row['section'] not in sections:
             sections.append(row['section'])
@@ -1074,13 +1076,18 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
             routed_files.setdefault(posixpath.normpath(source['path']), []).append(row['id'])
             route_sources.setdefault(row['id'], set()).add((posixpath.normpath(source['path']), selector_of(source)))
     cited_everywhere = {row['path'] for page in pages for row in page['citations'] if row['kind'] in ('exact', 'shorthand')}
+    entries = manifest.get('left_out', []) if manifest else []
+
+    def kept_apart(path):
+        return any(left_out_names(entry, path) for entry in entries)
+
     report = {'manifest': 'present' if manifest else 'absent', 'doc_roots': roots}
     selected = [page for page in pages if not scoped or any(row['path'] in scoped for row in page['citations'])]
     for page in selected:
         resolve_page(page, resolver)
     taken = {row['id'] for row in routes}
     drafts = [route for page in selected if page['path'] not in routed_pages
-              for route in [draft_route(page, taken)] if route]
+              for route in [draft_route(page, taken, kept_apart)] if route]
     candidates, shared = {}, []
     if not scoped:
         covered = {declared(wiki, source) for row in routes
@@ -1118,10 +1125,11 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
     # Whole files a page names that a derived route has no room for under INDEX_LIMIT; they stay listed under
     # citations-bound until a route holds them.
     def follow_of(page, name):
-        return lacking(page, route_sources.get(name, set()), route_paths.get(name, set()), route_size.get(name, 0))
+        return lacking(page, route_sources.get(name, set()), route_paths.get(name, set()), route_size.get(name, 0),
+                       kept_apart)
     report['whole_file_omitted'] = [
         *({'page': page['path'], 'files': omitted} for page in selected if page['path'] not in routed_pages
-          for chosen, omitted in [page_sources(page)] if omitted and len(chosen) <= INDEX_LIMIT),
+          for chosen, omitted in [page_sources(page, kept_apart)] if omitted and len(chosen) <= INDEX_LIMIT),
         *({'page': page['path'], 'route': name, 'files': omitted} for page in selected
           for name in derived_pages.get(page['path'], []) for _, omitted in [follow_of(page, name)] if omitted)]
     if detail:
@@ -1143,7 +1151,7 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
          'Run adopt --write to create it from the bindable citations, or scope it with --file for this task.')
     unrouted = [{'page': page['path'], 'reason': (
                     'draft_available' if page['path'] in drafted else
-                    'index_page' if len(page_sources(page)[0]) > INDEX_LIMIT else 'no_bindable_citation')}
+                    'index_page' if len(page_sources(page, kept_apart)[0]) > INDEX_LIMIT else 'no_bindable_citation')}
                 for page in selected if page['path'] not in routed_pages]
     item('pages-routed', not unrouted, f'{len(selected) - len(unrouted)} of {len(selected)} pages belong to a route',
          'Pages with a draft are added by adopt --write. For the others, name a file together with one declaration '
@@ -1206,14 +1214,9 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
         # The page stopped citing the declaration, or still cites it and the selector no longer matches (a renamed
         # symbol, a rewritten declaring line). Nothing removes these: a rule, a diagram or a later edit may depend on one.
         checklist[-1]['no_longer_bound'] = {'total': len(dropped), 'items': dropped if detail else dropped[:ITEM_LIMIT]}
-    entries = manifest.get('left_out', []) if manifest else []
-
     def held(path):
         # One answer for both kinds of row: a file a route holds, as a source or as a test, is not a gap.
         return path in routed_files or path in named_tests
-
-    def kept_apart(path):
-        return any(left_out_names(entry, path) for entry in entries)
 
     unbound = [{'path': row['path'], 'page': page['path'], 'line': row['line'], 'reason': row['reason'],
                 **({'name': row['name']} if 'name' in row else {})}

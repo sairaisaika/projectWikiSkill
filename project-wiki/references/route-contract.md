@@ -622,8 +622,8 @@ A derived route has `kind: behavior`, `evidence.implementation: unknown`, a
 sections as `docs`, the page title, second-level headings and any `Keywords:` or
 `关键词：` line as `aliases`, and one `implementation` source for each bound
 declaration. After those come `whole_file` sources, one for each file the page
-names only by path and binds no declaration in, each with a `reason` that says it
-is the whole file named by path only; `draft.whole_file_sources` counts them. A
+names only by path, binds no declaration in and no `left_out` entry names, each
+with a `reason` that says it is the whole file named by path only; `draft.whole_file_sources` counts them. A
 route holds at most 150 sources: whole files fill the room the declarations leave,
 and `whole_file_omitted` names each page with whole files left out and how many
 (with `route` when the page's derived route had no room while being followed).
@@ -652,7 +652,7 @@ changes, only reported.
 declaration its page binds and the route lacks, and a `whole_file` source for every
 file its page names only by path while the route as written stays within 150
 sources, unless the route
-already names that file as a source or a test. A route is followed when its
+already names that file as a source or a test or a `left_out` entry names it. A route is followed when its
 `boundary` is, word for word, the one adopt wrote for the page it lists first in
 `docs`, and it has no `reviewed_at`. A boundary with words added, or another first
 page, counts as taken over: the route is neither compared nor followed. A route

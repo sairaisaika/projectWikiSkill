@@ -77,7 +77,8 @@ flowchart LR
 - **Left out on purpose.** The root `left_out` lists files and directories, each with a
   reason, that no reader needs to find. `adopt` subtracts their code from `code-covered`
   unless a page or a route refers to the file, counts a citation that names only such a
-  file apart in `citations-bound`, and lists an entry that does neither. A citation
+  file apart in `citations-bound`, never derives or follows a whole-file source for
+  such a file, and lists an entry that does neither. A citation
   of a file a route holds, as a source or a test, is not listed in either way. `check --base-root` leaves its files out of the unrouted additions. The loader
   checks its shape for every command.
 - **Binding.** A citation becomes a source only when the named declaration is found

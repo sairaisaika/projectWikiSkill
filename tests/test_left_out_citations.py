@@ -136,6 +136,36 @@ class Citations(Case):
         self.assertEqual([entry['path'] for entry in row['left_out']['items']], ['reports/old.json'])
 
 
+class Writes(Case):
+    def sources(self, route):
+        return sorted(source['path'] for source in route['sources'] if source.get('whole_file'))
+
+    def billing(self):
+        return next(row for row in self.manifest()['routes'] if 'wiki/billing.md' in row.get('docs', [])[:1])
+
+    def test_without_an_entry_following_the_page_adds_every_file_it_names_by_path(self):
+        code, _ = self.adopt('--write', '--follow-pages')
+        self.assertEqual(code, 0)
+        self.assertEqual(self.sources(self.billing()), ['fixtures/sample.json', 'reports/old.json', 'tools/one.py'])
+
+    def test_following_the_page_does_not_add_a_file_a_left_out_entry_names(self):
+        self.leave_out(('fixtures/', 'Sample data.'))
+        _, survey = self.adopt()
+        self.assertEqual(survey['follow']['sources'], 2)
+        code, _ = self.adopt('--write', '--follow-pages')
+        self.assertEqual(code, 0)
+        self.assertEqual(self.sources(self.billing()), ['reports/old.json', 'tools/one.py'])
+
+    def test_a_route_derived_for_a_new_page_has_no_source_for_a_left_out_file(self):
+        self.put('wiki/extras.md', '# Extras\n\nThe fee is `src/shipping.py` by `fee`.\n\n'
+                                   'Sample data: `fixtures/sample.json`.\n\nOld: `reports/old.json`.\n')
+        self.leave_out(('fixtures/', 'Sample data.'))
+        code, _ = self.adopt('--write')
+        self.assertEqual(code, 0)
+        extras = next(row for row in self.manifest()['routes'] if 'wiki/extras.md' in row.get('docs', [])[:1])
+        self.assertEqual(self.sources(extras), ['reports/old.json'])
+
+
 class Unused(Case):
     def unused(self):
         return self.item('code-covered')['left_out']['unused']
