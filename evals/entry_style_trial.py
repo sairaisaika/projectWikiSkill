@@ -156,18 +156,16 @@ def heredoc_word(command, at):
         elif quote == '"':
             if char == '"':
                 quote = None
-            elif char == '\\' and at + 1 < len(command) and command[at + 1] in '$`"\\\n':
+            elif char == '\\' and at + 1 < len(command) and command[at + 1] in '$`"\\':
                 at += 1
-                if command[at] != '\n':  # a backslash-newline pair is removed
-                    word.append(command[at])
+                word.append(command[at])
             else:
                 word.append(char)
         elif char in '\'"':
             quote, quoted = char, True
         elif char == '\\' and at + 1 < len(command):
             at += 1
-            if command[at] != '\n':
-                word.append(command[at])
+            word.append(command[at])
         elif char.isspace() or char in ';&|()<>':
             break
         else:
@@ -189,9 +187,32 @@ def skip_bodies(command, at, bodies):
     return at
 
 
+def joined_lines(command):
+    """The command with line continuations removed: a backslash-newline pair outside single quotes, as the shell
+    removes it before reading words."""
+    out, single, double, at = [], False, False, 0
+    while at < len(command):
+        char = command[at]
+        if char == "'" and not double:
+            single = not single
+        elif char == '"' and not single:
+            double = not double
+        elif char == '\\' and not single and command.startswith('\n', at + 1):
+            at += 2
+            continue
+        elif char == '\\' and not single and at + 1 < len(command):
+            out.extend(command[at:at + 2])
+            at += 2
+            continue
+        out.append(char)
+        at += 1
+    return ''.join(out)
+
+
 def simple_commands(command):
     """The command's simple commands as shell words. Separators, `#` and `<<` count only outside quotes and escapes,
     and here-document bodies are skipped."""
+    command = joined_lines(command)
     segment, pieces, bodies = [], [], []
     single = double = escaped = False
     at = 0
@@ -199,10 +220,6 @@ def simple_commands(command):
         char = command[at]
         if escaped:
             escaped = False
-            if char == '\n':  # a line continuation: the backslash and the newline are removed
-                segment.pop()
-                at += 1
-                continue
         elif char == '\\' and not single:
             escaped = True
         elif char == "'" and not double:
