@@ -10,7 +10,8 @@ This repository documents itself with its own skill. Ask the wiki before reading
 - An answer of `unknown` or `UNREGISTERED` is a gap in the wiki. Run
   `python project-wiki/scripts/wiki.py adopt --root . --file PATH` and add or repair the route as part of your change.
 - Maintainer entry page: [docs/wiki/engineering-entry.md](docs/wiki/engineering-entry.md).
-  Open work and its acceptance criteria: [docs/wiki/sdd-roadmap.md](docs/wiki/sdd-roadmap.md), section 未完成项.
+  Open work and its acceptance criteria: [docs/wiki/sdd-roadmap.md](docs/wiki/sdd-roadmap.md), section 3 任务
+  (requirements R-n with acceptance, tasks T-n with state and evidence); stage records are in `docs/wiki/plan-history/`.
 - Use `python3` where `python` is not on the path.
 - Before asking for review, match each new sentence that says the helper does something to a test or a measured number.
 - Before pushing, run the tests, `python project-wiki/scripts/wiki.py build --root .` after changing the helper or
