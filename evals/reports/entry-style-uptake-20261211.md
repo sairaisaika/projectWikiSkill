@@ -76,17 +76,17 @@ Per question, wiki use out of 3 and mean reads, description | agents:
 | s9 | 0/3 3.0 \| 3/3 3.0 | 0/3 5.3 \| 0/3 4.7 |
 | s10 | 0/3 2.0 \| 3/3 2.0 | 0/3 5.0 \| 3/3 2.7 |
 
-In the Haiku agents arm, the 18 runs that used the wiki averaged 2.3 reads and the 12 that did not averaged 4.8.
+In the Haiku agents arm, the 18 runs that used the wiki made 42 reads (2.3 per run) and the 12 that did not made 57 (4.8 per run). The 12 runs without the wiki are s1 (2), s2 (2), s3 (2), s4 (2), s8 (1) and s9 (3).
 
 ## What this shows and does not show
 
 - No run on either arm or model answered wrongly, in 140 sessions. In this repository the condition the roadmap asks
   for, a baseline that answers wrongly, did not occur; the arm without a cue finds these answers by searching.
-- Sonnet follows `AGENTS.md` every time, but reads barely fall (2.6 to 2.3) while tool output rises by about a
+- With `AGENTS.md`, Sonnet asked the wiki first in all 30 runs, but reads barely fall (2.6 to 2.3) while tool output rises by about a
   quarter and reported cost by about a tenth. The wiki's answer is read in addition to, not instead of, a few
   searches.
-- Haiku follows `AGENTS.md` in 18 of 30 runs. Where it does, it reads about half as much; overall reads fall by a
-  third, and tokens by 4%.
+- With `AGENTS.md`, Haiku used the wiki in 18 of 30 runs, first in 11. Overall reads fall by a third and tokens
+  by 4%. The 18 runs that used the wiki made 42 reads (2.3 per run) and the 12 that did not made 57 (4.8 per run), but they are not the same questions: 12 of the 18 are s5, s6, s7 and s10, while the 12 are s1 to s4, s8 and s9. The split does not show the wiki's effect on its own.
 - Where Haiku read most without a cue (the pilot's questions), the cue helped least: it used the wiki in under half
   of those runs. Asked each question verbatim, `find` names one route for seven and is ambiguous for s3, s8 and
   s9; s8 and s9 are among the pilot's questions, and in s9 Haiku never used the wiki.

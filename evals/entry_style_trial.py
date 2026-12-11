@@ -135,8 +135,10 @@ def finished(path):
 
 def plan(out, arms, tasks, repeat):
     """Every (arm, task, run) still to do; a run with a finished transcript is done."""
+    done = {(arm, task['id'], run) for task in tasks for arm in arms
+            for run, path in transcripts(out, arm, task) if finished(path)}
     return [(arm, task, run) for run in range(1, repeat + 1) for task in tasks for arm in arms
-            if not finished(run_file(out, arm, task, run))]
+            if (arm, task['id'], run) not in done]
 
 
 def run_one(base, out, arm, task, run, model):
@@ -206,8 +208,10 @@ def transcripts(out, arm, task):
 
 def score(out, show_rows, task_set='first'):
     tasks = TASK_SETS[task_set]
-    rows = [dict(read_session(path, task), arm=arm, run=run) for task in tasks for arm in ARMS
-            for run, path in transcripts(out, arm, task)]
+    stored = [(task, arm, run, path) for task in tasks for arm in ARMS for run, path in transcripts(out, arm, task)]
+    # An unfinished run has no answer and no cost yet; scoring it would count it wrong and lower every mean.
+    unfinished = [path.name for _, _, _, path in stored if not finished(path)]
+    rows = [dict(read_session(path, task), arm=arm, run=run) for task, arm, run, path in stored if finished(path)]
     if show_rows:
         for row in rows:
             print(json.dumps(row))
@@ -220,6 +224,8 @@ def score(out, show_rows, task_set='first'):
             print(f'{arm:12} {n:4} {sum(r["used_wiki"] for r in mine):9} {sum(r["wiki_first_at"] == 1 for r in mine):10} '
                   f'{sum(r["correct"] for r in mine):7} {mean("reads"):9.1f} {mean("tool_calls"):9.1f} '
                   f'{mean("tool_output_chars"):16.0f} {mean("tokens"):10.0f} {mean("cost"):8.3f}')
+    if unfinished:
+        print(f'unfinished runs left out: {len(unfinished)} ({", ".join(sorted(unfinished))})')
     print('correct runs per question')
     for task in tasks:
         parts = [f'{arm} {sum(r["correct"] for r in mine)}/{len(mine)}' for arm in ARMS

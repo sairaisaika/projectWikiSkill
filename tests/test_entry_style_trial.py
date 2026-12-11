@@ -46,6 +46,11 @@ class Plan(unittest.TestCase):
         planned = self.trial.plan(self.out, ['agents'], [task], 2)
         self.assertEqual([run for _, _, run in planned], [2])
 
+    def test_a_finished_transcript_from_before_repeats_counts_as_run_one(self):
+        task = self.trial.TASK_SETS['first'][0]
+        (self.out / f'agents__{task["id"]}.jsonl').write_text(stream([], 'done'), encoding='utf-8')
+        self.assertEqual([run for _, _, run in self.trial.plan(self.out, ['agents'], [task], 2)], [2])
+
     def test_the_second_set_has_its_own_ids_and_every_task_can_be_scored(self):
         first = {task['id'] for task in self.trial.TASK_SETS['first']}
         second = self.trial.TASK_SETS['second']
@@ -86,6 +91,17 @@ class Score(unittest.TestCase):
         text = printed.getvalue()
         self.assertRegex(text, r'agents\s+3\s+0\s+0\s+2\b')
         self.assertIn(f'{self.task["id"]}: description 0/1 agents 2/3', text)
+
+    def test_an_unfinished_run_is_left_out_of_the_scores_and_counted_apart(self):
+        self.trial.run_file(self.out, 'agents', self.task, 1).write_text(stream([], 'run_build build'), encoding='utf-8')
+        self.trial.run_file(self.out, 'agents', self.task, 2).write_text(
+            stream([('Read', {'file_path': 'a.py'})], '').rsplit('\n', 2)[0] + '\n', encoding='utf-8')
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            rows = self.trial.score(self.out, False, 'first')
+        self.assertEqual([(row['run'], row['correct']) for row in rows], [(1, True)])
+        self.assertIn(f'{self.task["id"]}: agents 1/1', printed.getvalue())
+        self.assertIn('unfinished runs left out: 1', printed.getvalue())
 
     def test_a_transcript_from_before_repeats_is_read_as_run_one(self):
         (self.out / f'agents__{self.task["id"]}.jsonl').write_text(stream([], 'run_build build'), encoding='utf-8')
