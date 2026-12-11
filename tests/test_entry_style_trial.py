@@ -51,6 +51,15 @@ class Plan(unittest.TestCase):
         (self.out / f'agents__{task["id"]}.jsonl').write_text(stream([], 'done'), encoding='utf-8')
         self.assertEqual([run for _, _, run in self.trial.plan(self.out, ['agents'], [task], 2)], [2])
 
+    def test_a_finished_old_name_wins_over_an_unfinished_run_one(self):
+        task = self.trial.TASK_SETS['first'][1]
+        (self.out / f'agents__{task["id"]}.jsonl').write_text(stream([], 'run_build build'), encoding='utf-8')
+        self.trial.run_file(self.out, 'agents', task, 1).write_text('{"type": "system"}\n', encoding='utf-8')
+        self.assertEqual(self.trial.plan(self.out, ['agents'], [task], 1), [])
+        with contextlib.redirect_stdout(io.StringIO()):
+            rows = self.trial.score(self.out, False, 'first')
+        self.assertEqual([(row['run'], row['correct']) for row in rows], [(1, True)])
+
     def test_the_second_set_has_its_own_ids_and_every_task_can_be_scored(self):
         first = {task['id'] for task in self.trial.TASK_SETS['first']}
         second = self.trial.TASK_SETS['second']

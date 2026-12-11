@@ -201,7 +201,8 @@ def transcripts(out, arm, task):
     found = {1: out / f'{arm}__{task["id"]}.jsonl'} if (out / f'{arm}__{task["id"]}.jsonl').is_file() else {}
     for path in out.glob(f'{arm}__{task["id"]}__r*.jsonl'):
         number = path.stem.rsplit('__r', 1)[1]
-        if number.isdigit():
+        # Both names for run 1 happen when a run from before repeats was started again; a finished one wins.
+        if number.isdigit() and not (int(number) in found and finished(found[int(number)]) and not finished(path)):
             found[int(number)] = path
     return sorted(found.items())
 
