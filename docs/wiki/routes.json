@@ -532,7 +532,50 @@
             "tests/test_reuse_rules.py"
           ],
           "review": {
-            "section": "project-wiki/references/route-contract.md#field-semantics"
+            "section": "project-wiki/references/route-contract.md#field-semantics",
+            "baseline": {
+              "revision": "a0a0232df5e9d89e3da5843d56153c2f1b556048",
+              "statement_sha256": "e69b59bf355a20e19e3ee4eda1bb1f739c28460fdbb91d0809a50973c903319d",
+              "targets": [
+                {
+                  "key": "section",
+                  "kind": "section",
+                  "path": "project-wiki/references/route-contract.md",
+                  "selector": "field-semantics",
+                  "sha256": "ed131d551af11e79a6bf1346095a3b9a42fb79b69592d07277bb112ed34472de",
+                  "line": 54,
+                  "git_path": "project-wiki/references/route-contract.md"
+                },
+                {
+                  "key": "source:reuse-matches",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/wiki.py",
+                  "selector": "reuse_matches",
+                  "sha256": "133d67ae184711fd621bbf46b2a35f7cb88c6c3cfe93601de87d8e9a7935ce2d",
+                  "line": 1381,
+                  "git_path": "project-wiki/scripts/wiki.py"
+                },
+                {
+                  "key": "source:reuse-terms",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/wiki.py",
+                  "selector": "reuse_terms",
+                  "sha256": "70a3edcc22c768badae4bb33f272de2ae975cb05b86fbe2c3a706de581d8c5ca",
+                  "line": 1309,
+                  "git_path": "project-wiki/scripts/wiki.py"
+                },
+                {
+                  "key": "test:tests/test_reuse_rules.py",
+                  "kind": "file",
+                  "path": "tests/test_reuse_rules.py",
+                  "selector": "",
+                  "sha256": "21084f90cf697add5fd1adb305961f127d85b48e51f34f99b14d42ca380e142b",
+                  "line": 1,
+                  "git_path": "tests/test_reuse_rules.py"
+                }
+              ],
+              "repository_url": null
+            }
           }
         },
         {
