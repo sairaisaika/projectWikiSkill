@@ -136,12 +136,14 @@ example is not taken for a plan. Write the plan so that the subset holds:
   what follows; a closing fence indented four spaces or more, relative to its list item,
   does not close it, a line that leaves the list item does, and only spaces and tabs may
   surround a fence), lines
-  indented four spaces or more, HTML comments, and raw HTML blocks apart from their
+  indented four spaces or more, code that starts inside a list item or a quote, nested
+  containers inside a quote (a quote's own text is read), HTML comments, and raw HTML blocks apart from their
   `<img>` elements, read across the whole block so that an `<img>` inside another tag's
   quoted attribute is not one. `<pre>`, `<script>`, `<style>` and `<textarea>` blocks run to their
   closing tag, processing instructions (`<?`) to `?>`, CDATA sections to `]]>` and
   declarations (`<!` and a letter) to `>`, across blank lines; other HTML blocks end at
-  a blank line. `<!-->` and `<!--->` are complete, empty comments.
+  a blank line; a line starts one of these only with a well-formed tag (`<a b=<>` is
+  text). `<!-->` and `<!--->` are complete, empty comments.
 - Cells are split before comments are removed, so a pipe inside a comment still
   separates cells. A cell is then read left to right as GitHub shows it: code as
   written (so `` `<b>proposed</b>` `` is not a state, and neither is an escaped
@@ -155,18 +157,19 @@ example is not taken for a plan. Write the plan so that the subset holds:
   character such as `&#32;` or `&#x200B;`) is empty; an `<img>` counts as content.
 - A reference definition counts only where GitHub reads one: after a blank line,
   a heading, a line of three or more `-` or another definition; directly below a
-  paragraph line or a table row it does not.
+  paragraph line or a table row it does not. A definition inside a quote or a list item
+  also defines its label, but never makes an image count.
 - Plan headings may be written with `#` or underlined with `=` or `-`; an underlined
-  heading inside a quote or list item is not listed.
+  heading inside a list item is not listed.
 
 The project-wiki repository's tests compare the reader with GitHub's own rendering of
 102 sample pages of tables and diagrams, 30 of headings and 13 of markers. The reader
 reads no more than GitHub shows on any of them. It reads the same on all but ten of
-the first group, each written outside the subset, and misses only the two underlined
-headings inside a quote or list item. The tests also hold 3,059 random plans whose
+the first group, each written outside the subset, and misses only the underlined
+heading inside a list item. The tests also hold 3,324 random plans whose
 rendering on GitHub breaks one of the rules above (an empty acceptance or evidence cell,
 an unknown state, an untraced task or a missing part); the check fails every one. On a
-further 4,400 random plans not recorded there, no plan passed the check whose rendering
+further 3,200 random plans not recorded there, no plan passed the check whose rendering
 broke a rule. The comparison covers these samples; a form they do not include is not
 proven.
 

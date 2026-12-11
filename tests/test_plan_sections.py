@@ -516,6 +516,57 @@ class GitHubRendering(PlanCase):
         self.assertIn('no diagram (a mermaid block or an image)',
                       self.problems(GOOD.replace(MERMAID, '<div title="\n<img src=plan.svg>\n')))
 
+    def test_code_that_starts_inside_a_container_is_code(self):
+        # checked against GitHub's renderer: each image below is shown as code
+        for diagram in ('- ~~~text\n  ![m](plan.svg)\n  ~~~\n', '>     ![m](plan.svg)\n', '-      ![m](plan.svg)\n',
+                        '> ```\n> ![m](plan.svg)\n> ```\n'):
+            with self.subTest(diagram=diagram):
+                self.assertIn('no diagram (a mermaid block or an image)', self.problems(GOOD.replace(MERMAID, diagram)))
+
+    def test_code_inside_a_quote_ends_with_its_fence_or_the_quote(self):
+        # checked against GitHub's renderer
+        self.assertIn('no diagram (a mermaid block or an image)',
+                      self.problems(GOOD.replace(MERMAID, '> ~~~\n> ![m](plan.svg)\n> ~~~\n')))
+        self.passes(GOOD.replace(MERMAID, '> ~~~\n> x\n> ~~~\n> ![m](plan.svg)\n'))
+        self.passes(GOOD.replace(MERMAID, '> ~~~\n> x\n\n> ![m](plan.svg)\n'))
+
+    def test_a_table_needs_a_blank_line_after_a_quote(self):
+        # checked against GitHub's renderer: the rows continue the quote's paragraph
+        page = GOOD.replace('| ID | Requirement |', '> note\n| ID | Requirement |', 1)
+        self.assertIn('no requirement rows (R-n)', self.problems(page))
+
+    def test_a_tag_does_not_run_over_a_blank_line(self):
+        self.assertIn('no diagram (a mermaid block or an image)',
+                      self.problems(GOOD.replace(MERMAID, 'Text <img\n\nsrc="plan.svg">\n')))
+
+    def test_a_definition_the_reader_is_unsure_of_never_makes_an_image_count(self):
+        # checked against GitHub's renderer: "2." cannot interrupt a paragraph, so this is text, not a definition
+        self.assertIn('no diagram (a mermaid block or an image)',
+                      self.problems(GOOD.replace(MERMAID, 'text\n2. [q]: plan.svg\n\n![m][q]\n')))
+
+    def test_emphasis_is_taken_off_a_state_only_where_github_pairs_it(self):
+        # checked against GitHub's renderer: the leading * is shown when the closing run pairs with an inner one
+        for state in ('*verified **verified**', '*verified *_verified_*'):
+            with self.subTest(state=state):
+                page = GOOD.replace('| verified | abc1234 |', f'| {state} | abc1234 |')
+                self.assertTrue(any('is not proposed' in problem for problem in self.problems(page)))
+        for state in ('***verified***', '*_verified_*'):
+            with self.subTest(state=state):
+                self.passes(GOOD.replace('| verified | abc1234 |', f'| {state} | abc1234 |'))
+
+    def test_a_definition_inside_a_container_defines_its_label(self):
+        # checked against GitHub's renderer: the quoted definition makes [ ][proof] a link that shows nothing
+        page = '> [proof]: /proof\n\n' + GOOD.replace('| verified | abc1234 |', '| verified | [ ][proof] |')
+        self.assertIn('T-1 is verified without evidence', self.problems(page))
+        # and a list item that holds only a definition shows nothing
+        self.assertIn('no diagram (a mermaid block or an image)',
+                      self.problems(GOOD.replace(MERMAID, '- [g]: ![m](plan.svg)\n')))
+
+    def test_only_a_well_formed_tag_starts_an_html_block(self):
+        # checked against GitHub's renderer: <a b=<> is text, so the markers after it are read
+        page = '<a b=<>\n<!-- pws:plan -->\nbroken\n<!-- /pws:plan -->\n'
+        self.assertIn('no requirement rows', ' '.join(self.problems(page)))
+
     def test_a_fence_starts_after_spaces_only(self):
         # checked against GitHub's renderer: a no-break space before the fence makes it paragraph text
         self.passes('\u00a0```\n\n' + GOOD)
@@ -656,7 +707,7 @@ class RecordedGitHubVerdicts(unittest.TestCase):
     data = json.loads((ROOT / 'tests/data/plan_github_verdicts.json').read_text(encoding='utf-8'))
 
     def test_a_plan_that_fails_as_github_shows_it_fails_the_check(self):
-        self.assertEqual(len(self.data['plans']), 3059)
+        self.assertEqual(len(self.data['plans']), 3324)
         for plan in self.data['plans']:
             with self.subTest(text=plan['text']):
                 self.assertTrue(plan['github_problems'])
@@ -704,7 +755,7 @@ class RecordedGitHubRenderings(unittest.TestCase):
             with self.subTest(text=case['text']):
                 self.assertTrue(all(heading in case['headings'] for heading in listed))
             missed += listed != case['headings']
-        self.assertEqual(missed, 2)  # setext headings inside a quote or a list item
+        self.assertEqual(missed, 1)  # a setext heading inside a list item
 
     def test_a_marker_github_shows_as_code_is_not_read(self):
         shown_as_code = [case for case in self.data['markers'] if case['code']]

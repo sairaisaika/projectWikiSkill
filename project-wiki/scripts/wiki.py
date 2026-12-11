@@ -2312,7 +2312,6 @@ PLAN_CODE_SPAN = re.compile(r'(`+)(?!`)((?:(?!\n[ \t]*\n)[\s\S])*?)(?<!`)\1(?!`)
 PLAN_ATX = re.compile(r' {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$')
 PLAN_SETEXT = re.compile(r' {0,3}(=+|-+)[ \t]*$')
 PLAN_HTML_BLOCK = re.compile(r' {0,3}</?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h1|h2|h3|h4|h5|h6|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:[ \t>]|/>|$)', re.I)
-PLAN_HTML_LINE = re.compile(r' {0,3}</?[A-Za-z][A-Za-z0-9-]*(?:\s[^>]*)?/?>\s*$')
 PLAN_CONTAINER = re.compile(r' {0,3}(?:>[ \t]?|(?:[-*+]|\d{1,9}[.)])[ \t]+)')
 PLAN_IMG = re.compile(r'<img\b[^>\n]*?\ssrc\s*=\s*(?:"[^"\s]+"|\'[^\'\s]+\'|[^\s"\'>]+)[^>\n]*>', re.I)
 PLAN_TITLE = r'(?:[ \t]+(?:"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|\((?:\\.|[^()\\])*\)))?[ \t]*'
@@ -2325,6 +2324,7 @@ PLAN_RAW_BLOCK = re.compile(r' {0,3}(?:<(pre|script|style|textarea)(?:[ \t>]|$)|
 PLAN_COMMENT = re.compile(r'<!--(?:-?>|[\s\S]*?-->)')  # <!--> and <!---> are empty comments
 PLAN_TAG = re.compile(r'<(?:([A-Za-z][A-Za-z0-9-]*)((?:\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'|'
                       r'[^\s"\'=<>`]+))?)*)\s*/?|/[A-Za-z][A-Za-z0-9-]*\s*)>')  # a closing tag has no attributes
+PLAN_HTML_LINE = re.compile(r' {0,3}(?:' + PLAN_TAG.pattern + r')[ \t]*$')  # a whole tag and nothing else
 PLAN_OPEN_QUOTE = re.compile(r'<[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'|'
                              r'[^\s"\'=<>`]+))?)*\s+[A-Za-z_:][\w.:-]*\s*=\s*["\']')  # an open tag whose last quote is open
 PLAN_ATTRIBUTE = re.compile(r'\s+([A-Za-z_:][\w.:-]*)(?:\s*=\s*("[^"]*"|\'[^\']*\'|[^\s"\'=<>`]+))?')
@@ -2339,6 +2339,8 @@ PLAN_REFERENCE_LINK = re.compile(r'\[' + PLAN_LINK_TEXT + r'\](?:\[(' + PLAN_LAB
 PLAN_HIDDEN_HTML = re.compile(r'<\?[\s\S]*?\?>|<![A-Za-z][^>]*>|<!\[CDATA\[[\s\S]*?\]\]>')
 PLAN_ROW = re.compile(r' {0,3}\|')
 PLAN_LIST_ITEM = re.compile(r' *([-+*]|\d{1,9}[.)])(?: {1,4}(?! )|$)')
+PLAN_ITEM_CODE = re.compile(r' *([-+*]|\d{1,9}[.)]) {5,}\S')  # an item whose content starts as indented code
+PLAN_ITEM_PREFIX = re.compile(r' *(?:[-+*]|\d{1,9}[.)])(?: {1,4}(?! ))')  # a list marker and the spaces after it
 PLAN_DELIMITER_LINE = re.compile(r'[ \t]*\|?(?:[ \t]*:?-+:?[ \t]*\|)*[ \t]*:?-+:?[ \t]*\|?[ \t]*')
 PLAN_SCOPE = ('Shape of marked plan sections on pages a route cites: requirement rows with acceptance criteria, '
               'a diagram, task rows traced to those requirements with a known state and evidence once deployed or '
@@ -2346,13 +2348,14 @@ PLAN_SCOPE = ('Shape of marked plan sections on pages a route cites: requirement
 
 
 def plan_text(cell):
-    """Text without the emphasis delimiters that wrap the whole of it."""
+    """Text without the emphasis delimiters that wrap the whole of it. A pair is taken off only when no delimiter of
+    its kind is left inside, since GitHub may pair such a one with the closing run and show the opening one."""
     cell = cell.strip()
-    while True:
-        wrapped = re.fullmatch(r'(\*\*|__|\*|_)(\S(?:.*\S)?)\1', cell)
-        if not wrapped:
-            return cell
-        cell = wrapped.group(2).strip()
+    wrapped = re.fullmatch(r'(\*\*|__|\*|_)(\S(?:.*\S)?)\1', cell)
+    if not wrapped:
+        return cell
+    inner = plan_text(wrapped.group(2))
+    return cell if wrapped.group(1)[0] in inner else inner
 
 
 def plan_source(target):
@@ -2577,6 +2580,7 @@ def plan_page(text):
     entries, references, fence, comment, html, blank, raw = [], set(), None, False, False, True, None
     defining = False  # the line before was a reference definition
     listing, blank_before = 0, True  # content indent of the list item the line may belong to; line before was blank
+    quote_fence = None  # the fence of code open inside a block quote
     definitions = []  # (line number, label, target) of each definition line; label None for a title line under one
     for number, line in enumerate(text.splitlines(), 1):
         expanded = line.expandtabs(4)
@@ -2605,16 +2609,46 @@ def plan_page(text):
                 else:
                     fence = (marker, mermaid, body or bool(stripped), opened, base)
                 continue
-        item = PLAN_LIST_ITEM.match(expanded) if stripped and depth < listing + 4 else None
+        item = PLAN_LIST_ITEM.match(expanded) if stripped and depth < listing + 4 and not html else None
         if item:
             listing = item.end() if expanded[item.end():].strip() else item.end(1) + 1  # where the item's content starts
+        elif stripped and depth < listing + 4 and not html and PLAN_ITEM_CODE.match(expanded):
+            listing = PLAN_ITEM_CODE.match(expanded).end(1) + 1
+            entries.append((number, '', 'gap'))  # the item's content starts as indented code
+            blank_before, blank = False, False
+            continue
         elif stripped and depth < min(listing, 4) and blank_before:
             listing = 0  # a line after a blank line, indented less than the item's content, ends the list
-        opening = None if html or depth >= listing + 4 else PLAN_FENCE.match(expanded, depth)
+        start = depth
+        while not html and stripped and start < listing + 4 and PLAN_ITEM_PREFIX.match(expanded, start):
+            start = PLAN_ITEM_PREFIX.match(expanded, start).end()  # where the content after the list markers starts
+        if stripped and not html and depth < listing + 4 and expanded[start:start + 1] == '>':
+            quoted = expanded[start + 1:].removeprefix(' ')  # the quote's content
+            inset = len(quoted) - len(quoted.lstrip(' '))
+            definition = PLAN_DEFINITION.match(re.sub(r'^(?:[ ]*>[ ]?)+', '', expanded[start:]))
+            closing = re.fullmatch(r' {0,3}(`{3,}|~{3,})[ \t]*', quoted)
+            quote_opening = PLAN_FENCE.match(quoted, inset) if inset < 4 else None
+            if quote_fence is not None:
+                if closing and closing.group(1)[0] == quote_fence[0] and len(closing.group(1)) >= len(quote_fence):
+                    quote_fence = None
+                quoted = ''  # code inside the quote
+            elif definition:
+                definitions.append((number, definition.group(1), definition.group(2), True))
+                quoted = ''
+            elif start > depth or inset >= 4 or quoted.lstrip(' ')[:1] == '>' or PLAN_ITEM_PREFIX.match(quoted) \
+                    or PLAN_ITEM_CODE.match(quoted) or PLAN_RAW_BLOCK.match(quoted) or '<!--' in quoted:
+                quoted = ''  # code, a nested container, a raw block or a comment: not read
+            elif quote_opening and not (quote_opening.group(1)[0] == '`' and '`' in quote_opening.group(2)):
+                quote_fence, quoted = quote_opening.group(1), ''
+            entries.append((number, quoted, 'quote'))
+            blank_before, blank, defining = False, False, False
+            continue
+        quote_fence = None  # a line outside the quote ends it, and any code in it
+        opening = None if html or depth >= listing + 4 else PLAN_FENCE.match(expanded, start)
         if opening and not (opening.group(1)[0] == '`' and '`' in opening.group(2)):
             info = opening.group(2).split()
-            base = listing if depth >= listing else 0  # the indent of the list item the fence is in
-            fence = (opening.group(1), depth < 4 and bool(info) and info[0] == 'mermaid', False, number, base)
+            base = listing if start > depth or depth >= listing else 0  # the indent of the list item the fence is in
+            fence = (opening.group(1), start < 4 and bool(info) and info[0] == 'mermaid', False, number, base)
             continue
         blank_before = not stripped
         if depth >= 4:
@@ -2649,10 +2683,13 @@ def plan_page(text):
         elif not html and stripped and (PLAN_HTML_BLOCK.match(visible) or blank and PLAN_HTML_LINE.match(visible)):
             html = True
         definition = None if html or not (blank or defining) else PLAN_DEFINITION.match(PLAN_COMMENT.sub('', visible))
+        contained = None if html or definition or start == depth else PLAN_DEFINITION.match(expanded[start:])
         if definition:
-            definitions.append((number, definition.group(1), definition.group(2)))
+            definitions.append((number, definition.group(1), definition.group(2), False))
+        elif contained:
+            definitions.append((number, contained.group(1), contained.group(2), True))
         elif defining and stripped[:1] in ('"', "'", '('):
-            definitions.append((number, None, None))  # a title under a definition: not read
+            definitions.append((number, None, None, False))  # a title under a definition: not read
         defining = bool(definition)
         entries.append((number, '' if definitions and definitions[-1][0] == number else visible,
                         'html' if html else 'md'))
@@ -2667,11 +2704,11 @@ def plan_page(text):
         after = run[-1][0]  # index of the line after the run
         if after + 1 < len(lines) and lines[after].strip() and PLAN_DELIMITER_LINE.fullmatch(lines[after + 1]):
             continue  # GitHub shows definitions directly above a table header as text
-        for _, label, target in run:
+        for _, label, target, contained in run:
             if label is None or plan_label(label) in references:
                 continue  # the first definition of a label is the one GitHub uses
             references.add(plan_label(label))
-            if plan_source(target):
+            if plan_source(target) and not contained:
                 references.add(PLAN_PICTURE_LABEL + plan_label(label))
     return entries, frozenset(references)
 
@@ -2706,8 +2743,8 @@ def plan_reading(entries, references=frozenset()):
                 block.append(entries[index][0])
                 prose.append('')
             diagrams += plan_img_tags('\n'.join(block))  # a block is read whole: a tag may run over lines
-        prose.append(text if kind == 'md' else '')
-        boundary = kind != 'md' or not text.strip() or bool(PLAN_ATX.match(text))
+        prose.append(text if kind in ('md', 'quote') else '')
+        boundary = kind != 'quote' and (kind != 'md' or not text.strip() or bool(PLAN_ATX.match(text)))
         index += 1
     diagrams += plan_images('\n'.join(prose), references)
     diagrams += sum(plan_images(cell, references) for header, rows in tables for cells in [header] + rows for cell in cells)
@@ -2792,7 +2829,7 @@ def plan_sections(root, manifest):
             if block is not None:
                 block.append((line, kind))
                 continue
-            if kind != 'md':
+            if kind not in ('md', 'quote'):
                 paragraph, table = [], False
                 continue
             inner = line
