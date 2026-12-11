@@ -2317,13 +2317,14 @@ PLAN_IMG = re.compile(r'<img\b[^>\n]*?\ssrc\s*=\s*(?:"[^"\s]+"|\'[^\'\s]+\'|[^\s
 PLAN_TITLE = r'(?:[ \t]+(?:"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|\((?:\\.|[^()\\])*\)))?[ \t]*'
 PLAN_LABEL = r'(?:\\.|[^\[\]\\])'  # a character of link text or a label: escaped, or not a bracket
 PLAN_TARGET = r'(?:<(?:\\.|[^<>\n\\])*>|(?:\\.|[^\s()<>\\])+)'
-PLAN_INLINE_IMAGE = re.compile(r'(?<!\\)!\[' + PLAN_LABEL + r'*\]\([ \t]*' + PLAN_TARGET + PLAN_TITLE + r'\)')
-PLAN_DEFINITION = re.compile(r' {0,3}\[(' + PLAN_LABEL + r'+)\]:[ \t]*(?:<(?:\\.|[^<>\n\\])*>|\S+)' + PLAN_TITLE + r'$')
+PLAN_INLINE_IMAGE = re.compile(r'(?<!\\)!\[' + PLAN_LABEL + r'*\]\([ \t]*(' + PLAN_TARGET + ')' + PLAN_TITLE + r'\)')
+PLAN_DEFINITION = re.compile(r' {0,3}\[(' + PLAN_LABEL + r'+)\]:[ \t]*(<(?:\\.|[^<>\n\\])*>|\S+)' + PLAN_TITLE + r'$')
+PLAN_PICTURE_LABEL = '\x00'  # prefix of a reference label whose target an image can show
 PLAN_RAW_BLOCK = re.compile(r' {0,3}(?:<(pre|script|style|textarea)(?:[ \t>]|$)|(<\?)|(<!\[CDATA\[)|(<![A-Za-z]))', re.I)
 PLAN_COMMENT = re.compile(r'<!--(?:-?>|[\s\S]*?-->)')  # <!--> and <!---> are empty comments
 PLAN_TAG = re.compile(r'<(?:([A-Za-z][A-Za-z0-9-]*)((?:\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'|'
                       r'[^\s"\'=<>`]+))?)*)\s*/?|/[A-Za-z][A-Za-z0-9-]*\s*)>')  # a closing tag has no attributes
-PLAN_SRC = re.compile(r'(?:^|\s)src\s*=\s*(?:"[^"\s]+"|\'[^\'\s]+\'|[^\s"\'=<>`]+)', re.I)
+PLAN_ATTRIBUTE = re.compile(r'\s+([A-Za-z_:][\w.:-]*)(?:\s*=\s*("[^"]*"|\'[^\']*\'|[^\s"\'=<>`]+))?')
 PLAN_ENTITY = re.compile(r'&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});')
 PLAN_REFERENCE_IMAGE = re.compile(r'!\[(' + PLAN_LABEL + r'*)\](?:\[(' + PLAN_LABEL + r'*)\]|(?![\[(]))')
 PLAN_PUNCTUATION = set('!"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~')
@@ -2349,9 +2350,25 @@ def plan_text(cell):
         cell = wrapped.group(2).strip()
 
 
+def plan_source(target):
+    """Whether GitHub keeps an image target: a path or an http(s) URL. A target that is only a fragment or a
+    query, or that names another scheme, is emptied, and the image shows nothing."""
+    target = target.strip()
+    if target.startswith('<') and target.endswith('>'):
+        target = target[1:-1].strip()
+    scheme = re.match(r'([A-Za-z][A-Za-z0-9+.-]*):', target)
+    return bool(target) and target[0] not in '#?' and (not scheme or scheme.group(1).lower() in ('http', 'https'))
+
+
+def plan_label(label):
+    """A link label as GitHub matches it: inner white space collapsed to one space, case folded."""
+    return ' '.join(label.split()).casefold()
+
+
 def plan_is_img(tag):
     """An img element GitHub shows: an opening img tag with a src attribute, written on one line."""
-    return (tag.group(1) or '').lower() == 'img' and bool(PLAN_SRC.search(tag.group(2))) and '\n' not in tag.group(0)
+    sources = [value.strip('"\'') for name, value in PLAN_ATTRIBUTE.findall(tag.group(2) or '') if name.lower() == 'src']
+    return (tag.group(1) or '').lower() == 'img' and any(plan_source(value) for value in sources) and '\n' not in tag.group(0)
 
 
 def plan_scan(text, references=frozenset()):
@@ -2400,8 +2417,15 @@ def plan_scan(text, references=frozenset()):
             at = entity.end()
             continue
         image = PLAN_INLINE_IMAGE.match(text, at) if char == '!' else None
+        if image and not plan_source(image.group(1)):
+            at = image.end()  # an image GitHub empties shows nothing
+            continue
         reference = PLAN_REFERENCE_IMAGE.match(text, at) if char == '!' and not image else None
-        if image or reference and (reference.group(2) or reference.group(1)).strip().lower() in references:
+        if reference and plan_label(reference.group(2) or reference.group(1)) in references and \
+                PLAN_PICTURE_LABEL + plan_label(reference.group(2) or reference.group(1)) not in references:
+            at = reference.end()  # a defined image whose target GitHub empties shows nothing
+            continue
+        if image or reference and PLAN_PICTURE_LABEL + plan_label(reference.group(2) or reference.group(1)) in references:
             images += 1
             shown.append(PLAN_PICTURE)
             at = (image or reference).end()
@@ -2409,7 +2433,7 @@ def plan_scan(text, references=frozenset()):
         link = PLAN_INLINE_LINK.match(text, at) if char == '[' else None
         if not link and char == '[':
             link = PLAN_REFERENCE_LINK.match(text, at)
-            if link and (link.group(2) or link.group(1)).strip().lower() not in references:
+            if link and plan_label(link.group(2) or link.group(1)) not in references:
                 link = None
         if link:
             inner, pictures = plan_scan(link.group(1), references)  # a link shows its text
@@ -2528,7 +2552,7 @@ def plan_page(text):
             entries.append((number, '', 'gap'))
             blank = False
             continue
-        if stripped in (PLAN_OPEN, PLAN_CLOSE):
+        if stripped in (PLAN_OPEN, PLAN_CLOSE) and not html:
             entries.append((number, stripped, 'marker'))
             blank = False
             continue
@@ -2557,7 +2581,9 @@ def plan_page(text):
             html = True
         definition = None if html or not (blank or defining) else PLAN_DEFINITION.match(PLAN_COMMENT.sub('', visible))
         if definition:
-            references.add(definition.group(1).strip().lower())
+            references.add(plan_label(definition.group(1)))
+            if plan_source(definition.group(2)):
+                references.add(PLAN_PICTURE_LABEL + plan_label(definition.group(1)))
         defining = bool(definition)
         entries.append((number, visible, 'html' if html else 'md'))
         blank = not stripped or not html and bool(PLAN_ATX.match(visible) or re.fullmatch(r' {0,3}-{3,}[ \t]*', visible))
@@ -2569,7 +2595,7 @@ def plan_reading(entries, references=frozenset()):
 
     A table starts after a blank line, a heading, a marker or a line that is not read, with a header row and a
     delimiter row that begin with a pipe; its rows are the following lines that begin with a pipe, cut or padded to
-    the header's width. Images count in prose, in raw HTML img elements and in the cells a table shows."""
+    the header's width. Further lines up to a blank line or a line not read are neither rows nor prose. Images count in prose, in raw HTML img elements and in the cells a table shows."""
     tables, prose, index, boundary = [], [], 0, True
     diagrams = sum(kind == 'mermaid' for _, kind in entries)
     row = lambda at: at < len(entries) and entries[at][1] == 'md' and PLAN_ROW.match(entries[at][0])
@@ -2580,6 +2606,9 @@ def plan_reading(entries, references=frozenset()):
             while row(index):
                 cells = plan_cells(entries[index][0])[:len(header)]
                 rows.append(cells + [''] * (len(header) - len(cells)))
+                index += 1
+            while index < len(entries) and entries[index][1] == 'md' and entries[index][0].strip():
+                prose.append('')  # GitHub may read this line as a further row; neither a row nor prose here
                 index += 1
             tables.append((header, rows))
             boundary = False

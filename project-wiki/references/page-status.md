@@ -106,15 +106,20 @@ GitHub shows, so that an unusual form makes a marked plan fail rather than pass,
 example is not taken for a plan. Write the plan so that the subset holds:
 
 - Put a blank line before each table, and begin every header, delimiter and data row
-  with a pipe. A line that does not begin with a pipe ends the table. Cells past the
-  header's width are not shown, so they are not read.
+  with a pipe. A line that does not begin with a pipe ends the rows that are read;
+  GitHub may continue the table with it, so neither it nor the lines after it up to a
+  blank line are read at all. Cells past the header's width are not shown, so they
+  are not read.
 - Keep the plan's tables and its diagram at the top level, not inside a block quote or
   a list item.
 - A diagram is a Mermaid block (info string starting with the word `mermaid`) that is
   not empty, or an image GitHub shows: Markdown image syntax with an inline target or
   a reference label defined on the page, or an HTML `<img>` with a `src` attribute,
-  closed on the same line. A target is one URL, optionally followed by a title in
-  quotes or parentheses; a target followed by a bare word is not an image. Escaped image syntax,
+  closed on the same line (`src` read as an attribute of its own, not as text inside
+  another attribute's value). A target is one URL, optionally followed by a title in
+  quotes or parentheses; a target followed by a bare word is not an image. GitHub
+  empties a target that is only a `#fragment` or a `?query`, or that names a scheme
+  other than http or https, so such an image shows nothing and does not count. Escaped image syntax,
   and images in code spans, do not count.
 - Not read: code (a fence is recognised at any indent, so an example inside a list item
   stays code; a closing fence indented four spaces or more does not close it), lines
@@ -128,7 +133,8 @@ example is not taken for a plan. Write the plan so that the subset holds:
   written (so `` `<b>proposed</b>` `` is not a state, and neither is an escaped
   `\_proposed\_`), comments, tags, processing instructions and declarations hidden,
   character references decoded (a decoded `*` or `_` is not emphasis), links shown as
-  their text, using the page's reference definitions. Escaped brackets and parentheses
+  their text, using the page's reference definitions (labels match with inner white
+  space collapsed and case ignored). Escaped brackets and parentheses
   do not close a link or an image. A requirement named only in
   hidden content is not named. A cell that shows nothing (only a comment, empty tags
   such as `<span></span>`, an empty link, or a reference to a space or an invisible
@@ -141,17 +147,18 @@ example is not taken for a plan. Write the plan so that the subset holds:
 
 The project-wiki repository's tests compare the reader with GitHub's own rendering of
 102 sample pages of tables and diagrams, 30 of headings and 13 of markers. The reader
-reads no more than GitHub shows on any of them. It reads the same on all but eleven of
+reads no more than GitHub shows on any of them. It reads the same on all but ten of
 the first group, each written outside the subset, and misses only the two underlined
-headings inside a quote or list item. The tests also hold 1,276 random plans whose
+headings inside a quote or list item. The tests also hold 1,812 random plans whose
 rendering on GitHub breaks one of the rules above (an empty acceptance or evidence cell,
 an unknown state, an untraced task or a missing part); the check fails every one. On a
-further 2,400 random plans not recorded there, no plan passed the check whose rendering
+further 3,200 random plans not recorded there, no plan passed the check whose rendering
 broke a rule. The comparison covers these samples; a form they do not include is not
 proven.
 
-A marker counts only on a line of its own outside code; a second opening marker before
-the closing one, and a closing marker with no opening one, are problems. A heading
+A marker counts only on a line of its own outside code and outside an HTML block; a
+second opening marker before the closing one, and a closing marker with no opening one,
+are problems. A heading
 named Plan, Roadmap, 计划, 规划 or 路线图 whose section holds no marker is listed under
 `unmarked`, enclosing headings included; it does not fail the check. The check reads
 shape only; whether the plan is right stays a review.

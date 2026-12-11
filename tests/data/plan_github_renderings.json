@@ -861,8 +861,8 @@
   {
    "text": "<img data-src=\"plan.svg\">\n",
    "tables": [],
-   "diagrams": 1,
-   "reads_less": true
+   "diagrams": 0,
+   "reads_less": false
   },
   {
    "text": "<img src = \"plan.svg\">\n",

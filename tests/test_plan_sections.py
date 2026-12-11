@@ -267,7 +267,8 @@ class GitHubRendering(PlanCase):
 
     def test_a_table_in_a_raw_html_block_is_not_read(self):
         page = GOOD.replace('| ID | Outcome |', '<div>\n| ID | Outcome |')
-        self.assertEqual(self.problems(page), ['no task rows (T-n)'])
+        # the closing marker below the table is inside the same HTML block, so it is not a marker either
+        self.assertEqual(self.problems(page), ['plan marker is not closed', 'no task rows (T-n)'])
 
     def test_a_table_in_a_list_item_is_not_read(self):
         page = GOOD.replace('| ID | Outcome |', '- Tasks\n\n    | ID | Outcome |')
@@ -428,6 +429,45 @@ class GitHubRendering(PlanCase):
         self.assertIn('no diagram (a mermaid block or an image)',
                       self.problems(GOOD.replace(MERMAID, '![m][g]\n\n--\n[g]: plan.svg\n')))
 
+    def test_labels_match_with_white_space_collapsed_and_case_folded(self):
+        defined = GOOD.replace(MERMAID, MERMAID + '\n[Proof Link]: https://example.org\n')
+        page = defined.replace('| verified | abc1234 |', '| verified | [ ][proof  link] |')
+        self.assertIn('T-1 is verified without evidence', self.problems(page))
+        self.passes(GOOD.replace(MERMAID, '![m][Plan  Diagram]\n\n[plan diagram]: plan.svg\n'))
+
+    def test_lines_after_a_table_are_not_prose(self):
+        for tail in ('B | ![m](plan.svg)',):
+            with self.subTest(tail=tail):
+                page = GOOD.replace(MERMAID, '| A |\n|---|\n' + tail + '\n')
+                self.assertIn('no diagram (a mermaid block or an image)', self.problems(page))
+        self.passes(GOOD.replace(MERMAID, '| A |\n|---|\n| b |\n\n![m](plan.svg)\n'))
+
+    def test_src_is_an_attribute_of_its_own(self):
+        for diagram in ('<img title=" src=plan.svg ">\n', '<img alt="x src=plan.svg">\n', '<img data-x=src=plan.svg>\n'):
+            with self.subTest(diagram=diagram):
+                self.assertIn('no diagram (a mermaid block or an image)', self.problems(GOOD.replace(MERMAID, diagram)))
+        self.passes(GOOD.replace(MERMAID, '<img title="a" src=plan.svg alt=\'b\'>\n'))
+
+    def test_an_image_github_empties_is_not_a_diagram(self):
+        # checked against GitHub's renderer: a target that is only a fragment or a query, or names a scheme other
+        # than http or https, is emptied
+        for diagram in ('![m](#)\n', '![m](#x)\n', '![m](?q)\n', '![m](javascript:x)\n', '<img src="#">\n',
+                        '<img src="mailto:a@b">\n', '![m][g]\n\n[g]: #x\n'):
+            with self.subTest(diagram=diagram):
+                self.assertIn('no diagram (a mermaid block or an image)', self.problems(GOOD.replace(MERMAID, diagram)))
+        self.assertIn('no diagram (a mermaid block or an image)', self.problems(GOOD.replace(MERMAID, '![m](<#x>)\n')))
+        for diagram in ('![m](/a.svg)\n', '![m](https://example.org/a.svg)\n', '![m](<a b.svg>)\n', '<img src="./a.svg">\n',
+                        '<img src="a b.svg">\n', '![m](< plan.svg >)\n'):
+            with self.subTest(diagram=diagram):
+                self.passes(GOOD.replace(MERMAID, diagram))
+        page = GOOD.replace(MERMAID, MERMAID + '\n[g]: #x\n').replace('| verified | abc1234 |', '| verified | ![m](#) ![m][g] |')
+        self.assertIn('T-1 is verified without evidence', self.problems(page))
+
+    def test_a_marker_inside_an_html_block_is_not_a_marker(self):
+        code, report = self.check('# Orders\n\n<div title="\n<!-- pws:plan -->\n">\ntext\n</div>\n')
+        self.assertEqual(code, 0, report)
+        self.assertNotIn('plan_sections', report)
+
     def test_short_comments_are_empty_comments(self):
         for empty in ('<!-->', '<!--->'):
             with self.subTest(empty=empty):
@@ -510,7 +550,7 @@ class RecordedGitHubVerdicts(unittest.TestCase):
     data = json.loads((ROOT / 'tests/data/plan_github_verdicts.json').read_text(encoding='utf-8'))
 
     def test_a_plan_that_fails_as_github_shows_it_fails_the_check(self):
-        self.assertEqual(len(self.data['plans']), 1276)
+        self.assertEqual(len(self.data['plans']), 1812)
         for plan in self.data['plans']:
             with self.subTest(text=plan['text']):
                 self.assertTrue(plan['github_problems'])
@@ -546,7 +586,7 @@ class RecordedGitHubRenderings(unittest.TestCase):
                     self.assertEqual((tables, diagrams), (case['tables'], case['diagrams']))
 
     def test_reading_less_is_limited_to_the_named_forms(self):
-        self.assertEqual(sum(case['reads_less'] for case in self.data['blocks']), 11)
+        self.assertEqual(sum(case['reads_less'] for case in self.data['blocks']), 10)
 
     def test_plan_headings_are_ones_github_shows(self):
         missed = 0
