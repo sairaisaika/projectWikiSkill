@@ -899,7 +899,7 @@
           "reason": "This repository's own manifest; its generated index is left out because it records every route's digests",
           "whole_file": true,
           "line": null,
-          "sha256": "36a12e2dfaed4c7a797988972143f4ed2dc41e873e12e025a0403fe74132ecf9"
+          "sha256": "c5af5af40caa450e23b9915741d78da2eb27e36744c2e03e02985eb7fea41195"
         },
         {
           "id": "evaluation-tasks",
@@ -5035,7 +5035,10 @@
           ],
           "tests": [
             "tests/test_skill_package.py"
-          ]
+          ],
+          "review": {
+            "section": "docs/wiki/engineering-entry.md#per-change-surface-convention"
+          }
         }
       ],
       "impact": [

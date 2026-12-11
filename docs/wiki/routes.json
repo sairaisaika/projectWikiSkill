@@ -3844,7 +3844,10 @@
           ],
           "tests": [
             "tests/test_skill_package.py"
-          ]
+          ],
+          "review": {
+            "section": "docs/wiki/engineering-entry.md#per-change-surface-convention"
+          }
         }
       ],
       "impact": [
