@@ -2909,7 +2909,7 @@
         },
         {
           "id": "one-declaration-or-unbound",
-          "statement": "A citation becomes a source only when the named declaration is found exactly once in the cited file. A plain mention of the name counts only when the page itself wrote the binding, and is then marked as a mention.",
+          "statement": "A citation that names a declaration becomes a source only when that declaration is found exactly once in the cited file; otherwise it stays unbound and never becomes the whole file. A plain mention of the name counts only when the page itself wrote the binding, and is then marked as a mention. A citation whose line names only the file becomes a whole_file source instead.",
           "source_ids": [
             "bind"
           ],
@@ -3045,7 +3045,7 @@
         },
         {
           "id": "follow-adds-sources-only",
-          "statement": "adopt --write --follow-pages adds, to a route adopt derived that has no review date and whose boundary is still word for word the one adopt wrote for the page it lists first, a source for each declaration its page binds and the route lacks. It removes no source and changes no other field. A route that does not resolve with the additions is named and left as it was, and the others are still written; the survey announces the same routes and sources. Sources adopt derived that their page no longer binds are listed and kept.",
+          "statement": "adopt --write --follow-pages adds, to a route adopt derived that has no review date and whose boundary is still word for word the one adopt wrote for the page it lists first, a source for each declaration its page binds and the route lacks, and a whole_file source for each file the page names only by path and the route names in no way. It removes no source and changes no other field. A route that does not resolve with the additions is named and left as it was, and the others are still written; the survey announces the same routes and sources. Sources adopt derived that their page no longer binds are listed and kept.",
           "source_ids": [
             "write",
             "survey",
