@@ -686,6 +686,64 @@ class RecordedGitHubRenderings(unittest.TestCase):
                 self.assertFalse(found and found['plans'])
 
 
+MILESTONE_NODE = r'T-?(\d+)(?:\["[^"\n]*"\])?'
+MILESTONE_LINES = {
+    'solid': re.compile(rf'{MILESTONE_NODE}\s*-->\s*{MILESTONE_NODE}'),
+    'dotted': re.compile(rf'{MILESTONE_NODE}\s*-\.[^>\n]*\.->\s*{MILESTONE_NODE}'),
+    'node': re.compile(MILESTONE_NODE),
+}
+
+
+def task_dependencies(plan):
+    """Task ID -> the task IDs its dependency column names, read by the plan check's own table reader."""
+    tables, _, problems = wiki.plan_block(plan)
+    assert not problems, problems
+    depends = {}
+    for header, rows in tables:
+        column = next((header.index(name) for name in ('依赖', 'Depends on') if name in header), None)
+        if column is None:
+            continue
+        for row in rows:
+            if re.fullmatch(r'T-\d+', row[0]):
+                depends[row[0]] = set(re.findall(r'T-\d+', row[column]))
+    return depends
+
+
+def milestone_edges(block):
+    """Solid edges of a Mermaid flowchart written one edge or node per line; `%%` lines are comments.
+
+    Any other line raises, so a form this reader does not know cannot hide or invent a dependency.
+    """
+    edges, lines = set(), block.splitlines()
+    assert lines and re.fullmatch(r'flowchart (?:TB|TD|LR|RL|BT)', lines[0].strip()), lines[:1]
+    for line in lines[1:]:
+        text = line.strip()
+        if not text or text.startswith('%%'):
+            continue
+        kind = next((name for name, pattern in MILESTONE_LINES.items() if pattern.fullmatch(text)), None)
+        if kind is None:
+            raise ValueError(f'a milestone graph line this test does not read: {text}')
+        if kind == 'solid':
+            start, end = MILESTONE_LINES['solid'].fullmatch(text).groups()
+            edges.add((f'T-{start}', f'T-{end}'))
+    return edges
+
+
+def missing_and_extra(depends, edges):
+    following = {}
+    for start, end in edges:
+        following.setdefault(start, set()).add(end)
+
+    def reaches(start, goal, seen=()):
+        return any(step == goal or (step not in seen and reaches(step, goal, (*seen, step)))
+                   for step in following.get(start, ()))
+
+    missing = sorted((before, task) for task, needs in depends.items() for before in needs
+                     if not reaches(before, task))
+    extra = sorted((start, end) for start, end in edges if start not in depends.get(end, set()))
+    return missing, extra
+
+
 class ThisRepositoryPlan(unittest.TestCase):
     """The repository's own plan: its milestone graph shows every dependency its task table names.
 
@@ -696,32 +754,26 @@ class ThisRepositoryPlan(unittest.TestCase):
     def test_the_milestone_graph_shows_every_task_dependency(self):
         page = (ROOT / 'docs/wiki/sdd-roadmap.md').read_text(encoding='utf-8')
         plan = page.split('<!-- pws:plan -->', 1)[1].split('<!-- /pws:plan -->', 1)[0]
-        header = next(line for line in plan.splitlines() if line.startswith('| ID |') and '依赖' in line)
-        column = [cell.strip() for cell in header.strip('|').split('|')].index('依赖')
-        depends = {}
-        for line in plan.splitlines():
-            cells = [cell.strip() for cell in line.strip().strip('|').split('|')]
-            if re.fullmatch(r'T-\d+', cells[0]) and len(cells) > column:
-                depends[cells[0]] = set(re.findall(r'T-\d+', cells[column]))
-        graph = plan.split('### 里程碑', 1)[1]
-        edges = {}
-        for line in graph.splitlines():
-            if '-->' in line and '-.' not in line:
-                before, after = line.split('-->', 1)
-                start, end = re.search(r'\bT(\d+)', before), re.search(r'\bT(\d+)', after)
-                edges.setdefault(f'T-{start.group(1)}', set()).add(f'T-{end.group(1)}')
-
-        def reaches(start, goal, seen=()):
-            return any(step == goal or (step not in seen and reaches(step, goal, (*seen, step)))
-                       for step in edges.get(start, ()))
-
+        depends = task_dependencies(plan)
         self.assertGreater(len(depends), 60)
-        missing = sorted((before, task) for task, needs in depends.items() for before in needs
-                         if not reaches(before, task))
+        block = plan.split('### 里程碑', 1)[1].split('```mermaid\n', 1)[1].split('\n```', 1)[0]
+        missing, extra = missing_and_extra(depends, milestone_edges(block))
         self.assertEqual(missing, [], 'draw these dependencies in the milestone graph')
-        extra = sorted((start, end) for start, ends in edges.items() for end in ends
-                       if start not in depends.get(end, set()))
         self.assertEqual(extra, [], 'these graph edges are not in the task table')
+
+    def test_dependencies_are_read_as_the_plan_check_shows_cells(self):
+        plan = GOOD.split('<!-- pws:plan -->\n', 1)[1].split('<!-- /pws:plan -->', 1)[0]
+        plan = plan.replace('| T-2 | Cached totals |', '| `T-2` | Cached \\| totals |')
+        self.assertEqual(task_dependencies(plan), {'T-1': set(), 'T-2': {'T-1'}})
+
+    def test_milestone_comments_are_not_edges_and_unknown_lines_fail(self):
+        self.assertEqual(milestone_edges('flowchart TB\n  %% T1 --> T2\n  T1["one"] --> T3\n  T4 -.later.-> T5\n'),
+                         {('T-1', 'T-3')})
+        for line in ('T1 --> T2 --> T3', 'T1 & T2 --> T3', 'subgraph A'):
+            with self.subTest(line=line), self.assertRaises(ValueError):
+                milestone_edges('flowchart TB\n  ' + line)
+        self.assertEqual(missing_and_extra({'T-2': {'T-1'}, 'T-3': set()}, {('T-1', 'T-3')}),
+                         ([('T-1', 'T-2')], [('T-1', 'T-3')]))
 
 
 if __name__ == '__main__':
