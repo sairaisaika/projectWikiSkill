@@ -686,7 +686,7 @@ class RecordedGitHubRenderings(unittest.TestCase):
                 self.assertFalse(found and found['plans'])
 
 
-MILESTONE_NODE = r'T-?(\d+)(?:\["[^"\n]*"\])?'
+MILESTONE_NODE = r'T(\d+)(?:\["[^"\n]*"\])?'  # one spelling per task: Mermaid reads T63 and T-63 as two nodes
 MILESTONE_LINES = {
     'solid': re.compile(rf'{MILESTONE_NODE}\s*-->\s*{MILESTONE_NODE}'),
     'dotted': re.compile(rf'{MILESTONE_NODE}\s*-\.[^>\n]*\.->\s*{MILESTONE_NODE}'),
@@ -783,7 +783,7 @@ class ThisRepositoryPlan(unittest.TestCase):
     def test_milestone_comments_are_not_edges_and_unknown_lines_fail(self):
         self.assertEqual(milestone_edges('flowchart TB\n  %% T1 --> T2\n  T1["one"] --> T3\n  T4 -.later.-> T5\n'),
                          {('T-1', 'T-3')})
-        for line in ('T1 --> T2 --> T3', 'T1 & T2 --> T3', 'subgraph A'):
+        for line in ('T1 --> T2 --> T3', 'T-1 --> T2', 'T1 --> T-2', 'T1 & T2 --> T3', 'subgraph A'):
             with self.subTest(line=line), self.assertRaises(ValueError):
                 milestone_edges('flowchart TB\n  ' + line)
         self.assertEqual(missing_and_extra({'T-2': {'T-1'}, 'T-3': set()}, {('T-1', 'T-3')}),
