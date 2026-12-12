@@ -694,9 +694,9 @@ MILESTONE_LINES = {
 }
 
 
-def task_dependencies(plan):
+def task_dependencies(plan, page='docs/wiki/sdd-roadmap.md'):
     """Task ID -> the task IDs its dependency column names, read by the plan check's own table reader."""
-    tables, _, problems = wiki.plan_block(plan)
+    tables, _, problems = wiki.plan_block(plan, page, ROOT)  # the page and root plan_sections passes
     assert not problems, problems
     depends = {}
     for header, rows in tables:
@@ -770,6 +770,15 @@ class ThisRepositoryPlan(unittest.TestCase):
         spaced = plan.replace('| `T-2` |', '| `  T-2  ` |')
         self.assertEqual(wiki.plan_check(*wiki.plan_block(spaced))[1], 2)  # the check counts both tasks
         self.assertEqual(task_dependencies(spaced), {'T-1': set(), 'T-2': {'T-1'}})
+
+    def test_an_image_diagram_is_read_with_the_page_and_root_the_check_uses(self):
+        page = (ROOT / 'docs/wiki/sdd-roadmap.md').read_text(encoding='utf-8')
+        plan = page.split('<!-- pws:plan -->', 1)[1].split('<!-- /pws:plan -->', 1)[0]
+        start = plan.index('```mermaid\n')
+        end = plan.index('\n```', start) + len('\n```')
+        with_image = plan[:start] + '![Architecture](../assets/question-to-evidence.svg)' + plan[end:]
+        self.assertTrue((ROOT / 'docs/assets/question-to-evidence.svg').is_file())
+        self.assertGreater(len(task_dependencies(with_image)), 60)
 
     def test_milestone_comments_are_not_edges_and_unknown_lines_fail(self):
         self.assertEqual(milestone_edges('flowchart TB\n  %% T1 --> T2\n  T1["one"] --> T3\n  T4 -.later.-> T5\n'),

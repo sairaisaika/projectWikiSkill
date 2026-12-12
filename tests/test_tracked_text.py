@@ -4,9 +4,11 @@ A merge of main into a branch once committed CHANGELOG.md with conflict markers;
 and `check` both passed and only a reviewer noticed (eighth three-step retrospective).
 
 What counts: Git's default markers, seven characters wide (`merge.conflictMarkerSize` and the
-`conflict-marker-size` attribute are not set in this repository). A conflict shown on purpose
-belongs inside a fenced code block of a Markdown file, which this check skips; in other files
-write it so no line starts with the markers (for example with `\\n` escapes in one string).
+`conflict-marker-size` attribute are not set in this repository), in any tracked text file.
+The check does not read Markdown or any other format. A conflict shown on purpose goes between
+two lines that say only `conflict-example` and `/conflict-example`, written as a comment of the
+file's format: `<!-- conflict-example -->`, `# conflict-example` or `// conflict-example`.
+An opening line without its closing line is reported too.
 """
 from pathlib import Path
 import re
@@ -20,33 +22,31 @@ ROOT = Path(__file__).resolve().parents[1]
 OPEN = re.compile(r'^<{7} \S', re.M)
 SPLIT = re.compile(r'^={7}$', re.M)
 CLOSE = re.compile(r'^>{7} \S', re.M)
-FENCE = re.compile(r' {0,3}(`{3,}|~{3,})')
+EXAMPLE = re.compile(r'[ \t]*(?:<!--|#|//)[ \t]*(/?)conflict-example[ \t]*(?:-->)?[ \t]*')
 
 
-def without_fenced_code(text):
-    """The text with lines inside Markdown fenced code blocks blanked, line numbers kept."""
-    kept, fence = [], None
-    for line in text.split('\n'):
-        run = FENCE.match(line)
-        if fence is None and run and not (run.group(1)[0] == '`' and '`' in line[run.end():]):
-            # a backtick fence's info string holds no backtick; ```x``` is inline code, not a fence
-            fence = run.group(1)
+def without_examples(text):
+    """The text with lines between example markers blanked, line numbers kept; and an unclosed opener."""
+    kept, opened = [], None
+    for number, line in enumerate(text.split('\n'), 1):
+        found = EXAMPLE.fullmatch(line)
+        if found and not found.group(1) and opened is None:
+            opened = number
             kept.append('')
-        elif fence is not None:
-            if run and run.group(1)[0] == fence[0] and len(run.group(1)) >= len(fence) and \
-                    not line[run.end():].strip():
-                fence = None
+        elif found and found.group(1) and opened is not None:
+            opened = None
             kept.append('')
         else:
-            kept.append(line)
-    return '\n'.join(kept)
+            kept.append('' if opened is not None else line)
+    return '\n'.join(kept), opened
 
 
-def conflict_lines(text, markdown=False):
+def conflict_lines(text):
     """Line numbers of conflict markers, or [] when the text holds none."""
     text = text.replace('\r\n', '\n').replace('\r', '\n')
-    if markdown:
-        text = without_fenced_code(text)
+    text, unclosed = without_examples(text)
+    if unclosed is not None:
+        return [unclosed]
     if not (OPEN.search(text) or CLOSE.search(text)):
         return []
     lines = []
@@ -74,8 +74,7 @@ class ConflictMarkers(unittest.TestCase):
     def test_no_tracked_text_file_holds_conflict_markers(self):
         if shutil.which('git') is None or not (ROOT / '.git').exists():
             self.skipTest('needs Git and a clone: a source archive has no list of tracked files')
-        found = {name: lines for name, text in tracked_text_files()
-                 if (lines := conflict_lines(text, markdown=name.endswith('.md')))}
+        found = {name: lines for name, text in tracked_text_files() if (lines := conflict_lines(text))}
         self.assertEqual(found, {}, 'resolve these merge conflicts before committing')
 
     def test_the_marker_reader_finds_a_conflict_and_ignores_headings(self):
@@ -85,13 +84,24 @@ class ConflictMarkers(unittest.TestCase):
         heading = 'Title\n=======\n\ntext with <<<<<<< inside a line\n'
         self.assertEqual(conflict_lines(heading), [])
 
-    def test_a_conflict_shown_in_a_markdown_code_block_is_allowed(self):
-        shown = 'Example:\n\n```text\n<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> main\n```\n'
-        self.assertEqual(conflict_lines(shown, markdown=True), [])
-        self.assertEqual(conflict_lines(shown), [4, 6, 8])  # outside Markdown a fence is just text
-        self.assertEqual(conflict_lines(shown + '<<<<<<< HEAD\n', markdown=True), [10])
-        inline = '```example``` is inline code\n<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> main\n'
-        self.assertEqual(conflict_lines(inline, markdown=True), [2, 4, 6])
+    def test_code_blocks_and_comments_do_not_hide_a_conflict(self):
+        conflict = '<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> main\n'
+        for before in ('```text\n', '<!--\n```\n-->\n', '```example``` inline\n'):
+            with self.subTest(before=before):
+                start = before.count('\n') + 1
+                self.assertEqual(conflict_lines(before + conflict), [start, start + 2, start + 4])
+
+    def test_a_conflict_between_example_markers_is_allowed(self):
+        conflict = '<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> main\n'
+        for opener, closer in (('<!-- conflict-example -->', '<!-- /conflict-example -->'),
+                               ('# conflict-example', '# /conflict-example'),
+                               ('// conflict-example', '// /conflict-example')):
+            with self.subTest(opener=opener):
+                self.assertEqual(conflict_lines(f'Example:\n{opener}\n{conflict}{closer}\n'), [])
+        shown = f'Example:\n<!-- conflict-example -->\n{conflict}<!-- /conflict-example -->\n'
+        self.assertEqual(conflict_lines(shown + '<<<<<<< HEAD\n'), [9])
+        self.assertEqual(conflict_lines(f'<!-- conflict-example -->\n{conflict}'), [1])  # never closed
+        self.assertEqual(conflict_lines(f'see <!-- conflict-example --> here\n{conflict}'), [2, 4, 6])
 
 
 if __name__ == '__main__':
