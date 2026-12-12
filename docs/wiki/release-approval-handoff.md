@@ -318,34 +318,14 @@ Windows 和 macOS 对新 ZIP 与两份市场回执重建一致，包内 CLI 已�
 
 ## 实际审批点
 
-1. **批准代码整合。** 先批准具体候选范围及写入者，并包含将所选草稿改为
-   Ready for review 和必要时重设 base。共享顺序为 #46 → #47 → #48 →
-   #49 → #50 → #51。选择第二条路径时再纳入 #52。若选择扩展至 #58，
-   在 #52 后依次纳入 #53、#54、#55 和 #58。若选择验证过的 Claude 归因修复，
-   在 #58 后纳入 #59。#56 的卫生修复独立批准顺序。
-   若纳入 macOS 路径别名的归因修复，在 #59 后审查 [#60](https://github.com/sairaisaika/projectWikiSkill/pull/60)。
-   该改动会产生新的 ZIP 和发布回执。
-   纳入 #60 时，两种顺序各按 14 个步骤实跑并得到同一源码树 `03065ca`。
-   优先清理路径时，#56 可先按当前精确预览审查，
-   后续每步都根据当时的 `main` 重新验收。首个整合 PR #46 的祖先包含另外
-   31 个开放 PR 的 head，纳入批准范围。 [逐层整合演练](plan-history/release-and-hosts.md#rehearse-each-approved-main-admission-with-its-actual-parents)
-   选择使用 #46 的路线时，批准范围包含其复用的 #5、#9、#15 内容。
-   若选择先保留 #15，按独立发行演练的 11 个 PR head 复核范围和最终兼容修改。
-   核对仓库仍允许 merge commit，且自动删分支仍关闭。
-   只用普通合并提交，保留堆叠所需的分支。每层写入前重新读取 `main`，
-   第一步与记录的起点比对，其后与上一层读回的合并提交比对。校验 PR
-   的锁定 head、实际 base、预览父提交、预期树及该预览的 CI。变更
-   Ready 或 base 后重新核对这些证据。若换底后的预览没有对应 run，按
-   已授权的范围重新打开未合入的草稿，保留 head、base 和分支。重新
-   打开也可能生成新的预览 SHA。用最终预览的归档源提交核对 CI。
-   如果绿灯对应旧预览，先确认发布闸关闭，再用获授权的验证分支固定
-   当前精确 SHA 并跑现有 push 检查。归档校验通过后再次读回 PR 预览。
-   将结果记为该 SHA 的 push CI，PR 事件专属要求仍按各自规则核对。
-   [换底实测](plan-history/native-documentation-lifecycle.md#exact-merge-preview-ci-after-a-stacked-pr-changes-base)
-   重跑旧 run 会使用旧的源码 SHA。
-   [GitHub Actions 重跑规则](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)
+1. **代码整合已完成，不再逐层合入。** 2026-12-05 起，#46 到 #55、#58 到 #61 的堆叠草稿
+   已关闭，#56 和 #62 单独合入；之后的改动都经普通 PR 合入 `main`（2026-12-12 读回）。
+   原来逐层合入、换底和核对预览 CI 的规程不再执行，记录见
+   [逐层整合演练](plan-history/release-and-hosts.md#rehearse-each-approved-main-admission-with-its-actual-parents)。
+   首个 beta 从批准时读回的 `main` 出发，使用者 2026-12-12 批准版本号 0.2.41（计划的 T-5）。
+   核对仓库仍允许 merge commit。
 
-   `gh pr merge --merge --match-head-commit` 只原子校验 head。执行期间主分支
+   合入发布所需的改动时仍注意：`gh pr merge --merge --match-head-commit` 只原子校验 head。执行期间主分支
    仍可能变动。隔离反例中插入一个空提交后，head 和预期树均匹配，
    第一父提交却已变化。写前发现任何预期偏差，或 #18 等其他改动先行
    合入时，停止并对新 main 重做整合对照。写后立即读回两位父提交、
