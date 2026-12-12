@@ -733,6 +733,15 @@ def milestone_edges(block):
     return edges
 
 
+def the_plan(page):
+    """The text between a page's one pair of plan markers, found as plan_sections finds them (plan_page)."""
+    entries, _ = wiki.plan_page(page)
+    markers = [(number, line) for number, line, kind in entries if kind == 'marker']
+    assert [line for _, line in markers] == [wiki.PLAN_OPEN, wiki.PLAN_CLOSE], markers
+    (start, _), (end, _) = markers
+    return '\n'.join(wiki.plan_lines(page)[start:end - 1]) + '\n'
+
+
 def mermaid_under(plan, heading):
     """The one Mermaid block under a heading, reading code fences as plan_block does.
 
@@ -783,7 +792,7 @@ class ThisRepositoryPlan(unittest.TestCase):
 
     def test_the_milestone_graph_shows_every_task_dependency(self):
         page = (ROOT / 'docs/wiki/sdd-roadmap.md').read_text(encoding='utf-8')
-        plan = page.split('<!-- pws:plan -->', 1)[1].split('<!-- /pws:plan -->', 1)[0]
+        plan = the_plan(page)
         depends = task_dependencies(plan)
         self.assertGreater(len(depends), 60)
         block = mermaid_under(plan, '### 里程碑')
@@ -804,12 +813,20 @@ class ThisRepositoryPlan(unittest.TestCase):
 
     def test_an_image_diagram_is_read_with_the_page_and_root_the_check_uses(self):
         page = (ROOT / 'docs/wiki/sdd-roadmap.md').read_text(encoding='utf-8')
-        plan = page.split('<!-- pws:plan -->', 1)[1].split('<!-- /pws:plan -->', 1)[0]
+        plan = the_plan(page)
         start = plan.index('```mermaid\n')
         end = plan.index('\n```', start) + len('\n```')
         with_image = plan[:start] + '![Architecture](../assets/question-to-evidence.svg)' + plan[end:]
         self.assertTrue((ROOT / 'docs/assets/question-to-evidence.svg').is_file())
         self.assertGreater(len(task_dependencies(with_image)), 60)
+
+    def test_plan_markers_shown_in_code_are_not_the_plan(self):
+        real = '<!-- pws:plan -->\n\n## Tasks\n\nreal\n\n<!-- /pws:plan -->\n'
+        whole = '````text\n<!-- pws:plan -->\n\nexample\n\n<!-- /pws:plan -->\n````\n\n'
+        short = '````text\n<!-- pws:plan -->\n````\n\n'
+        for before in (whole, short):
+            with self.subTest(before=before):
+                self.assertEqual(the_plan('# Page\n\n' + before + real), '\n## Tasks\n\nreal\n\n')
 
     def test_a_mermaid_example_in_a_longer_fence_is_not_the_graph(self):
         example = '````text\n```mermaid\nflowchart TB\n  T1 --> T2\n```\n````\n\n'
