@@ -2603,6 +2603,7 @@ def plan_page(text):
                     fence, blank = None, True
                 else:
                     fence = (marker, mermaid, body or bool(stripped), opened, base)
+                    entries.append((number, '', 'code'))  # a line inside the code block
                 continue
         item = PLAN_LIST_ITEM.match(expanded) if stripped and depth < listing + 4 and not html else None
         if item:
@@ -3189,18 +3190,19 @@ def plan_sections(root, manifest):
         unmarked.extend(entry for entry, _ in pending)
         if block is not None:
             finish(['plan marker is not closed'] + extra, len(raw) + 1)
-        # A marker line the reader did not take for a marker, outside a code fence, is reported: the reader may have
-        # misread the page (as a comment, an HTML block or a code span across lines) where GitHub shows the plan.
+        # A marker line the reader did not take for a marker is reported unless both the reader and a plain fence
+        # scan put it in a code block: the reader may have misread the page (a comment, an HTML block or a code span
+        # across lines), and the plain scan does not know comments, so either alone could hide a marker GitHub shows.
         read, fence = {number for number, _, kind in entries if kind == 'marker'}, None
+        code = {number for number, _, kind in entries if kind == 'code'}
         for number, line in enumerate(raw, 1):
             run = re.match(r' {0,3}(`{3,}(?=[^`]*$)|~{3,})', line)
-            if fence is not None:
-                if run and run.group(1)[0] == fence[0] and len(run.group(1)) >= min(len(fence), 255) and \
-                        not line[run.end():].strip(' \t'):
-                    fence = None
-            elif run:
+            if fence is not None and run and run.group(1)[0] == fence[0] and \
+                    len(run.group(1)) >= min(len(fence), 255) and not line[run.end():].strip(' \t'):
+                fence = None
+            elif fence is None and run:
                 fence = run.group(1)
-            elif line.strip(' \t') in (PLAN_OPEN, PLAN_CLOSE) and number not in read and \
+            elif not (fence is not None and number in code) and line.strip(' \t') in (PLAN_OPEN, PLAN_CLOSE) and number not in read and \
                     len(line.expandtabs(4)) - len(line.expandtabs(4).lstrip(' ')) < 4:  # not indented code
                 plans.append({'page': page, 'line': number, 'requirements': 0, 'tasks': 0, 'diagrams': 0,
                               'problems': [f'line {number}: a plan marker the check cannot read: it reads the '

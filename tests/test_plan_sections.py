@@ -299,6 +299,14 @@ class MarkdownForms(PlanCase):
                 self.assertEqual(code, 1, report)
                 self.assertTrue(report['plan_sections']['plans'], report)
 
+    def test_a_fence_inside_a_comment_does_not_hide_markers(self):
+        # the backticks belong to the comment; the code spans across lines hold <!-- that GitHub shows as code
+        span = 'Text `example\na <!--\nb`\n\n'
+        page = '# Orders\n\n<!--\n```\n-->\n\n' + span + '<!-- pws:plan -->\nNo plan.\n\n' + span + '<!-- /pws:plan -->\n'
+        code, report = self.check(page)
+        self.assertEqual(code, 1, report)
+        self.assertEqual([plan['line'] for plan in report['plan_sections']['plans']], [11, 18])
+
     def test_markers_shown_as_code_are_not_reported(self):
         for page in ('# Orders\n\n```text\n<!-- pws:plan -->\n<!-- /pws:plan -->\n```\n',
                      '# Orders\n\n~~~~\n<!-- pws:plan -->\n```\n<!-- /pws:plan -->\n~~~~\n',
