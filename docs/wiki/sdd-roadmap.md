@@ -136,7 +136,7 @@ sequenceDiagram
 | T-2 | 本仓库 CI 的基线对照失败即拦截 | R-2、R-13 | 无 | 已验证 | [#72](https://github.com/sairaisaika/projectWikiSkill/pull/72) · [#73](https://github.com/sairaisaika/projectWikiSkill/pull/73) | 四条引用其他脚本 `main` 的规则没有改绑 |
 | T-3 | 过期点名覆盖「规则 id 重复且重复项在前」 | R-2 | 无 | 已验证 | [#68](https://github.com/sairaisaika/projectWikiSkill/pull/68) | — |
 | T-4 | 三台机器实际加载的 PWS 与 main 生成的包一致 | R-5 | 每次合入 | 已部署 | 每次合入后核对，最近一次见 PR 记录 | 真实新会话的验证没有覆盖全部机器 |
-| T-5 | 正式 beta 和 stable 发布 | R-5 | 无 | 已接受 | 使用者 2026-12-12 决定：第八次三步回顾合入后发首个 beta，版本号 0.2.41；[发布交接](release-approval-handoff.md) | 未开始。写入渠道前，把读回的 main 提交、该提交的 push CI、包回执和预期的 beta、stable、tag 状态交使用者确认，确认后再写。stable 另行批准 |
+| T-5 | 正式 beta 和 stable 发布 | R-5 | 无 | 已接受 | 使用者 2026-12-12 决定：第八次三步回顾合入后发首个 beta，版本号 0.2.41；[发布交接](release-approval-handoff.md)。同日读回：远端没有 beta、stable、tag 和 Release，曾用 0.2.41 的本机候选 `1f46f2b` 没有推到 GitHub，三台机器的默认配置里没有 0.2.41 | 未开始。写入渠道前，把读回的 main 提交、该提交的 push CI、包回执和预期的 beta、stable、tag 状态交使用者确认，确认后再写。stable 另行批准 |
 | T-6 | 路线图进入 main | R-13 | 无 | 已验证 | 2026-12-09 进入 main | — |
 | T-7 | M4-W 的里程碑依赖图通过读者验证 | R-7 | 无 | 已入源码 | [里程碑图的读者验证](plan-history/reviews-and-retrospectives.md#里程碑图的读者验证) | 人类读者作答 |
 | T-8 | 在基线有余量的任务上测出阅读成本 | R-9 | T-21、T-15 | 已入源码 | [只读检索的成本](plan-history/adoption-and-trials.md#只读检索的成本) · [大项目上的入口实测](plan-history/adoption-and-trials.md#大项目上的入口实测) | 基线会答错的任务没有出现 |
