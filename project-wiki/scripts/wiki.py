@@ -2306,7 +2306,7 @@ PLAN_HEADINGS = {'plan', 'plans', 'roadmap', '计划', '规划', '路线图'}
 PLAN_COLUMNS = {'acceptance': {'acceptance', 'acceptance criteria', '验收', '验收标准'},
                 'state': {'state', 'status', '状态'}, 'evidence': {'evidence', '证据', '依据'}}
 PLAN_ID = re.compile(r'\b([RT])-(\d+)\b')
-PLAN_NAMED = re.compile(r'(?<![A-Za-z0-9_*\ue002\ue003])([*_]*)(R-\d+)\1(?![A-Za-z0-9_*\ue002\ue003])')  # an ID, wrapped in emphasis or not
+PLAN_NAMED = re.compile(r'(?<![\w*\ue002\ue003])([*_]*)(R-\d+)\1(?![\w*\ue002\ue003])')  # an ID, wrapped in emphasis or not
 PLAN_FENCE = re.compile(r'(`{3,}|~{3,})(.*)$')
 PLAN_DELIMITER = re.compile(r'\s*:?-+:?\s*')
 PLAN_CODE_SPAN = re.compile(r'(`+)(?!`)((?:(?!\n[ \t]*\n)[\s\S])*?)(?<!`)\1(?!`)')
@@ -2319,7 +2319,7 @@ PLAN_TITLE = r'(?:[ \t]+(?:"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|\((?:\\.|[^()\
 PLAN_LABEL = r'(?:\\.|[^\[\]\\])'  # a character of link text or a label: escaped, or not a bracket
 PLAN_TARGET = r'(?:<(?:\\.|[^<>\n\\])*>|(?:\\.|[^\s()<>\\])+)'
 PLAN_INLINE_IMAGE = re.compile(r'(?<!\\)!\[' + PLAN_LABEL + r'*\]\([ \t]*(' + PLAN_TARGET + ')' + PLAN_TITLE + r'\)')
-PLAN_DEFINITION = re.compile(r' {0,3}\[(' + PLAN_LABEL + r'+)\]:[ \t]*(<(?:\\.|[^<>\n\\])*>|\S+)' + PLAN_TITLE + r'$')
+PLAN_DEFINITION = re.compile(r' {0,3}\[(' + PLAN_LABEL + r'+)\]:[ \t]*(<(?:\\.|[^<>\n\\])*>|(?!<)\S+)' + PLAN_TITLE + r'$')
 PLAN_PICTURE_LABEL = '\x00'  # prefix of a reference label whose target an image can show
 PLAN_RAW_BLOCK = re.compile(r' {0,3}(?:<(pre|script|style|textarea)(?:[ \t>]|$)|(<\?)|(<!\[CDATA\[)|(<![A-Za-z]))', re.I)
 PLAN_COMMENT = re.compile(r'<!--(?:-?>|[\s\S]*?-->)')  # <!--> and <!---> are empty comments
@@ -2593,6 +2593,19 @@ def plan_img_tags(text):
     return count
 
 
+def plan_definition(line):
+    """A reference definition on the line, or None: a bare destination's parentheses must balance, as in Markdown."""
+    found = PLAN_DEFINITION.match(line)
+    if not found or found.group(2).startswith('<'):
+        return found
+    depth = 0
+    for char in re.sub(r'\\.', '', found.group(2)):
+        depth += (char == '(') - (char == ')')
+        if depth < 0:
+            return None
+    return found if depth == 0 else None
+
+
 def plan_lines(text):
     """Lines as Markdown splits them: only a line feed, a carriage return or both end a line."""
     lines = re.split(r'\r\n|\r|\n', text)
@@ -2616,7 +2629,7 @@ def plan_page(text):
     definitions = []  # (line number, label, target) of each definition line; label None for a title line under one
     for number, line in enumerate(all_lines, 1):
         expanded = line.expandtabs(4)
-        stripped = expanded.strip()
+        stripped = expanded.strip(' \t')  # a line of other white space is not blank in Markdown
         depth = len(expanded) - len(expanded.lstrip(' '))
         if comment:
             comment = '-->' not in line
@@ -2644,7 +2657,7 @@ def plan_page(text):
                 continue
         item = PLAN_LIST_ITEM.match(expanded) if stripped and depth < listing + 4 and not html else None
         if item:
-            listing = item.end() if expanded[item.end():].strip() else item.end(1) + 1  # where the item's content starts
+            listing = item.end() if expanded[item.end():].strip(' \t') else item.end(1) + 1  # where the item's content starts
         elif stripped and depth < listing + 4 and not html and PLAN_ITEM_CODE.match(expanded):
             listing = PLAN_ITEM_CODE.match(expanded).end(1) + 1
             entries.append((number, '', 'gap'))  # the item's content starts as indented code
@@ -2658,7 +2671,7 @@ def plan_page(text):
         if stripped and not html and depth < listing + 4 and expanded[start:start + 1] == '>':
             quoted = expanded[start + 1:].removeprefix(' ')  # the quote's content
             inset = len(quoted) - len(quoted.lstrip(' '))
-            definition = PLAN_DEFINITION.match(re.sub(r'^(?:[ ]*>[ ]?)+', '', expanded[start:]))
+            definition = plan_definition(re.sub(r'^(?:[ ]*>[ ]?)+', '', expanded[start:]))
             closing = re.fullmatch(r' {0,3}(`{3,}|~{3,})[ \t]*', quoted)
             quote_opening = PLAN_FENCE.match(quoted, inset) if inset < 4 else None
             if quote_hidden:
@@ -2692,8 +2705,8 @@ def plan_page(text):
             entries.append((number, '', 'gap'))
             blank = False
             continue
-        if stripped in (PLAN_OPEN, PLAN_CLOSE) and not html:
-            entries.append((number, stripped, 'marker'))
+        if expanded.strip() in (PLAN_OPEN, PLAN_CLOSE) and not html:
+            entries.append((number, expanded.strip(), 'marker'))
             blank = False
             continue
         opened = PLAN_RAW_BLOCK.match(line)
@@ -2712,7 +2725,7 @@ def plan_page(text):
         if '<!--' in unclosed and not PLAN_ATX.match(inner):  # a heading is one line; its comment cannot open
             visible, comment = line[:line.rfind('<!--')], True
             if PLAN_ROW.match(line):  # in a table the comment is text; in a paragraph it runs to -->
-                following = list(itertools.takewhile(lambda later: later.strip(), all_lines[number:]))
+                following = list(itertools.takewhile(lambda later: later.strip(' \t'), all_lines[number:]))
                 if not any('-->' in later for later in following):
                     visible, comment = line, False  # never closed: shown as text either way
                 else:
@@ -2725,8 +2738,8 @@ def plan_page(text):
             html = False
         elif not html and stripped and (PLAN_HTML_BLOCK.match(visible) or blank and PLAN_HTML_LINE.match(visible)):
             html = True
-        definition = None if html or not (blank or defining) else PLAN_DEFINITION.match(PLAN_COMMENT.sub('', visible))
-        contained = None if html or definition or start == depth else PLAN_DEFINITION.match(expanded[start:])
+        definition = None if html or not (blank or defining) else plan_definition(PLAN_COMMENT.sub('', visible))
+        contained = None if html or definition or start == depth else plan_definition(expanded[start:])
         if definition:
             definitions.append((number, definition.group(1), definition.group(2), False))
         elif contained:
@@ -2745,7 +2758,7 @@ def plan_page(text):
             runs.append([found])
     for run in runs:
         after = run[-1][0]  # index of the line after the run
-        if after + 1 < len(lines) and lines[after].strip() and PLAN_DELIMITER_LINE.fullmatch(lines[after + 1]):
+        if after + 1 < len(lines) and lines[after].strip(' \t') and PLAN_DELIMITER_LINE.fullmatch(lines[after + 1]):
             continue  # GitHub shows definitions directly above a table header as text
         for _, label, target, contained in run:
             if label is None or plan_label(label) in references:

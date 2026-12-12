@@ -4189,7 +4189,7 @@
         },
         {
           "command": "python -m unittest discover -s tests -p test_plan_sections.py",
-          "scope": "Includes a comparison with GitHub's recorded rendering of 145 sample pages in tests/data/plan_github_renderings.json and of 3,856 random plans whose rendering breaks a rule in tests/data/plan_github_verdicts.json"
+          "scope": "Includes a comparison with GitHub's recorded rendering of 145 sample pages in tests/data/plan_github_renderings.json and of 4,113 random plans whose rendering breaks a rule in tests/data/plan_github_verdicts.json"
         }
       ],
       "reviewed_at": "2026-12-11",
@@ -4208,7 +4208,7 @@
       },
       "unknowns": [
         "How often real plans are written as tables; a prose plan is not read.",
-        "Forms outside the subset (rows without a leading pipe, tables in quotes or list items) are read as absent, which can fail a plan GitHub shows correctly."
+        "Forms outside the subset (a header or delimiter row without a leading pipe, tables in quotes or list items) are read as absent, which can fail a plan GitHub shows correctly."
       ]
     }
   ],

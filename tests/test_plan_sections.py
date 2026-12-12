@@ -556,6 +556,20 @@ class GitHubRendering(PlanCase):
         self.assertIn('no diagram (a mermaid block or an image)',
                       self.problems(GOOD.replace(MERMAID, '<div><?x <img src="plan.svg"> ?></div>\n')))
 
+    def test_a_definition_needs_a_valid_destination(self):
+        # checked against GitHub's renderer: these lines are text, so the label is not defined
+        for definition in ('[g]: <plan.svg', '[g]: pl(an.svg', '[g]: pla)n.svg', '[g]: pl)a(n.svg'):
+            with self.subTest(definition=definition):
+                page = GOOD.replace(MERMAID, '![m][g]\n\n' + definition + '\n')
+                self.assertIn('no diagram (a mermaid block or an image)', self.problems(page))
+        self.passes(GOOD.replace(MERMAID, '![m][g]\n\n[g]: pl(a)n.svg\n'))
+
+    def test_only_spaces_and_tabs_make_a_blank_line(self):
+        # checked against GitHub's renderer: a no-break space does not end the HTML block
+        self.assertIn('no diagram (a mermaid block or an image)',
+                      self.problems(GOOD.replace(MERMAID, '<div>\n\u00a0\n![m](plan.svg)\n')))
+        self.passes(GOOD.replace('<!-- pws:plan -->', '<!-- pws:plan -->\u00a0'))
+
     def test_an_unclosed_comment_in_a_row_is_text(self):
         # checked against GitHub's renderer: a row cannot open a comment that runs on, so <!-- is shown
         page = GOOD.replace('| verified | abc1234 |', '| verified | abc1234 <!-- |').replace('| proposed | |\n', '| bogus | |\n\n')
@@ -637,7 +651,7 @@ class GitHubRendering(PlanCase):
         self.passes(GOOD.replace('| T-2 | Cached totals | R-2 |', '| T-2 | Cached totals | \u3000_R-2_ |'))
         self.passes(GOOD.replace('| T-2 | Cached totals | R-2 |', '| T-2 | Cached totals | \u2028*R-2* |'))
         for cell in ('R-2_x', 'x_R-2_', '**R-2**x', '*R-2*`R-2`', '_R-2', '\u2028_R-2_', '_R-2_\u2028', '_R-2&#95;',
-                     '&#95;R-2&#95;', '\\_R-2\\_', '&#95;R-2'):
+                     '&#95;R-2&#95;', '\\_R-2\\_', '&#95;R-2', '\u00e9R-2\u00e9', 'R-2\u00e9', '\u00e9R-2'):
             with self.subTest(cell=cell):
                 page = GOOD.replace('| T-2 | Cached totals | R-2 |', f'| T-2 | Cached totals | {cell} |')
                 self.assertIn('T-2 names no requirement of this plan', self.problems(page))
@@ -751,7 +765,7 @@ class RecordedGitHubVerdicts(unittest.TestCase):
     data = json.loads((ROOT / 'tests/data/plan_github_verdicts.json').read_text(encoding='utf-8'))
 
     def test_a_plan_that_fails_as_github_shows_it_fails_the_check(self):
-        self.assertEqual(len(self.data['plans']), 3856)
+        self.assertEqual(len(self.data['plans']), 4113)
         for plan in self.data['plans']:
             with self.subTest(text=plan['text']):
                 self.assertTrue(plan['github_problems'])
