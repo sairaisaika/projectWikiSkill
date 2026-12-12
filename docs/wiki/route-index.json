@@ -899,7 +899,7 @@
           "reason": "This repository's own manifest; its generated index is left out because it records every route's digests",
           "whole_file": true,
           "line": null,
-          "sha256": "274aea858aace8eb228f34df5b5690ed4095a3c306b59428633402d5aae3d965"
+          "sha256": "cfdcc110985d8ed9116756d6b3b0c054f2ba988e5f597067583dfc3d1a234fa3"
         },
         {
           "id": "evaluation-tasks",
@@ -2800,7 +2800,10 @@
           ],
           "tests": [
             "tests/test_release_sync.py"
-          ]
+          ],
+          "review": {
+            "section": "docs/wiki/release-channel-plan.md#distribution-contract"
+          }
         },
         {
           "id": "closed-payload",
@@ -2967,7 +2970,7 @@
           "reason": "Canonical plugin version selected by the packager",
           "needle": "\"version\":",
           "line": 4,
-          "sha256": "77064f5b61e1cfff8a157fa844c54b6a75b9aea8296683e8d6a4976a8bb4df5e"
+          "sha256": "566698e3f51fecae2664df0f21dd7303ee38000559775fc67a8ce7ebdb88b34b"
         },
         {
           "id": "development-marketplace-version",
@@ -2976,7 +2979,7 @@
           "reason": "Version of the plugin exposed by the development marketplace",
           "needle": "\"version\":",
           "line": 12,
-          "sha256": "6dba315d7bef80614954b3e93d9ed412c7694599f53e0a361ef64614475e6e45"
+          "sha256": "93136f21df16d5a6d844ac9f399217384e91da5e8c99d36f44940eb7dbb1c526"
         },
         {
           "id": "distribution-identity",

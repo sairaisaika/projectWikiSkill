@@ -2099,7 +2099,10 @@
           ],
           "tests": [
             "tests/test_release_sync.py"
-          ]
+          ],
+          "review": {
+            "section": "docs/wiki/release-channel-plan.md#distribution-contract"
+          }
         },
         {
           "id": "closed-payload",
