@@ -4094,35 +4094,42 @@
           "role": "implementation",
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "plan_sections",
-          "reason": "Finds marked plan blocks and unmarked plan headings on the Markdown pages routes cite; skips code blocks"
+          "reason": "Finds marked plan blocks and unmarked plan headings on the Markdown pages routes cite, and passes each block's raw lines to plan_block"
         },
         {
           "id": "page",
           "role": "implementation",
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "plan_page",
-          "reason": "Classifies each line: Markdown read, raw HTML, marker, non-empty Mermaid block, or not read (code at any indent, indented lines, comments)"
+          "reason": "Finds where the real markers are: a marker line outside code, comments, HTML blocks, quotes and lists"
         },
         {
-          "id": "tables",
+          "id": "block",
           "role": "implementation",
           "path": "project-wiki/scripts/wiki.py",
-          "symbol": "plan_reading",
-          "reason": "Reads tables whose rows begin with a pipe after a boundary, cut to the header width, and counts the diagrams GitHub shows"
+          "symbol": "plan_block",
+          "reason": "Reads a block's raw lines against the plan subset: blocks with blank lines between them, complete tables, cells of text, code spans and inline links, mermaid blocks and picture files; reports every other form with its page line"
         },
         {
-          "id": "images",
+          "id": "cells",
           "role": "implementation",
           "path": "project-wiki/scripts/wiki.py",
-          "symbol": "plan_images",
-          "reason": "Counts images outside comments, code spans and escapes, including reference images with a defined label"
+          "symbol": "plan_cell",
+          "reason": "Reads one table cell as GitHub shows it, or names the form outside the subset"
         },
         {
-          "id": "problems",
+          "id": "image",
           "role": "implementation",
           "path": "project-wiki/scripts/wiki.py",
-          "symbol": "plan_problems",
-          "reason": "Reads one block's requirement and task tables and diagrams and names what is missing"
+          "symbol": "plan_image_problem",
+          "reason": "Checks that an image path names a regular picture file in the repository, with exact case, no link on the way and no LFS pointer"
+        },
+        {
+          "id": "shape",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "plan_check",
+          "reason": "Reads the requirement and task rows and diagrams of one block and names what is missing"
         },
         {
           "id": "check",
@@ -4137,7 +4144,8 @@
       ],
       "tests": [
         "tests/test_plan_sections.py",
-        "tests/data/plan_github_renderings.json"
+        "tests/data/plan_github_renderings.json",
+        "tests/data/plan_github_verdicts.json"
       ],
       "interface": {
         "inputs": [
@@ -4149,7 +4157,7 @@
         "errors": [
           "None raised: an unreadable byte is replaced, a missing page is skipped"
         ],
-        "compatibility": "A project with no marked plan and no plan-like heading gets no plan_sections key and the same readiness as before; an unmarked heading is listed and never fails check.",
+        "compatibility": "A project with no marked plan and no plan-like heading gets no plan_sections key and the same readiness as before, unless a cited page shows a line holding only a plan marker that the check cannot read as code: inside a comment or HTML, or in a code block that does not follow a blank line. That line is reported and fails check. An unmarked heading is listed and never fails check.",
         "failure_modes": {
           "returned": [
             "Each missing part is a problem string; check exits 1 while any marked plan has one"
@@ -4158,20 +4166,21 @@
             "None identified"
           ],
           "unsupported": [
-            "Whether the requirements, design or tasks are right; pages no route cites; plans written as prose without tables"
+            "Whether the requirements, design or tasks are right; whether a Mermaid block or picture is valid; pages no route cites; plans written as prose without tables"
           ]
         }
       },
       "rules": [
         {
           "id": "marked-plan-has-sdd-shape",
-          "statement": "check fails while a marked plan section lacks a requirement row with acceptance criteria, a diagram, or task rows that each name one of its requirements with a known state and, once deployed or verified, evidence; a plan-like heading without a marker is listed and never fails check.",
+          "statement": "check fails while a marked plan section is written outside the plan subset, or lacks a requirement row with acceptance criteria, a diagram, or task rows whose requirements column names one of its requirements, with a known state and, once deployed or verified, evidence; a plan-like heading without a marker is listed and never fails check.",
           "source_ids": [
             "sections",
             "page",
-            "tables",
-            "images",
-            "problems",
+            "block",
+            "cells",
+            "image",
+            "shape",
             "check"
           ],
           "tests": [
@@ -4180,7 +4189,7 @@
         }
       ],
       "impact": [
-        "Projects that mark a plan get a failing check until it has the shape; unmarked projects only see a list of plan-like headings."
+        "Projects that mark a plan get a failing check until it has the shape; unmarked projects only see a list of plan-like headings, except a page that shows an example marker in a code block right after text, which must gain a blank line before the code block."
       ],
       "checks": [
         {
@@ -4189,7 +4198,7 @@
         },
         {
           "command": "python -m unittest discover -s tests -p test_plan_sections.py",
-          "scope": "Includes a comparison with GitHub's recorded rendering of 114 sample pages in tests/data/plan_github_renderings.json"
+          "scope": "Includes GitHub's recorded rendering of 145 sample pages in tests/data/plan_github_renderings.json, on whose blocks inside the subset the check reads the same tables, and 4,367 random plans whose rendering breaks a rule in tests/data/plan_github_verdicts.json, all of which the check fails"
         }
       ],
       "reviewed_at": "2026-12-11",
@@ -4200,7 +4209,7 @@
           {
             "level": "source",
             "reference": "project-wiki/scripts/wiki.py",
-            "claim": "plan_sections and plan_problems exist and run_check reports plan_sections.",
+            "claim": "plan_sections, plan_block and plan_check exist and run_check reports plan_sections.",
             "revision": "working tree",
             "observed_at": "2026-12-11"
           }
@@ -4208,7 +4217,7 @@
       },
       "unknowns": [
         "How often real plans are written as tables; a prose plan is not read.",
-        "Forms outside the subset (rows without a leading pipe, tables in quotes or list items) are read as absent, which can fail a plan GitHub shows correctly."
+        "Forms outside the subset (emphasis or HTML in cells, quotes, reference links, a table without blank lines around it) are reported, so a plan GitHub shows correctly can fail until it is rewritten in the subset."
       ]
     }
   ],

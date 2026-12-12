@@ -4,6 +4,7 @@ import html
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import re
 import tempfile
@@ -66,6 +67,11 @@ class PlanCase(unittest.TestCase):
             code = wiki.main(['check', '--root', str(self.root)])
         return code, json.loads(output.getvalue())
 
+    def passes(self, page):
+        code, report = self.check(page)
+        self.assertEqual(code, 0, report)
+        self.assertEqual(report['plan_sections']['plans'][0]['problems'], [])
+
     def problems(self, page):
         code, report = self.check(page)
         self.assertEqual(code, 1, report)
@@ -88,6 +94,7 @@ class Plans(PlanCase):
         self.assertEqual(self.problems(page), ['no diagram (a mermaid block or an image)'])
 
     def test_an_image_counts_as_a_diagram(self):
+        self.put('docs/wiki/plan.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>')
         page = GOOD.replace('```mermaid\nflowchart LR\n  T-1 --> T-2\n```\n', '![milestones](plan.svg)\n')
         self.assertEqual(self.check(page)[0], 0)
 
@@ -113,7 +120,7 @@ class Plans(PlanCase):
         self.assertEqual(self.problems(page), ['T-1 is verified without evidence'])
 
     def test_a_plan_needs_requirements_and_tasks(self):
-        page = '# Orders\n\n<!-- pws:plan -->\n![m](m.svg)\n<!-- /pws:plan -->\n'
+        page = '# Orders\n\n<!-- pws:plan -->\n```mermaid\nflowchart LR\n  A --> B\n```\n<!-- /pws:plan -->\n'
         self.assertEqual(self.problems(page), ['no requirement rows (R-n)', 'no task rows (T-n)'])
 
     def test_an_unclosed_marker_is_reported(self):
@@ -173,11 +180,13 @@ class MarkdownForms(PlanCase):
 
     def test_rows_must_begin_with_a_pipe(self):
         lines = [line.strip('|').strip() if line.startswith('|') else line for line in GOOD.split('\n')]
-        self.assertEqual(self.problems('\n'.join(lines)), ['no requirement rows (R-n)', 'no task rows (T-n)'])
+        self.assertIn('line 6: a line of = or - under text, or a delimiter row outside a table',
+                      self.problems('\n'.join(lines)))
 
     def test_rows_without_a_delimiter_row_are_not_a_table(self):
         page = '\n'.join(line for line in GOOD.split('\n') if not line.startswith('|---'))
-        self.assertEqual(self.problems(page), ['no requirement rows (R-n)', 'no task rows (T-n)'])
+        self.assertIn('line 5: a table needs a header row and a delimiter row with the same number of cells, each row '
+                      'starting and ending with |', self.problems(page))
 
     def test_a_column_is_matched_by_its_whole_header(self):
         page = GOOD.replace('| ID | Outcome |', '| ID | Statement |')
@@ -192,13 +201,10 @@ class MarkdownForms(PlanCase):
         page = GOOD.replace(MERMAID, 'Write `![milestones](plan.svg)` to add one.\n')
         self.assertEqual(self.problems(page), ['no diagram (a mermaid block or an image)'])
 
-    def test_a_reference_image_counts(self):
+    def test_a_reference_image_is_outside_the_subset(self):
         page = GOOD.replace(MERMAID, '![milestones][graph]\n') + '\n[graph]: plan.svg\n'
-        self.assertEqual(self.check(page)[0], 0)
-
-    def test_a_reference_image_without_its_label_is_not_a_diagram(self):
-        page = GOOD.replace(MERMAID, '![milestones][graph]\n')
-        self.assertEqual(self.problems(page), ['no diagram (a mermaid block or an image)'])
+        self.assertIn('line 10: a line that starts another kind of block: write it as plain text, a table, a list, a '
+                      'heading, a code block or an image of its own', self.problems(page))
 
     def test_a_fence_of_the_other_character_does_not_close_a_block(self):
         page = '# Orders\n\n```text\n~~~\n<!-- pws:plan -->\n```\n'
@@ -225,6 +231,119 @@ class MarkdownForms(PlanCase):
         self.assertEqual(code, 1, report)
         self.assertEqual(report['plan_sections']['plans'][0]['problems'], ['closing plan marker without an opening one'])
 
+    def test_a_raw_html_block_ends_at_any_of_its_closing_tags(self):
+        # GitHub ends a <script>, <pre>, <style> or <textarea> block at the first closing tag of any of the four
+        for opening, closing in (('<script>', '</pre>'), ('<pre>', '</STYLE>'), ('<textarea>', '</script>')):
+            with self.subTest(opening=opening, closing=closing):
+                page = GOOD.replace('## Plan\n', f'{opening}\n{closing}\n\n## Plan\n').replace(' abc1234 |', ' |')
+                self.assertEqual(self.problems(page), ['T-1 is verified without evidence'])
+
+    def test_a_raw_html_opener_may_end_with_a_form_feed_or_vertical_tab(self):
+        # GitHub reads <pre\f> and <script\v> as raw HTML, so the plan inside is not Markdown; its markers are reported
+        for opening in ('<pre\f>', '<script\v>', '<textarea\f'):
+            with self.subTest(opening=repr(opening)):
+                code, report = self.check(GOOD.replace('## Plan\n', f'{opening}\n\n## Plan\n') + '\n</pre>\n')
+                problems = [problem for plan in report['plan_sections']['plans'] for problem in plan['problems']]
+                self.assertEqual(problems, [f'line {number}: a plan marker the check cannot read: it reads the line '
+                                            'as inside a comment or HTML, or in code that does not follow a blank '
+                                            'line' for number in (6, 21)])
+
+    def test_the_opening_marker_follows_a_blank_line_or_a_heading_that_does(self):
+        # an HTML block GitHub starts on the line before (here <br> after a thematic break) would swallow the marker
+        for before in ('***\n<br>\n', 'Text\n', '***\n<br>\n## Plan\n', '- item\n## Plan\n'):
+            with self.subTest(before=before):
+                page = GOOD.replace('## Plan\n', before)
+                number = page.split('\n').index('<!-- pws:plan -->') + 1
+                self.assertIn(f'line {number}: leave a blank line before the plan marker, or a heading after one',
+                              self.problems(page))
+        self.check(GOOD.replace('## Plan\n', '## Plan\n\n'))
+        code, report = self.check(GOOD.replace('# Orders\n\n## Plan\n', ''))
+        self.assertEqual((code, report['plan_sections']['plans'][0]['problems']), (0, []))
+        code, report = self.check(GOOD.replace('# Orders\n\n', ''))
+        self.assertEqual((code, report['plan_sections']['plans'][0]['problems']), (0, []))
+
+    def test_a_fence_opener_counts_at_most_255_backticks(self):
+        # GitHub reads a longer opener as 255 backticks, so a line of 255 closes it
+        hidden = '`' * 256 + '\nx\n' + '`' * 255 + '\n\n'
+        page = GOOD.replace('# Orders\n\n', '# Orders\n\n' + hidden).replace(' abc1234 |', ' |')
+        self.assertEqual(self.problems(page), ['T-1 is verified without evidence'])
+
+    def test_a_marker_the_reader_takes_for_a_comment_is_reported(self):
+        # a code span across lines may hold <!--, which GitHub shows as code; the reader cannot tell, so it reports
+        span = 'Text `example\na <!--\nb`\n\n'
+        page = '# Orders\n\n' + span + '<!-- pws:plan -->\nNo requirements.\n\n' + span + '<!-- /pws:plan -->\n'
+        code, report = self.check(page)
+        self.assertEqual(code, 1, report)
+        problems = [problem for plan in report['plan_sections']['plans'] for problem in plan['problems']]
+        self.assertIn('line 7: a plan marker the check cannot read: it reads the line as inside a comment or HTML, or in code that does not follow a blank line', problems)
+        code, report = self.check('# Orders\n\n<!--\n<!-- pws:plan -->\n')
+        self.assertEqual(code, 1, report)
+        page = GOOD.replace('<!-- /pws:plan -->', span + '<!-- /pws:plan -->')
+        number = page.split('\n').index('<!-- /pws:plan -->') + 1
+        code, report = self.check(page)
+        problems = [problem for plan in report['plan_sections']['plans'] for problem in plan['problems']]
+        self.assertIn(f'line {number}: a plan marker the check cannot read: it reads the line as inside a comment '
+                      'or HTML, or in code that does not follow a blank line', problems)
+
+    def test_a_page_with_an_upper_case_extension_is_read(self):
+        self.put('docs/wiki/routes.json', json.dumps(manifest(('docs/wiki/plan.MD',))))
+        self.put('docs/wiki/plan.MD', GOOD.replace(' abc1234 |', ' |'))
+        code, report = self.check(GOOD)  # writes orders.md, which no route cites now
+        self.assertEqual(code, 1, report)
+        self.assertEqual(report['plan_sections']['plans'][0]['problems'], ['T-1 is verified without evidence'])
+
+    def test_a_blank_line_of_white_space_ends_an_html_block(self):
+        # GitHub ends <div></div> at a line of spaces or a tab, so the markers after it are real
+        for blank in ('    ', '\t', ' '):
+            with self.subTest(blank=repr(blank)):
+                code, report = self.check(f'# Orders\n\n<div></div>\n{blank}\n<!-- pws:plan -->\nNo plan.\n<!-- /pws:plan -->\n')
+                self.assertEqual(code, 1, report)
+                self.assertTrue(report['plan_sections']['plans'], report)
+
+    def test_a_fence_inside_a_comment_does_not_hide_markers(self):
+        # the backticks belong to the comment; the code spans across lines hold <!-- that GitHub shows as code
+        span = 'Text `example\na <!--\nb`\n\n'
+        page = '# Orders\n\n<!--\n```\n-->\n\n' + span + '<!-- pws:plan -->\nNo plan.\n\n' + span + '<!-- /pws:plan -->\n'
+        code, report = self.check(page)
+        self.assertEqual(code, 1, report)
+        self.assertEqual([plan['line'] for plan in report['plan_sections']['plans']], [11, 18])
+        page = '# Orders\n\n<!--\n\n```\n-->\n\n' + span + '<!-- pws:plan -->\nNo plan.\n\n' + span + '<!-- /pws:plan -->\n'
+        code, report = self.check(page)  # after a blank line the backticks look like a fence to a scan without comments
+        self.assertEqual([plan['line'] for plan in report['plan_sections']['plans']], [12, 19])
+
+    def test_a_code_block_hides_markers_only_after_a_blank_line(self):
+        # <br> after *** opens an HTML block that holds the backticks, so the markers below are real
+        for page, lines in (('***\n<br>\n```\n\n<!-- pws:plan -->\nNo plan.\n<!-- /pws:plan -->\n', [5, 7]),
+                            ('Text\n    <!-- pws:plan -->\nNo plan.\n    <!-- /pws:plan -->\n', [2, 4]),
+                            ('Text\n```\n<!-- pws:plan -->\n```\n', [3])):
+            with self.subTest(page=page):
+                code, report = self.check('# Orders\n\n' + page)
+                self.assertEqual(code, 1, report)
+                self.assertEqual([plan['line'] - 2 for plan in report['plan_sections']['plans']], lines)
+
+    def test_html_tag_names_match_ascii_letters_only(self):
+        # GitHub folds ASCII case only: </\u017fcript> (long s) does not close a script block, nor does
+        # <lin\u212a> (Kelvin sign) open an HTML block
+        for page in ('<script>\n</\u017fcript>\n\n' + GOOD + '\n</script>\n',
+                     '<pre>\n</pre\u212a>\n\n' + GOOD + '\n</pre>\n'):
+            with self.subTest(page=page[:20]):
+                code, report = self.check(page)
+                self.assertEqual(code, 1, report)
+        # <\u017fcript> and <lin\u212a> are text on GitHub: the plan after the first is read, and the heading after
+        # the second is a heading
+        code, report = self.check('<\u017fcript>\n\n' + GOOD + '\n</script>\n')
+        self.assertEqual(code, 0, report)
+        code, report = self.check('# Orders\n\n<lin\u212a>\n## Plan\n\nText.\n')
+        self.assertEqual([entry['line'] for entry in report['plan_sections']['unmarked']], [4], report)
+
+    def test_markers_shown_as_code_are_not_reported(self):
+        for page in ('# Orders\n\n```text\n<!-- pws:plan -->\n<!-- /pws:plan -->\n```\n',
+                     '# Orders\n\n~~~~\n<!-- pws:plan -->\n```\n<!-- /pws:plan -->\n~~~~\n',
+                     '# Orders\n\n    <!-- pws:plan -->\n    <!-- /pws:plan -->\n'):
+            with self.subTest(page=page):
+                code, report = self.check(page)
+                self.assertEqual(code, 0, report)
+
     def test_nested_unmarked_headings_are_all_listed(self):
         code, report = self.check('# Roadmap\n\n## Plan\n\ntext\n')
         self.assertEqual(code, 0, report)
@@ -238,102 +357,290 @@ class MarkdownForms(PlanCase):
 
 
 
-class GitHubRendering(PlanCase):
-    """Cases checked against GitHub's GFM renderer: what GitHub shows as a table, image, diagram or heading."""
+EVIDENCE = '| verified | abc1234 |'
+BLOCK = 'line 10: a line that starts another kind of block'
 
-    def test_indented_code_is_not_read(self):
-        page = '# Orders\n\nExample:\n\n    <!-- pws:plan -->\n    text\n    <!-- /pws:plan -->\n'
-        code, report = self.check(page)
-        self.assertEqual(code, 0, report)
-        self.assertNotIn('plan_sections', report)
 
-    def test_cells_past_the_header_width_do_not_trace(self):
-        page = GOOD.replace('| T-2 | Cached totals | R-2 | T-1 | proposed | |',
-                            '| T-2 | Cached totals | R-9 | T-1 | proposed | | R-1 |')
-        self.assertEqual(self.problems(page), ['T-2 names no requirement of this plan'])
+class SubsetForms(PlanCase):
+    """A marked plan block uses a small Markdown subset (references/page-status.md, plan sections). Anything else is
+    reported with its page line instead of being read; the forms below are ones GitHub renders differently from
+    how they look, recorded in tests/data/plan_github_renderings.json and plan_github_verdicts.json."""
 
-    def test_a_code_block_ends_a_table(self):
-        page = GOOD.replace('|---|---|---|---|---|---|\n', '|---|---|---|---|---|---|\n```text\nx\n```\n')
-        self.assertEqual(self.problems(page), ['no task rows (T-n)'])
+    def reported(self, page, text):
+        problems = self.problems(page)
+        self.assertTrue(any(text in problem for problem in problems), problems)
 
-    def test_a_comment_line_ends_a_table(self):
-        page = GOOD.replace('|---|---|---|---|---|---|\n', '|---|---|---|---|---|---|\n<!-- note -->\n')
-        self.assertEqual(self.problems(page), ['no task rows (T-n)'])
+    def test_a_problem_names_its_page_line(self):
+        self.assertEqual(self.problems(GOOD.replace(EVIDENCE, '| verified | *abc1234* |')),
+                         ['line 17: an * (emphasis)'])
 
-    def test_a_table_in_a_raw_html_block_is_not_read(self):
-        page = GOOD.replace('| ID | Outcome |', '<div>\n| ID | Outcome |')
-        self.assertEqual(self.problems(page), ['no task rows (T-n)'])
+    def test_cells_outside_the_subset_are_reported(self):
+        for cell, reason in (('*abc*', 'emphasis'), ('_abc_', 'emphasis'), ('~~abc~~', 'strikethrough'),
+                             ('<b>abc</b>', 'HTML'), ('<span></span>', 'HTML'), ('&#32;', 'character reference'),
+                             ('&nbsp;', 'character reference'), ('\\*', 'backslash'), ('[abc][ref]', 'bracket'),
+                             ('[abc]', 'bracket'), ('![m](plan.svg)', 'image in a cell'), ('`abc', 'unclosed code span'),
+                             ('[a `b](/c`)', 'bracket'), ('[[a](b)](c)', 'link inside a link'), ('$x$', 'math'),
+                             ('[abc](/p(v1))', 'bracket'), ('[abc](<p>)', 'bracket'), ('[abc](p "t")', 'bracket'),
+                             ('<!-- later -->', 'HTML'), ('a \\\\| b', 'backslash'), ('[*x*](y)', 'emphasis'),
+                             ('[<b>x</b>](y)', 'HTML')):
+            with self.subTest(cell=cell):
+                self.reported(GOOD.replace(EVIDENCE, '| verified | ' + cell + ' |'), reason)
 
-    def test_a_table_in_a_list_item_is_not_read(self):
-        page = GOOD.replace('| ID | Outcome |', '- Tasks\n\n    | ID | Outcome |')
-        self.assertEqual(self.problems(page), ['no task rows (T-n)'])
+    def test_cells_inside_the_subset_are_read_as_shown(self):
+        for cell in ('abc1234', '`abc*1234`', '[commit abc](https://example.org/c/abc)', '[`abc`](x)', 'a \\| b',
+                     '``a`b``', 'snake`_`case', '提交 abc1234（已合并）', 'R&D 5 > 3 !'):
+            with self.subTest(cell=cell):
+                self.passes(GOOD.replace(EVIDENCE, '| verified | ' + cell + ' |'))
+        for cell in ('` `', '[ ](x)', '[`  `](x)', '\u200b'):
+            with self.subTest(cell=cell):
+                self.assertEqual(self.problems(GOOD.replace(EVIDENCE, '| verified | ' + cell + ' |')),
+                                 ['T-1 is verified without evidence'])
 
-    def test_a_fenced_example_in_a_list_item_is_code(self):
-        page = '# Orders\n\n- Example:\n\n    ```markdown\n    <!-- pws:plan -->\n    ```\n'
-        code, report = self.check(page)
-        self.assertEqual(code, 0, report)
-        self.assertNotIn('plan_sections', report)
+    def test_requirement_ids_are_read_from_the_requirements_column_only(self):
+        for row in ('| T-2 | Cached R-2 totals | R-9 |', '| T-2 | Cached totals | [see](R-2) |',
+                    '| T-2 | Cached totals | XR-2 |', '| T-2 | Cached totals | R-2x |'):
+            with self.subTest(row=row):
+                self.assertEqual(self.problems(GOOD.replace('| T-2 | Cached totals | R-2 |', row)),
+                                 ['T-2 names no requirement of this plan'])
+        for cell in ('[R-2](#r-2)', '`R-2`', 'R-1, R-2', 'R-2（缓存）'):
+            with self.subTest(cell=cell):
+                self.passes(GOOD.replace('| T-2 | Cached totals | R-2 |', '| T-2 | Cached totals | ' + cell + ' |'))
 
-    def test_a_table_needs_a_blank_line_before_it(self):
-        page = GOOD.replace('| ID | Requirement | Acceptance |', 'Requirements:\n| ID | Requirement | Acceptance |')
-        self.assertIn('no requirement rows (R-n)', self.problems(page))
+    def test_ids_use_ascii_digits(self):
+        self.passes(GOOD.replace('| T-2 | Cached totals | R-2 | T-1 | proposed | |',
+                                 '| T-2 | Cached totals | R-2 | T-1 | proposed | |\n| T-\u0663 | Later | R-2 | T-1 | bogus | |'))
 
-    def test_a_fence_at_any_indent_hides_what_follows(self):
-        page = '# Orders\n\n- Example:\n\n    ```\n<!-- pws:plan -->\n    ```\n'
-        code, report = self.check(page)
-        self.assertEqual(code, 0, report)
-        self.assertNotIn('plan_sections', report)
+    def test_a_fence_of_more_than_255_backticks_is_reported(self):
+        page = GOOD.replace(MERMAID, '`' * 256 + 'mermaid\nflowchart LR\n' + '`' * 255 + '\n' + '`' * 256 + '\n')
+        self.reported(page, 'line 10: a code fence of more than 255 backticks')
+        self.reported(page, 'line 13: a code block that is not closed')  # the line of 255 closed the first block
 
-    def test_a_comment_line_after_a_blank_line_does_not_hide_a_table(self):
-        page = GOOD.replace('| ID | Requirement | Acceptance |', '<!-- note -->\n| ID | Requirement | Acceptance |')
-        self.assertEqual(self.check(page)[0], 0)
+    def test_a_list_item_that_starts_with_a_bracket_but_no_link_is_reported(self):
+        # GitHub reads - [proof]: /receipt as a reference definition for the whole page, not as list text
+        for item in ('- [proof]: /receipt', '1. [proof]: /receipt', '- [proof] /receipt'):
+            with self.subTest(item=item):
+                self.reported(GOOD.replace('\n| ID | Outcome |', f'\n{item}\n\n| ID | Outcome |'),
+                              'line 15: a list item that starts with [ but no link')
+        self.passes(GOOD.replace('\n| ID | Outcome |', '\n- [proof](receipt.md) holds the receipt\n\n| ID | Outcome |'))
 
-    def test_a_mermaid_block_inside_a_comment_is_not_a_diagram(self):
-        page = GOOD.replace(MERMAID, '<!--\n```mermaid\nflowchart LR\n  A --- B\n```\n-->\n')
-        self.assertEqual(self.problems(page), ['no diagram (a mermaid block or an image)'])
+    def test_a_list_item_may_start_with_code_or_a_number_sign(self):
+        for item in ('- `value` is a value', '- #123 is the issue', '- ``a`b`` and more', '- ~x~ is text'):
+            with self.subTest(item=item):
+                self.passes(GOOD.replace('\n| ID | Outcome |', f'\n{item}\n\n| ID | Outcome |'))
+        for item in ('- # Heading', '- ```', '- ~~~', '- > quote', '- <b>x</b>', '- | a |'):
+            with self.subTest(item=item):
+                self.reported(GOOD.replace('\n| ID | Outcome |', f'\n{item}\n\n| ID | Outcome |'),
+                              'line 15: a list item')
+        self.reported(GOOD.replace('\n| ID | Outcome |', '\n- #\tHeading\n\n| ID | Outcome |'), 'line 15: a tab')
 
-    def test_a_list_item_or_rule_ends_a_table(self):
-        for breaker in ('- break\n', '***\n'):
-            with self.subTest(breaker=breaker):
-                page = GOOD.replace('|---|---|---|---|---|---|\n', '|---|---|---|---|---|---|\n' + breaker)
-                self.assertEqual(self.problems(page), ['no task rows (T-n)'])
+    def test_a_comment_in_a_heading_is_reported(self):
+        self.reported(GOOD.replace('\n| ID | Outcome |', '\n# Tasks <!-- note -->\n\n| ID | Outcome |'),
+                      'line 15: a comment: only the plan markers may be comments')
 
-    def test_an_image_past_the_header_width_is_not_a_diagram(self):
-        page = GOOD.replace(MERMAID, '').replace('| proposed | |', '| proposed | | ![m](plan.svg) |')
-        self.assertEqual(self.problems(page), ['no diagram (a mermaid block or an image)'])
+    def test_a_mermaid_word_may_end_at_a_tab(self):
+        # GitHub shows ```mermaid<TAB>title as a Mermaid block
+        self.passes(GOOD.replace('```mermaid\n', '```mermaid\ttitle\n'))
+        self.passes(GOOD.replace('```mermaid\n', '``` \tmermaid\n'))
+        # GitHub drops a form feed from the info string, so ```mermaid<FF>x is a block of mermaidx
+        self.reported(GOOD.replace('```mermaid\n', '```mermaid\fx\n'), 'line 10: a form feed or vertical tab')
+        self.reported(GOOD.replace(EVIDENCE, '| verified | abc\v1234 |'), 'line 17: a form feed or vertical tab')
 
-    def test_img_needs_a_src_attribute(self):
-        self.assertEqual(self.problems(GOOD.replace(MERMAID, '<img data-src="plan.svg">\n')),
+    def test_a_mermaid_block_needs_mermaid_as_its_first_word(self):
+        self.assertEqual(self.problems(GOOD.replace('```mermaid\n', '```text mermaid\n')),
                          ['no diagram (a mermaid block or an image)'])
-        self.assertEqual(self.check(GOOD.replace(MERMAID, '<img src = "plan.svg">\n'))[0], 0)
 
-    def test_a_comment_is_not_content(self):
-        page = (GOOD.replace('| WHEN the page opens THEN the card renders within 200 ms |', '| <!-- TODO --> |')
-                .replace('| verified | abc1234 |', '| verified | <!-- later --> |'))
-        self.assertEqual(self.problems(page), ['R-2 has no acceptance criteria', 'T-1 is verified without evidence'])
+    def test_code_spans_lose_one_space_at_each_end_and_join_their_neighbours(self):
+        # GitHub shows x` R-1 ` as xR-1 and ` verified `x as verifiedx
+        self.assertEqual(self.problems(GOOD.replace('| T-1 | Card component | R-1 |', '| T-1 | Card component | x` R-1 ` |')),
+                         ['T-1 names no requirement of this plan'])
+        self.assertEqual(self.problems(GOOD.replace(EVIDENCE, '| ` verified `x | abc1234 |')),
+                         ["T-1 state 'verifiedx' is not proposed, accepted, in source, deployed, verified or dropped"])
+        self.passes(GOOD.replace(EVIDENCE, '| `  verified  ` | abc1234 |'))
 
-    def test_literal_image_syntax_is_not_a_diagram(self):
-        for literal in ('\\![m](plan.svg)\n', '<!-- ![m](plan.svg) -->\n', 'a `x\n![m](plan.svg)\ny` b\n',
-                        '```Mermaid\ngraph TD\n  A-->B\n```\n'):
-            with self.subTest(literal=literal):
-                self.assertEqual(self.problems(GOOD.replace(MERMAID, literal)),
-                                 ['no diagram (a mermaid block or an image)'])
+    def test_a_code_span_has_at_most_80_backticks(self):
+        # GitHub shows a run of 81 backticks as text and a run of 80 as a code span
+        self.reported(GOOD.replace(EVIDENCE, '| ' + '`' * 81 + 'verified' + '`' * 81 + ' | abc1234 |'), 'line 17: ')
+        self.passes(GOOD.replace(EVIDENCE, '| ' + '`' * 80 + 'verified' + '`' * 80 + ' | abc1234 |'))
 
-    def test_other_image_forms_are_diagrams(self):
-        for image in ('![graph]\n\n[graph]: plan.svg\n', '![m]( plan.svg )\n', '<img src="plan.svg">\n',
-                      '~~~mermaid\ngraph TD\n  A-->B\n~~~\n'):
-            with self.subTest(image=image):
-                self.assertEqual(self.check(GOOD.replace(MERMAID, image))[0], 0)
+    def test_dot_names_in_an_image_path_are_reported(self):
+        self.put('docs/assets/plan.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>')
+        for path in ('.././../assets/plan.svg', './plan.svg', '../assets/./plan.svg'):
+            with self.subTest(path=path):
+                self.assertIn("the name '.'", wiki.plan_image_problem(path, 'docs/wiki/orders.md', self.root))
+        self.assertIsNone(wiki.plan_image_problem('../assets/plan.svg', 'docs/wiki/orders.md', self.root))
 
-    def test_headings_are_read_as_github_reads_them(self):
-        cases = {'Plan\n====\n': ['Plan'], '## Plan#\n': [], '## *Roadmap*\n': ['Roadmap'], '> # Plan\n': ['Plan'],
-                 '| a |\n|---|\nPlan\n---\n': [], '#Plan\n': [], '    ## Plan\n': []}
-        for text, expected in cases.items():
-            with self.subTest(text=text):
-                code, report = self.check(text)
-                self.assertEqual(code, 0, report)
-                found = report.get('plan_sections', {'unmarked': []})['unmarked']
-                self.assertEqual([entry['heading'] for entry in found], expected)
+    def test_default_ignorable_characters_are_not_content(self):
+        for invisible in ('\u034f', '\u00ad', '\u2060', '\ufe0f', '\U000e0020', '\u200b', '\x01'):
+            with self.subTest(code=hex(ord(invisible))):
+                self.assertEqual(self.problems(GOOD.replace(EVIDENCE, f'| verified | {invisible} |')),
+                                 ['T-1 is verified without evidence'])
+
+    def test_tabs_in_table_rows_are_reported(self):
+        self.reported(GOOD.replace(EVIDENCE, '| verified | abc\t1234 |'), 'line 17: a tab')
+        self.reported(GOOD.replace('|---|---|---|---|---|---|', '|---|---|---|---|---|---\t|'), 'line 15: a table needs')
+
+    def test_a_task_table_needs_a_requirements_column(self):
+        page = GOOD.replace('| Outcome | Requirements |', '| Outcome | Links |')
+        self.assertEqual(self.problems(page), ['T-1 has no requirements column', 'T-2 has no requirements column'])
+
+    def test_a_table_has_at_most_100_columns(self):
+        wide = '| ID | Requirement | Acceptance |' + ' x |' * 98
+        page = GOOD.replace('| ID | Requirement | Acceptance |\n|---|---|---|', wide + '\n|' + '---|' * 101)
+        page = page.replace('SHALL list each item |', 'SHALL list each item |' + ' |' * 98).replace(
+            'within 200 ms |', 'within 200 ms |' + ' |' * 98)
+        self.reported(page, 'line 5: a table of more than 100 columns')
+        self.passes(page.replace(' x |' * 98, ' x |' * 97, 1).replace('|' + '---|' * 101, '|' + '---|' * 100).replace(
+            '|' + ' |' * 98 + '\n| R-2', '|' + ' |' * 97 + '\n| R-2').replace('within 200 ms |' + ' |' * 98, 'within 200 ms |' + ' |' * 97))
+
+    def test_a_column_named_twice_is_reported(self):
+        page = GOOD.replace('| State | Evidence |', '| State | Status |')
+        self.assertIn('a table names its state column twice', self.problems(page))
+
+    def test_tables_must_be_complete(self):
+        for old, new in (('| T-2 | Cached totals | R-2 | T-1 | proposed | |', '| T-2 | Cached totals | R-2 | T-1 | proposed |'),
+                         ('| T-2 | Cached totals | R-2 | T-1 | proposed | |', '| T-2 | Cached totals | R-2 | T-1 | proposed | | x |'),
+                         ('| T-2 | Cached totals | R-2 | T-1 | proposed | |', '| T-2 | Cached totals | R-2 | T-1 | proposed | | \\|'),
+                         ('|---|---|---|---|---|---|', '|---|---|---|---|---|'),
+                         ('|---|---|---|---|---|---|', '---|---|---|---|---|---'),
+                         ('| T-2 | Cached totals | R-2 | T-1 | proposed | |', '| T-2 | Cached totals | R-2 | T-1 | proposed | x')):
+            with self.subTest(new=new):
+                problems = self.problems(GOOD.replace(old, new))
+                self.assertTrue(any(problem.startswith('line ') for problem in problems), problems)
+
+    def test_blocks_need_blank_lines_between_them(self):
+        tasks = '\n| ID | Outcome |'
+        for old, new, where in ((MERMAID, 'Text\n' + MERMAID, 'before the code block'),
+                                (tasks, '\nText' + tasks, 'before the table'),
+                                (tasks, '\n### Tasks' + tasks, 'before the table'),
+                                ('| proposed | |\n', '| proposed | |\nMore text\n', 'after the table'),
+                                ('| proposed | |\n', '| proposed | |\n- item\n', 'before the list'),
+                                (MERMAID, MERMAID + 'Text\n', 'after the code block'),
+                                (MERMAID, '- a\ncontinued\n\n' + MERMAID, 'after the list'),
+                                (MERMAID, '# Heading\nText\n\n' + MERMAID, 'after the heading'),
+                                (MERMAID, 'Text\n# Heading\n\n' + MERMAID, 'before the heading'),
+                                (MERMAID, 'Text\n![m](plan.svg)\n\n' + MERMAID, 'before the image')):
+            with self.subTest(new=new):
+                self.reported(GOOD.replace(old, new), where)
+
+    def test_other_blocks_are_reported(self):
+        for form, reason in (('> a quote', 'starts another kind of block'), ('<div>x</div>', 'starts another kind'),
+                             ('<!-- a note -->', 'starts another kind'), ('    indented', 'indented line'),
+                             ('~~~\nx\n~~~', '~~~ code block'), ('***', 'thematic break'), ('Title\n---', 'thematic break'),
+                             ('Title\n===', 'a line of = or -'), ('[x]: /y', 'starts with [ but no link'),
+                             ('[x]:\n/y', 'starts with [ but no link'), ('a\tb', 'a tab'), ('- # x', 'holds another block'),
+                             ('- [ ] x', 'holds another block'), ('- > x', 'holds another block'),
+                             ('- a\n* b', 'changes its marker'), ('a | b\n--- | ---', 'delimiter row outside a table'),
+                             ('text <!-- hidden --> more', 'a comment'), ('![m](plan.svg) caption', 'starts another kind'),
+                             ('-', 'starts another kind'), ('1.', 'starts another kind'),
+                             ('- a <!-- c -->', 'a comment')):
+            with self.subTest(form=form):
+                self.reported(GOOD.replace(MERMAID, MERMAID + '\n' + form + '\n'), reason)
+
+    def test_an_unclosed_code_block_is_reported(self):
+        problems = self.problems(GOOD.replace(MERMAID, MERMAID + '\n```\nx\n'))
+        self.assertIn('plan marker is not closed', problems)
+        self.assertIn('line 15: a code block that is not closed', problems)
+
+    def test_prose_and_flat_lists_pass(self):
+        prose = ('\n**Why.** Totals are cached because *reads* dominate; see [the note](notes.md), `x_y` and <b>this</b>.\n'
+                 'A second line of the same paragraph, with [a link] and a ![picture](p.svg) in it.\n\n'
+                 '1. one\n2. two\n\n- a\n- b\n\n[A link](x.md) may start a paragraph.\n\n### Notes\n')
+        self.passes(GOOD.replace(MERMAID, MERMAID + prose))
+
+    def test_definitions_elsewhere_on_the_page_do_not_change_cells(self):
+        page = (GOOD.replace(EVIDENCE, '| verified | [abc](x) |') +
+                '\n[abc]: /elsewhere\n[x]: /y\n\n[proof]:\n /p\n')
+        self.passes(page)
+        self.reported(GOOD.replace(EVIDENCE, '| verified | [ ][proof] |') + '\n[proof]:\n /p\n', 'bracket')
+
+    def test_markers_start_at_the_first_column(self):
+        self.reported(GOOD.replace('<!-- pws:plan -->', ' <!-- pws:plan -->'),
+                      'line 4: start the plan marker at the first column')
+
+    def test_windows_line_endings_are_read(self):
+        self.passes(GOOD.replace('\n', '\r\n'))
+
+    def test_an_image_names_a_picture_file_in_the_repository(self):
+        self.put('docs/wiki/plan.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>')
+        self.put('docs/assets/p.png', 'png')
+        self.put('docs/wiki/lfs.png', 'version https://git-lfs.github.com/spec/v1\noid sha256:0\nsize 3\n')
+        for path in ('plan.svg', '../assets/p.png', '../wiki/plan.svg'):
+            with self.subTest(path=path):
+                self.passes(GOOD.replace(MERMAID, '![milestones](' + path + ')\n'))
+        (self.root / 'docs/wiki/folder.png').mkdir()
+        code, report = self.check(GOOD.replace(MERMAID, '![milestones](missing.svg)\n'))
+        self.assertEqual((code, report['plan_sections']['plans'][0]['diagrams']), (1, 0))
+        for path, reason in (('folder.png', 'not a file'), ('missing.svg', 'not in the repository'), ('Plan.svg', 'not in the repository'),
+                             ('../../../x.png', 'leaves the repository'), ('/plan.svg', 'must be relative'),
+                             ('https://example.org/a.svg', 'must be relative'), ('plan.svg?x=1', 'must be relative'),
+                             ('plan.txt', 'must be relative'), ('lfs.png', 'Git LFS pointer'),
+                             ('CON.png', "the name 'CON.png'"), ('a\\b.png', 'starts another kind'),
+                             ('../assets', 'must be relative')):
+            with self.subTest(path=path):
+                self.reported(GOOD.replace(MERMAID, '![milestones](' + path + ')\n'), reason)
+
+    def link(self, target, name):
+        try:
+            os.symlink(self.root / target, self.root / name, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            try:
+                import _winapi  # a junction needs no privilege on Windows
+                _winapi.CreateJunction(str(self.root / target), str(self.root / name))
+            except (ImportError, OSError):
+                self.skipTest('this system cannot make a link')
+
+    def test_an_image_path_through_a_link_is_reported(self):
+        self.put('outside/p.png', 'png')
+        self.link('outside', 'docs/wiki/linked')
+        self.reported(GOOD.replace(MERMAID, '![milestones](linked/p.png)\n'), 'through a link')
+
+    def test_a_page_cited_through_dot_names_resolves_images_from_its_folder(self):
+        self.put('docs/assets/plan.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>')
+        for page in ('docs/assets/../wiki/orders.md', 'docs/./wiki/orders.md'):
+            with self.subTest(page=page):
+                self.assertIsNone(wiki.plan_image_problem('../assets/plan.svg', page, self.root))
+        self.assertIn('a page outside the repository', wiki.plan_image_problem('plan.svg', '../orders.md', self.root))
+
+    def test_a_link_above_the_page_is_reported(self):
+        self.put('outside/wiki/plan.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>')
+        self.link('outside/wiki', 'docs/linked')
+        self.assertIn('through a link', wiki.plan_image_problem('plan.svg', 'docs/linked/orders.md', self.root))
+        self.assertIsNone(wiki.plan_image_problem('../../outside/wiki/plan.svg', 'docs/wiki/orders.md', self.root))
+        self.put('docs/assets/plan.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>')
+        self.assertIn('through a link', wiki.plan_image_problem('../assets/plan.svg', 'docs/linked/orders.md', self.root))
+
+    def test_an_image_inside_text_is_not_a_diagram(self):
+        self.put('docs/wiki/plan.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>')
+        self.assertEqual(self.problems(GOOD.replace(MERMAID, 'See ![milestones](plan.svg) here.\n')),
+                         ['no diagram (a mermaid block or an image)'])
+
+
+OUTSIDE_VERDICTS, INSIDE_RENDERINGS, FEWER_DIAGRAMS = 4359, 20, 3
+
+
+class RecordedGitHubVerdicts(unittest.TestCase):
+    """tests/data/plan_github_verdicts.json holds random plans whose GitHub rendering breaks a rule (an empty
+    acceptance or evidence cell, an unknown state, an untraced task or a missing part), with the rules broken."""
+
+    data = json.loads((ROOT / 'tests/data/plan_github_verdicts.json').read_text(encoding='utf-8'))
+
+    def test_a_plan_that_fails_as_github_shows_it_fails_the_check(self):
+        self.assertEqual(len(self.data['plans']), 4367)
+        kinds = {'acceptance': 'has no acceptance criteria', 'evidence': 'without evidence', 'state': "state '",
+                 'tracing': 'names no requirement'}
+        outside = 0
+        for plan in self.data['plans']:
+            with self.subTest(text=plan['text']):
+                self.assertTrue(plan['github_problems'])
+                problems = wiki.plan_check(*wiki.plan_block(plan['text']))[2]
+                self.assertTrue(problems)
+                if any(problem.startswith('line ') for problem in problems):
+                    outside += 1  # written outside the subset: reported for that, whatever GitHub shows
+                    continue
+                for kind in plan['github_problems']:  # inside the subset the check reads what GitHub shows
+                    if kind in kinds:
+                        self.assertTrue(any(kinds[kind] in problem for problem in problems), (kind, problems))
+        self.assertEqual(outside, OUTSIDE_VERDICTS)
 
 
 class RecordedGitHubRenderings(unittest.TestCase):
@@ -342,28 +649,19 @@ class RecordedGitHubRenderings(unittest.TestCase):
 
     data = json.loads((ROOT / 'tests/data/plan_github_renderings.json').read_text(encoding='utf-8'))
 
-    @staticmethod
-    def clean(cell):
-        cell = re.sub(r'!\[[^\]]*\]\([^)]*\)', '', re.sub(r'\\\|', '|', re.sub(r'[*_`]', '', cell)))
-        return html.unescape(re.sub(r'<[^>]+>', '', cell)).strip()
-
-    def test_the_reader_never_reads_more_than_github(self):
-        self.assertEqual(len(self.data['blocks']), 83)
+    def test_a_block_inside_the_subset_reads_as_github_shows_it(self):
+        self.assertEqual(len(self.data['blocks']), 102)
+        inside = fewer = 0
         for case in self.data['blocks']:
-            entries, references = wiki.plan_page(case['text'])
-            tables, diagrams = wiki.plan_reading([(line, kind) for _, line, kind in entries], references)
-            tables = [[[self.clean(c) for c in header], [[self.clean(c) for c in row] for row in rows]]
-                      for header, rows in tables]
+            tables, diagrams, problems = wiki.plan_block(case['text'])
+            if problems:
+                continue  # outside the subset: reported, not read
+            inside += 1
             with self.subTest(text=case['text']):
-                self.assertLessEqual(diagrams, case['diagrams'])
-                for header, rows in tables:
-                    shown = [table for table in case['tables'] if table[0] == header]
-                    self.assertTrue(shown and all(row in shown[0][1] for row in rows), (tables, case['tables']))
-                if not case['reads_less']:
-                    self.assertEqual((tables, diagrams), (case['tables'], case['diagrams']))
-
-    def test_reading_less_is_limited_to_the_named_forms(self):
-        self.assertEqual(sum(case['reads_less'] for case in self.data['blocks']), 9)
+                self.assertEqual([[header, rows] for header, rows in tables], case['tables'])
+                self.assertLessEqual(diagrams, case['diagrams'])  # an image inside text or a list is not counted
+                fewer += diagrams < case['diagrams']
+        self.assertEqual((inside, fewer), (INSIDE_RENDERINGS, FEWER_DIAGRAMS))
 
     def test_plan_headings_are_ones_github_shows(self):
         missed = 0
@@ -375,11 +673,11 @@ class RecordedGitHubRenderings(unittest.TestCase):
             with self.subTest(text=case['text']):
                 self.assertTrue(all(heading in case['headings'] for heading in listed))
             missed += listed != case['headings']
-        self.assertEqual(missed, 2)  # setext headings inside a quote or a list item
+        self.assertEqual(missed, 1)  # a setext heading inside a list item
 
     def test_a_marker_github_shows_as_code_is_not_read(self):
         shown_as_code = [case for case in self.data['markers'] if case['code']]
-        self.assertEqual(len(shown_as_code), 7)
+        self.assertEqual(len(shown_as_code), 8)
         for case in shown_as_code:
             with tempfile.TemporaryDirectory() as temp:
                 (Path(temp) / 'p.md').write_text(case['text'], encoding='utf-8', newline='\n')
