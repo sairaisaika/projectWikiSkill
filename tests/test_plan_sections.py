@@ -239,11 +239,13 @@ class MarkdownForms(PlanCase):
                 self.assertEqual(self.problems(page), ['T-1 is verified without evidence'])
 
     def test_a_raw_html_opener_may_end_with_a_form_feed_or_vertical_tab(self):
-        # GitHub reads <pre\f> and <script\v> as raw HTML, so the plan inside is not Markdown
+        # GitHub reads <pre\f> and <script\v> as raw HTML, so the plan inside is not Markdown; its markers are reported
         for opening in ('<pre\f>', '<script\v>', '<textarea\f'):
             with self.subTest(opening=repr(opening)):
                 code, report = self.check(GOOD.replace('## Plan\n', f'{opening}\n\n## Plan\n') + '\n</pre>\n')
-                self.assertEqual(report.get('plan_sections', {}).get('plans', []), [], report)
+                problems = [problem for plan in report['plan_sections']['plans'] for problem in plan['problems']]
+                self.assertEqual(problems, [f'line {number}: a plan marker the check cannot read: it reads the line '
+                                            'as inside a comment or HTML' for number in (6, 21)])
 
     def test_the_opening_marker_follows_a_blank_line_or_a_heading_that_does(self):
         # an HTML block GitHub starts on the line before (here <br> after a thematic break) would swallow the marker
@@ -272,12 +274,15 @@ class MarkdownForms(PlanCase):
         code, report = self.check(page)
         self.assertEqual(code, 1, report)
         problems = [problem for plan in report['plan_sections']['plans'] for problem in plan['problems']]
-        self.assertIn('line 7: a plan marker that may be inside a comment', problems)
+        self.assertIn('line 7: a plan marker the check cannot read: it reads the line as inside a comment or HTML', problems)
         code, report = self.check('# Orders\n\n<!--\n<!-- pws:plan -->\n')
         self.assertEqual(code, 1, report)
         page = GOOD.replace('<!-- /pws:plan -->', span + '<!-- /pws:plan -->')
         number = page.split('\n').index('<!-- /pws:plan -->') + 1
-        self.assertIn(f'line {number}: a plan marker that may be inside a comment', self.problems(page))
+        code, report = self.check(page)
+        problems = [problem for plan in report['plan_sections']['plans'] for problem in plan['problems']]
+        self.assertIn(f'line {number}: a plan marker the check cannot read: it reads the line as inside a comment '
+                      'or HTML', problems)
 
     def test_a_page_with_an_upper_case_extension_is_read(self):
         self.put('docs/wiki/routes.json', json.dumps(manifest(('docs/wiki/plan.MD',))))
@@ -285,6 +290,22 @@ class MarkdownForms(PlanCase):
         code, report = self.check(GOOD)  # writes orders.md, which no route cites now
         self.assertEqual(code, 1, report)
         self.assertEqual(report['plan_sections']['plans'][0]['problems'], ['T-1 is verified without evidence'])
+
+    def test_a_blank_line_of_white_space_ends_an_html_block(self):
+        # GitHub ends <div></div> at a line of spaces or a tab, so the markers after it are real
+        for blank in ('    ', '\t', ' '):
+            with self.subTest(blank=repr(blank)):
+                code, report = self.check(f'# Orders\n\n<div></div>\n{blank}\n<!-- pws:plan -->\nNo plan.\n<!-- /pws:plan -->\n')
+                self.assertEqual(code, 1, report)
+                self.assertTrue(report['plan_sections']['plans'], report)
+
+    def test_markers_shown_as_code_are_not_reported(self):
+        for page in ('# Orders\n\n```text\n<!-- pws:plan -->\n<!-- /pws:plan -->\n```\n',
+                     '# Orders\n\n~~~~\n<!-- pws:plan -->\n```\n<!-- /pws:plan -->\n~~~~\n',
+                     '# Orders\n\n    <!-- pws:plan -->\n    <!-- /pws:plan -->\n'):
+            with self.subTest(page=page):
+                code, report = self.check(page)
+                self.assertEqual(code, 0, report)
 
     def test_nested_unmarked_headings_are_all_listed(self):
         code, report = self.check('# Roadmap\n\n## Plan\n\ntext\n')

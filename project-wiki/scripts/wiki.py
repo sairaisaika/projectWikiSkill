@@ -2582,9 +2582,6 @@ def plan_page(text):
         depth = len(expanded) - len(expanded.lstrip(' '))
         if comment:
             comment = '-->' not in line
-            if stripped in (PLAN_OPEN, PLAN_CLOSE):  # the comment may be a misreading, as of a code span across lines
-                entries.append((number, stripped, 'hidden marker'))
-                continue
             entries.append((number, '', 'unsure' if unsure_comment else 'gap'))
             unsure_comment = unsure_comment and comment
             continue
@@ -3152,14 +3149,6 @@ def plan_sections(root, manifest):
                     continue
                 block, start, extra, pending = [], number, [], []  # every section enclosing the marker is marked
                 continue
-            if kind == 'hidden marker':
-                problem = f'line {number}: a plan marker that may be inside a comment'
-                if block is None:
-                    plans.append({'page': page, 'line': number, 'requirements': 0, 'tasks': 0, 'diagrams': 0,
-                                  'problems': [problem]})
-                else:
-                    extra.append(problem)
-                continue
             if kind == 'marker':
                 if block is None:
                     plans.append({'page': page, 'line': number, 'requirements': 0, 'tasks': 0, 'diagrams': 0,
@@ -3200,6 +3189,23 @@ def plan_sections(root, manifest):
         unmarked.extend(entry for entry, _ in pending)
         if block is not None:
             finish(['plan marker is not closed'] + extra, len(raw) + 1)
+        # A marker line the reader did not take for a marker, outside a code fence, is reported: the reader may have
+        # misread the page (as a comment, an HTML block or a code span across lines) where GitHub shows the plan.
+        read, fence = {number for number, _, kind in entries if kind == 'marker'}, None
+        for number, line in enumerate(raw, 1):
+            run = re.match(r' {0,3}(`{3,}(?=[^`]*$)|~{3,})', line)
+            if fence is not None:
+                if run and run.group(1)[0] == fence[0] and len(run.group(1)) >= min(len(fence), 255) and \
+                        not line[run.end():].strip(' \t'):
+                    fence = None
+            elif run:
+                fence = run.group(1)
+            elif line.strip(' \t') in (PLAN_OPEN, PLAN_CLOSE) and number not in read and \
+                    len(line.expandtabs(4)) - len(line.expandtabs(4).lstrip(' ')) < 4:  # not indented code
+                plans.append({'page': page, 'line': number, 'requirements': 0, 'tasks': 0, 'diagrams': 0,
+                              'problems': [f'line {number}: a plan marker the check cannot read: it reads the '
+                                           'line as inside a comment or HTML']})
+        plans.sort(key=lambda plan: (plan['page'], plan['line']))
     unmarked.sort(key=lambda entry: (entry['page'], entry['line']))
     if not plans and not unmarked:
         return None
