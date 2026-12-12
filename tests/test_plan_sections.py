@@ -701,9 +701,12 @@ def task_dependencies(plan, page='docs/wiki/sdd-roadmap.md'):
     depends = {}
     for header, rows in tables:
         names = [re.sub(r'[(（].*?[)）]', '', name).strip().lower() for name in header]  # as plan_header_columns
-        column = next((names.index(name) for name in ('依赖', 'depends on') if name in names), None)
-        if column is None:
+        columns = [index for index, name in enumerate(names) if name in ('依赖', 'depends on')]
+        if len(columns) > 1:  # one would be read and the other ignored
+            raise ValueError(f'a task table with {len(columns)} dependency columns')
+        if not columns:
             continue
+        column = columns[0]
         for row in rows:
             found = re.fullmatch(r'T-[0-9]+', (row[0] or '').strip())  # as plan_check reads an ID
             if found:
@@ -810,6 +813,13 @@ class ThisRepositoryPlan(unittest.TestCase):
         twice = spaced.replace('| `  T-2  ` |', '| T-1 | again | R-1 | none | proposed | x |\n| `  T-2  ` |', 1)
         with self.assertRaises(ValueError):
             task_dependencies(twice)
+        two_columns = (plan.replace('| Depends on |', '| Depends on | 依赖 |', 1)
+                       .replace('|---|---|---|---|---|---|', '|---|---|---|---|---|---|---|', 1)
+                       .replace('| R-1 | none |', '| R-1 | none | |', 1)
+                       .replace('| R-2 | T-1 |', '| R-2 | | T-1 |', 1))  # T-2's dependency moves to the second column
+        self.assertEqual(wiki.plan_block(two_columns, 'docs/wiki/sdd-roadmap.md', ROOT)[2], [])
+        with self.assertRaises(ValueError):
+            task_dependencies(two_columns)
 
     def test_an_image_diagram_is_read_with_the_page_and_root_the_check_uses(self):
         page = (ROOT / 'docs/wiki/sdd-roadmap.md').read_text(encoding='utf-8')

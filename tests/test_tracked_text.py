@@ -43,7 +43,7 @@ def without_examples(text):
 
 def conflict_lines(text):
     """Line numbers of conflict markers, or [] when the text holds none."""
-    text = text.replace('\r\n', '\n').replace('\r', '\n')
+    text = text.removeprefix('\ufeff').replace('\r\n', '\n').replace('\r', '\n')  # a BOM would hide line 1
     text, unclosed = without_examples(text)
     if unclosed is not None:
         return [unclosed]
@@ -89,6 +89,7 @@ class ConflictMarkers(unittest.TestCase):
         self.assertRaises(UnicodeDecodeError, data.decode, 'utf-8')
         self.assertEqual(conflict_lines(text_of(data)), [2, 4, 6])
         self.assertIsNone(text_of(b'PNG\0' + data))
+        self.assertEqual(conflict_lines(text_of('\ufeff<<<<<<< HEAD\n'.encode('utf-8'))), [1])
 
     def test_the_marker_reader_finds_a_conflict_and_ignores_headings(self):
         conflict = 'a\n<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> origin/main\nb\n'
