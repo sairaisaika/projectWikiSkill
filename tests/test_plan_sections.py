@@ -712,7 +712,7 @@ def task_dependencies(plan, page='docs/wiki/sdd-roadmap.md'):
             if found:
                 if found.group(0) in depends:  # the check counts both rows; one would hide the other here
                     raise ValueError(f'task {found.group(0)} has more than one row')
-                depends[found.group(0)] = set(re.findall(r'(?<![\w-])T-[0-9]+(?![\w-])', row[column] or ''))
+                depends[found.group(0)] = dependency_ids(found.group(0), row[column] or '')
     return depends
 
 
@@ -743,6 +743,19 @@ def the_plan(page):
     assert [line for _, line in markers] == [wiki.PLAN_OPEN, wiki.PLAN_CLOSE], markers
     (start, _), (end, _) = markers
     return '\n'.join(wiki.plan_lines(page)[start:end - 1]) + '\n'
+
+
+def dependency_ids(task, cell):
+    """Task IDs a dependency cell names. Items are separated by 、 or a comma; an item is a task ID, or
+    something that is not a task (无, a decision, D-9). An item that mentions a task any other way fails."""
+    named = set()
+    for item in re.split(r'[、,，]', cell):
+        item = item.strip()
+        if re.fullmatch(r'T-[0-9]+', item):
+            named.add(item)
+        elif re.search(r'T-?[0-9]', item):
+            raise ValueError(f'{task}: a dependency this test does not read: {item}')
+    return named
 
 
 def mermaid_under(plan, heading):
@@ -820,6 +833,13 @@ class ThisRepositoryPlan(unittest.TestCase):
         self.assertEqual(wiki.plan_block(two_columns, 'docs/wiki/sdd-roadmap.md', ROOT)[2], [])
         with self.assertRaises(ValueError):
             task_dependencies(two_columns)
+
+    def test_a_task_named_inside_other_words_fails_instead_of_being_dropped(self):
+        self.assertEqual(dependency_ids('T-9', 'T-1、T-2, 使用者决定，D-9'), {'T-1', 'T-2'})
+        self.assertEqual(dependency_ids('T-9', '无'), set())
+        for cell in ('T-26完成后', 'T-1 和 T-2', 'T26', '见 T-3'):
+            with self.subTest(cell=cell), self.assertRaises(ValueError):
+                dependency_ids('T-9', cell)
 
     def test_an_image_diagram_is_read_with_the_page_and_root_the_check_uses(self):
         page = (ROOT / 'docs/wiki/sdd-roadmap.md').read_text(encoding='utf-8')
