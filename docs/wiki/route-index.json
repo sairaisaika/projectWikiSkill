@@ -899,7 +899,7 @@
           "reason": "This repository's own manifest; its generated index is left out because it records every route's digests",
           "whole_file": true,
           "line": null,
-          "sha256": "7abeab5a672ec15ecdda52d335a862a5f6b01f96f7cf30207d2b5f7972902930"
+          "sha256": "274aea858aace8eb228f34df5b5690ed4095a3c306b59428633402d5aae3d965"
         },
         {
           "id": "evaluation-tasks",
@@ -3431,6 +3431,10 @@
         {
           "command": "python <skill>/scripts/wiki.py query --root . \"staged diff\"",
           "scope": "Routes the staged review procedure without inspecting contents or changing Git."
+        },
+        {
+          "command": "python -m unittest discover -s tests -p test_tracked_text.py",
+          "scope": "This repository's own tracked text files hold no merge conflict markers; it reads files, not Git history."
         }
       ],
       "boundary": "Synthetic workflow plan; no hosted-project settings or natural agent adoption is asserted.",
@@ -3445,7 +3449,8 @@
       "tests": [
         "tests/test_repository_hygiene.py",
         "tests/test_repository_visibility.py",
-        "tests/test_file_placement.py"
+        "tests/test_file_placement.py",
+        "tests/test_tracked_text.py"
       ],
       "locations": []
     },

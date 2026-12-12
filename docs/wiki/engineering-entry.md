@@ -97,6 +97,27 @@ Record execution evidence in [reports](../../evals/reports/README.md), open work
 the [existing checks](#per-change-surface-convention). Optional packet finish only
 applies to packet work.
 
+### Before the first review
+
+Code that reads another tool's format (shell words, GitHub Markdown) has needed ten or more
+review rounds each time it was written by reading the format's rules. Before the first review:
+
+1. Run every example through the real tool: `bash` for shell, the GitHub Markdown API
+   (`gh api -X POST markdown -f mode=gfm -F text=@file`) for Markdown. Send test text from a file,
+   so escapes reach the tool as written.
+2. Read a stated subset of the format, and report everything outside it instead of interpreting it.
+   When one class of misreading comes back a second time, add a check that reports the case
+   rather than another rule that reads it.
+3. Record the tool's output for the examples as a test fixture, then compare a few thousand
+   random inputs against the tool, and change the code under test one mutation at a time until every
+   change makes a test fail.
+
+After merging a base branch into a pull request, list every conflicted file with
+`git diff --name-only --diff-filter=U` and read the merge output whole.
+[`tests/test_tracked_text.py`](../../tests/test_tracked_text.py) fails on a committed conflict
+marker, and `tests/test_plan_sections.py` fails when the plan's milestone graph leaves out a
+dependency its task table names.
+
 ### Verify the exact merge preview after a base change
 
 A stacked PR can keep the same head and file tree while its GitHub merge
