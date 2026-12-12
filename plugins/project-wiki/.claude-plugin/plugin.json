@@ -1,0 +1,10 @@
+{
+  "name": "project-wiki",
+  "version": "0.2.41",
+  "description": "Source-backed Wiki structure, task routing, change review and agent handoffs.",
+  "author": {
+    "name": "projectWikiSkill contributors"
+  },
+  "license": "MIT",
+  "skills": "./skills/"
+}

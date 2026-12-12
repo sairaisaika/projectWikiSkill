@@ -1,0 +1,15 @@
+{
+  "name": "pws-stable",
+  "description": "Project Wiki (stable)",
+  "owner": {
+    "name": "projectWikiSkill contributors"
+  },
+  "plugins": [
+    {
+      "name": "project-wiki",
+      "description": "Source-backed Wiki structure, task routing, change review and agent handoffs.",
+      "version": "0.2.41",
+      "source": "./plugins/project-wiki"
+    }
+  ]
+}
