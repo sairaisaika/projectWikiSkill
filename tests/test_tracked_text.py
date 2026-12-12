@@ -61,13 +61,20 @@ def tracked_text_files():
         path = ROOT / name
         if not name or not path.is_file():
             continue
-        data = path.read_bytes()
-        if b'\0' in data[:8192]:
-            continue  # binary
-        try:
-            yield name, data.decode('utf-8')
-        except UnicodeDecodeError:
-            continue
+        text = text_of(path.read_bytes())
+        if text is not None:
+            yield name, text
+
+
+def text_of(data):
+    """The text of a file's bytes, or None for a binary file (a NUL byte in the first 8 KiB).
+
+    Bytes that are not UTF-8 become replacement characters: the markers are ASCII, so a file
+    in another encoding is still read for them.
+    """
+    if b'\0' in data[:8192]:
+        return None
+    return data.decode('utf-8', errors='replace')
 
 
 class ConflictMarkers(unittest.TestCase):
@@ -76,6 +83,12 @@ class ConflictMarkers(unittest.TestCase):
             self.skipTest('needs Git and a clone: a source archive has no list of tracked files')
         found = {name: lines for name, text in tracked_text_files() if (lines := conflict_lines(text))}
         self.assertEqual(found, {}, 'resolve these merge conflicts before committing')
+
+    def test_a_file_in_another_encoding_is_still_read(self):
+        data = '\u201cquoted\u201d\n<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> main\n'.encode('cp1252')
+        self.assertRaises(UnicodeDecodeError, data.decode, 'utf-8')
+        self.assertEqual(conflict_lines(text_of(data)), [2, 4, 6])
+        self.assertIsNone(text_of(b'PNG\0' + data))
 
     def test_the_marker_reader_finds_a_conflict_and_ignores_headings(self):
         conflict = 'a\n<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> origin/main\nb\n'

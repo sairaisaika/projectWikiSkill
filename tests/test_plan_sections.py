@@ -707,6 +707,8 @@ def task_dependencies(plan, page='docs/wiki/sdd-roadmap.md'):
         for row in rows:
             found = re.fullmatch(r'T-[0-9]+', (row[0] or '').strip())  # as plan_check reads an ID
             if found:
+                if found.group(0) in depends:  # the check counts both rows; one would hide the other here
+                    raise ValueError(f'task {found.group(0)} has more than one row')
                 depends[found.group(0)] = set(re.findall(r'(?<![\w-])T-[0-9]+(?![\w-])', row[column] or ''))
     return depends
 
@@ -770,6 +772,9 @@ class ThisRepositoryPlan(unittest.TestCase):
         spaced = plan.replace('| `T-2` |', '| `  T-2  ` |')
         self.assertEqual(wiki.plan_check(*wiki.plan_block(spaced))[1], 2)  # the check counts both tasks
         self.assertEqual(task_dependencies(spaced), {'T-1': set(), 'T-2': {'T-1'}})
+        twice = spaced.replace('| `  T-2  ` |', '| T-1 | again | R-1 | none | proposed | x |\n| `  T-2  ` |', 1)
+        with self.assertRaises(ValueError):
+            task_dependencies(twice)
 
     def test_an_image_diagram_is_read_with_the_page_and_root_the_check_uses(self):
         page = (ROOT / 'docs/wiki/sdd-roadmap.md').read_text(encoding='utf-8')
