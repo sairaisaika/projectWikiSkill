@@ -128,26 +128,28 @@ subset leaves them out:
   apart from comments. An image inside text is not a diagram.
 - **Tables.** A header row, a delimiter row and data rows, each starting and ending with
   `|` and holding the same number of cells. Write a pipe inside a cell as `\|`.
-- **Cells.** Plain text, code spans closed in the cell, and inline links such as
+- **Cells.** Plain text, code spans closed in the cell (with at most 80 backticks on
+  each side, as GitHub reads them), and inline links such as
   `[text](https://example.org/x)`, whose text is plain or code and whose target has no
-  spaces, parentheses, angle brackets or backslashes, and no title. Reported in a cell: emphasis (`*`, `_`),
-  strikethrough (`~`), math (`$`), HTML or any `<`, character references such as
-  `&amp;`, backslashes other than `\|`, images, and any other bracket. Since a cell holds
-  no reference link, definitions elsewhere on the page cannot change it. Put `*`, `_`
-  or `$` inside code when a cell needs one. A code span loses one space at each end, as
-  on GitHub, so ``x` R-1 ` `` shows `xR-1` and names no requirement. A cell that shows
-  only white space, control characters, or characters Unicode marks as
-  ignored in display (such as U+034F), in code or a link included, is empty.
+  spaces, parentheses, angle brackets or backslashes, and no title. Reported in a cell:
+  emphasis (`*`, `_`), strikethrough (`~`), math (`$`), HTML or any `<`, character
+  references such as `&amp;`, backslashes other than `\|`, images, and any other
+  bracket. Since a cell holds no reference link, definitions elsewhere on the page
+  cannot change it. Put `*`, `_` or `$` inside code when a cell needs one. A code span
+  loses one space at each end, as on GitHub, so ``x` R-1 ` `` shows `xR-1` and names no
+  requirement. A cell that shows only white space, control characters, or characters
+  Unicode marks as ignored in display (such as U+034F), in code or a link included, is
+  empty.
 - **Diagrams.** A code block whose info string begins with the word `mermaid` and whose
   body is not empty. The check reads it as a diagram candidate and does not check that
   the Mermaid is valid. Or a line holding only an image, `![alt]` directly followed by
-  `(path)`, with plain alt text and a path relative to the page: written with `/` and the exact case of each name, ending in
-  `.png`, `.svg`, `.jpg`, `.jpeg`, `.gif` or `.webp`, with no scheme, query, fragment,
-  spaces or parentheses. The path is resolved by name, as a browser resolves it, and
-  may use `..` but not leave the repository. The file must be a regular file, not a Git
-  LFS pointer, and no folder on the way from the repository root, the page's own
-  included, may be a symbolic link or junction. This proves the picture is in the repository, not that
-  its content is valid.
+  `(path)`, with plain alt text and a path relative to the page: written with `/` and
+  the exact case of each name, ending in `.png`, `.svg`, `.jpg`, `.jpeg`, `.gif` or
+  `.webp`, with no scheme, query, fragment, spaces or parentheses. The path is resolved
+  by name, as a browser resolves it, and may use `..` but not `.` and not leave the
+  repository. The file must be a regular file, not a Git LFS pointer, and no folder on
+  the way from the repository root, the page's own included, may be a symbolic link or
+  junction. This proves the picture is in the repository, not that its content is valid.
 - **Markers and lines.** The markers start at the first column. Lines end only at a line
   feed or a carriage return.
 

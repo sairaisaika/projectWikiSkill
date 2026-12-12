@@ -2757,6 +2757,8 @@ def plan_code_span(text, at):
     closes it. As in Markdown, one space comes off each end when both ends have one and the content is not all
     spaces, so x` R-1 ` shows as xR-1."""
     run = re.match(r'`+', text[at:]).group(0)
+    if len(run) > 80:  # GitHub shows a longer run as text
+        return None
     close = re.compile(r'(?<!`)' + run + r'(?!`)').search(text, at + len(run))
     if not close:
         return None
@@ -2776,7 +2778,7 @@ def plan_link(text, at):
         if char == '`':
             code = plan_code_span(text, index)
             if code is None:
-                return None, 'an unclosed code span'
+                return None, 'an unclosed code span, or a run of more than 80 backticks'
             shown.append(code[0])
             index = code[1]
             continue
@@ -2818,7 +2820,7 @@ def plan_cell(cell):
         if char == '`':
             code = plan_code_span(cell, index)
             if code is None:
-                return None, 'an unclosed code span'
+                return None, 'an unclosed code span, or a run of more than 80 backticks'
             shown.append(code[0])
             index = code[1]
         elif char == '[':
@@ -2867,6 +2869,8 @@ def plan_image_problem(path_text, page, root):
     root = Path(root).resolve()
     names = list(Path(page).parent.parts)
     for name in path_text.split('/'):  # resolved by name, as a browser resolves the path in a URL
+        if name == '.':  # a browser drops it, so a later .. would climb past a different folder
+            return "an image path with the name '.'"
         if name == '..':
             if not names:
                 return 'an image path that leaves the repository'

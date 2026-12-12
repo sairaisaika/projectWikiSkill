@@ -316,6 +316,18 @@ class SubsetForms(PlanCase):
                          ["T-1 state 'verifiedx' is not proposed, accepted, in source, deployed, verified or dropped"])
         self.passes(GOOD.replace(EVIDENCE, '| `  verified  ` | abc1234 |'))
 
+    def test_a_code_span_has_at_most_80_backticks(self):
+        # GitHub shows a run of 81 backticks as text and a run of 80 as a code span
+        self.reported(GOOD.replace(EVIDENCE, '| ' + '`' * 81 + 'verified' + '`' * 81 + ' | abc1234 |'), 'line 17: ')
+        self.passes(GOOD.replace(EVIDENCE, '| ' + '`' * 80 + 'verified' + '`' * 80 + ' | abc1234 |'))
+
+    def test_dot_names_in_an_image_path_are_reported(self):
+        self.put('docs/assets/plan.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>')
+        for path in ('.././../assets/plan.svg', './plan.svg', '../assets/./plan.svg'):
+            with self.subTest(path=path):
+                self.assertIn("the name '.'", wiki.plan_image_problem(path, 'docs/wiki/orders.md', self.root))
+        self.assertIsNone(wiki.plan_image_problem('../assets/plan.svg', 'docs/wiki/orders.md', self.root))
+
     def test_default_ignorable_characters_are_not_content(self):
         for invisible in ('\u034f', '\u00ad', '\u2060', '\ufe0f', '\U000e0020', '\u200b', '\x01'):
             with self.subTest(code=hex(ord(invisible))):
