@@ -17,11 +17,12 @@ import subprocess
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-# A < or > marker is seven characters, a space and a label; the = separator stands alone.
+# A < or > marker is seven characters, then a space and a label (Git writes the space even when
+# the label is empty) or the line end; the = separator stands alone.
 # Setext headings also underline with = runs, so a file needs a < or > marker to count.
-OPEN = re.compile(r'^<{7} \S', re.M)
+OPEN = re.compile(r'^<{7}(?: |$)', re.M)
 SPLIT = re.compile(r'^={7}$', re.M)
-CLOSE = re.compile(r'^>{7} \S', re.M)
+CLOSE = re.compile(r'^>{7}(?: |$)', re.M)
 EXAMPLE = re.compile(r'[ \t]*(?:<!--|#|//)[ \t]*(/?)conflict-example[ \t]*(?:-->)?[ \t]*')
 
 
@@ -95,6 +96,9 @@ class ConflictMarkers(unittest.TestCase):
         conflict = 'a\n<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> origin/main\nb\n'
         self.assertEqual(conflict_lines(conflict), [2, 4, 6])
         self.assertEqual(conflict_lines(conflict.replace('\n', '\r\n')), [2, 4, 6])
+        self.assertEqual(conflict_lines('<<<<<<< \nours\n=======\ntheirs\n>>>>>>> \n'), [1, 3, 5])  # empty labels
+        self.assertEqual(conflict_lines('<<<<<<<\nours\n=======\ntheirs\n>>>>>>>\n'), [1, 3, 5])
+        self.assertEqual(conflict_lines('<<<<<<<< eight\n>>>>>>>>\n'), [])
         heading = 'Title\n=======\n\ntext with <<<<<<< inside a line\n'
         self.assertEqual(conflict_lines(heading), [])
 
