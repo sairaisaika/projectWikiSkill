@@ -2667,7 +2667,7 @@ def plan_page(text):
             continue
         opened = PLAN_RAW_BLOCK.match(line)
         if opened and not html:
-            end = re.compile('</' + opened.group(1) + '>', re.I) if opened.group(1) else re.compile(
+            end = re.compile('</(?:pre|script|style|textarea)>', re.I) if opened.group(1) else re.compile(
                 re.escape('?>' if opened.group(2) else ']]>' if opened.group(3) else '>'))
             raw = None if end.search(line, opened.end()) else end
             entries.append((number, '', 'gap'))
@@ -2754,12 +2754,16 @@ PLAN_LFS_POINTER = b'version https://git-lfs.github.com/spec/v1'
 
 def plan_code_span(text, at):
     """The code span starting at text[at] (a backtick run) as (content, end), or None if no run of equal length
-    closes it. The content is returned as written; readers of a cell trim its ends."""
+    closes it. As in Markdown, one space comes off each end when both ends have one and the content is not all
+    spaces, so x` R-1 ` shows as xR-1."""
     run = re.match(r'`+', text[at:]).group(0)
     close = re.compile(r'(?<!`)' + run + r'(?!`)').search(text, at + len(run))
     if not close:
         return None
-    return text[at + len(run):close.start()], close.end()
+    content = text[at + len(run):close.start()]
+    if content.startswith(' ') and content.endswith(' ') and content.strip(' '):
+        content = content[1:-1]
+    return content, close.end()
 
 
 def plan_link(text, at):
@@ -2840,9 +2844,16 @@ def plan_row(line):
     return [cell.replace('\\|', '|').strip(' ') for cell in re.split(r'(?<!\\)\|', body[1:-1])]
 
 
+PLAN_IGNORABLE = re.compile('[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e'
+                            '\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufff8\U0001bca0-\U0001bca3'
+                            '\U0001d173-\U0001d17a\U000e0000-\U000e0fff]')  # Unicode Default_Ignorable_Code_Point
+
+
 def plan_has_content(text):
-    """Whether text shows a character that is not white space or invisible."""
-    return any(not (char.isspace() or unicodedata.category(char) in ('Cc', 'Cf', 'Zs', 'Zl', 'Zp')) for char in text)
+    """Whether text shows a character that is not white space, a control character, or a character Unicode
+    says is ignored in display (Default_Ignorable_Code_Point, which holds the invisible format characters)."""
+    return any(not (char.isspace() or unicodedata.category(char) in ('Cc', 'Zs', 'Zl', 'Zp')
+                    or PLAN_IGNORABLE.match(char)) for char in text)
 
 
 def plan_image_problem(path_text, page, root):
@@ -2854,13 +2865,16 @@ def plan_image_problem(path_text, page, root):
         return ('an image path must be relative, use / between names, and end in .png, .svg, .jpg, .jpeg, .gif '
                 'or .webp')
     root = Path(root).resolve()
-    current = (root / page).parent
-    for name in path_text.split('/'):
+    names = list(Path(page).parent.parts)
+    for name in path_text.split('/'):  # resolved by name, as a browser resolves the path in a URL
         if name == '..':
-            current = current.parent
-            if current != root and root not in current.parents:
+            if not names:
                 return 'an image path that leaves the repository'
-            continue
+            names.pop()
+        else:
+            names.append(name)
+    current = root
+    for name in names:  # every folder from the repository root down, the page's own included
         if name == '.' or name.endswith('.') or PLAN_DEVICE_NAMES.fullmatch(name):
             return f'an image path with the name {name!r}'
         try:
@@ -2870,7 +2884,7 @@ def plan_image_problem(path_text, page, root):
         if name not in names:
             return f'an image file that is not in the repository: {path_text}'
         current = current / name
-        if current.is_symlink() or getattr(current, 'is_junction', lambda: False)():
+        if current.is_symlink() or getattr(current.lstat(), 'st_file_attributes', 0) & 0x400:  # 0x400: a junction
             return f'an image path through a link: {path_text}'
     if not current.is_file():
         return f'an image path that is not a file: {path_text}'
@@ -2953,6 +2967,8 @@ def plan_block(text, page=None, root=None, first=1):
                     bad(index, f'{problem} in the header')
                 names.append(shown or '')
             while end < len(lines) and lines[end].startswith('|'):
+                if '\t' in lines[end]:
+                    bad(end, 'a tab: use spaces')
                 cells = plan_row(lines[end])
                 if cells is None or len(cells) != len(header):
                     bad(end, f'a row needs {len(header)} cells, starting and ending with |')

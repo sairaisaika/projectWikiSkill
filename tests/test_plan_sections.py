@@ -231,6 +231,13 @@ class MarkdownForms(PlanCase):
         self.assertEqual(code, 1, report)
         self.assertEqual(report['plan_sections']['plans'][0]['problems'], ['closing plan marker without an opening one'])
 
+    def test_a_raw_html_block_ends_at_any_of_its_closing_tags(self):
+        # GitHub ends a <script>, <pre>, <style> or <textarea> block at the first closing tag of any of the four
+        for opening, closing in (('<script>', '</pre>'), ('<pre>', '</STYLE>'), ('<textarea>', '</script>')):
+            with self.subTest(opening=opening, closing=closing):
+                page = GOOD.replace('## Plan\n', f'{opening}\n{closing}\n\n## Plan\n').replace(' abc1234 |', ' |')
+                self.assertEqual(self.problems(page), ['T-1 is verified without evidence'])
+
     def test_nested_unmarked_headings_are_all_listed(self):
         code, report = self.check('# Roadmap\n\n## Plan\n\ntext\n')
         self.assertEqual(code, 0, report)
@@ -300,6 +307,24 @@ class SubsetForms(PlanCase):
     def test_a_mermaid_block_needs_mermaid_as_its_first_word(self):
         self.assertEqual(self.problems(GOOD.replace('```mermaid\n', '```text mermaid\n')),
                          ['no diagram (a mermaid block or an image)'])
+
+    def test_code_spans_lose_one_space_at_each_end_and_join_their_neighbours(self):
+        # GitHub shows x` R-1 ` as xR-1 and ` verified `x as verifiedx
+        self.assertEqual(self.problems(GOOD.replace('| T-1 | Card component | R-1 |', '| T-1 | Card component | x` R-1 ` |')),
+                         ['T-1 names no requirement of this plan'])
+        self.assertEqual(self.problems(GOOD.replace(EVIDENCE, '| ` verified `x | abc1234 |')),
+                         ["T-1 state 'verifiedx' is not proposed, accepted, in source, deployed, verified or dropped"])
+        self.passes(GOOD.replace(EVIDENCE, '| `  verified  ` | abc1234 |'))
+
+    def test_default_ignorable_characters_are_not_content(self):
+        for invisible in ('\u034f', '\u00ad', '\u2060', '\ufe0f', '\U000e0020', '\u200b', '\x01'):
+            with self.subTest(code=hex(ord(invisible))):
+                self.assertEqual(self.problems(GOOD.replace(EVIDENCE, f'| verified | {invisible} |')),
+                                 ['T-1 is verified without evidence'])
+
+    def test_tabs_in_table_rows_are_reported(self):
+        self.reported(GOOD.replace(EVIDENCE, '| verified | abc\t1234 |'), 'line 17: a tab')
+        self.reported(GOOD.replace('|---|---|---|---|---|---|', '|---|---|---|---|---|---\t|'), 'line 15: a table needs')
 
     def test_a_task_table_needs_a_requirements_column(self):
         page = GOOD.replace('| Outcome | Requirements |', '| Outcome | Links |')
@@ -392,17 +417,26 @@ class SubsetForms(PlanCase):
             with self.subTest(path=path):
                 self.reported(GOOD.replace(MERMAID, '![milestones](' + path + ')\n'), reason)
 
-    def test_an_image_path_through_a_link_is_reported(self):
-        self.put('outside/p.png', 'png')
+    def link(self, target, name):
         try:
-            os.symlink(self.root / 'outside', self.root / 'docs/wiki/linked', target_is_directory=True)
+            os.symlink(self.root / target, self.root / name, target_is_directory=True)
         except (OSError, NotImplementedError):
             try:
                 import _winapi  # a junction needs no privilege on Windows
-                _winapi.CreateJunction(str(self.root / 'outside'), str(self.root / 'docs/wiki/linked'))
+                _winapi.CreateJunction(str(self.root / target), str(self.root / name))
             except (ImportError, OSError):
                 self.skipTest('this system cannot make a link')
+
+    def test_an_image_path_through_a_link_is_reported(self):
+        self.put('outside/p.png', 'png')
+        self.link('outside', 'docs/wiki/linked')
         self.reported(GOOD.replace(MERMAID, '![milestones](linked/p.png)\n'), 'through a link')
+
+    def test_a_link_above_the_page_is_reported(self):
+        self.put('outside/wiki/plan.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>')
+        self.link('outside/wiki', 'docs/linked')
+        self.assertIn('through a link', wiki.plan_image_problem('plan.svg', 'docs/linked/orders.md', self.root))
+        self.assertIsNone(wiki.plan_image_problem('../../outside/wiki/plan.svg', 'docs/wiki/orders.md', self.root))
 
     def test_an_image_inside_text_is_not_a_diagram(self):
         self.put('docs/wiki/plan.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>')

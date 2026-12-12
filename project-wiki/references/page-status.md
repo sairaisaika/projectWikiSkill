@@ -134,16 +134,19 @@ subset leaves them out:
   strikethrough (`~`), math (`$`), HTML or any `<`, character references such as
   `&amp;`, backslashes other than `\|`, images, and any other bracket. Since a cell holds
   no reference link, definitions elsewhere on the page cannot change it. Put `*`, `_`
-  or `$` inside code when a cell needs one. A cell that shows only white space or
-  invisible characters, in code or a link included, is empty.
+  or `$` inside code when a cell needs one. A code span loses one space at each end, as
+  on GitHub, so ``x` R-1 ` `` shows `xR-1` and names no requirement. A cell that shows
+  only white space, control characters, or characters Unicode marks as
+  ignored in display (such as U+034F), in code or a link included, is empty.
 - **Diagrams.** A code block whose info string begins with the word `mermaid` and whose
   body is not empty. The check reads it as a diagram candidate and does not check that
   the Mermaid is valid. Or a line holding only an image, `![alt]` directly followed by
   `(path)`, with plain alt text and a path relative to the page: written with `/` and the exact case of each name, ending in
   `.png`, `.svg`, `.jpg`, `.jpeg`, `.gif` or `.webp`, with no scheme, query, fragment,
-  spaces or parentheses. The file must be in the repository as a regular file, reached
-  without a symbolic link or junction, and not a Git LFS pointer; the path may use `..`
-  but not leave the repository. This proves the picture is in the repository, not that
+  spaces or parentheses. The path is resolved by name, as a browser resolves it, and
+  may use `..` but not leave the repository. The file must be a regular file, not a Git
+  LFS pointer, and no folder on the way from the repository root, the page's own
+  included, may be a symbolic link or junction. This proves the picture is in the repository, not that
   its content is valid.
 - **Markers and lines.** The markers start at the first column. Lines end only at a line
   feed or a carriage return.
