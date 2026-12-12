@@ -721,7 +721,7 @@ def milestone_edges(block):
 
     Any other line raises, so a form this reader does not know cannot hide or invent a dependency.
     """
-    edges, lines = set(), block.splitlines()
+    edges, lines = set(), wiki.plan_lines(block)  # not splitlines: U+0085, U+2028 and U+2029 end no line
     assert lines and re.fullmatch(r'flowchart (?:TB|TD|LR|RL|BT)', lines[0].strip()), lines[:1]
     for line in lines[1:]:
         text = line.strip()
@@ -848,6 +848,9 @@ class ThisRepositoryPlan(unittest.TestCase):
     def test_milestone_comments_are_not_edges_and_unknown_lines_fail(self):
         self.assertEqual(milestone_edges('flowchart TB\n  %% T1 --> T2\n  T1["one"] --> T3\n  T4 -.later.-> T5\n'),
                          {('T-1', 'T-3')})
+        for separator in ('\u0085', '\u2028', '\u2029'):
+            with self.subTest(separator=hex(ord(separator))):
+                self.assertEqual(milestone_edges(f'flowchart TB\n  %% off{separator} T1 --> T2\n'), set())
         for line in ('T1 --> T2 --> T3', 'T-1 --> T2', 'T1 --> T-2', 'T1 & T2 --> T3', 'subgraph A'):
             with self.subTest(line=line), self.assertRaises(ValueError):
                 milestone_edges('flowchart TB\n  ' + line)
