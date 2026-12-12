@@ -2305,16 +2305,12 @@ PLAN_STATE = re.compile('(' + '|'.join(sorted(map(re.escape, PLAN_STATES), key=l
 PLAN_HEADINGS = {'plan', 'plans', 'roadmap', '计划', '规划', '路线图'}
 PLAN_COLUMNS = {'acceptance': {'acceptance', 'acceptance criteria', '验收', '验收标准'},
                 'state': {'state', 'status', '状态'}, 'evidence': {'evidence', '证据', '依据'}}
-PLAN_ID = re.compile(r'\b([RT])-(\d+)\b')
-PLAN_NAMED = re.compile(r'(?<![\w*\ue002\ue003])([*_]*)(R-\d+)\1(?![\w*\ue002\ue003])')  # an ID, wrapped in emphasis or not
 PLAN_FENCE = re.compile(r'(`{3,}|~{3,})(.*)$')
 PLAN_DELIMITER = re.compile(r'\s*:?-+:?\s*', re.ASCII)  # Markdown white space is ASCII
-PLAN_CODE_SPAN = re.compile(r'(`+)(?!`)((?:(?!\n[ \t]*\n)[\s\S])*?)(?<!`)\1(?!`)')
 PLAN_ATX = re.compile(r' {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$')
 PLAN_SETEXT = re.compile(r' {0,3}(=+|-+)[ \t]*$')
 PLAN_HTML_BLOCK = re.compile(r' {0,3}</?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h1|h2|h3|h4|h5|h6|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:[ \t>]|/>|$)', re.I)
 PLAN_CONTAINER = re.compile(r' {0,3}(?:>[ \t]?|(?:[-*+]|\d{1,9}[.)])[ \t]+)')
-PLAN_IMG = re.compile(r'<img\b[^>\n]*?\ssrc\s*=\s*(?:"[^"\s]+"|\'[^\'\s]+\'|[^\s"\'>]+)[^>\n]*>', re.I | re.ASCII)
 PLAN_TITLE = r'(?:[ \t]+(?:"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|\((?:\\.|[^()\\])*\)))?[ \t]*'
 PLAN_LABEL = r'(?:\\.|[^\[\]\\])'  # a character of link text or a label: escaped, or not a bracket
 PLAN_TARGET_CHAR = r'(?:\\.|[^\s()\\])'
@@ -2331,8 +2327,6 @@ PLAN_COMMENT = re.compile(r'<!--(?:-?>|[\s\S]*?-->)')  # <!--> and <!---> are em
 PLAN_TAG = re.compile(r'<(?:([A-Za-z][A-Za-z0-9-]*)((?:\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'|'
                       r'[^\s"\'=<>`]+))?)*)\s*/?|/[A-Za-z][A-Za-z0-9-]*\s*)>', re.ASCII)  # a closing tag has no attributes
 PLAN_HTML_LINE = re.compile(r' {0,3}(?:' + PLAN_TAG.pattern + r')[ \t]*$', re.ASCII)  # a whole tag and nothing else
-PLAN_OPEN_QUOTE = re.compile(r'<[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'|'
-                             r'[^\s"\'=<>`]+))?)*\s+[A-Za-z_:][\w.:-]*\s*=\s*["\']', re.ASCII)  # an open tag whose last quote is open
 PLAN_ATTRIBUTE = re.compile(r'\s+([A-Za-z_:][\w.:-]*)(?:\s*=\s*("[^"]*"|\'[^\']*\'|[^\s"\'=<>`]+))?', re.ASCII)
 PLAN_ENTITY = re.compile(r'&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});')
 PLAN_REFERENCE_IMAGE = re.compile(r'!\[(' + PLAN_LABEL + r'*)\](?:\[(' + PLAN_LABEL + r'*)\]|(?![\[(]))')
@@ -2343,7 +2337,6 @@ PLAN_LINK_TEXT = r'((?:' + PLAN_LABEL + r'|\[' + PLAN_LABEL + r'*\])*)'
 PLAN_INLINE_LINK = re.compile(r'\[' + PLAN_LINK_TEXT + r'\]\([ \t]*' + PLAN_TARGET + r'?' + PLAN_TITLE + r'\)')
 PLAN_REFERENCE_LINK = re.compile(r'\[' + PLAN_LINK_TEXT + r'\](?:\[(' + PLAN_LABEL + r'*)\]|(?![\[(]))')
 PLAN_FILTERED_TAGS = {'title', 'textarea', 'style', 'xmp', 'iframe', 'noembed', 'noframes', 'script', 'plaintext'}
-PLAN_MAY_BREAK = re.compile(r' {0,3}(?:[-*+>#=_~`<]|\d{1,9}[.)])')  # a line that may start a block after a table
 PLAN_HIDDEN_HTML = re.compile(r'<\?[\s\S]*?\?>|<![A-Za-z][^>]*>|<!\[CDATA\[[\s\S]*?\]\]>')
 PLAN_ROW = re.compile(r' {0,3}\|')
 PLAN_LIST_ITEM = re.compile(r' *([-+*]|\d{1,9}[.)])(?: {1,4}(?! )|$)')
@@ -2526,37 +2519,9 @@ def plan_visible(cell, marks=False, references=frozenset()):
     return text if marks else plan_plain(text)
 
 
-def plan_shown(cell, references=frozenset()):
-    """Whether a cell shows anything: a picture or a character that is not white space or invisible. Outside code,
-    a bare *, _ or ~ is not counted: around content that shows nothing it is emphasis or strikethrough, which shows
-    nothing itself."""
-    text = re.sub(PLAN_CODE_OPEN + '.*?' + PLAN_CODE_CLOSE,
-                  lambda code: code.group(0).replace('*', 'x').replace('_', 'x').replace('~', 'x'),
-                  plan_visible(cell, marks=True, references=references), flags=re.S)
-    return any(not (char.isspace() or unicodedata.category(char) in ('Cc', 'Cf', 'Zs', 'Zl', 'Zp'))
-               for char in plan_plain(text.replace('*', ' ').replace('_', ' ').replace('~', ' ')))
-
-
-def plan_unread_link(cell, references=frozenset()):
-    """Whether a cell still shows ]( outside code: a link or image the check did not read, which may show less."""
-    text = re.sub(PLAN_CODE_OPEN + '.*?' + PLAN_CODE_CLOSE, '', plan_visible(cell, marks=True, references=references),
-                  flags=re.S)
-    return '](' in text
-
-
 def plan_words(cell, references=frozenset()):
     """The shown text of a cell with emphasis around the whole of it taken off; code stays as written."""
     return plan_plain(plan_text(plan_visible(cell, marks=True, references=references)))
-
-
-def plan_named(text):
-    """Requirement IDs a cell names: alone, or wrapped in emphasis GitHub shows as emphasis. An underscore opens or
-    closes emphasis only next to white space, punctuation or the edge of the cell."""
-    def edge(char):
-        return not char or char in ' \t\n\r\f' or unicodedata.category(char)[0] in 'ZPS' and \
-            unicodedata.category(char) not in ('Zl', 'Zp')
-    return {match.group(2) for match in PLAN_NAMED.finditer(text)
-            if '_' not in match.group(1) or edge(text[match.start() - 1:match.start()]) and edge(text[match.end():match.end() + 1])}
 
 
 def plan_cells(line):
@@ -2573,38 +2538,6 @@ def plan_cells(line):
 def plan_delimiter(line, width):
     cells = plan_cells(line)
     return bool(PLAN_ROW.match(line)) and len(cells) == width and all(PLAN_DELIMITER.fullmatch(cell) for cell in cells)
-
-
-def plan_column(header, kind, references=frozenset()):
-    """The column whose whole header, without emphasis or a parenthesised note, is one of the kind's names."""
-    names = [re.sub(r'[(（].*?[)）]', '', plan_words(cell, references)).strip().lower() for cell in header]
-    return next((index for index, name in enumerate(names) if name in PLAN_COLUMNS[kind]), None)
-
-
-def plan_images(text, references):
-    """Images in Markdown text outside code spans, not escaped: inline, reference-style with a defined label, or an
-    HTML img element with a src attribute."""
-    return plan_scan(text, references)[1]
-
-
-def plan_img_tags(text):
-    """img elements in raw HTML: tags read whole, so an img inside another tag's attribute is not one."""
-    count, at = 0, 0
-    while at < len(text):
-        comment = PLAN_COMMENT.match(text, at) if text.startswith('<!--', at) else None
-        if comment:
-            at = comment.end()
-            continue
-        hidden = PLAN_HIDDEN_HTML.match(text, at) if text[at] == '<' else None
-        if hidden:
-            at = hidden.end()  # an instruction, a declaration or CDATA: what it holds is not an element
-            continue
-        tag = PLAN_TAG.match(text, at) if text[at] == '<' else None
-        if not tag and PLAN_OPEN_QUOTE.match(text, at):
-            break  # a quoted attribute that does not close here: what follows may be inside it
-        count += bool(tag) and plan_is_img(tag)
-        at = tag.end() if tag else at + 1
-    return count
 
 
 def plan_definition(line):
@@ -2801,105 +2734,341 @@ def plan_page(text):
     return entries, frozenset(references)
 
 
-def plan_reading(entries, references=frozenset(), loose=None):
-    """Tables and the diagram count of plan_page entries given as (text, kind).
+PLAN_REQUIREMENTS_NAMES = {'requirements', 'requirement', 'reqs', '需求', '关联需求'}
+PLAN_SUBSET_DELIMITER = re.compile(r'\|(?:[ ]*:?-+:?[ ]*\|)+[ ]*')  # a delimiter row of the subset: pipes at both ends
+PLAN_ANY_DELIMITER = re.compile(r'[ ]*\|?(?:[ ]*:?-+:?[ ]*\|)*[ ]*:?-+:?[ ]*\|?[ ]*')  # one GitHub may read as a delimiter
+PLAN_SUBSET_FENCE = re.compile(r'(`{3,})([^`]*)')
+PLAN_SUBSET_HEADING = re.compile(r'#{1,6}(?:[ ]+.*)?')
+PLAN_SUBSET_ITEM = re.compile(r'([-*+]|[0-9]{1,9}[.)])[ ]{1,4}(\S.*)')
+PLAN_SUBSET_BREAK = re.compile(r'([-*_])(?:[ ]*\1){2,}[ ]*')  # a thematic break
+PLAN_SUBSET_UNDERLINE = re.compile(r'(?:=+|-+)[ ]*')  # a setext heading underline after a paragraph
+PLAN_SUBSET_STARTS = re.compile(r'[#>|<`~]|\[[ xX]\][ ]|([-*+]|[0-9]{1,9}[.)])(?:[ ]|$)')  # blocks a list item may not hold
+PLAN_SUBSET_IMAGE = re.compile(r'!\[([^\[\]\\`*_<>&~$!]*)\]\(([^\s()<>\\]+)\)[ ]*')
+PLAN_IMAGE_PATH = re.compile(r'(?:[\w.-]+/)*[\w-][\w.-]*\.(?:png|svg|jpg|jpeg|gif|webp)')
+PLAN_DEVICE_NAMES = re.compile(r'(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\..*)?', re.I)
+PLAN_CELL_PLAIN_BAD = {'[': 'a bracket that is not part of a link [text](path)', ']': 'a bracket that is not part of a link',
+                       '<': 'a < (HTML or an autolink)', '\\': 'a backslash other than \\|', '*': 'an * (emphasis)',
+                       '_': 'an _ (emphasis)', '~': 'a ~ (strikethrough)', '$': 'a $ (math)'}
+PLAN_LFS_POINTER = b'version https://git-lfs.github.com/spec/v1'
 
-    A table starts after a blank line, a heading, a marker or a line that is not read, with a header row and a
-    delimiter row that begin with a pipe; its rows are the following lines that begin with a pipe, cut or padded to
-    the header's width. Further lines up to a blank line are rows, as GitHub shows them; from a line that may start
-    another block on, they are neither rows nor prose, and the line is reported through loose. Images count in prose, in raw HTML img elements and in the cells a table shows."""
-    tables, prose, index, boundary = [], [], 0, True
-    diagrams = sum(kind == 'mermaid' for _, kind in entries)
-    row = lambda at: at < len(entries) and entries[at][1] == 'md' and PLAN_ROW.match(entries[at][0])
-    while index < len(entries):
-        text, kind = entries[index]
-        if boundary and row(index) and row(index + 1) and plan_delimiter(entries[index + 1][0], len(plan_cells(text))):
-            header, rows, index = plan_cells(text), [], index + 2
-            while row(index):
-                cells = plan_cells(entries[index][0])[:len(header)]
-                rows.append(cells + [''] * (len(header) - len(cells)))
-                index += 1
-            unsure = False
-            while index < len(entries) and entries[index][1] == 'md' and entries[index][0].strip():
-                line = entries[index][0]
-                if unsure or PLAN_MAY_BREAK.match(line):
-                    if not unsure and loose is not None:
-                        loose.append(line)
-                    unsure = True  # this line, and what follows it, may belong to another block
-                else:
-                    cells = plan_cells(line)[:len(header)]  # GitHub shows it as a row without a leading pipe
-                    rows.append(cells + [''] * (len(header) - len(cells)))
-                prose.append('')
-                index += 1
-            tables.append((header, rows))
-            boundary = False
+
+def plan_code_span(text, at):
+    """The code span starting at text[at] (a backtick run) as (content, end), or None if no run of equal length
+    closes it. The content is returned as written; readers of a cell trim its ends."""
+    run = re.match(r'`+', text[at:]).group(0)
+    close = re.compile(r'(?<!`)' + run + r'(?!`)').search(text, at + len(run))
+    if not close:
+        return None
+    return text[at + len(run):close.start()], close.end()
+
+
+def plan_link(text, at):
+    """The inline link [text](path) starting at text[at] as (shown text, end), or (None, reason). The text holds
+    plain characters and code spans, no brackets; the path holds no white space, parentheses, angle brackets or
+    backslashes, and there is no title."""
+    shown, index = [], at + 1
+    while index < len(text):
+        char = text[index]
+        if char == '`':
+            code = plan_code_span(text, index)
+            if code is None:
+                return None, 'an unclosed code span'
+            shown.append(code[0])
+            index = code[1]
             continue
-        if kind == 'html':
-            block = [text]
-            while index + 1 < len(entries) and entries[index + 1][1] == 'html':
-                index += 1
-                block.append(entries[index][0])
-                prose.append('')
-            diagrams += plan_img_tags('\n'.join(block))  # a block is read whole: a tag may run over lines
-        prose.append(text if kind in ('md', 'quote') else '')
-        boundary = kind != 'quote' and (kind != 'md' or not text.strip() or bool(PLAN_ATX.match(text)))
+        if char == ']':
+            break
+        if char == '[':
+            return None, 'a link inside a link'
+        problem = plan_plain_problem(text, index)
+        if problem:
+            return None, problem
+        shown.append(char)
         index += 1
-    diagrams += plan_images('\n'.join(prose), references)
-    diagrams += sum(plan_images(cell, references) for header, rows in tables for cells in [header] + rows for cell in cells)
-    return tables, diagrams
+    else:
+        return None, PLAN_CELL_PLAIN_BAD['[']
+    target = re.compile(r'\]\(([^\s()<>\\]+)\)').match(text, index)
+    if not target:
+        return None, PLAN_CELL_PLAIN_BAD['[']
+    return ''.join(shown), target.end()
 
 
-def plan_problems(entries, references=frozenset()):
-    """Problems of one marked plan block, given its plan_page entries as (text, kind)."""
-    requirements, tasks, problems, kind_seen = {}, [], [], set()
-    loose = []
-    tables, diagrams = plan_reading(entries, references, loose)
-    if loose:
-        problems.append('a line directly after a table may start another block or be a row: '
-                        'leave a blank line after the table')
-    if any(kind == 'split' for _, kind in entries):
-        problems.append('a reference definition split over lines: write it on one line')
-    if any(kind == 'unsure' for _, kind in entries):
-        problems.append('an unclosed comment in a table row hides lines GitHub may show: close it on its line')
-    for header, rows in tables:
+def plan_plain_problem(text, index):
+    """Why text[index] is not a plain character of the subset, or None."""
+    char = text[index]
+    if char in PLAN_CELL_PLAIN_BAD:
+        return PLAN_CELL_PLAIN_BAD[char]
+    if char == '!' and text[index + 1:index + 2] == '[':
+        return 'an image in a cell'
+    if char == '&' and PLAN_ENTITY.match(text, index):
+        return 'a character reference such as &amp;'
+    return None
+
+
+def plan_cell(cell):
+    """The text a table cell of the subset shows, as (text, None), or (None, reason): plain characters, code spans
+    and inline links, nothing else."""
+    shown, index = [], 0
+    while index < len(cell):
+        char = cell[index]
+        if char == '`':
+            code = plan_code_span(cell, index)
+            if code is None:
+                return None, 'an unclosed code span'
+            shown.append(code[0])
+            index = code[1]
+        elif char == '[':
+            text, end = plan_link(cell, index)
+            if text is None:
+                return None, end
+            shown.append(text)
+            index = end
+        else:
+            problem = plan_plain_problem(cell, index)
+            if problem:
+                return None, problem
+            shown.append(char)
+            index += 1
+    return ''.join(shown), None
+
+
+def plan_row(line):
+    """The raw cells of a subset table row: it starts and ends with a pipe, and \\| is a pipe inside a cell."""
+    body = line.rstrip(' ')
+    if not (body.startswith('|') and body.endswith('|') and len(body) > 1) or body.endswith('\\|'):
+        return None
+    return [cell.replace('\\|', '|').strip(' ') for cell in re.split(r'(?<!\\)\|', body[1:-1])]
+
+
+def plan_has_content(text):
+    """Whether text shows a character that is not white space or invisible."""
+    return any(not (char.isspace() or unicodedata.category(char) in ('Cc', 'Cf', 'Zs', 'Zl', 'Zp')) for char in text)
+
+
+def plan_image_problem(path_text, page, root):
+    """Why an image path does not name a picture file in the repository, or None. The path is relative, written
+    with / and the exact case of each name, and each name on the way is a real directory or file, not a link."""
+    if root is None or page is None:
+        return 'an image the check cannot look up outside a repository'
+    if not PLAN_IMAGE_PATH.fullmatch(path_text):
+        return ('an image path must be relative, use / between names, and end in .png, .svg, .jpg, .jpeg, .gif '
+                'or .webp')
+    root = Path(root).resolve()
+    current = (root / page).parent
+    for name in path_text.split('/'):
+        if name == '..':
+            current = current.parent
+            if current != root and root not in current.parents:
+                return 'an image path that leaves the repository'
+            continue
+        if name == '.' or name.endswith('.') or PLAN_DEVICE_NAMES.fullmatch(name):
+            return f'an image path with the name {name!r}'
+        try:
+            names = {entry.name for entry in current.iterdir()}
+        except OSError:
+            return 'an image whose folder cannot be read'
+        if name not in names:
+            return f'an image file that is not in the repository: {path_text}'
+        current = current / name
+        if current.is_symlink() or getattr(current, 'is_junction', lambda: False)():
+            return f'an image path through a link: {path_text}'
+    if not current.is_file():
+        return f'an image path that is not a file: {path_text}'
+    try:
+        with open(current, 'rb') as handle:
+            head = handle.read(len(PLAN_LFS_POINTER))
+    except OSError:
+        return f'an image file that cannot be read: {path_text}'
+    if head == PLAN_LFS_POINTER:
+        return f'an image stored as a Git LFS pointer: {path_text}'
+    return None
+
+
+def plan_block(text, page=None, root=None, first=1):
+    """Read the raw text of a marked plan block against the plan subset (see the plan section rules).
+    Returns (tables, diagrams, problems): tables as (header, rows) of shown cell text, problems with page lines.
+    first is the page line of the block's first line; page and root locate image files."""
+    lines, problems, tables, diagrams = plan_lines(text), [], [], 0
+    previous = 'blank'  # what the line before was: blank, paragraph, list, heading, table, fence, image
+
+    def bad(index, what):
+        problems.append(f'line {first + index}: {what}')
+
+    def gap(index, kind):
+        if previous != 'blank':
+            bad(index, f'leave a blank line before the {kind}')
+
+    marker = None
+
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        fence = PLAN_SUBSET_FENCE.fullmatch(line.rstrip(' '))
+        if '\t' in line and not fence:
+            bad(index, 'a tab: use spaces')
+        if not line.strip(' \t'):
+            previous = 'blank'
+        elif line[0] == ' ':
+            bad(index, 'an indented line: start it at the first column')
+            previous = 'paragraph'
+        elif fence:
+            gap(index, 'code block')
+            run, info = fence.groups()
+            closing = re.compile(r' {0,3}`{' + str(len(run)) + r',}[ \t]*')
+            end = next((later for later in range(index + 1, len(lines)) if closing.fullmatch(lines[later])), None)
+            if end is None:
+                bad(index, 'a code block that is not closed')
+                break
+            body = lines[index + 1:end]
+            if info.strip(' ').split(' ')[0] == 'mermaid' and any(row.strip() for row in body):
+                diagrams += 1
+            index, previous = end + 1, 'fence'
+            continue
+        elif line.startswith('~~~'):
+            bad(index, 'a ~~~ code block: use backticks')
+            previous = 'fence'
+        elif PLAN_SUBSET_HEADING.fullmatch(line):
+            gap(index, 'heading')
+            previous = 'heading'
+        elif PLAN_SUBSET_BREAK.fullmatch(line):
+            bad(index, 'a thematic break')
+            previous = 'paragraph'
+        elif line.startswith('|'):
+            gap(index, 'table')
+            header = plan_row(line)
+            delimiter = lines[index + 1] if index + 1 < len(lines) else ''
+            if header is None or not PLAN_SUBSET_DELIMITER.fullmatch(delimiter) or \
+                    len(plan_row(delimiter) or []) != len(header):
+                bad(index, 'a table needs a header row and a delimiter row with the same number of cells, '
+                           'each row starting and ending with |')
+                index += 1
+                while index < len(lines) and lines[index].startswith('|'):
+                    index += 1
+                previous = 'table'
+                continue
+            names, rows, end = [], [], index + 2
+            for cell in header:
+                shown, problem = plan_cell(cell)
+                if problem:
+                    bad(index, f'{problem} in the header')
+                names.append(shown or '')
+            while end < len(lines) and lines[end].startswith('|'):
+                cells = plan_row(lines[end])
+                if cells is None or len(cells) != len(header):
+                    bad(end, f'a row needs {len(header)} cells, starting and ending with |')
+                else:
+                    row = []
+                    for cell in cells:
+                        shown, problem = plan_cell(cell)
+                        if problem:
+                            bad(end, problem)
+                        row.append(shown)
+                    rows.append(row)
+                end += 1
+            tables.append((names, rows))
+            index, previous = end, 'table'
+            continue
+        elif PLAN_SUBSET_ITEM.fullmatch(line):
+            item = PLAN_SUBSET_ITEM.fullmatch(line)
+            if previous == 'list':
+                if item.group(1)[-1] != marker:
+                    bad(index, 'a list that changes its marker')
+            else:
+                gap(index, 'list')
+            marker = item.group(1)[-1]
+            if PLAN_SUBSET_STARTS.match(item.group(2)) or PLAN_SUBSET_BREAK.fullmatch(item.group(2)):
+                bad(index, 'a list item that holds another block: keep items to one line of text')
+            elif '<!--' in line:
+                bad(index, 'a comment: only the plan markers may be comments')
+            previous = 'list'
+        elif PLAN_SUBSET_IMAGE.fullmatch(line):
+            gap(index, 'image')
+            problem = plan_image_problem(PLAN_SUBSET_IMAGE.fullmatch(line).group(2), page, root)
+            if problem:
+                bad(index, problem)
+            else:
+                diagrams += 1
+            previous = 'image'
+        elif line[0] in '><' or re.match(r'(?:[-*+]|[0-9]{1,9}[.)])(?: |$)', line) or line.startswith('!['):
+            bad(index, 'a line that starts another kind of block: write it as plain text, a table, a list, '
+                       'a heading, a code block or an image of its own')
+            previous = 'paragraph'
+        else:
+            if line.startswith('[') and plan_link(line, 0)[0] is None:
+                bad(index, 'a line that starts with [ but no link: it may be a reference definition')
+            elif '<!--' in line:
+                bad(index, 'a comment: only the plan markers may be comments')
+            elif PLAN_SUBSET_UNDERLINE.fullmatch(line) or PLAN_ANY_DELIMITER.fullmatch(line):
+                bad(index, 'a line of = or - under text, or a delimiter row outside a table')
+            elif previous not in ('blank', 'paragraph'):
+                bad(index, f"leave a blank line after the {'code block' if previous == 'fence' else previous}")
+            previous = 'paragraph'
+        index += 1
+    return tables, diagrams, problems
+
+
+def plan_header_columns(names):
+    """Semantic columns of a table header: kind -> index, and the kinds named more than once."""
+    columns, twice = {}, set()
+    kinds = dict(PLAN_COLUMNS, requirements=PLAN_REQUIREMENTS_NAMES)
+    for index, name in enumerate(names):
+        name = re.sub(r'[(（].*?[)）]', '', name).strip().lower()
+        for kind, words in kinds.items():
+            if name in words:
+                if kind in columns:
+                    twice.add(kind)
+                columns.setdefault(kind, index)
+    return columns, twice
+
+
+def plan_check(tables, diagrams, problems):
+    """Requirement and task records of a plan block read against the subset, as (requirements, tasks, problems)."""
+    problems, requirements, tasks, seen = list(problems), [], [], set()
+    for names, rows in tables:
+        columns, twice = plan_header_columns(names)
+        for kind in sorted(twice):
+            seen.add(f'a table names its {kind} column twice')
         for cells in rows:
-            found = PLAN_ID.fullmatch(plan_words(cells[0], references))
+            found = re.fullmatch(r'([RT])-([0-9]+)', (cells[0] or '').strip())
             if not found:
                 continue
             name = found.group(0)
-            if any(plan_unread_link(cell, references) for cell in cells[1:]):
-                problems.append(f'{name} has a link the check cannot read: write it more simply')
             if found.group(1) == 'R':
-                column = plan_column(header, 'acceptance', references)
-                if column is None:
-                    kind_seen.add('requirement table has no acceptance column')
-                elif not plan_shown(cells[column], references):
+                requirements.append(name)
+                if 'acceptance' not in columns:
+                    seen.add('requirement table has no acceptance column')
+                elif cells[columns['acceptance']] is not None and not plan_has_content(cells[columns['acceptance']]):
                     problems.append(f'{name} has no acceptance criteria')
-                requirements[name] = True
             else:
-                tasks.append((name, cells, header))
-    problems = sorted(kind_seen) + problems
+                tasks.append((name, cells, columns))
+    problems = sorted(seen) + problems
     if not requirements:
         problems.append('no requirement rows (R-n)')
     if not tasks:
         problems.append('no task rows (T-n)')
-    for name, cells, header in tasks:
-        named = {name for cell in cells[1:] for name in plan_named(plan_scan(cell, references)[0].replace(PLAN_CODE_OPEN, '').replace(PLAN_CODE_CLOSE, ''))}
-        if not named & set(requirements):
-            problems.append(f'{name} names no requirement of this plan')
-        state_column, evidence_column = plan_column(header, 'state', references), plan_column(header, 'evidence', references)
-        state_text = cells[state_column] if state_column is not None else ''
-        found = PLAN_STATE.match(plan_words(state_text, references).lower())
+    for name, cells, columns in tasks:
+        if 'requirements' not in columns:
+            problems.append(f'{name} has no requirements column')
+        else:
+            named = set(re.findall(r'(?<![\w-])R-[0-9]+(?![\w-])', cells[columns['requirements']] or ''))
+            if not named & set(requirements):
+                problems.append(f'{name} names no requirement of this plan')
+        state_text = cells[columns['state']] if 'state' in columns else None
+        found = PLAN_STATE.match((state_text or '').strip().lower())
         state = PLAN_STATES[found.group(1)] if found else None
-        if state_column is None:
+        if 'state' not in columns:
             problems.append(f'{name} has no state column')
+        elif state_text is None:
+            pass  # the cell is reported as outside the subset
         elif state is None:
             problems.append(f"{name} state '{state_text}' is not proposed, accepted, in source, deployed, verified or dropped")
-        elif state in ('deployed', 'verified') and not plan_shown(cells[evidence_column] if evidence_column is not None else '', references):
-            problems.append(f'{name} is {state} without evidence')
+        elif state in ('deployed', 'verified'):
+            evidence = cells[columns['evidence']] if 'evidence' in columns else ''
+            if evidence is not None and not plan_has_content(evidence):
+                problems.append(f'{name} is {state} without evidence')
     if not diagrams:
         problems.append('no diagram (a mermaid block or an image)')
-    return len(requirements), len(tasks), diagrams, problems
+    return len(requirements), len(tasks), problems
 
 
 def plan_sections(root, manifest):
@@ -2911,17 +3080,21 @@ def plan_sections(root, manifest):
         path = root / page
         if not path.is_file():
             continue
-        entries, references = plan_page(path.read_text(encoding='utf-8-sig', errors='replace'))
+        text = path.read_text(encoding='utf-8-sig', errors='replace')
+        entries, _ = plan_page(text)
+        raw = plan_lines(text)
         block, start, extra, pending, paragraph, table = None, None, [], [], [], False
 
-        split_elsewhere = any(kind == 'split' for _, _, kind in entries)  # definitions apply to the whole page
-
-        def finish(problems_first):
-            counts = plan_problems(block, references)
-            if split_elsewhere and not any(kind == 'split' for _, kind in block):
-                problems_first = problems_first + ['a reference definition split over lines: write it on one line']
+        def finish(problems_first, end):
+            body = raw[start:end - 1]
+            tables, diagrams, found = plan_block('\n'.join(body) + '\n', page, root, start + 1)
+            counts = plan_check(tables, diagrams, found)
+            for number in (start, end):
+                if number <= len(raw) and raw[number - 1].strip() in (PLAN_OPEN, PLAN_CLOSE) and \
+                        raw[number - 1].rstrip(' \t') not in (PLAN_OPEN, PLAN_CLOSE):
+                    problems_first = problems_first + [f'line {number}: start the plan marker at the first column']
             plans.append({'page': page, 'line': start, 'requirements': counts[0], 'tasks': counts[1],
-                          'diagrams': counts[2], 'problems': problems_first + counts[3]})
+                          'diagrams': diagrams, 'problems': problems_first + counts[2]})
 
         for number, line, kind in entries:
             if kind == 'marker' and line == PLAN_OPEN:
@@ -2935,11 +3108,10 @@ def plan_sections(root, manifest):
                     plans.append({'page': page, 'line': number, 'requirements': 0, 'tasks': 0, 'diagrams': 0,
                                   'problems': ['closing plan marker without an opening one']})
                 else:
-                    finish(extra)
+                    finish(extra, number)
                     block = None
                 continue
             if block is not None:
-                block.append((line, kind))
                 continue
             if kind not in ('md', 'quote'):
                 paragraph, table = [], False
@@ -2970,7 +3142,7 @@ def plan_sections(root, manifest):
                     pending.append(({'page': page, 'line': number, 'heading': title}, level))
         unmarked.extend(entry for entry, _ in pending)
         if block is not None:
-            finish(['plan marker is not closed'] + extra)
+            finish(['plan marker is not closed'] + extra, len(raw) + 1)
     unmarked.sort(key=lambda entry: (entry['page'], entry['line']))
     if not plans and not unmarked:
         return None

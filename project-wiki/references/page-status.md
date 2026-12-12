@@ -87,118 +87,83 @@ route cites. `wiki.py check` then reports `plan_sections` and fails until the pl
 
 - at least one requirement row (`R-n`), each with acceptance criteria in a column headed
   Acceptance, Acceptance criteria, 验收 or 验收标准;
-- at least one diagram: a Mermaid block that is not empty, or an image: Markdown image
-  syntax with an inline target or with a reference label defined on the page, or an HTML
-  `<img>` element with a `src`;
-- at least one task row (`T-n`), each naming a requirement of the same plan (an ID
-  alone or wrapped in emphasis, such as `_R-2_`, not one joined to other word characters,
-  accented letters included,
-  or to an escaped or encoded `*` or `_`), with a
+- at least one diagram: a Mermaid block that is not empty, or a picture file shown on a
+  line of its own (see below);
+- at least one task row (`T-n`) whose column headed Requirements, Requirement, Reqs, 需求
+  or 关联需求 names a requirement of the same plan (an ID such as `R-2`, not joined to
+  other letters, digits or hyphens; a link's text counts, its target does not), with a
   state from the list above (or 提议, 已接受, 已入源码, 已部署, 已验证, 已放弃) in a
   column headed State, Status or 状态, and evidence in a column headed Evidence, 证据 or
   依据 once deployed or verified.
 
-A header is matched whole, ignoring case, a note in parentheses and emphasis or code
-marks around the whole cell (`**State**`, `_proposed_`), and with links shown as their
-text, so "Evidence required" is not
-the evidence column and `pro_posed` is not a state. A state starts its cell; a note may
-follow after a space or punctuation, as in `verified (2026-12-10)` or `提议，等批准`,
-but `proposedish` is not a state. The row ID is the whole first cell.
+A header is matched whole, ignoring case and a note in parentheses, so "Evidence
+required" is not the evidence column; a table that names the same kind of column twice
+is reported. A state starts its cell; a note may follow after a space or punctuation, as
+in `verified (2026-12-10)` or `提议，等批准`, but `proposedish` is not a state. The row
+ID is the whole first cell.
 
-The check reads a plain subset of GitHub Markdown. It is built to read no more than
-GitHub shows, so that an unusual form makes a marked plan fail rather than pass, and an
-example is not taken for a plan. Write the plan so that the subset holds:
+#### The plan subset
 
-- Put a blank line before each table, and begin every header, delimiter and data row
-  with a pipe. GitHub continues a table with the lines after it up to a blank line or
-  another block, so a line without a leading pipe is read as a row; a line that may
-  start another block (a list marker, `>`, `#`, a rule, a fence or a tag) is reported,
-  since GitHub may show it as a row or as a new block. Cells past the header's width
-  are not shown, so they are not read.
-- Keep the plan's tables and its diagram at the top level, not inside a block quote or
-  a list item.
-- A diagram is a Mermaid block (info string starting with the word `mermaid`) that is
-  not empty, or an image GitHub shows: Markdown image syntax with an inline target or
-  a reference label defined on the page, or an HTML `<img>` with a `src` attribute,
-  closed on the same line (the first `src` read as an attribute of its own, not as text inside
-  another attribute's value). A target is one URL, optionally followed by a title in
-  quotes or parentheses; a target followed by a bare word is not an image. GitHub
-  empties a target that is only a `#fragment` or a `?query`, or that names a scheme
-  other than http or https, so such an image shows nothing and does not count; the
-  target is judged after escapes and character references are decoded, so `&#35;x`
-  is `#x`. A reference definition shows nothing itself, title included; the first
-  definition of a label is the one that counts, and definitions written directly
-  above a table's header row are shown as text and define nothing. Outside code, a bare
-  `*` or `_` does not count as content: around a link or a reference that shows nothing
-  it is emphasis, which shows nothing either, so a cell of only such marks is empty. An image whose description holds
-  another image is one image, judged by its own target; the inner one is alt text. Escaped image syntax,
-  and images in code spans, do not count.
-- Not read: code (a fence inside a list item opens up to three columns past the item's
-  content, so an example inside a list item stays code; at the top level, and inside an
-  HTML block, a fence line indented four spaces or more is not a fence and does not hide
-  what follows; a closing fence indented four spaces or more, relative to its list item,
-  does not close it, a line that leaves the list item does, and only spaces and tabs may
-  surround a fence), lines
-  indented four spaces or more, code that starts inside a list item or a quote, nested
-  containers inside a quote (a quote's own text is read), HTML comments, and raw HTML blocks apart from their
-  `<img>` elements, read across the whole block so that an `<img>` inside another tag's
-  quoted attribute, or inside a processing instruction, is not one. Inside a quote, a
-  comment or HTML hides the rest of the quote. `<pre>`, `<script>`, `<style>` and `<textarea>` blocks run to their
-  closing tag, processing instructions (`<?`) to `?>`, CDATA sections to `]]>` and
-  declarations (`<!` and a letter) to `>`, across blank lines; other HTML blocks end at
-  a blank line; a line starts one of these only with a well-formed tag (`<a b=<>` is
-  text). `<!-->` and `<!--->` are complete, empty comments.
-- Lines end only at a line feed or a carriage return, as in Markdown, not at other
-  Unicode line or paragraph separators.
-- A `<!--` in a table row that is never closed is text, as GitHub shows it. If a `-->`
-  follows before a blank line, GitHub may show the lines between as rows or hide them,
-  so the check reports it.
-- Cells are split before comments are removed, so a pipe inside a comment still
-  separates cells. A cell is then read left to right as GitHub shows it: code as
-  written (so `` `<b>proposed</b>` `` is not a state, and neither is an escaped
-  `\_proposed\_`), comments, tags, processing instructions and declarations hidden,
-  character references decoded (a decoded `*` or `_` is not emphasis), links shown as
-  their text (the tags GitHub filters, such as `<script>` and `<title>`, stay as text),
-  using the page's reference definitions (labels match with inner white
-  space collapsed and case ignored). Escaped brackets and parentheses
-  do not close a link or an image. A requirement named only in
-  hidden content is not named. A cell that shows nothing (only a comment, empty tags
-  such as `<span></span>`, an empty link, or a reference to a space or an invisible
-  character such as `&#32;` or `&#x200B;`) is empty; an `<img>` counts as content.
-- A line is blank only if it holds nothing but spaces and tabs; a line of other white
-  space, such as a no-break space, does not end a paragraph or an HTML block.
-- Only ASCII white space separates markup: a no-break space inside a tag or a delimiter
-  row leaves it text, as GitHub shows it.
-- A reference definition whose destination is on the next line, anywhere on the page, is
-  reported: write it on one line.
-- A link destination may hold parentheses balanced up to three deep. A row that still shows
-  `](` outside code holds a link the check did not read, and is reported.
-- A cell that shows only `*`, `_` or `~` marks around nothing has no content.
-- A reference definition counts only where GitHub reads one, with a valid destination
-  (`<plan.svg` without its `>`, or unbalanced parentheses, defines nothing): after a blank line,
-  a heading, a line of three or more `-` or another definition; directly below a
-  paragraph line or a table row it does not. A definition inside a quote or a list item
-  also defines its label, but never makes an image count.
-- Plan headings may be written with `#` or underlined with `=` or `-`; an underlined
-  heading inside a list item is not listed.
+Inside the markers the check reads a small subset of GitHub Markdown and reports anything
+else with its page line, instead of guessing how GitHub shows it. GitHub reads many forms
+differently from how they look: a line under a table becomes a row, a definition
+elsewhere on the page turns `[ ][x]` into an empty link, a comment hides the rows after
+it. A check that reads such a form wrongly can pass a plan GitHub shows broken, so the
+subset leaves them out:
 
-The project-wiki repository's tests compare the reader with GitHub's own rendering of
-102 sample pages of tables and diagrams, 30 of headings and 13 of markers. The reader
-reads no more than GitHub shows on any of them. It reads the same on all but nine of
-the first group, each written outside the subset, and misses only the underlined
-heading inside a list item. The tests also hold 4,367 random plans whose
-rendering on GitHub breaks one of the rules above (an empty acceptance or evidence cell,
-an unknown state, an untraced task or a missing part); the check fails every one. On a
-further 4,000 random plans not recorded there, no plan passed the check whose rendering
-broke a rule. The comparison covers these samples; a form they do not include is not
-proven.
+- **Blocks.** Headings written with `#`, paragraphs, flat lists, tables, code blocks
+  fenced with backticks, and an image on a line of its own. Every line starts at the
+  first column, and tabs are reported outside code blocks.
+- **Blank lines.** Leave a blank line between any two blocks: text and a table, a
+  heading and a table, a list and text. Lines of one paragraph, items of one list and
+  rows of one table follow each other directly. The two markers need no blank line
+  around them.
+- **Not in the subset.** Block quotes, HTML, comments other than the markers, `~~~`
+  fences, indented code, thematic breaks and `=` or `-` underlines, reference
+  definitions, and a line starting with `[` that is not a link.
+- **Lists.** Each item is one line starting with `-`, `*`, `+` or a number and `.` or
+  `)`, with one kind of marker per list. An item holds text, not a heading, a quote, a
+  table, code, a checkbox or another list.
+- **Text.** Paragraphs and list items feed no check, so their inline Markdown is free,
+  apart from comments. An image inside text is not a diagram.
+- **Tables.** A header row, a delimiter row and data rows, each starting and ending with
+  `|` and holding the same number of cells. Write a pipe inside a cell as `\|`.
+- **Cells.** Plain text, code spans closed in the cell, and inline links such as
+  `[text](https://example.org/x)`, whose text is plain or code and whose target has no
+  spaces, parentheses, angle brackets or backslashes, and no title. Reported in a cell: emphasis (`*`, `_`),
+  strikethrough (`~`), math (`$`), HTML or any `<`, character references such as
+  `&amp;`, backslashes other than `\|`, images, and any other bracket. Since a cell holds
+  no reference link, definitions elsewhere on the page cannot change it. Put `*`, `_`
+  or `$` inside code when a cell needs one. A cell that shows only white space or
+  invisible characters, in code or a link included, is empty.
+- **Diagrams.** A code block whose info string begins with the word `mermaid` and whose
+  body is not empty. The check reads it as a diagram candidate and does not check that
+  the Mermaid is valid. Or a line holding only an image, `![alt]` directly followed by
+  `(path)`, with plain alt text and a path relative to the page: written with `/` and the exact case of each name, ending in
+  `.png`, `.svg`, `.jpg`, `.jpeg`, `.gif` or `.webp`, with no scheme, query, fragment,
+  spaces or parentheses. The file must be in the repository as a regular file, reached
+  without a symbolic link or junction, and not a Git LFS pointer; the path may use `..`
+  but not leave the repository. This proves the picture is in the repository, not that
+  its content is valid.
+- **Markers and lines.** The markers start at the first column. Lines end only at a line
+  feed or a carriage return.
+
+The project-wiki repository's tests hold 102 sample pages of tables and diagrams as
+GitHub's renderer showed them. On the 20 written inside the subset the check reads the
+same tables GitHub shows and no more diagrams; three show an image inside text or a
+list, which does not count. The tests also hold 4,367 random plans whose rendering on
+GitHub breaks a rule (an empty acceptance or evidence cell, an unknown state, an
+untraced task or a missing part). The check fails every one: 4,359 for a form outside
+the subset, and on the other eight it reports the rules GitHub's rendering breaks. The
+comparison covers these samples; a form they do not include is not proven.
 
 A marker counts only on a line of its own outside code and outside an HTML block; a
 second opening marker before the closing one, and a closing marker with no opening one,
-are problems. A heading
-named Plan, Roadmap, 计划, 规划 or 路线图 whose section holds no marker is listed under
-`unmarked`, enclosing headings included; it does not fail the check. The check reads
-shape only; whether the plan is right stays a review.
+are problems. A heading named Plan, Roadmap, 计划, 规划 or 路线图 whose section holds no
+marker is listed under `unmarked`, enclosing headings included; it does not fail the
+check. Plan headings may be written with `#` or underlined with `=` or `-`; an
+underlined heading inside a list item is not listed. The check reads shape only;
+whether the plan is right stays a review.
 
 ### Milestone dependency graph
 
