@@ -265,6 +265,20 @@ class MarkdownForms(PlanCase):
         page = GOOD.replace('# Orders\n\n', '# Orders\n\n' + hidden).replace(' abc1234 |', ' |')
         self.assertEqual(self.problems(page), ['T-1 is verified without evidence'])
 
+    def test_a_marker_the_reader_takes_for_a_comment_is_reported(self):
+        # a code span across lines may hold <!--, which GitHub shows as code; the reader cannot tell, so it reports
+        span = 'Text `example\na <!--\nb`\n\n'
+        page = '# Orders\n\n' + span + '<!-- pws:plan -->\nNo requirements.\n\n' + span + '<!-- /pws:plan -->\n'
+        code, report = self.check(page)
+        self.assertEqual(code, 1, report)
+        problems = [problem for plan in report['plan_sections']['plans'] for problem in plan['problems']]
+        self.assertIn('line 7: a plan marker that may be inside a comment', problems)
+        code, report = self.check('# Orders\n\n<!--\n<!-- pws:plan -->\n')
+        self.assertEqual(code, 1, report)
+        page = GOOD.replace('<!-- /pws:plan -->', span + '<!-- /pws:plan -->')
+        number = page.split('\n').index('<!-- /pws:plan -->') + 1
+        self.assertIn(f'line {number}: a plan marker that may be inside a comment', self.problems(page))
+
     def test_nested_unmarked_headings_are_all_listed(self):
         code, report = self.check('# Roadmap\n\n## Plan\n\ntext\n')
         self.assertEqual(code, 0, report)

@@ -2582,6 +2582,9 @@ def plan_page(text):
         depth = len(expanded) - len(expanded.lstrip(' '))
         if comment:
             comment = '-->' not in line
+            if stripped in (PLAN_OPEN, PLAN_CLOSE):  # the comment may be a misreading, as of a code span across lines
+                entries.append((number, stripped, 'hidden marker'))
+                continue
             entries.append((number, '', 'unsure' if unsure_comment else 'gap'))
             unsure_comment = unsure_comment and comment
             continue
@@ -3148,6 +3151,14 @@ def plan_sections(root, manifest):
                     extra.append('plan marker opened again before it was closed')
                     continue
                 block, start, extra, pending = [], number, [], []  # every section enclosing the marker is marked
+                continue
+            if kind == 'hidden marker':
+                problem = f'line {number}: a plan marker that may be inside a comment'
+                if block is None:
+                    plans.append({'page': page, 'line': number, 'requirements': 0, 'tasks': 0, 'diagrams': 0,
+                                  'problems': [problem]})
+                else:
+                    extra.append(problem)
                 continue
             if kind == 'marker':
                 if block is None:
