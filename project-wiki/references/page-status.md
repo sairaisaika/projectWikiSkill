@@ -39,15 +39,33 @@ Rules that keep the line meaningful:
   one ledger item) and confirm the line moves. A figure that does not move across such a
   control is not measuring what its label says.
 
-## Plan section: planned work lives on the owning page
+## Plan section: requirements, design and tasks on the owning page
 
 Plans kept in chat or in a side document are lost at the next handoff. Put planned work
-for a feature on the page that owns the feature, as rows:
+for a feature on the page that owns the feature, in the order spec-driven development
+uses: what must be true, how it will be built, and the work that gets there. Each part
+is short, and each points at the next.
+
+**Requirements.** One row per outcome a user or caller will notice:
 
 | Column | Content |
 |---|---|
-| ID | stable within the page |
-| Outcome | the user-visible result, not the task list |
+| ID | `R-1`, `R-2`, … stable within the page |
+| Requirement | the outcome, in the user's or caller's terms |
+| Acceptance | conditions someone can check: `WHEN … THEN …` or `WHEN … THE SYSTEM SHALL …` |
+
+**Design.** The approach, as decisions and at least one diagram: the components and
+interfaces the work touches, a sequence or state diagram where order or state decides
+behaviour, and the milestone graph below. Mark proposed APIs as proposed. A decision
+names what it chose, what it ruled out and why.
+
+**Tasks.** One row per deliverable:
+
+| Column | Content |
+|---|---|
+| ID | `T-1`, `T-2`, … stable within the page |
+| Outcome | the result, not the steps |
+| Requirements | the `R-` rows it serves |
 | Lands in | owner section, interfaces or files expected to change |
 | Depends on | other rows, decisions, external preconditions |
 | State | proposed → accepted → in source → deployed → verified; or dropped, with the reason |
@@ -59,12 +77,114 @@ for a feature on the page that owns the feature, as rows:
   release. This is the link that makes removal follow delivery.
 - When a row is verified, move its lasting facts into the page's current-state text and
   keep the row as a dated one-line history entry, so the plan does not become a second
-  description of the system.
+  description of the system. Long working records (trial logs, review rounds) go to a
+  history page the row links to, not into the plan.
+
+### Mark the plan so `check` reads it
+
+Put `<!-- pws:plan -->` before the plan and `<!-- /pws:plan -->` after it, on a page a
+route cites. `wiki.py check` then reports `plan_sections` and fails until the plan has:
+
+- at least one requirement row (`R-n`), each with acceptance criteria in a column headed
+  Acceptance, Acceptance criteria, 验收 or 验收标准;
+- at least one diagram: a Mermaid block that is not empty, or a picture file shown on a
+  line of its own (see below);
+- at least one task row (`T-n`) whose column headed Requirements, Requirement, Reqs, 需求
+  or 关联需求 names a requirement of the same plan (an ID such as `R-2`, not joined to
+  other letters, digits or hyphens; a link's text counts, its target does not), with a
+  state from the list above (or 提议, 已接受, 已入源码, 已部署, 已验证, 已放弃) in a
+  column headed State, Status or 状态, and evidence in a column headed Evidence, 证据 or
+  依据 once deployed or verified.
+
+A header is matched whole, ignoring case and a note in parentheses, so "Evidence
+required" is not the evidence column; a table that names the same kind of column twice
+is reported. A state starts its cell; a note may follow after a space or punctuation, as
+in `verified (2026-12-10)` or `提议，等批准`, but `proposedish` is not a state. The row
+ID is the whole first cell.
+
+#### The plan subset
+
+Inside the markers the check reads a small subset of GitHub Markdown and reports anything
+else with its page line, instead of guessing how GitHub shows it. GitHub reads many forms
+differently from how they look: a line under a table becomes a row, a definition
+elsewhere on the page turns `[ ][x]` into an empty link, a comment hides the rows after
+it. A check that reads such a form wrongly can pass a plan GitHub shows broken, so the
+subset leaves them out:
+
+- **Blocks.** Headings written with `#`, paragraphs, flat lists, tables, code blocks
+  fenced with backticks, and an image on a line of its own. Every line starts at the
+  first column. Tabs are reported outside code blocks, and form feeds and vertical tabs
+  anywhere outside a code block's body.
+- **Blank lines.** Leave a blank line between any two blocks: text and a table, a
+  heading and a table, a list and text. Lines of one paragraph, items of one list and
+  rows of one table follow each other directly. The opening marker follows a blank line,
+  or a heading that itself follows a blank line or starts the page, so that no block
+  GitHub opens on the line before, such as HTML after a thematic break, can hold it. The
+  closing marker needs no blank line before it.
+- **Not in the subset.** Block quotes, HTML, comments other than the markers (in
+  headings too), `~~~` fences, fences of more than 255 backticks, indented code,
+  thematic breaks and `=` or `-` underlines, reference definitions, and a line or list
+  item starting with `[` that is not a link.
+- **Lists.** Each item is one line starting with `-`, `*`, `+` or a number and `.` or
+  `)`, with one kind of marker per list. An item holds text, not a heading, a quote, a
+  table row, a code block, a checkbox or another list, so its text may not start with
+  `# `, `>`, `|`, `<`, three backticks or tildes, or a list marker.
+- **Text.** Paragraphs and list items feed no check, so their inline Markdown is free,
+  apart from comments. An image inside text is not a diagram.
+- **Tables.** A header row, a delimiter row and data rows, each starting and ending with
+  `|` and holding the same number of cells, at most 100. Write a pipe inside a cell as
+  `\|`.
+- **Cells.** Plain text, code spans closed in the cell (with at most 80 backticks on
+  each side, as GitHub reads them), and inline links such as
+  `[text](https://example.org/x)`, whose text is plain or code and whose target has no
+  spaces, parentheses, angle brackets or backslashes, and no title. Reported in a cell:
+  emphasis (`*`, `_`), strikethrough (`~`), math (`$`), HTML or any `<`, character
+  references such as `&amp;`, backslashes other than `\|`, images, and any other
+  bracket. Since a cell holds no reference link, definitions elsewhere on the page
+  cannot change it. Put `*`, `_` or `$` inside code when a cell needs one. A code span
+  loses one space at each end, as on GitHub, so ``x` R-1 ` `` shows `xR-1` and names no
+  requirement. A cell that shows only white space, control characters, or characters
+  Unicode marks as ignored in display (such as U+034F), in code or a link included, is
+  empty.
+- **Diagrams.** A code block whose info string begins with the word `mermaid` and whose
+  body is not empty. The check reads it as a diagram candidate and does not check that
+  the Mermaid is valid. Or a line holding only an image, `![alt]` directly followed by
+  `(path)`, with plain alt text and a path relative to the page: written with `/` and
+  the exact case of each name, ending in `.png`, `.svg`, `.jpg`, `.jpeg`, `.gif` or
+  `.webp`, with no scheme, query, fragment, spaces or parentheses. The path is resolved
+  by name, as a browser resolves it, and may use `..` but not `.` and not leave the
+  repository. The file must be a regular file, not a Git LFS pointer, and no folder on
+  the way from the repository root, the page's own included, may be a symbolic link or
+  junction. This proves the picture is in the repository, not that its content is valid.
+- **Markers and lines.** The markers start at the first column. Lines end only at a line
+  feed or a carriage return.
+
+The project-wiki repository's tests hold 102 sample pages of tables and diagrams as
+GitHub's renderer showed them. On the 20 written inside the subset the check reads the
+same tables GitHub shows and no more diagrams; three show an image inside text or a
+list, which does not count. The tests also hold 4,367 random plans whose rendering on
+GitHub breaks a rule (an empty acceptance or evidence cell, an unknown state, an
+untraced task or a missing part). The check fails every one: 4,359 for a form outside
+the subset, and on the other eight it reports the rules GitHub's rendering breaks. The
+comparison covers these samples; a form they do not include is not proven.
+
+A marker counts only on a line of its own outside code and outside an HTML block; a
+second opening marker before the closing one, and a closing marker with no opening one,
+are problems. Any other line holding only a marker is reported too, unless it is in a
+code block that follows a blank line or starts the page: the check does not follow every
+way GitHub opens and ends a comment or an HTML block (a code span across lines can hold
+a `<!--` that GitHub shows as code, and HTML after a thematic break can hold a line of
+backticks). Keep markers out of HTML and comments, and show an example marker in a code
+block after a blank line. A heading named Plan, Roadmap, 计划, 规划 or 路线图 whose section
+holds no marker is listed under `unmarked`, enclosing headings included; it does not
+fail the check. Plan headings may be written with `#` or underlined with `=` or `-`; an
+underlined heading inside a list item is not listed. The check reads shape only; whether
+the plan is right stays a review.
 
 ### Milestone dependency graph
 
-In a plan with several outcomes or owners, put a small milestone diagram beside
-the plan rows before implementation. Draw the outcomes that change a decision
+Every plan carries a milestone diagram beside its task rows before implementation:
+it is the plan's required diagram unless another one serves better. Draw the outcomes that change a decision
 about starting work, handing it off, or accepting it. A Mermaid flowchart works
 when the questions are ordering and dependencies. Use dates when a real calendar
 commitment drives the decision.
@@ -79,8 +199,8 @@ commitment drives the decision.
   the cited owner sections. When a milestone changes, follow outgoing links to
   the affected rows. On acceptance, record the checked revision or receipt on
   the owner page and update the graph if dependencies changed.
-- A short plan can stay as rows. Add the graph when it saves a reader from
-  reconstructing dependencies across the plan or several Wiki pages.
+- In a short plan the graph can be two or three nodes; it still shows what waits on
+  what, which rows alone leave the reader to reconstruct.
 
 Four practices from one reader trial on one graph, with language-model readers. Try
 them and check the result on your own graph:
@@ -152,6 +272,8 @@ pages remain the only source.
 - Deleting because the ledger says removable, without re-checking consumers at that time.
 - A plan document that the owning pages do not link, or plan rows that restate current
   behaviour after delivery.
+- A plan that is a chronological log: task rows with no requirement, requirements with
+  no acceptance, and no diagram of what waits on what.
 
 ## Minimal shape
 
@@ -159,7 +281,11 @@ pages remain the only source.
 > Status: completion 5/8 reviewed (2 gaps, 1 to verify) · debt 3/5 closed · plan 1/3 deployed · retirement 2 waiting (1 removable) · verified <date> <revision>
 
 ## Plan
-| ID | Outcome | Lands in | Depends on | State | Evidence |
+<!-- pws:plan -->
+| ID | Requirement | Acceptance |
+(design decisions and at least one diagram)
+| ID | Outcome | Requirements | Lands in | Depends on | State | Evidence |
+<!-- /pws:plan -->
 
 ## Retirement
 | ID | What | Replaced by | Still used by | Removable when | State |

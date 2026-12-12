@@ -454,7 +454,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#wiki-helper",
             "baseline": {
-              "revision": "649bcc622be869b3881338c8a8f80b6f7a010d82",
+              "revision": "dabbcd02767d3482941f26618817a14dba6fd8a4",
               "statement_sha256": "e34857e6ff762af697ae41d92d429d0215bacfe405a09d9c62ce0186c9ffce68",
               "targets": [
                 {
@@ -471,8 +471,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "run_check",
-                  "sha256": "e59cb89ddeb2b693f143aab2a7aa2dea5dd3c4bf535500e0411685f45a78283d",
-                  "line": 2779,
+                  "sha256": "e80b247a62744579508828386934585a1b9f66f9bda12ac0f1260807805c73d2",
+                  "line": 2941,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -481,7 +481,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "run_build",
                   "sha256": "7d186edcff2e139c4b32352d5a9276e70db69ded296032ab308413c502f0544f",
-                  "line": 2750,
+                  "line": 2912,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -3844,7 +3844,44 @@
           ],
           "tests": [
             "tests/test_skill_package.py"
-          ]
+          ],
+          "review": {
+            "section": "docs/wiki/engineering-entry.md#per-change-surface-convention",
+            "baseline": {
+              "revision": "dabbcd02767d3482941f26618817a14dba6fd8a4",
+              "statement_sha256": "8a66ba6418848725d66b486b4643f5106b7bf865842612845029909d311070a6",
+              "targets": [
+                {
+                  "key": "section",
+                  "kind": "section",
+                  "path": "docs/wiki/engineering-entry.md",
+                  "selector": "per-change-surface-convention",
+                  "sha256": "de06f01ab1a7c74c827780500989a98040891d39a88a00b13393bd0a19407802",
+                  "line": 157,
+                  "git_path": "docs/wiki/engineering-entry.md"
+                },
+                {
+                  "key": "source:skill",
+                  "kind": "file",
+                  "path": "project-wiki/SKILL.md",
+                  "selector": "",
+                  "sha256": "86ef4d0d74a27fcaa6bf2ffbd83b51dae3a38bcdd26612fdf05f8e4fda34a1b8",
+                  "line": 1,
+                  "git_path": "project-wiki/SKILL.md"
+                },
+                {
+                  "key": "test:tests/test_skill_package.py",
+                  "kind": "file",
+                  "path": "tests/test_skill_package.py",
+                  "selector": "",
+                  "sha256": "3bd343f57a7a4106725807a053ef73fda7b3fc00fac93c57966688dbb78cdb72",
+                  "line": 1,
+                  "git_path": "tests/test_skill_package.py"
+                }
+              ],
+              "repository_url": null
+            }
+          }
         }
       ],
       "impact": [
@@ -4021,6 +4058,166 @@
           }
         ]
       }
+    },
+    {
+      "id": "plan-sections",
+      "title": "Plan sections in the SDD shape (page-status guide, wiki.py plan_sections)",
+      "kind": "behavior",
+      "aliases": [
+        "plan section",
+        "plan sections",
+        "SDD plan",
+        "spec-driven plan",
+        "pws:plan",
+        "plan marker",
+        "requirements design tasks",
+        "acceptance criteria",
+        "milestone graph",
+        "unmarked plan",
+        "计划章节",
+        "规格驱动计划",
+        "需求 设计 任务",
+        "验收标准",
+        "里程碑图"
+      ],
+      "sources": [
+        {
+          "id": "guide",
+          "role": "declaration",
+          "path": "project-wiki/references/page-status.md",
+          "whole_file": true,
+          "reason": "States the plan shape: requirements with acceptance, design with a diagram, traced task rows, and the marker check reads"
+        },
+        {
+          "id": "sections",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "plan_sections",
+          "reason": "Finds marked plan blocks and unmarked plan headings on the Markdown pages routes cite, and passes each block's raw lines to plan_block"
+        },
+        {
+          "id": "page",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "plan_page",
+          "reason": "Finds where the real markers are: a marker line outside code, comments, HTML blocks, quotes and lists"
+        },
+        {
+          "id": "block",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "plan_block",
+          "reason": "Reads a block's raw lines against the plan subset: blocks with blank lines between them, complete tables, cells of text, code spans and inline links, mermaid blocks and picture files; reports every other form with its page line"
+        },
+        {
+          "id": "cells",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "plan_cell",
+          "reason": "Reads one table cell as GitHub shows it, or names the form outside the subset"
+        },
+        {
+          "id": "image",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "plan_image_problem",
+          "reason": "Checks that an image path names a regular picture file in the repository, with exact case, no link on the way and no LFS pointer"
+        },
+        {
+          "id": "shape",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "plan_check",
+          "reason": "Reads the requirement and task rows and diagrams of one block and names what is missing"
+        },
+        {
+          "id": "check",
+          "role": "caller",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "run_check",
+          "reason": "Reports plan_sections and makes ready false while a marked plan has a problem"
+        }
+      ],
+      "docs": [
+        "project-wiki/references/page-status.md#mark-the-plan-so-check-reads-it"
+      ],
+      "tests": [
+        "tests/test_plan_sections.py",
+        "tests/data/plan_github_renderings.json",
+        "tests/data/plan_github_verdicts.json"
+      ],
+      "interface": {
+        "inputs": [
+          "Markdown pages that a route's docs cite; a plan block between <!-- pws:plan --> and <!-- /pws:plan -->"
+        ],
+        "outputs": [
+          "check output plan_sections: per plan its page, line, counts of requirements, tasks and diagrams, and problems; unmarked plan headings"
+        ],
+        "errors": [
+          "None raised: an unreadable byte is replaced, a missing page is skipped"
+        ],
+        "compatibility": "A project with no marked plan and no plan-like heading gets no plan_sections key and the same readiness as before, unless a cited page shows a line holding only a plan marker that the check cannot read as code: inside a comment or HTML, or in a code block that does not follow a blank line. That line is reported and fails check. An unmarked heading is listed and never fails check.",
+        "failure_modes": {
+          "returned": [
+            "Each missing part is a problem string; check exits 1 while any marked plan has one"
+          ],
+          "thrown": [
+            "None identified"
+          ],
+          "unsupported": [
+            "Whether the requirements, design or tasks are right; whether a Mermaid block or picture is valid; pages no route cites; plans written as prose without tables"
+          ]
+        }
+      },
+      "rules": [
+        {
+          "id": "marked-plan-has-sdd-shape",
+          "statement": "check fails while a marked plan section is written outside the plan subset, or lacks a requirement row with acceptance criteria, a diagram, or task rows whose requirements column names one of its requirements, with a known state and, once deployed or verified, evidence; a plan-like heading without a marker is listed and never fails check.",
+          "source_ids": [
+            "sections",
+            "page",
+            "block",
+            "cells",
+            "image",
+            "shape",
+            "check"
+          ],
+          "tests": [
+            "tests/test_plan_sections.py"
+          ]
+        }
+      ],
+      "impact": [
+        "Projects that mark a plan get a failing check until it has the shape; unmarked projects only see a list of plan-like headings, except a page that shows an example marker in a code block right after text, which must gain a blank line before the code block."
+      ],
+      "checks": [
+        {
+          "command": "python -m unittest discover -s tests -p test_plan_sections.py",
+          "scope": "Synthetic pages: shape detection, Chinese headers and states, code blocks, unmarked headings."
+        },
+        {
+          "command": "python -m unittest discover -s tests -p test_plan_sections.py",
+          "scope": "Includes GitHub's recorded rendering of 145 sample pages in tests/data/plan_github_renderings.json, on whose blocks inside the subset the check reads the same tables, and 4,367 random plans whose rendering breaks a rule in tests/data/plan_github_verdicts.json, all of which the check fails"
+        }
+      ],
+      "reviewed_at": "2026-12-11",
+      "boundary": "Shape only: rows, columns, IDs, states and the presence of a diagram. Whether the plan is right stays a review.",
+      "evidence": {
+        "implementation": "implemented",
+        "observations": [
+          {
+            "level": "source",
+            "reference": "project-wiki/scripts/wiki.py",
+            "claim": "plan_sections, plan_block and plan_check exist and run_check reports plan_sections.",
+            "revision": "working tree",
+            "observed_at": "2026-12-11"
+          }
+        ]
+      },
+      "unknowns": [
+        "How often real plans are written as tables; a prose plan is not read.",
+        "Forms outside the subset (emphasis or HTML in cells, quotes, reference links, a table without blank lines around it) are reported, so a plan GitHub shows correctly can fail until it is rewritten in the subset."
+      ]
     }
   ],
   "left_out": [
