@@ -2567,8 +2567,9 @@ Claude documentation review (private session, not linked)
 ### Write the first beta 0.2.41
 
 On 2026-12-12 the owner saw the read-back below and confirmed the write.
-The beta is written, not yet accepted on a clean host (handoff step 3).
-Stable, tags and GitHub Releases stay empty and need separate approval.
+The writer was the maintainer's Claude Code session, acting on that
+confirmation. The approval covered only creating `beta` at the commit
+below. Stable, tags and GitHub Releases stayed empty and were approved separately.
 
 | Item | Value |
 | --- | --- |
@@ -2577,23 +2578,74 @@ Stable, tags and GitHub Releases stay empty and need separate approval.
 | ZIP | `3b5cfe06373db3c088c717922c822842c13b762fc5b71d0be569b2bfdf5cd31c` |
 | Release receipt | `90e2a92f715272faeaf56ba8c7b59857a39f8af5e7f211694ca5337ebec66a1d` |
 | Beta catalog receipt | `a80b80da7ba34340776d21cc5ae1b4222227b2a8e13b7cee657b4b726f780908` |
-| Stable catalog receipt (not written) | `6b1668c870d8ede5ceee2d306dbb2bf2bff6c772fdfec84b87f3496e5d1ec9c6` |
+| Stable catalog receipt | `6b1668c870d8ede5ceee2d306dbb2bf2bff6c772fdfec84b87f3496e5d1ec9c6` |
 | Beta catalog commit | `b753f5dd2338843b5a71a4405f0e8b69204fda27`, a root commit whose 38 files are the beta catalog |
 
-Before the write:
+The checks before the write, with `<run>` as the downloaded artifact
+`pws-channel-candidates-62f5bb4…` and `<repo>` as a scratch repository
+holding the catalog commit:
 
-- A local `release_channels.py build` from the same commit produced the same `candidates.json` as the run.
-- The beta catalog verified against its receipt, directly and from a checkout of the catalog commit.
-- The ZIP's contents matched the package directory.
-- A scan of the downloaded files and the unpacked ZIP found no local paths, host names, emails or tokens.
-- `plan-promotion` with both heads `absent` returned `beta_ready` with `bundle_verification: verified`.
-- `git ls-remote` found no `beta`, `stable` or tag, and there was no GitHub Release.
+```sh
+python scripts/release_channels.py build --commit 62f5bb4ced09b0dba32bcc552e8f1f74f337a8fe --output <local>
+# <local>/candidates.json is identical to <run>/candidates.json
+python scripts/release_channels.py verify --catalog <run>/catalogs/beta --receipt-sha256 a80b80da…   # exit 0
+python scripts/release_channels.py verify --catalog <checkout of b753f5d> --receipt-sha256 a80b80da…   # exit 0
+python scripts/release_channels.py plan-promotion --history-repo <repo> --stable-head absent --beta-head absent \
+  --bundle <run>/bundle --candidate <run>/catalogs/beta a80b80da…   # beta_ready, bundle_verification verified
+git ls-remote --refs https://github.com/sairaisaika/projectWikiSkill.git refs/heads/beta refs/heads/stable 'refs/tags/*'   # no rows
+gh release list --repo sairaisaika/projectWikiSkill   # no rows
+```
 
-The push used `--force-with-lease=refs/heads/beta:`, so it could only create the branch.
+The ZIP, extracted, was identical to `<run>/bundle/package`. A search of
+all 113 downloaded files and the extracted ZIP found no Windows or Unix
+home paths, host names, email addresses or token-shaped strings.
 
-After the write:
+The write, which could only create the branch, and its output:
 
-- `git ls-remote` showed only `beta` at `b753f5d`.
-- A fresh clone of `beta` had one commit and verified against the receipt.
-- `plan-promotion` with that head returned `unchanged` with the bundle verified.
-- The three working machines then followed `main` at `62f5bb4` as before (D-6). On none of them does the default configuration select the `beta` channel yet (T-65).
+```sh
+git -C <repo> push --porcelain --force-with-lease=refs/heads/beta: https://github.com/sairaisaika/projectWikiSkill.git b753f5dd2338843b5a71a4405f0e8b69204fda27:refs/heads/beta
+# *  b753f5dd2338843b5a71a4405f0e8b69204fda27:refs/heads/beta  [new branch]
+```
+
+After the write, `git ls-remote` showed only `beta` at `b753f5d`. A fresh
+single-branch clone of `beta` had one commit and verified against the
+catalog receipt. `plan-promotion` with that head and the same bundle returned
+`unchanged` with `bundle_verification: verified`.
+
+The three working machines then followed `main` at `62f5bb4` as before
+(D-6). The Windows Claude and Codex caches matched a package built from that
+commit. The Ubuntu and macOS skill digests matched it too. None of them
+selected the `beta` channel in its default configuration (T-65).
+
+#### Accept the beta on a clean host
+
+On Ubuntu, a script worked in a temporary directory. It cloned `main`
+and built the 0.2.41 candidates from `62f5bb4`. The release receipt and the
+beta catalog receipt matched the pins above. It also built the previous
+`main` commit `1656757` as the rollback target: version 0.2.40, release
+receipt `b5b03139…`, beta catalog receipt `96385553…`.
+
+| Step | Result |
+| --- | --- |
+| Claude Code 2.1.339, separate `CLAUDE_CONFIG_DIR` and plugin cache: `marketplace add <repo>.git#beta`, `install project-wiki@pws-beta --scope user` | 0.2.41 installed; the install record's `gitCommitSha` is `b753f5d`; `pws-sync --check` against the bundle and release receipt pin returned `same` |
+| Fresh session in the logged-in default profile, on a clone of `main` without `AGENTS.md` or `CLAUDE.md`, with `--plugin-dir <installed path>` and the profile's own project-wiki plugin disabled | The session listed one project-wiki plugin, 0.2.41 at the installed path. It called `project-wiki:project-wiki`, ran that path's `skills/project-wiki/scripts/wiki.py`, and answered correctly: `scripts/package_plugin.py`, documented in `architecture.md#packaging` |
+| Rollback in the same separate profile: uninstall, remove the market, add the verified 0.2.40 catalog directory, install | 0.2.40 installed; `pws-sync --check` against the 0.2.40 bundle returned `same` for both the cache copy and the catalog's `plugins/project-wiki` |
+| Return: uninstall, remove, add `#beta` again, install | 0.2.41 installed, `gitCommitSha` `b753f5d`, `same` |
+| Codex 0.164.0, separate `CODEX_HOME`: `marketplace add <repo> --ref beta`, `plugin add project-wiki@pws-beta` | Cache `plugins/cache/pws-beta/project-wiki/0.2.41`, `same` |
+| Default profile | Hashes of its plugin record and settings were the same before and after |
+
+On Windows, the same separate-profile install gave the same record and
+`same`. A Claude CLI session there loaded only the 0.2.41 plugin, but the CLI
+was not logged in, so it could not answer.
+
+Not covered:
+
+- The separate profiles have no login. The fresh session therefore loaded
+  the installed files with `--plugin-dir` rather than through that profile's
+  own marketplace record.
+- No Codex model session used the beta, and macOS was not tried. Its Claude CLI
+  is not logged in.
+
+A first session left the skill unnamed. It took Ubuntu's older standalone
+`project-wiki` in the user's skills folder instead of the plugin's skill.
+Its `context` question also tied between two unrelated routes (T-67).

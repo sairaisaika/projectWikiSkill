@@ -136,7 +136,7 @@ sequenceDiagram
 | T-2 | 本仓库 CI 的基线对照失败即拦截 | R-2、R-13 | 无 | 已验证 | [#72](https://github.com/sairaisaika/projectWikiSkill/pull/72) · [#73](https://github.com/sairaisaika/projectWikiSkill/pull/73) | 四条引用其他脚本 `main` 的规则没有改绑 |
 | T-3 | 过期点名覆盖「规则 id 重复且重复项在前」 | R-2 | 无 | 已验证 | [#68](https://github.com/sairaisaika/projectWikiSkill/pull/68) | — |
 | T-4 | 三台机器实际加载的 PWS 与 main 生成的包一致 | R-5 | 每次合入 | 已部署 | 每次合入后核对，最近一次见 PR 记录 | 真实新会话的验证没有覆盖全部机器 |
-| T-5 | 正式 beta 和 stable 发布 | R-5 | 无 | 已部署 | 使用者 2026-12-12 决定：第八次三步回顾合入后发首个 beta，版本号 0.2.41；[发布交接](release-approval-handoff.md)。同日使用者看过读回的提交、CI、包回执和预期分支状态后确认写入，`beta` 指向 `b753f5d`，读回见[首个 beta 写入](plan-history/release-and-hosts.md#write-the-first-beta-0241)。stable、tag 和 Release 仍为空 | beta 只写入、未验收：还要在干净的宿主配置里从 `beta` 安装、新会话使用并演练回退（发布交接第 3 步）。stable、tag 和 Release 各自另行批准 |
+| T-5 | 正式 beta 和 stable 发布 | R-5 | 无 | 已部署 | 使用者 2026-12-12 决定：第八次三步回顾合入后发首个 beta，版本号 0.2.41；[发布交接](release-approval-handoff.md)。同日使用者看过读回的提交、CI、包回执和预期分支状态后确认写入，`beta` 指向 `b753f5d`，读回见[首个 beta 写入](plan-history/release-and-hosts.md#write-the-first-beta-0241)。Ubuntu 上在单独的配置里从 `beta` 安装、新会话使用、回退到 0.2.40 再回来都通过，见[验收](plan-history/release-and-hosts.md#accept-the-beta-on-a-clean-host) | 新会话是用 `--plugin-dir` 加载安装好的文件，没有经过单独配置自己的市场记录（单独配置没有登录）；没有 Codex 模型会话，macOS 没试。stable、tag 和 Release 未写 |
 | T-6 | 路线图进入 main | R-13 | 无 | 已验证 | 2026-12-09 进入 main | — |
 | T-7 | M4-W 的里程碑依赖图通过读者验证 | R-7 | 无 | 已入源码 | [里程碑图的读者验证](plan-history/reviews-and-retrospectives.md#里程碑图的读者验证) | 人类读者作答 |
 | T-8 | 在基线有余量的任务上测出阅读成本 | R-9 | T-21、T-15 | 已入源码 | [只读检索的成本](plan-history/adoption-and-trials.md#只读检索的成本) · [大项目上的入口实测](plan-history/adoption-and-trials.md#大项目上的入口实测) | 基线会答错的任务没有出现 |
@@ -198,6 +198,7 @@ sequenceDiagram
 | T-64 | 需求到测试的红绿矩阵和固定的变异脚本，对外只用合成项目 | R-14、R-20 | T-41、T-63 | 提议 | #97 的变异和随机对照都在本机的临时脚本里 | 未开始。计划检查自己的那一部分拆成 T-66。对外使用前要有作者以外的人出的保留题、置信区间和人类读者 |
 | T-65 | 三台机器改为跟随正式渠道，不再卸载后重装 | R-5 | T-5、T-12 | 提议 | [发布渠道方案](release-channel-plan.md#receive-updates-by-host) | `beta` 已写入，宜在 T-5 的 beta 验收后开始；每台机器默认配置的改动分别授权（发布交接第 5 步） |
 | T-66 | 计划检查的变异清单和与 GitHub 渲染的随机对照放进仓库，别人能重跑 | R-14 | T-26 | 提议 | [第八次三步回顾](plan-history/reviews-and-retrospectives.md#第八次三步回顾)：#97 最后 100 个变异和 1,500 份随机计划的对照只在本机的临时脚本里 | 未开始。验收：一条命令在新克隆上重跑变异，结果与记录一致；随机对照先查接口的每小时上限，没有网络时跳过并说明；排在 T-28 之后 |
+| T-67 | 一句完整的自然问句也能排到对的路由，不被问句里的通用词带偏 | R-9 | 无 | 提议 | [首个 beta 验收](plan-history/release-and-hosts.md#accept-the-beta-on-a-clean-host)：“Which file builds the plugin package, and which wiki page section documents it?” 在 `find` 和 `context` 里都并列到无关的 `plan-sections` 和 `task-views`；只问 “build the plugin package” 时 `context` 选中 `packaging` | 未开始。验收：这句问话和一组同类的完整问句选中持有它们的路由；原有排序测试不退化 |
 
 ### 里程碑
 
@@ -263,6 +264,7 @@ flowchart TB
   T41 --> T63["T-63 宿主插件评估与基线差"]
   T63 --> T64["T-64 需求到测试的红绿矩阵"]
   T26 --> T66["T-66 计划检查的变异和随机对照进仓库"]
+  T67["T-67 完整问句排到对的路由"]
   T10["T-10 依赖的常量变了看不到"]
   T13["T-13 Codex 技能列表超预算"]
 ```
