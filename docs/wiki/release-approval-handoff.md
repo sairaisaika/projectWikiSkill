@@ -1,5 +1,7 @@
 # PWS 0.2.40 合入与验收交接
 
+2026-12-12：堆叠 PR 的逐层合入已放弃，首个 beta 改为 0.2.41，从批准时读回的 `main` 发布（计划的 T-5）。[实际审批点](#实际审批点)和[回退与渠道修复](#回退与渠道修复)是现行步骤；其余各节和[0.2.40 候选时期的审批证据](#0240-候选时期的审批证据)是当时的演练记录，只作参考。
+
 ## 验收规格
 
 原演练以 #46 为整合入口，#47–#51 为后续变更。记录每个 PR 的实时
@@ -318,71 +320,35 @@ Windows 和 macOS 对新 ZIP 与两份市场回执重建一致，包内 CLI 已�
 
 ## 实际审批点
 
-1. **批准代码整合。** 先批准具体候选范围及写入者，并包含将所选草稿改为
-   Ready for review 和必要时重设 base。共享顺序为 #46 → #47 → #48 →
-   #49 → #50 → #51。选择第二条路径时再纳入 #52。若选择扩展至 #58，
-   在 #52 后依次纳入 #53、#54、#55 和 #58。若选择验证过的 Claude 归因修复，
-   在 #58 后纳入 #59。#56 的卫生修复独立批准顺序。
-   若纳入 macOS 路径别名的归因修复，在 #59 后审查 [#60](https://github.com/sairaisaika/projectWikiSkill/pull/60)。
-   该改动会产生新的 ZIP 和发布回执。
-   纳入 #60 时，两种顺序各按 14 个步骤实跑并得到同一源码树 `03065ca`。
-   优先清理路径时，#56 可先按当前精确预览审查，
-   后续每步都根据当时的 `main` 重新验收。首个整合 PR #46 的祖先包含另外
-   31 个开放 PR 的 head，纳入批准范围。 [逐层整合演练](plan-history/release-and-hosts.md#rehearse-each-approved-main-admission-with-its-actual-parents)
-   选择使用 #46 的路线时，批准范围包含其复用的 #5、#9、#15 内容。
-   若选择先保留 #15，按独立发行演练的 11 个 PR head 复核范围和最终兼容修改。
-   核对仓库仍允许 merge commit，且自动删分支仍关闭。
-   只用普通合并提交，保留堆叠所需的分支。每层写入前重新读取 `main`，
-   第一步与记录的起点比对，其后与上一层读回的合并提交比对。校验 PR
-   的锁定 head、实际 base、预览父提交、预期树及该预览的 CI。变更
-   Ready 或 base 后重新核对这些证据。若换底后的预览没有对应 run，按
-   已授权的范围重新打开未合入的草稿，保留 head、base 和分支。重新
-   打开也可能生成新的预览 SHA。用最终预览的归档源提交核对 CI。
-   如果绿灯对应旧预览，先确认发布闸关闭，再用获授权的验证分支固定
-   当前精确 SHA 并跑现有 push 检查。归档校验通过后再次读回 PR 预览。
-   将结果记为该 SHA 的 push CI，PR 事件专属要求仍按各自规则核对。
-   [换底实测](plan-history/native-documentation-lifecycle.md#exact-merge-preview-ci-after-a-stacked-pr-changes-base)
-   重跑旧 run 会使用旧的源码 SHA。
-   [GitHub Actions 重跑规则](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)
+1. **代码整合已完成，不再逐层合入。** 2026-12-05 起，#46 到 #55、#58 到 #61 的堆叠草稿
+   已关闭，#56 和 #62 单独合入；之后的改动都经普通 PR 合入 `main`（2026-12-12 读回）。
+   原来逐层合入、换底和核对预览 CI 的规程不再执行，记录见
+   [逐层整合演练](plan-history/release-and-hosts.md#rehearse-each-approved-main-admission-with-its-actual-parents)。
+   首个 beta 从批准时读回的 `main` 出发，使用者 2026-12-12 批准版本号 0.2.41（计划的 T-5）。
+   核对仓库仍允许 merge commit。
 
-   `gh pr merge --merge --match-head-commit` 只原子校验 head。执行期间主分支
+   合入发布所需的改动时仍注意：`gh pr merge --merge --match-head-commit` 只原子校验 head。执行期间主分支
    仍可能变动。隔离反例中插入一个空提交后，head 和预期树均匹配，
    第一父提交却已变化。写前发现任何预期偏差，或 #18 等其他改动先行
    合入时，停止并对新 main 重做整合对照。写后立即读回两位父提交、
    完整树和原 head 祖先关系。如果第一父提交偏差在写后才发现，停止
    后续合入和任何渠道写入，由维护者按实际 main 重新判断恢复范围。
    [GitHub CLI 合并参数](https://cli.github.com/manual/gh_pr_merge)
-2. **批准首个 beta。** 读回所选范围合入后的实际 `main`，确认该 SHA
+2. **批准首个 beta。** 读回带 0.2.41 版本声明的实际 `main` 提交，确认该 SHA
    的 push CI 中六项平台与 Python 矩阵及 `channel-candidates` 均通过。
    `release` 作业仍因硬关闭条件跳过。核对下载的 ZIP、发布回执和 beta
-   Catalog 回执都来自该 push run。对照所选终点的原预览树和 ZIP，
-   预览回执只用于核对原预览。若字节不同，先验收新包再沿用结论。
-   本轮远端查询成功，`beta`、`stable`、tag 和 GitHub Release 均为空。
+   Catalog 回执都来自该 push run，包里的版本是 0.2.41。
+   2026-12-12 读回时 `beta`、`stable`、tag 和 GitHub Release 均为空。
+   0.2.41 曾是本机隔离候选 `1f46f2b` 的版本号；该提交没有推到 GitHub，
+   三台机器的默认配置里也没有 0.2.41 的安装（同日读回）。写入前再查一次。
    在批准渠道写入前重新读回实际 refs 和 tag，并用完整本地接收仓按
    刚读到的 head 或空 ref 重跑 `plan-promotion`，记录结果和包回执。
    正式写入授权包含写入者、所选源码、包回执、预期 refs 和 beta Catalog
-   提交。按首次发布规程写入后独立读回确切 beta 提交，状态不明时先读回。
+   提交，这些先交使用者确认，确认后再写。
+   按首次发布规程写入后独立读回确切 beta 提交，状态不明时先读回。
    [首次 beta 写入与恢复](https://github.com/sairaisaika/projectWikiSkill/blob/d41d6d13c51485ddd76ba60021ee5910a1be4208/docs/wiki/release-channel-plan.md#reconcile-an-uncertain-first-beta-push)
-   #60 和 #61 的演练包同为 `0.2.40`，各有独立回执。Windows Codex
-   显式市场升级实测可将新内容写入同一缓存位置。首次正式 beta 应先锁定
-   一份源码和回执。若已有同版本记录留在渠道历史中，换用不同的源码或
-   包内容需要新版本，既有规划器会拒绝同版替换。
-   [市场回退和版本身份实测](plan-history/release-and-hosts.md#verify-native-market-installation-and-same-version-replacement)
-   两份演练包都曾作为 Actions 工件托管，其他使用者的下载和安装状态未知。
-   若正式范围包含 #61，并且有用户以同版安装了其他候选，则选用新的版本号。
-   Ubuntu 两份保留现场的混合内容来自测试市场的 Git 提交。宿主镜像和
-   安装文件与该提交完全一致。修正后按实际提交的 37 个文件逐一校验，
-   两个 Ubuntu CLI 版本各两轮均通过。后续验收记录实际提供的 Git 树和
-   宿主已验收据。渠道沿用同一版本绑定唯一源码和产物的规则。
-   [市场提交完整性复验](plan-history/release-and-hosts.md#verify-the-git-market-fixture-before-attributing-cache-corruption)
-   如果选 #61 与 #56 的组合，可参考隔离候选 `1f46f2b`（0.2.41）。版本
-   声明变更后已重新生成 JSON 路由索引，并重新绑定实际源码回执。两
-   份 0.2.40 草稿都已分别升到该候选，并回到自己的旧回执。正式选择仍
-   绑定实际合入后的源码、CI 和包；切换不同名称或来源的市场另验。
-   [可选首版与双旧包迁移](plan-history/release-and-hosts.md#rehearse-a-unique-successor-for-both-hosted-0240-drafts)
-   同一实际合入提交上，复查公开源码的本机路径及下载工件的内容，含候选清单、
-   两个市场和安装 ZIP 内文件。记录仍可达的历史路径及处理决定。当前三个
-   #60 演练工件均已检查，只命中通用的 Homebrew 安装说明。
+   同一实际提交上，复查公开源码的本机路径及下载工件的内容，含候选清单、
+   两个市场和安装 ZIP 内文件。记录仍可达的历史路径及处理决定。
    [公开源码、工件与通知复核](plan-history/release-and-hosts.md#check-release-artifact-hygiene-and-delivery-separately)
 3. **验收正式 beta。** 在授权的干净宿主配置中通过原生入口从实际 beta
    安装或升级。核对实际选择的 Skill 路径和包回执，新开会话完成 Wiki
@@ -402,60 +368,11 @@ Windows 和 macOS 对新 ZIP 与两份市场回执重建一致，包内 CLI 已�
 5. **工作配置验收。** 分别授权三台机器的默认配置变更。核对实际
    Skill 路径、包回执、新会话的 Wiki 使用并保留已验旧版。
    原生市场刷新、实际加载、hook 信任和主动调用各有独立证据。
-   #58 隔离迁移已覆盖 Claude 和 Codex 在三台机器上的安装、显式升级和回退。
    正式迁移先记录本机现有入口与候选收到的回执。在授权的新会话中确认
    实际执行的 Skill 路径及包文件，再核对 Wiki 结果。旧安装的版本号或
-   找对页的回答都不足以确认加载来源。
-   [#58 隔离迁移证据](plan-history/native-documentation-lifecycle.md#rehearse-the-exact-approved-preview-package-through-native-catalogs)
-   Windows DSH CLI 已用同一 #58 产物做独立包更新和回退。工作配置验收时，
-   同时读取核验回执和新会话实际载入的 Skill 路径、正文与 CLI 路径。
-   同名旧副本能优先加载并给出正确答案。更新 Wiki 后的回退需要保留新索引
-   或以旧版重新构建，再验证新会话能定位当前页面。
-   [DSH 独立迁移实测](plan-history/release-and-hosts.md#rehearse-the-exact-preview-in-dsh-standalone)
-   [旧链接可打开时的拒绝与恢复实测](plan-history/release-and-hosts.md#verify-live-recovery-when-an-old-wiki-link-still-opens)
-   三台工作配置已经按实际 Skill 文件清点，Claude 用户级的 0.2.39 分别
-   对应不同的旧源码。Windows 当前检出还配置了本地 beta 覆盖。按宿主保存
-   实际旧目录和作用域，逐台检查新会话的确切路径及 Wiki 调用。
-   [三台工作配置清点](plan-history/release-and-hosts.md#audit-the-three-working-profiles-before-migration)
-   #59 的 doctor 在同名市场并存时保留包身份，单独报告 Skill 调用归因歧义。
-   实际宿主验收以初始化记录报告的路径为准。若发布范围纳入 #59，使用它的
-   精确合入提交和新回执。
-   [Claude 归因实测](plan-history/release-and-hosts.md#withhold-skill-attribution-when-claude-reports-competing-origins)
-   `60b714e` 的 Claude 原生安装、升级、回退在三个实机的隔离环境已跑通。
-   实际 Wiki 工具调用由回环脚本驱动。Windows DSH 的登录会话另外验证了
-   当前 Wiki 和实际 Skill。 [原生回退与路径诊断](plan-history/release-and-hosts.md#accept-native-round-trips-and-explain-a-reported-path-mismatch)
-   #60 托管预览 `85442bf` 的六项 CI 和候选构建已通过。三个实机的隔离
-   Claude 与 Codex 都核对了原生更新和回退。Codex 在 macOS、Ubuntu
-   及 Windows 回环会话核对了简写路径和实际 Wiki 读取。Windows 测试用
-   `0.173.0-alpha.4.1` 和官方稳定版 `0.174.0` 单进程启用只读 MXC，
-   默认沙箱的读文件探针仍失败。
-   迁移工作配置时先核对实际启动器和只读探针，再验证登录会话使用正式包。
-   [Windows 只读会话实测](plan-history/release-and-hosts.md#verify-windows-model-session-reads-with-the-native-mxc-sandbox)
-   Windows 登录会话另在合成项目中主动调用了字节相同的候选 Skill。
-   对照组和候选组都找对了两个 owner。只改源码后，候选明确报告索引过时，
-   再查当前登记、Wiki 和源码。此试验走仓库内 Skill 入口，其工作配置路径
-   和正式市场仍分别验收。
-   [Windows 登录会话同题对照](plan-history/release-and-hosts.md#compare-authenticated-windows-wiki-routing-with-and-without-the-candidate-skill)
-   #60 独立 head push 六项及候选构建
-   也已通过，ZIP 字节相同，回执绑定各自产物的来源。 [最终候选原生验收](plan-history/release-and-hosts.md#verify-the-hosted-60-candidate-through-both-native-consumers)
-
-   #61 同一候选包已在三机使用便携 Codex CLI 0.174.0 通过原生市场演练，每次
-   市场变更都校验 Git 提交的实际内容。安装回执、Skill 文件读取、Wiki
-   使用和过时输入拒绝各自留证。Windows 首轮读取断言仍记录为未完成。
-   [三机市场树与回退验收](plan-history/release-and-hosts.md#verify-committed-catalog-trees-across-the-three-hosts)
-
-   从草稿市场切到不同 ID 的 beta 市场时，仅登记新市场不会更换已装插件。
-   安装后先校验新市场的 Git 提交、渠道回执和本机包，再按原作用域移除
-   旧入口。新开会话前确认只启用一个 PWS，并用实际 Skill 路径复验 Wiki。
-   两份草稿均已在 Ubuntu Codex 和 Windows Claude Code 的隔离市场通过。
-   若草稿与正式 stable 同名，B 对照中两家宿主都拒绝覆盖旧来源，并保留
-   旧安装。先核验新来源并保留已验回退包，再移除旧插件和旧市场，
-   最后用同名正式来源重新登记和安装。验收时同时核对来源提交和整包回执。
-   [跨市场来源切换实测](plan-history/release-and-hosts.md#verify-replacement-across-marketplace-origins)
-   macOS Codex 也完成两个隔离市场切换，构建产物与 Windows 一致。
-   Windows 登录状态下用仓库范围的精确 Skill 做了实际模型对照。Claude
-   为三组各评 4/4。Windows 和 macOS 的精确候选回归已通过。
-   [实际模型和回归证据](plan-history/release-and-hosts.md#verify-real-model-wiki-use-and-the-windows-git-test-environment)
+   找对页的回答都不足以确认加载来源。三台机器现在的入口（2026-12-12 读回）：Windows 的 Claude
+   和 Codex 都用本地市场的 0.2.40，插件缓存里还有 `pws-beta`、`pws-stable` 两个测试市场的旧包；
+   Ubuntu 和 macOS 的 Claude 插件是 0.2.40，Codex 用另装的技能目录。迁移时按宿主保存实际旧目录和作用域。
 
 ### 回退与渠道修复
 
@@ -468,11 +385,89 @@ Windows 和 macOS 对新 ZIP 与两份市场回执重建一致，包内 CLI 已�
   新建隔离配置从保留的 A 市场安装也有独立证据。
   [回退与市场提交证据](plan-history/release-and-hosts.md#verify-the-git-market-fixture-before-attributing-cache-corruption)
 - 如果已发布的版本需要恢复旧行为，沿既有前向修复流程从对应源码创建
-  更高的唯一版本。若渠道的最高版本仍是 0.2.40，可用 0.2.41。先验证
+  更高的唯一版本：比渠道里最高的版本更高，首个 beta 是 0.2.41 时用 0.2.42。先验证
   新版包并推进 beta，在实测后将 stable 晋级到同一个产物。保留原 refs
-  的历史。将公开渠道回指 0.2.39 或以回退提交再次发布 0.2.40，都与
+  的历史。将公开渠道回指旧版本或以回退提交再次发布同一版本，都与
   已验证的版本规则冲突。
   [前向恢复实测](plan-history/milestones-m1-m4.md#m1-forward-recovery-trial)
+
+## 0.2.40 候选时期的审批证据
+
+以下原在第 2、5 步里，是在几个堆叠候选之间选择发布终点时的证据。现行步骤只认实际 `main` 的提交和产物；这里的候选、预览和回执不再是审批条件。
+
+第 2 步原有的候选说明：
+
+#60 和 #61 的演练包同为 `0.2.40`，各有独立回执。Windows Codex
+显式市场升级实测可将新内容写入同一缓存位置。首次正式 beta 应先锁定
+一份源码和回执。若已有同版本记录留在渠道历史中，换用不同的源码或
+包内容需要新版本，既有规划器会拒绝同版替换。
+[市场回退和版本身份实测](plan-history/release-and-hosts.md#verify-native-market-installation-and-same-version-replacement)
+两份演练包都曾作为 Actions 工件托管，其他使用者的下载和安装状态未知。
+若正式范围包含 #61，并且有用户以同版安装了其他候选，则选用新的版本号。
+Ubuntu 两份保留现场的混合内容来自测试市场的 Git 提交。宿主镜像和
+安装文件与该提交完全一致。修正后按实际提交的 37 个文件逐一校验，
+两个 Ubuntu CLI 版本各两轮均通过。后续验收记录实际提供的 Git 树和
+宿主已验收据。渠道沿用同一版本绑定唯一源码和产物的规则。
+[市场提交完整性复验](plan-history/release-and-hosts.md#verify-the-git-market-fixture-before-attributing-cache-corruption)
+如果选 #61 与 #56 的组合，可参考隔离候选 `1f46f2b`（0.2.41）。版本
+声明变更后已重新生成 JSON 路由索引，并重新绑定实际源码回执。两
+份 0.2.40 草稿都已分别升到该候选，并回到自己的旧回执。正式选择仍
+绑定实际合入后的源码、CI 和包；切换不同名称或来源的市场另验。
+[可选首版与双旧包迁移](plan-history/release-and-hosts.md#rehearse-a-unique-successor-for-both-hosted-0240-drafts)
+
+第 5 步原有的迁移证据：
+
+#58 隔离迁移已覆盖 Claude 和 Codex 在三台机器上的安装、显式升级和回退。
+[#58 隔离迁移证据](plan-history/native-documentation-lifecycle.md#rehearse-the-exact-approved-preview-package-through-native-catalogs)
+Windows DSH CLI 已用同一 #58 产物做独立包更新和回退。工作配置验收时，
+同时读取核验回执和新会话实际载入的 Skill 路径、正文与 CLI 路径。
+同名旧副本能优先加载并给出正确答案。更新 Wiki 后的回退需要保留新索引
+或以旧版重新构建，再验证新会话能定位当前页面。
+[DSH 独立迁移实测](plan-history/release-and-hosts.md#rehearse-the-exact-preview-in-dsh-standalone)
+[旧链接可打开时的拒绝与恢复实测](plan-history/release-and-hosts.md#verify-live-recovery-when-an-old-wiki-link-still-opens)
+三台工作配置已经按实际 Skill 文件清点，Claude 用户级的 0.2.39 分别
+对应不同的旧源码。Windows 当前检出还配置了本地 beta 覆盖。按宿主保存
+实际旧目录和作用域，逐台检查新会话的确切路径及 Wiki 调用。
+[三台工作配置清点](plan-history/release-and-hosts.md#audit-the-three-working-profiles-before-migration)
+#59 的 doctor 在同名市场并存时保留包身份，单独报告 Skill 调用归因歧义。
+实际宿主验收以初始化记录报告的路径为准。若发布范围纳入 #59，使用它的
+精确合入提交和新回执。
+[Claude 归因实测](plan-history/release-and-hosts.md#withhold-skill-attribution-when-claude-reports-competing-origins)
+`60b714e` 的 Claude 原生安装、升级、回退在三个实机的隔离环境已跑通。
+实际 Wiki 工具调用由回环脚本驱动。Windows DSH 的登录会话另外验证了
+当前 Wiki 和实际 Skill。 [原生回退与路径诊断](plan-history/release-and-hosts.md#accept-native-round-trips-and-explain-a-reported-path-mismatch)
+#60 托管预览 `85442bf` 的六项 CI 和候选构建已通过。三个实机的隔离
+Claude 与 Codex 都核对了原生更新和回退。Codex 在 macOS、Ubuntu
+及 Windows 回环会话核对了简写路径和实际 Wiki 读取。Windows 测试用
+`0.173.0-alpha.4.1` 和官方稳定版 `0.174.0` 单进程启用只读 MXC，
+默认沙箱的读文件探针仍失败。
+迁移工作配置时先核对实际启动器和只读探针，再验证登录会话使用正式包。
+[Windows 只读会话实测](plan-history/release-and-hosts.md#verify-windows-model-session-reads-with-the-native-mxc-sandbox)
+Windows 登录会话另在合成项目中主动调用了字节相同的候选 Skill。
+对照组和候选组都找对了两个 owner。只改源码后，候选明确报告索引过时，
+再查当前登记、Wiki 和源码。此试验走仓库内 Skill 入口，其工作配置路径
+和正式市场仍分别验收。
+[Windows 登录会话同题对照](plan-history/release-and-hosts.md#compare-authenticated-windows-wiki-routing-with-and-without-the-candidate-skill)
+#60 独立 head push 六项及候选构建
+也已通过，ZIP 字节相同，回执绑定各自产物的来源。 [最终候选原生验收](plan-history/release-and-hosts.md#verify-the-hosted-60-candidate-through-both-native-consumers)
+
+#61 同一候选包已在三机使用便携 Codex CLI 0.174.0 通过原生市场演练，每次
+市场变更都校验 Git 提交的实际内容。安装回执、Skill 文件读取、Wiki
+使用和过时输入拒绝各自留证。Windows 首轮读取断言仍记录为未完成。
+[三机市场树与回退验收](plan-history/release-and-hosts.md#verify-committed-catalog-trees-across-the-three-hosts)
+
+从草稿市场切到不同 ID 的 beta 市场时，仅登记新市场不会更换已装插件。
+安装后先校验新市场的 Git 提交、渠道回执和本机包，再按原作用域移除
+旧入口。新开会话前确认只启用一个 PWS，并用实际 Skill 路径复验 Wiki。
+两份草稿均已在 Ubuntu Codex 和 Windows Claude Code 的隔离市场通过。
+若草稿与正式 stable 同名，B 对照中两家宿主都拒绝覆盖旧来源，并保留
+旧安装。先核验新来源并保留已验回退包，再移除旧插件和旧市场，
+最后用同名正式来源重新登记和安装。验收时同时核对来源提交和整包回执。
+[跨市场来源切换实测](plan-history/release-and-hosts.md#verify-replacement-across-marketplace-origins)
+macOS Codex 也完成两个隔离市场切换，构建产物与 Windows 一致。
+Windows 登录状态下用仓库范围的精确 Skill 做了实际模型对照。Claude
+为三组各评 4/4。Windows 和 macOS 的精确候选回归已通过。
+[实际模型和回归证据](plan-history/release-and-hosts.md#verify-real-model-wiki-use-and-the-windows-git-test-environment)
 
 ## 原 #51 模拟 main 的完整回归
 
@@ -496,8 +491,7 @@ Claude 在 Edge 临时会话复核脱敏资料后，同意将修订版提交审�
 及后续 beta 的授权责任人。
 
 后续只用实际 main 的源码和 push run 绑定生产包和回执，并将 beta
-规程链接固定到该版本。选定过的 0.2.40 beta 确立后，另一候选只保留
-历史证据。两条候选的精确预览和隔离合入树均已检查到 `release` 硬关闭
+规程链接固定到该版本。（当时计划首个 beta 为 0.2.40；2026-12-12 改为从实际 main 发布 0.2.41，两条候选都只保留历史证据。）两条候选的精确预览和隔离合入树均已检查到 `release` 硬关闭
 条件。实际 push CI 仍需核对同一条件及共有七项验证作业的结果。
 先前的前向恢复真实宿主测试限于 Ubuntu。正式恢复版本按支持范围
 重新验收。以上复核只覆盖进入审批审查的证据。
