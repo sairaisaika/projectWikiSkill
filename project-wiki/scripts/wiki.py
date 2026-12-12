@@ -3016,6 +3016,8 @@ def plan_block(text, page=None, root=None, first=1):
             marker = item.group(1)[-1]
             if PLAN_SUBSET_STARTS.match(item.group(2)) or PLAN_SUBSET_BREAK.fullmatch(item.group(2)):
                 bad(index, 'a list item that holds another block: keep items to one line of text')
+            elif item.group(2).startswith('[') and plan_link(item.group(2), 0)[0] is None:
+                bad(index, 'a list item that starts with [ but no link: it may be a reference definition')
             elif '<!--' in line:
                 bad(index, 'a comment: only the plan markers may be comments')
             previous = 'list'

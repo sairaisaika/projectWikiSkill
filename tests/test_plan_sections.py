@@ -336,6 +336,14 @@ class SubsetForms(PlanCase):
         self.reported(page, 'line 10: a code fence of more than 255 backticks')
         self.reported(page, 'line 13: a code block that is not closed')  # the line of 255 closed the first block
 
+    def test_a_list_item_that_starts_with_a_bracket_but_no_link_is_reported(self):
+        # GitHub reads - [proof]: /receipt as a reference definition for the whole page, not as list text
+        for item in ('- [proof]: /receipt', '1. [proof]: /receipt', '- [proof] /receipt'):
+            with self.subTest(item=item):
+                self.reported(GOOD.replace('\n| ID | Outcome |', f'\n{item}\n\n| ID | Outcome |'),
+                              'line 15: a list item that starts with [ but no link')
+        self.passes(GOOD.replace('\n| ID | Outcome |', '\n- [proof](receipt.md) holds the receipt\n\n| ID | Outcome |'))
+
     def test_a_comment_in_a_heading_is_reported(self):
         self.reported(GOOD.replace('\n| ID | Outcome |', '\n# Tasks <!-- note -->\n\n| ID | Outcome |'),
                       'line 15: a comment: only the plan markers may be comments')

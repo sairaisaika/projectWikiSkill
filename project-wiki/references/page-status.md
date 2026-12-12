@@ -123,8 +123,8 @@ subset leaves them out:
   closing marker needs no blank line before it.
 - **Not in the subset.** Block quotes, HTML, comments other than the markers (in
   headings too), `~~~` fences, fences of more than 255 backticks, indented code,
-  thematic breaks and `=` or `-` underlines, reference definitions, and a line starting
-  with `[` that is not a link.
+  thematic breaks and `=` or `-` underlines, reference definitions, and a line or list
+  item starting with `[` that is not a link.
 - **Lists.** Each item is one line starting with `-`, `*`, `+` or a number and `.` or
   `)`, with one kind of marker per list. An item holds text, not a heading, a quote, a
   table, code, a checkbox or another list.
