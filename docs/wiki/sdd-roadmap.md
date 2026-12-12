@@ -155,7 +155,7 @@ sequenceDiagram
 | T-23 | 清单支持唯一实现的复用规则，`adopt` 提出候选 | R-11 | 无 | 已入源码 | [唯一实现规则](plan-history/adoption-and-trials.md#唯一实现规则) | 候选批量生成的规则排不进前 3 |
 | T-24 | 新增与唯一实现同类的代码时提示 | R-11 | T-23 | 已入源码 | [新写了同类实现时的提示](plan-history/adoption-and-trials.md#新写了同类实现时的提示) | 换了名字的副本提示不到；规则多时的误报没有逐条核对 |
 | T-25 | 只在索引页面上被提到的文件有归属，或记下不做的依据 | R-8 | T-17、T-22 | 已接受 | [第七次三步回顾](plan-history/reviews-and-retrospectives.md#第七次三步回顾) | 未开始 |
-| T-26 | 计划章节的形态写进技能指南，`check` 读标记过的计划 | R-14 | 无 | 已入源码 | [#97](https://github.com/sairaisaika/projectWikiSkill/pull/97) | 合入后三台机器同步 |
+| T-26 | 计划章节的形态写进技能指南，`check` 读标记过的计划 | R-14 | 无 | 已部署 | [#97](https://github.com/sairaisaika/projectWikiSkill/pull/97) · `69b975a` · [十四轮复审](plan-history/reviews-and-retrospectives.md#计划检查的十四轮复审) | 三台机器已同步到 `69b975a`；子集外的写法只报告不读 |
 | T-27 | 本计划改成需求、设计、任务三段并配图，阶段记录移到记录页 | R-14 | T-26 | 已入源码 | 本页和 [计划记录](plan-history/README.md) | 合入后由 `check` 在 CI 里检查 |
 | T-28 | 并行的改动不在生成的索引上冲突；推送前一条命令完成 build、check、测试和回执 | R-15 | 无 | 提议 | 一次改动里 `route-index.json` 有 205 处行号；本轮多个 PR 在它上面冲突 | 未开始。验收：两个分支各改不同的源页后合并，生成文件没有冲突，`check` 直接通过；新克隆里只跑那一条命令，结论与 CI 相同。先比较两种做法：行号不进提交（只留在本地缓存），或在清单里声明哪些文件是生成物、用合并驱动在合并时重建（也可用于下游项目自己生成的页面） |
 | T-29 | 索引过期时查询仍给出位置并标明过期，`check` 照旧失败 | R-1、R-3 | 无 | 提议 | 索引过期时 `context`、`find` 只回答不可用 | 未开始。要先决定与规则 `stale-fails-no-repair` 的边界：只放宽查询，不放宽 `check`。另一做法是按路由算新鲜度：一个源文件变了，只让引用它的路由过期，改一个无关页面后其他路由照常回答 |
