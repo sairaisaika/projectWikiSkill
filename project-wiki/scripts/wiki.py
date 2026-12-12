@@ -2743,7 +2743,7 @@ PLAN_SUBSET_HEADING = re.compile(r'#{1,6}(?:[ ]+.*)?')
 PLAN_SUBSET_ITEM = re.compile(r'([-*+]|[0-9]{1,9}[.)])[ ]{1,4}(\S.*)')
 PLAN_SUBSET_BREAK = re.compile(r'([-*_])(?:[ ]*\1){2,}[ ]*')  # a thematic break
 PLAN_SUBSET_UNDERLINE = re.compile(r'(?:=+|-+)[ ]*')  # a setext heading underline after a paragraph
-PLAN_SUBSET_STARTS = re.compile(r'[#>|<`~]|\[[ xX]\][ ]|([-*+]|[0-9]{1,9}[.)])(?:[ ]|$)')  # blocks a list item may not hold
+PLAN_SUBSET_STARTS = re.compile(r'#{1,6}(?:[ ]|$)|[>|<]|`{3,}|~{3,}|\[[ xX]\][ ]|([-*+]|[0-9]{1,9}[.)])(?:[ ]|$)')  # blocks an item may not hold
 PLAN_SUBSET_IMAGE = re.compile(r'!\[([^\[\]\\`*_<>&~$!]*)\]\(([^\s()<>\\]+)\)[ ]*')
 PLAN_IMAGE_PATH = re.compile(r'(?:[\w.-]+/)*[\w-][\w.-]*\.(?:png|svg|jpg|jpeg|gif|webp)')
 PLAN_DEVICE_NAMES = re.compile(r'(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\..*)?', re.I)

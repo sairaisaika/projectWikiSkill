@@ -127,7 +127,8 @@ subset leaves them out:
   item starting with `[` that is not a link.
 - **Lists.** Each item is one line starting with `-`, `*`, `+` or a number and `.` or
   `)`, with one kind of marker per list. An item holds text, not a heading, a quote, a
-  table, code, a checkbox or another list.
+  table row, a code block, a checkbox or another list, so its text may not start with
+  `# `, `>`, `|`, `<`, three backticks or tildes, or a list marker.
 - **Text.** Paragraphs and list items feed no check, so their inline Markdown is free,
   apart from comments. An image inside text is not a diagram.
 - **Tables.** A header row, a delimiter row and data rows, each starting and ending with

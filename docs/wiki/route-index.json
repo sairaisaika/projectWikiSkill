@@ -674,7 +674,7 @@
           "reason": "argparse subcommands query|task|list|audit|build|check|evaluate|find|status|eval|context and exit codes; opt-in review receipts; dispatch only, the parser is build_parser and build/check live in run_build/run_check",
           "symbol": "main",
           "line": 3793,
-          "sha256": "acebb48ac94b3faf3c23cca34fb54e932d387ad780d0af120d4febbf4121c17f"
+          "sha256": "e1151e85f6dea8885f5355a772a51951a8bad3be1e4aaa253209b25252099bc2"
         },
         {
           "id": "build-command",
@@ -683,7 +683,7 @@
           "symbol": "run_build",
           "reason": "The only step that writes the generated route index",
           "line": 3719,
-          "sha256": "acebb48ac94b3faf3c23cca34fb54e932d387ad780d0af120d4febbf4121c17f"
+          "sha256": "e1151e85f6dea8885f5355a772a51951a8bad3be1e4aaa253209b25252099bc2"
         },
         {
           "id": "check-command",
@@ -692,7 +692,7 @@
           "symbol": "run_check",
           "reason": "Compares the stored index with current sources and reports; contains no write",
           "line": 3748,
-          "sha256": "acebb48ac94b3faf3c23cca34fb54e932d387ad780d0af120d4febbf4121c17f"
+          "sha256": "e1151e85f6dea8885f5355a772a51951a8bad3be1e4aaa253209b25252099bc2"
         },
         {
           "id": "route",
@@ -701,7 +701,7 @@
           "reason": "Validates one schema 1/2 route record, its sources, docs, rules and evidence",
           "symbol": "resolve_route",
           "line": 820,
-          "sha256": "acebb48ac94b3faf3c23cca34fb54e932d387ad780d0af120d4febbf4121c17f"
+          "sha256": "e1151e85f6dea8885f5355a772a51951a8bad3be1e4aaa253209b25252099bc2"
         },
         {
           "id": "locate",
@@ -710,7 +710,7 @@
           "reason": "Exactly one Python symbol or needle match per source; no first-match fallback",
           "symbol": "resolve_source",
           "line": 312,
-          "sha256": "acebb48ac94b3faf3c23cca34fb54e932d387ad780d0af120d4febbf4121c17f"
+          "sha256": "e1151e85f6dea8885f5355a772a51951a8bad3be1e4aaa253209b25252099bc2"
         },
         {
           "id": "audit",
@@ -719,7 +719,7 @@
           "reason": "Per-route structural score against min_structural_score; readiness",
           "symbol": "audit",
           "line": 971,
-          "sha256": "acebb48ac94b3faf3c23cca34fb54e932d387ad780d0af120d4febbf4121c17f"
+          "sha256": "e1151e85f6dea8885f5355a772a51951a8bad3be1e4aaa253209b25252099bc2"
         },
         {
           "id": "rank",
@@ -728,7 +728,7 @@
           "reason": "Alias/title/id matching that orders query hits",
           "symbol": "rank",
           "line": 1283,
-          "sha256": "acebb48ac94b3faf3c23cca34fb54e932d387ad780d0af120d4febbf4121c17f"
+          "sha256": "e1151e85f6dea8885f5355a772a51951a8bad3be1e4aaa253209b25252099bc2"
         },
         {
           "id": "ci",
@@ -746,7 +746,7 @@
           "symbol": "diagram_review",
           "reason": "Bounded changed-file candidates through existing diagram source IDs",
           "line": 1093,
-          "sha256": "acebb48ac94b3faf3c23cca34fb54e932d387ad780d0af120d4febbf4121c17f"
+          "sha256": "e1151e85f6dea8885f5355a772a51951a8bad3be1e4aaa253209b25252099bc2"
         },
         {
           "id": "section-review",
@@ -755,7 +755,7 @@
           "symbol": "section_reviews",
           "reason": "Existing rule evidence drift and retained explicit Git review baseline",
           "line": 2279,
-          "sha256": "acebb48ac94b3faf3c23cca34fb54e932d387ad780d0af120d4febbf4121c17f"
+          "sha256": "e1151e85f6dea8885f5355a772a51951a8bad3be1e4aaa253209b25252099bc2"
         },
         {
           "id": "record-review",
@@ -764,7 +764,7 @@
           "symbol": "record_review",
           "reason": "Explicit committed evidence review receipt; never an automatic rebuild acknowledgement",
           "line": 3236,
-          "sha256": "acebb48ac94b3faf3c23cca34fb54e932d387ad780d0af120d4febbf4121c17f"
+          "sha256": "e1151e85f6dea8885f5355a772a51951a8bad3be1e4aaa253209b25252099bc2"
         },
         {
           "id": "diagram-reviews",
@@ -773,7 +773,7 @@
           "symbol": "diagram_reviews",
           "reason": "Receipts on opted-in diagrams, reported by check --reviews and never a navigation gate",
           "line": 2289,
-          "sha256": "acebb48ac94b3faf3c23cca34fb54e932d387ad780d0af120d4febbf4121c17f"
+          "sha256": "e1151e85f6dea8885f5355a772a51951a8bad3be1e4aaa253209b25252099bc2"
         },
         {
           "id": "context",
@@ -782,7 +782,7 @@
           "symbol": "context_lines",
           "reason": "Fresh project context with file co-owners, task tie refusal, rule sources and next pages",
           "line": 4036,
-          "sha256": "acebb48ac94b3faf3c23cca34fb54e932d387ad780d0af120d4febbf4121c17f"
+          "sha256": "e1151e85f6dea8885f5355a772a51951a8bad3be1e4aaa253209b25252099bc2"
         },
         {
           "id": "file-history",
@@ -791,7 +791,7 @@
           "symbol": "file_history",
           "reason": "Recent changes to requested files, asked of Git at query time with fixed read-only queries",
           "line": 1780,
-          "sha256": "acebb48ac94b3faf3c23cca34fb54e932d387ad780d0af120d4febbf4121c17f"
+          "sha256": "e1151e85f6dea8885f5355a772a51951a8bad3be1e4aaa253209b25252099bc2"
         },
         {
           "id": "observer",
@@ -818,7 +818,7 @@
           "symbol": "reuse_matches",
           "reason": "Matches a question to reuse rules apart from route ranking; reviewed first, at most three",
           "line": 1383,
-          "sha256": "acebb48ac94b3faf3c23cca34fb54e932d387ad780d0af120d4febbf4121c17f"
+          "sha256": "e1151e85f6dea8885f5355a772a51951a8bad3be1e4aaa253209b25252099bc2"
         },
         {
           "id": "reuse-terms",
@@ -827,7 +827,7 @@
           "symbol": "reuse_terms",
           "reason": "The words a reuse rule and a question are compared by",
           "line": 1311,
-          "sha256": "acebb48ac94b3faf3c23cca34fb54e932d387ad780d0af120d4febbf4121c17f"
+          "sha256": "e1151e85f6dea8885f5355a772a51951a8bad3be1e4aaa253209b25252099bc2"
         },
         {
           "id": "reuse-notices",
@@ -836,7 +836,7 @@
           "symbol": "reuse_notices",
           "reason": "Decides whether the notice scan runs: only with a base tree and at least one reuse rule",
           "line": 3731,
-          "sha256": "acebb48ac94b3faf3c23cca34fb54e932d387ad780d0af120d4febbf4121c17f"
+          "sha256": "e1151e85f6dea8885f5355a772a51951a8bad3be1e4aaa253209b25252099bc2"
         },
         {
           "id": "reading-once",
@@ -845,7 +845,7 @@
           "symbol": "reading_once",
           "reason": "Keeps what route resolution in one find, query or context call has resolved, scanned and read, for that call and thread only",
           "line": 282,
-          "sha256": "acebb48ac94b3faf3c23cca34fb54e932d387ad780d0af120d4febbf4121c17f"
+          "sha256": "e1151e85f6dea8885f5355a772a51951a8bad3be1e4aaa253209b25252099bc2"
         },
         {
           "id": "brief-matches",
@@ -854,7 +854,7 @@
           "symbol": "brief_matches",
           "reason": "The brief answer of query: routes, sections and source positions",
           "line": 1449,
-          "sha256": "acebb48ac94b3faf3c23cca34fb54e932d387ad780d0af120d4febbf4121c17f"
+          "sha256": "e1151e85f6dea8885f5355a772a51951a8bad3be1e4aaa253209b25252099bc2"
         },
         {
           "id": "unnamed-candidates",
@@ -863,7 +863,7 @@
           "symbol": "unnamed_candidates",
           "reason": "Routes that share words with a question no route name matched, read from the manifest alone",
           "line": 1343,
-          "sha256": "acebb48ac94b3faf3c23cca34fb54e932d387ad780d0af120d4febbf4121c17f"
+          "sha256": "e1151e85f6dea8885f5355a772a51951a8bad3be1e4aaa253209b25252099bc2"
         },
         {
           "id": "candidate-terms",
@@ -872,7 +872,7 @@
           "symbol": "candidate_terms",
           "reason": "The words a question and a route are compared by when no name matched",
           "line": 1318,
-          "sha256": "acebb48ac94b3faf3c23cca34fb54e932d387ad780d0af120d4febbf4121c17f"
+          "sha256": "e1151e85f6dea8885f5355a772a51951a8bad3be1e4aaa253209b25252099bc2"
         },
         {
           "id": "unrouted-additions",
@@ -881,7 +881,7 @@
           "symbol": "unrouted_additions",
           "reason": "Hands check the notice on code files a change added that no route names",
           "line": 3742,
-          "sha256": "acebb48ac94b3faf3c23cca34fb54e932d387ad780d0af120d4febbf4121c17f"
+          "sha256": "e1151e85f6dea8885f5355a772a51951a8bad3be1e4aaa253209b25252099bc2"
         },
         {
           "id": "where",
@@ -890,7 +890,7 @@
           "symbol": "where",
           "reason": "Prints a source as path:line, or as the whole file",
           "line": 1444,
-          "sha256": "acebb48ac94b3faf3c23cca34fb54e932d387ad780d0af120d4febbf4121c17f"
+          "sha256": "e1151e85f6dea8885f5355a772a51951a8bad3be1e4aaa253209b25252099bc2"
         },
         {
           "id": "this-manifest",
@@ -899,7 +899,7 @@
           "reason": "This repository's own manifest; its generated index is left out because it records every route's digests",
           "whole_file": true,
           "line": null,
-          "sha256": "8cea2f5e6a55201a64cc46f13d9e5cb6b8de254c1d0eda3a368e6a6a9c8b7aae"
+          "sha256": "b90914acfb85bc84875750a8ff2141a4fb1772df621d2d110ecefb5529fb3b5c"
         },
         {
           "id": "evaluation-tasks",
@@ -4265,7 +4265,7 @@
           "reason": "adopt subcommand and its flags",
           "needle": "commands.add_parser('adopt'",
           "line": 3699,
-          "sha256": "acebb48ac94b3faf3c23cca34fb54e932d387ad780d0af120d4febbf4121c17f"
+          "sha256": "e1151e85f6dea8885f5355a772a51951a8bad3be1e4aaa253209b25252099bc2"
         },
         {
           "id": "run",
@@ -4274,7 +4274,7 @@
           "reason": "Loads adoption.py, passes the helper functions in and prints the result",
           "symbol": "run_adopt",
           "line": 3781,
-          "sha256": "acebb48ac94b3faf3c23cca34fb54e932d387ad780d0af120d4febbf4121c17f"
+          "sha256": "e1151e85f6dea8885f5355a772a51951a8bad3be1e4aaa253209b25252099bc2"
         },
         {
           "id": "survey",
@@ -4337,7 +4337,7 @@
           "reason": "The answer every other command gives without a manifest names adopt as the next step",
           "needle": "'next_step': ('Run wiki.py adopt to see which existing pages already cite code",
           "line": 3934,
-          "sha256": "acebb48ac94b3faf3c23cca34fb54e932d387ad780d0af120d4febbf4121c17f"
+          "sha256": "e1151e85f6dea8885f5355a772a51951a8bad3be1e4aaa253209b25252099bc2"
         },
         {
           "id": "statements",
@@ -4427,7 +4427,7 @@
           "symbol": "load",
           "reason": "Checks the shape of left_out for every command",
           "line": 115,
-          "sha256": "acebb48ac94b3faf3c23cca34fb54e932d387ad780d0af120d4febbf4121c17f"
+          "sha256": "e1151e85f6dea8885f5355a772a51951a8bad3be1e4aaa253209b25252099bc2"
         },
         {
           "id": "additions",
@@ -4935,7 +4935,7 @@
           "reason": "terms TERM [--rename NEW] | --path FILE [--key K] | --check",
           "needle": "if args.command == 'terms':",
           "line": 3822,
-          "sha256": "acebb48ac94b3faf3c23cca34fb54e932d387ad780d0af120d4febbf4121c17f"
+          "sha256": "e1151e85f6dea8885f5355a772a51951a8bad3be1e4aaa253209b25252099bc2"
         },
         {
           "id": "prepare",
@@ -5441,7 +5441,7 @@
         "errors": [
           "None raised: an unreadable byte is replaced, a missing page is skipped"
         ],
-        "compatibility": "A project with no marked plan and no plan-like heading gets no plan_sections key and the same readiness as before; an unmarked heading is listed and never fails check.",
+        "compatibility": "A project with no marked plan and no plan-like heading gets no plan_sections key and the same readiness as before, unless a cited page shows a line holding only a plan marker that the check cannot read as code: inside a comment or HTML, or in a code block that does not follow a blank line. That line is reported and fails check. An unmarked heading is listed and never fails check.",
         "failure_modes": {
           "returned": [
             "Each missing part is a problem string; check exits 1 while any marked plan has one"
@@ -5473,7 +5473,7 @@
         }
       ],
       "impact": [
-        "Projects that mark a plan get a failing check until it has the shape; unmarked projects only see a list of plan-like headings."
+        "Projects that mark a plan get a failing check until it has the shape; unmarked projects only see a list of plan-like headings, except a page that shows an example marker in a code block right after text, which must gain a blank line before the code block."
       ],
       "checks": [
         {
@@ -5511,7 +5511,7 @@
           "whole_file": true,
           "reason": "States the plan shape: requirements with acceptance, design with a diagram, traced task rows, and the marker check reads",
           "line": null,
-          "sha256": "a516c2098cea3536c3f8bb7a8175b7d38dedf1c98f0a6dfcd6a45e29c00be4ae"
+          "sha256": "7e1bfd9e6c3c2ca8b8492d694f003fb8f8e346e2767443aa7ae96d2a21adbd0e"
         },
         {
           "id": "sections",
@@ -5520,7 +5520,7 @@
           "symbol": "plan_sections",
           "reason": "Finds marked plan blocks and unmarked plan headings on the Markdown pages routes cite, and passes each block's raw lines to plan_block",
           "line": 3124,
-          "sha256": "acebb48ac94b3faf3c23cca34fb54e932d387ad780d0af120d4febbf4121c17f"
+          "sha256": "e1151e85f6dea8885f5355a772a51951a8bad3be1e4aaa253209b25252099bc2"
         },
         {
           "id": "page",
@@ -5529,7 +5529,7 @@
           "symbol": "plan_page",
           "reason": "Finds where the real markers are: a marker line outside code, comments, HTML blocks, quotes and lists",
           "line": 2562,
-          "sha256": "acebb48ac94b3faf3c23cca34fb54e932d387ad780d0af120d4febbf4121c17f"
+          "sha256": "e1151e85f6dea8885f5355a772a51951a8bad3be1e4aaa253209b25252099bc2"
         },
         {
           "id": "block",
@@ -5538,7 +5538,7 @@
           "symbol": "plan_block",
           "reason": "Reads a block's raw lines against the plan subset: blocks with blank lines between them, complete tables, cells of text, code spans and inline links, mermaid blocks and picture files; reports every other form with its page line",
           "line": 2923,
-          "sha256": "acebb48ac94b3faf3c23cca34fb54e932d387ad780d0af120d4febbf4121c17f"
+          "sha256": "e1151e85f6dea8885f5355a772a51951a8bad3be1e4aaa253209b25252099bc2"
         },
         {
           "id": "cells",
@@ -5547,7 +5547,7 @@
           "symbol": "plan_cell",
           "reason": "Reads one table cell as GitHub shows it, or names the form outside the subset",
           "line": 2815,
-          "sha256": "acebb48ac94b3faf3c23cca34fb54e932d387ad780d0af120d4febbf4121c17f"
+          "sha256": "e1151e85f6dea8885f5355a772a51951a8bad3be1e4aaa253209b25252099bc2"
         },
         {
           "id": "image",
@@ -5556,7 +5556,7 @@
           "symbol": "plan_image_problem",
           "reason": "Checks that an image path names a regular picture file in the repository, with exact case, no link on the way and no LFS pointer",
           "line": 2862,
-          "sha256": "acebb48ac94b3faf3c23cca34fb54e932d387ad780d0af120d4febbf4121c17f"
+          "sha256": "e1151e85f6dea8885f5355a772a51951a8bad3be1e4aaa253209b25252099bc2"
         },
         {
           "id": "shape",
@@ -5565,7 +5565,7 @@
           "symbol": "plan_check",
           "reason": "Reads the requirement and task rows and diagrams of one block and names what is missing",
           "line": 3074,
-          "sha256": "acebb48ac94b3faf3c23cca34fb54e932d387ad780d0af120d4febbf4121c17f"
+          "sha256": "e1151e85f6dea8885f5355a772a51951a8bad3be1e4aaa253209b25252099bc2"
         },
         {
           "id": "check",
@@ -5574,7 +5574,7 @@
           "symbol": "run_check",
           "reason": "Reports plan_sections and makes ready false while a marked plan has a problem",
           "line": 3748,
-          "sha256": "acebb48ac94b3faf3c23cca34fb54e932d387ad780d0af120d4febbf4121c17f"
+          "sha256": "e1151e85f6dea8885f5355a772a51951a8bad3be1e4aaa253209b25252099bc2"
         }
       ]
     }
