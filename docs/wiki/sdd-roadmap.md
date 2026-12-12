@@ -40,8 +40,8 @@
 
 | ID | 需求 | 验收 | 状态 | 依据 |
 |---|---|---|---|---|
-| R-1 | 改动前找到约束这次改动的规则 | WHEN 给出拟改文件 THEN `context` 列出持有它的全部路由、规则、源码位置和下一步阅读；WHEN 给出任务描述 THEN `find`、`query` 按相关度列出候选路由，写明候选总数并说明这不是完整的影响清单；索引过时、有歧义、未登记各有明确结果 | 已验证 | [架构](architecture.md) · [从文件查最近的改动](plan-history/reviews-and-retrospectives.md#从文件查最近的改动) |
-| R-2 | 改动后知道哪些规则要重审 | WHEN 规则绑定的正文、实现或测试变了 THEN `check --base-root` 把它列为待复核，重建索引后仍在，直到改写正文或记下回执；本仓库 CI 因此失败 | 已验证 | [#72](https://github.com/sairaisaika/projectWikiSkill/pull/72) · [#73](https://github.com/sairaisaika/projectWikiSkill/pull/73) · [让基线对照能够拦截](plan-history/reviews-and-retrospectives.md#让基线对照能够拦截先缩小绑定) |
+| R-1 | 改动前找到约束这次改动的规则 | WHEN 给出拟改文件 THEN `context` 列出持有它的全部路由、规则、源码位置和下一步阅读；WHEN 给出任务描述 THEN `find` 给出最相关的一条责任路由，`query` 按相关度列出前几条候选，截断时写明候选总数并说明这不是完整的影响清单；索引过时、有歧义、未登记各有明确结果 | 已验证 | [架构](architecture.md) · [从文件查最近的改动](plan-history/reviews-and-retrospectives.md#从文件查最近的改动) |
+| R-2 | 改动后知道哪些规则要重审 | WHEN 规则引用的源变了 THEN `check --base-root` 对照基线提交把它列为待复核，重建索引后仍在，直到改写规则陈述或记下当前的回执；WHEN 选择了复核的规则，其正文、陈述、证据或选择变了 THEN `check --reviews` 失败，直到记下回执；本仓库 CI 两项都运行，任一不满足即失败 | 已验证 | [#72](https://github.com/sairaisaika/projectWikiSkill/pull/72) · [#73](https://github.com/sairaisaika/projectWikiSkill/pull/73) · [让基线对照能够拦截](plan-history/reviews-and-retrospectives.md#让基线对照能够拦截先缩小绑定) |
 | R-3 | 失败时知道原因和恢复办法 | WHEN 入口或检查失败 THEN 输出给出发生层、原因、下一步和复验办法；错误、未观察、证据过时、语义未知分开报告 | 已验证 | [M1 恢复试验](plan-history/milestones-m1-m4.md#m1-forward-recovery-trial) |
 | R-4 | 看到插件真正加载并参与了工作 | WHEN 在一个宿主上配对试验 THEN 分开记录发现、调用、读取和答案正确率，附计数和未测原因 | 已验证 | [宿主验证记录](plan-history/release-and-hosts.md) |
 | R-5 | 安装、升级、回退的版本与源码一致 | WHEN 在一台机器上安装、升级或回退 THEN 实际加载的包与同一提交生成的包逐字节一致；正式渠道发布后宿主自动跟随 | 已部署 | [发布渠道方案](release-channel-plan.md) · T-4、T-5、T-12、T-36 |
