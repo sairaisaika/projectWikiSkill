@@ -113,7 +113,8 @@ subset leaves them out:
 
 - **Blocks.** Headings written with `#`, paragraphs, flat lists, tables, code blocks
   fenced with backticks, and an image on a line of its own. Every line starts at the
-  first column, and tabs are reported outside code blocks.
+  first column. Tabs are reported outside code blocks, and form feeds and vertical tabs
+  anywhere outside a code block's body.
 - **Blank lines.** Leave a blank line between any two blocks: text and a table, a
   heading and a table, a list and text. Lines of one paragraph, items of one list and
   rows of one table follow each other directly. The two markers need no blank line

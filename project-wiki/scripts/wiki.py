@@ -2309,7 +2309,7 @@ PLAN_FENCE = re.compile(r'(`{3,}|~{3,})(.*)$')
 PLAN_DELIMITER = re.compile(r'\s*:?-+:?\s*', re.ASCII)  # Markdown white space is ASCII
 PLAN_ATX = re.compile(r' {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$')
 PLAN_SETEXT = re.compile(r' {0,3}(=+|-+)[ \t]*$')
-PLAN_HTML_BLOCK = re.compile(r' {0,3}</?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h1|h2|h3|h4|h5|h6|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:[ \t>]|/>|$)', re.I)
+PLAN_HTML_BLOCK = re.compile(r' {0,3}</?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h1|h2|h3|h4|h5|h6|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:[ \t\v\f>]|/>|$)', re.I)  # cmark: a space character, > or />
 PLAN_CONTAINER = re.compile(r' {0,3}(?:>[ \t]?|(?:[-*+]|\d{1,9}[.)])[ \t]+)')
 PLAN_TITLE = r'(?:[ \t]+(?:"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|\((?:\\.|[^()\\])*\)))?[ \t]*'
 PLAN_LABEL = r'(?:\\.|[^\[\]\\])'  # a character of link text or a label: escaped, or not a bracket
@@ -2322,7 +2322,7 @@ PLAN_INLINE_IMAGE = re.compile(r'(?<!\\)!\[' + PLAN_LABEL + r'*\]\([ \t]*(' + PL
 PLAN_DEFINITION = re.compile(r' {0,3}\[(' + PLAN_LABEL + r'+)\]:[ \t]*(<(?:\\.|[^<>\n\\])*>|(?!<)\S+)' + PLAN_TITLE + r'$')
 PLAN_DEFINITION_ALONE = re.compile(r' {0,3}(\[' + PLAN_LABEL + r'+\]:)[ \t]*$')  # a label waiting for its destination
 PLAN_PICTURE_LABEL = '\x00'  # prefix of a reference label whose target an image can show
-PLAN_RAW_BLOCK = re.compile(r' {0,3}(?:<(pre|script|style|textarea)(?:[ \t>]|$)|(<\?)|(<!\[CDATA\[)|(<![A-Za-z]))', re.I)
+PLAN_RAW_BLOCK = re.compile(r' {0,3}(?:<(pre|script|style|textarea)(?:[ \t\v\f>]|$)|(<\?)|(<!\[CDATA\[)|(<![A-Za-z]))', re.I)
 PLAN_COMMENT = re.compile(r'<!--(?:-?>|[\s\S]*?-->)')  # <!--> and <!---> are empty comments
 PLAN_TAG = re.compile(r'<(?:([A-Za-z][A-Za-z0-9-]*)((?:\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'|'
                       r'[^\s"\'=<>`]+))?)*)\s*/?|/[A-Za-z][A-Za-z0-9-]*\s*)>', re.ASCII)  # a closing tag has no attributes
@@ -2867,7 +2867,8 @@ def plan_image_problem(path_text, page, root):
         return ('an image path must be relative, use / between names, and end in .png, .svg, .jpg, .jpeg, .gif '
                 'or .webp')
     root = Path(root).resolve()
-    names = list(Path(page).parent.parts)
+    folder = list(Path(page).parent.parts)
+    names = list(folder)
     for name in path_text.split('/'):  # resolved by name, as a browser resolves the path in a URL
         if name == '.':  # a browser drops it, so a later .. would climb past a different folder
             return "an image path with the name '.'"
@@ -2877,19 +2878,28 @@ def plan_image_problem(path_text, page, root):
             names.pop()
         else:
             names.append(name)
-    current = root
-    for name in names:  # every folder from the repository root down, the page's own included
-        if name == '.' or name.endswith('.') or PLAN_DEVICE_NAMES.fullmatch(name):
-            return f'an image path with the name {name!r}'
-        try:
-            names = {entry.name for entry in current.iterdir()}
-        except OSError:
-            return 'an image whose folder cannot be read'
-        if name not in names:
-            return f'an image file that is not in the repository: {path_text}'
-        current = current / name
-        if current.is_symlink() or getattr(current.lstat(), 'st_file_attributes', 0) & 0x400:  # 0x400: a junction
-            return f'an image path through a link: {path_text}'
+
+    def walk(parts):
+        """The path from the repository root through parts, or a problem: each name exact, none a link."""
+        current = root
+        for name in parts:
+            if name == '.' or name.endswith('.') or PLAN_DEVICE_NAMES.fullmatch(name):
+                return None, f'an image path with the name {name!r}'
+            try:
+                present = {entry.name for entry in current.iterdir()}
+            except OSError:
+                return None, 'an image whose folder cannot be read'
+            if name not in present:
+                return None, f'an image file that is not in the repository: {path_text}'
+            current = current / name
+            if current.is_symlink() or getattr(current.lstat(), 'st_file_attributes', 0) & 0x400:  # 0x400: a junction
+                return None, f'an image path through a link: {path_text}'
+        return current, None
+
+    for parts in (folder, names):  # the page's own folders, even those the path climbs out of, then the file
+        current, problem = walk(parts)
+        if problem:
+            return problem
     if not current.is_file():
         return f'an image path that is not a file: {path_text}'
     try:
@@ -2924,6 +2934,8 @@ def plan_block(text, page=None, root=None, first=1):
         fence = PLAN_SUBSET_FENCE.fullmatch(line.rstrip(' '))
         if '\t' in line and not fence:
             bad(index, 'a tab: use spaces')
+        if '\f' in line or '\v' in line:  # GitHub drops or replaces them, even in a code block's info string
+            bad(index, 'a form feed or vertical tab')
         if not line.strip(' \t'):
             previous = 'blank'
         elif line[0] == ' ':
@@ -2938,7 +2950,7 @@ def plan_block(text, page=None, root=None, first=1):
                 bad(index, 'a code block that is not closed')
                 break
             body = lines[index + 1:end]
-            if info.strip(' ').split(' ')[0] == 'mermaid' and any(row.strip() for row in body):
+            if re.split(r'[ \t]+', info.strip(' \t'))[0] == 'mermaid' and any(row.strip() for row in body):
                 diagrams += 1
             index, previous = end + 1, 'fence'
             continue
@@ -2973,6 +2985,8 @@ def plan_block(text, page=None, root=None, first=1):
             while end < len(lines) and lines[end].startswith('|'):
                 if '\t' in lines[end]:
                     bad(end, 'a tab: use spaces')
+                if '\f' in lines[end] or '\v' in lines[end]:
+                    bad(end, 'a form feed or vertical tab')
                 cells = plan_row(lines[end])
                 if cells is None or len(cells) != len(header):
                     bad(end, f'a row needs {len(header)} cells, starting and ending with |')

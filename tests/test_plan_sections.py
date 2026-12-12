@@ -238,6 +238,13 @@ class MarkdownForms(PlanCase):
                 page = GOOD.replace('## Plan\n', f'{opening}\n{closing}\n\n## Plan\n').replace(' abc1234 |', ' |')
                 self.assertEqual(self.problems(page), ['T-1 is verified without evidence'])
 
+    def test_a_raw_html_opener_may_end_with_a_form_feed_or_vertical_tab(self):
+        # GitHub reads <pre\f> and <script\v> as raw HTML, so the plan inside is not Markdown
+        for opening in ('<pre\f>', '<script\v>', '<textarea\f'):
+            with self.subTest(opening=repr(opening)):
+                code, report = self.check(GOOD.replace('## Plan\n', f'{opening}\n\n## Plan\n') + '\n</pre>\n')
+                self.assertEqual(report.get('plan_sections', {}).get('plans', []), [], report)
+
     def test_nested_unmarked_headings_are_all_listed(self):
         code, report = self.check('# Roadmap\n\n## Plan\n\ntext\n')
         self.assertEqual(code, 0, report)
@@ -303,6 +310,14 @@ class SubsetForms(PlanCase):
     def test_ids_use_ascii_digits(self):
         self.passes(GOOD.replace('| T-2 | Cached totals | R-2 | T-1 | proposed | |',
                                  '| T-2 | Cached totals | R-2 | T-1 | proposed | |\n| T-\u0663 | Later | R-2 | T-1 | bogus | |'))
+
+    def test_a_mermaid_word_may_end_at_a_tab(self):
+        # GitHub shows ```mermaid<TAB>title as a Mermaid block
+        self.passes(GOOD.replace('```mermaid\n', '```mermaid\ttitle\n'))
+        self.passes(GOOD.replace('```mermaid\n', '``` \tmermaid\n'))
+        # GitHub drops a form feed from the info string, so ```mermaid<FF>x is a block of mermaidx
+        self.reported(GOOD.replace('```mermaid\n', '```mermaid\fx\n'), 'line 10: a form feed or vertical tab')
+        self.reported(GOOD.replace(EVIDENCE, '| verified | abc\v1234 |'), 'line 17: a form feed or vertical tab')
 
     def test_a_mermaid_block_needs_mermaid_as_its_first_word(self):
         self.assertEqual(self.problems(GOOD.replace('```mermaid\n', '```text mermaid\n')),
@@ -449,6 +464,8 @@ class SubsetForms(PlanCase):
         self.link('outside/wiki', 'docs/linked')
         self.assertIn('through a link', wiki.plan_image_problem('plan.svg', 'docs/linked/orders.md', self.root))
         self.assertIsNone(wiki.plan_image_problem('../../outside/wiki/plan.svg', 'docs/wiki/orders.md', self.root))
+        self.put('docs/assets/plan.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>')
+        self.assertIn('through a link', wiki.plan_image_problem('../assets/plan.svg', 'docs/linked/orders.md', self.root))
 
     def test_an_image_inside_text_is_not_a_diagram(self):
         self.put('docs/wiki/plan.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>')
