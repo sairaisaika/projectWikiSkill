@@ -2099,7 +2099,62 @@
           ],
           "tests": [
             "tests/test_release_sync.py"
-          ]
+          ],
+          "review": {
+            "section": "docs/wiki/release-channel-plan.md#distribution-contract",
+            "baseline": {
+              "revision": "77f3f203bf70d9bb7e12a929346e2c094dc6283d",
+              "statement_sha256": "767eb7a20de71209c072c73c2c6145cb36cbbc2f34ab0358a65e4b456e2f8b9f",
+              "targets": [
+                {
+                  "key": "section",
+                  "kind": "section",
+                  "path": "docs/wiki/release-channel-plan.md",
+                  "selector": "distribution-contract",
+                  "sha256": "ccb9d05643dfd2019b33e0f5055abd269bb4a06b59cff3d1d6f2289c4669bc09",
+                  "line": 32,
+                  "git_path": "docs/wiki/release-channel-plan.md"
+                },
+                {
+                  "key": "source:canonical-version",
+                  "kind": "needle",
+                  "path": "plugin.json",
+                  "selector": "\"version\":",
+                  "sha256": "26b8541cafc9397c1bf1eea6206dd4abf185c9ff17971e33db494066a536bffc",
+                  "line": 4,
+                  "git_path": "plugin.json"
+                },
+                {
+                  "key": "source:development-marketplace-version",
+                  "kind": "needle",
+                  "path": ".claude-plugin/marketplace.json",
+                  "selector": "\"version\":",
+                  "sha256": "d3bf80d0ac21a6aa1d150a671dc5f18f3280d4de18eddc95ba3e7d8fec715c4f",
+                  "line": 12,
+                  "git_path": ".claude-plugin/marketplace.json"
+                },
+                {
+                  "key": "source:distribution-identity",
+                  "kind": "symbol",
+                  "path": "scripts/release_plugin.py",
+                  "selector": "distribution",
+                  "sha256": "f656a0dad5e5c3bf8d9595c7d14da57b84fbb4654c8ca68e03a8477ad54ad8be",
+                  "line": 49,
+                  "git_path": "scripts/release_plugin.py"
+                },
+                {
+                  "key": "test:tests/test_release_sync.py",
+                  "kind": "file",
+                  "path": "tests/test_release_sync.py",
+                  "selector": "",
+                  "sha256": "ed0e0753e2dc96b54cb09cd1c8279947b949b4d5f1cad1e09caf9fd0bf1d268e",
+                  "line": 1,
+                  "git_path": "tests/test_release_sync.py"
+                }
+              ],
+              "repository_url": null
+            }
+          }
         },
         {
           "id": "closed-payload",
