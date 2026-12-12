@@ -169,15 +169,16 @@ comparison covers these samples; a form they do not include is not proven.
 
 A marker counts only on a line of its own outside code and outside an HTML block; a
 second opening marker before the closing one, and a closing marker with no opening one,
-are problems. A marker line outside a code block that the check does not read as a
-marker, because it reads the line as inside a comment or an HTML block, is reported too:
-a code span across lines can hold a `<!--` that GitHub shows as code, and the check does
-not follow every way GitHub ends such a block. Keep markers out of HTML and comments,
-and show an example marker inside a code block. A heading named Plan, Roadmap, 计划, 规划 or
-路线图 whose section holds no marker is listed under `unmarked`, enclosing headings
-included; it does not fail the check. Plan headings may be written with `#` or
-underlined with `=` or `-`; an underlined heading inside a list item is not listed. The
-check reads shape only; whether the plan is right stays a review.
+are problems. Any other line holding only a marker is reported too, unless it is in a
+code block that follows a blank line or starts the page: the check does not follow every
+way GitHub opens and ends a comment or an HTML block (a code span across lines can hold
+a `<!--` that GitHub shows as code, and HTML after a thematic break can hold a line of
+backticks). Keep markers out of HTML and comments, and show an example marker in a code
+block after a blank line. A heading named Plan, Roadmap, 计划, 规划 or 路线图 whose section
+holds no marker is listed under `unmarked`, enclosing headings included; it does not
+fail the check. Plan headings may be written with `#` or underlined with `=` or `-`; an
+underlined heading inside a list item is not listed. The check reads shape only; whether
+the plan is right stays a review.
 
 ### Milestone dependency graph
 

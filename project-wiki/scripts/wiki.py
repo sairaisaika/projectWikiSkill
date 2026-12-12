@@ -3199,23 +3199,32 @@ def plan_sections(root, manifest):
         unmarked.extend(entry for entry, _ in pending)
         if block is not None:
             finish(['plan marker is not closed'] + extra, len(raw) + 1)
-        # A marker line the reader did not take for a marker is reported unless both the reader and a plain fence
-        # scan put it in a code block: the reader may have misread the page (a comment, an HTML block or a code span
-        # across lines), and the plain scan does not know comments, so either alone could hide a marker GitHub shows.
+        # A marker line the reader did not take for a marker is reported unless it is in a code block that opens after
+        # a blank line and that both the reader and a plain fence scan see: the reader may have misread the page (a
+        # comment, an HTML block, a code span across lines), the plain scan does not know comments, and an HTML block
+        # that ends at a blank line can hold what looks like a fence.
         read, fence = {number for number, _, kind in entries if kind == 'marker'}, None
         code = {number for number, _, kind in entries if kind == 'code'}
+        shown_as_code, after_blank, indented = False, True, False  # the page start counts as a blank line
         for number, line in enumerate(raw, 1):
             run = re.match(r' {0,3}(`{3,}(?=[^`]*$)|~{3,})', line)
+            blank = not line.strip(' \t')
+            depth = len(line.expandtabs(4)) - len(line.expandtabs(4).lstrip(' '))
             if fence is not None and run and run.group(1)[0] == fence[0] and \
                     len(run.group(1)) >= min(len(fence), 255) and not line[run.end():].strip(' \t'):
                 fence = None
             elif fence is None and run:
-                fence = run.group(1)
-            elif not (fence is not None and number in code) and line.strip(' \t') in (PLAN_OPEN, PLAN_CLOSE) and number not in read and \
-                    len(line.expandtabs(4)) - len(line.expandtabs(4).lstrip(' ')) < 4:  # not indented code
+                fence, shown_as_code = run.group(1), after_blank  # HTML that ends at a blank line cannot hold it
+            elif fence is None and not blank:
+                indented = depth >= 4 and (after_blank or indented)  # indented code; after text it continues the text
+            if line.strip(' \t') in (PLAN_OPEN, PLAN_CLOSE) and number not in read and not run and \
+                    not (fence is not None and shown_as_code and number in code) and not (fence is None and indented):
                 plans.append({'page': page, 'line': number, 'requirements': 0, 'tasks': 0, 'diagrams': 0,
                               'problems': [f'line {number}: a plan marker the check cannot read: it reads the '
-                                           'line as inside a comment or HTML']})
+                                           'line as inside a comment or HTML, or in code that does not follow a '
+                                           'blank line']})
+            if fence is None:
+                after_blank = blank
         plans.sort(key=lambda plan: (plan['page'], plan['line']))
     unmarked.sort(key=lambda entry: (entry['page'], entry['line']))
     if not plans and not unmarked:

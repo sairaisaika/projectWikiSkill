@@ -245,7 +245,8 @@ class MarkdownForms(PlanCase):
                 code, report = self.check(GOOD.replace('## Plan\n', f'{opening}\n\n## Plan\n') + '\n</pre>\n')
                 problems = [problem for plan in report['plan_sections']['plans'] for problem in plan['problems']]
                 self.assertEqual(problems, [f'line {number}: a plan marker the check cannot read: it reads the line '
-                                            'as inside a comment or HTML' for number in (6, 21)])
+                                            'as inside a comment or HTML, or in code that does not follow a blank '
+                                            'line' for number in (6, 21)])
 
     def test_the_opening_marker_follows_a_blank_line_or_a_heading_that_does(self):
         # an HTML block GitHub starts on the line before (here <br> after a thematic break) would swallow the marker
@@ -274,7 +275,7 @@ class MarkdownForms(PlanCase):
         code, report = self.check(page)
         self.assertEqual(code, 1, report)
         problems = [problem for plan in report['plan_sections']['plans'] for problem in plan['problems']]
-        self.assertIn('line 7: a plan marker the check cannot read: it reads the line as inside a comment or HTML', problems)
+        self.assertIn('line 7: a plan marker the check cannot read: it reads the line as inside a comment or HTML, or in code that does not follow a blank line', problems)
         code, report = self.check('# Orders\n\n<!--\n<!-- pws:plan -->\n')
         self.assertEqual(code, 1, report)
         page = GOOD.replace('<!-- /pws:plan -->', span + '<!-- /pws:plan -->')
@@ -282,7 +283,7 @@ class MarkdownForms(PlanCase):
         code, report = self.check(page)
         problems = [problem for plan in report['plan_sections']['plans'] for problem in plan['problems']]
         self.assertIn(f'line {number}: a plan marker the check cannot read: it reads the line as inside a comment '
-                      'or HTML', problems)
+                      'or HTML, or in code that does not follow a blank line', problems)
 
     def test_a_page_with_an_upper_case_extension_is_read(self):
         self.put('docs/wiki/routes.json', json.dumps(manifest(('docs/wiki/plan.MD',))))
@@ -306,6 +307,19 @@ class MarkdownForms(PlanCase):
         code, report = self.check(page)
         self.assertEqual(code, 1, report)
         self.assertEqual([plan['line'] for plan in report['plan_sections']['plans']], [11, 18])
+        page = '# Orders\n\n<!--\n\n```\n-->\n\n' + span + '<!-- pws:plan -->\nNo plan.\n\n' + span + '<!-- /pws:plan -->\n'
+        code, report = self.check(page)  # after a blank line the backticks look like a fence to a scan without comments
+        self.assertEqual([plan['line'] for plan in report['plan_sections']['plans']], [12, 19])
+
+    def test_a_code_block_hides_markers_only_after_a_blank_line(self):
+        # <br> after *** opens an HTML block that holds the backticks, so the markers below are real
+        for page, lines in (('***\n<br>\n```\n\n<!-- pws:plan -->\nNo plan.\n<!-- /pws:plan -->\n', [5, 7]),
+                            ('Text\n    <!-- pws:plan -->\nNo plan.\n    <!-- /pws:plan -->\n', [2, 4]),
+                            ('Text\n```\n<!-- pws:plan -->\n```\n', [3])):
+            with self.subTest(page=page):
+                code, report = self.check('# Orders\n\n' + page)
+                self.assertEqual(code, 1, report)
+                self.assertEqual([plan['line'] - 2 for plan in report['plan_sections']['plans']], lines)
 
     def test_markers_shown_as_code_are_not_reported(self):
         for page in ('# Orders\n\n```text\n<!-- pws:plan -->\n<!-- /pws:plan -->\n```\n',
