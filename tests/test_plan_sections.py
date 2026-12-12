@@ -733,6 +733,32 @@ def milestone_edges(block):
     return edges
 
 
+def mermaid_under(plan, heading):
+    """The one Mermaid block under a heading, reading code fences as plan_block does.
+
+    A fence opens on a line PLAN_SUBSET_FENCE matches whole and closes at the next line of at least
+    as many backticks (capped at 255), so a Mermaid example inside a longer fence is not taken.
+    """
+    lines, found, under, index = wiki.plan_lines(plan), [], None, 0
+    while index < len(lines):
+        line = lines[index]
+        fence = wiki.PLAN_SUBSET_FENCE.fullmatch(line.rstrip(' '))
+        if fence:
+            run, info = fence.groups()
+            closing = re.compile(r' {0,3}`{' + str(min(len(run), 255)) + r',}[ \t]*')
+            end = next((later for later in range(index + 1, len(lines)) if closing.fullmatch(lines[later])), None)
+            assert end is not None, f'a code block that is not closed at line {index + 1}'
+            if under == heading and re.split(r'[ \t]+', info.strip(' \t'))[0] == 'mermaid':
+                found.append('\n'.join(lines[index + 1:end]))
+            index = end + 1
+            continue
+        if wiki.PLAN_SUBSET_HEADING.fullmatch(line):
+            under = line.rstrip(' ')
+        index += 1
+    assert len(found) == 1, f'{len(found)} Mermaid blocks under {heading}'
+    return found[0]
+
+
 def missing_and_extra(depends, edges):
     following = {}
     for start, end in edges:
@@ -760,7 +786,7 @@ class ThisRepositoryPlan(unittest.TestCase):
         plan = page.split('<!-- pws:plan -->', 1)[1].split('<!-- /pws:plan -->', 1)[0]
         depends = task_dependencies(plan)
         self.assertGreater(len(depends), 60)
-        block = plan.split('### 里程碑', 1)[1].split('```mermaid\n', 1)[1].split('\n```', 1)[0]
+        block = mermaid_under(plan, '### 里程碑')
         missing, extra = missing_and_extra(depends, milestone_edges(block))
         self.assertEqual(missing, [], 'draw these dependencies in the milestone graph')
         self.assertEqual(extra, [], 'these graph edges are not in the task table')
@@ -784,6 +810,13 @@ class ThisRepositoryPlan(unittest.TestCase):
         with_image = plan[:start] + '![Architecture](../assets/question-to-evidence.svg)' + plan[end:]
         self.assertTrue((ROOT / 'docs/assets/question-to-evidence.svg').is_file())
         self.assertGreater(len(task_dependencies(with_image)), 60)
+
+    def test_a_mermaid_example_in_a_longer_fence_is_not_the_graph(self):
+        example = '````text\n```mermaid\nflowchart TB\n  T1 --> T2\n```\n````\n\n'
+        real = '```mermaid\nflowchart TB\n  T1 --> T3\n```\n'
+        self.assertEqual(mermaid_under('### 里程碑\n\n' + example + real, '### 里程碑'), 'flowchart TB\n  T1 --> T3')
+        with self.assertRaises(AssertionError):
+            mermaid_under('### 里程碑\n\n' + real + '\n' + real, '### 里程碑')
 
     def test_milestone_comments_are_not_edges_and_unknown_lines_fail(self):
         self.assertEqual(milestone_edges('flowchart TB\n  %% T1 --> T2\n  T1["one"] --> T3\n  T4 -.later.-> T5\n'),
