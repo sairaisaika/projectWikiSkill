@@ -444,6 +444,15 @@ class SubsetForms(PlanCase):
         page = GOOD.replace('| Outcome | Requirements |', '| Outcome | Links |')
         self.assertEqual(self.problems(page), ['T-1 has no requirements column', 'T-2 has no requirements column'])
 
+    def test_a_table_has_at_most_100_columns(self):
+        wide = '| ID | Requirement | Acceptance |' + ' x |' * 98
+        page = GOOD.replace('| ID | Requirement | Acceptance |\n|---|---|---|', wide + '\n|' + '---|' * 101)
+        page = page.replace('SHALL list each item |', 'SHALL list each item |' + ' |' * 98).replace(
+            'within 200 ms |', 'within 200 ms |' + ' |' * 98)
+        self.reported(page, 'line 5: a table of more than 100 columns')
+        self.passes(page.replace(' x |' * 98, ' x |' * 97, 1).replace('|' + '---|' * 101, '|' + '---|' * 100).replace(
+            '|' + ' |' * 98 + '\n| R-2', '|' + ' |' * 97 + '\n| R-2').replace('within 200 ms |' + ' |' * 98, 'within 200 ms |' + ' |' * 97))
+
     def test_a_column_named_twice_is_reported(self):
         page = GOOD.replace('| State | Evidence |', '| State | Status |')
         self.assertIn('a table names its state column twice', self.problems(page))
@@ -545,6 +554,13 @@ class SubsetForms(PlanCase):
         self.put('outside/p.png', 'png')
         self.link('outside', 'docs/wiki/linked')
         self.reported(GOOD.replace(MERMAID, '![milestones](linked/p.png)\n'), 'through a link')
+
+    def test_a_page_cited_through_dot_names_resolves_images_from_its_folder(self):
+        self.put('docs/assets/plan.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>')
+        for page in ('docs/assets/../wiki/orders.md', 'docs/./wiki/orders.md'):
+            with self.subTest(page=page):
+                self.assertIsNone(wiki.plan_image_problem('../assets/plan.svg', page, self.root))
+        self.assertIn('a page outside the repository', wiki.plan_image_problem('plan.svg', '../orders.md', self.root))
 
     def test_a_link_above_the_page_is_reported(self):
         self.put('outside/wiki/plan.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>')

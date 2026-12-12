@@ -131,7 +131,8 @@ subset leaves them out:
 - **Text.** Paragraphs and list items feed no check, so their inline Markdown is free,
   apart from comments. An image inside text is not a diagram.
 - **Tables.** A header row, a delimiter row and data rows, each starting and ending with
-  `|` and holding the same number of cells. Write a pipe inside a cell as `\|`.
+  `|` and holding the same number of cells, at most 100. Write a pipe inside a cell as
+  `\|`.
 - **Cells.** Plain text, code spans closed in the cell (with at most 80 backticks on
   each side, as GitHub reads them), and inline links such as
   `[text](https://example.org/x)`, whose text is plain or code and whose target has no

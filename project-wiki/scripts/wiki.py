@@ -2868,7 +2868,14 @@ def plan_image_problem(path_text, page, root):
         return ('an image path must be relative, use / between names, and end in .png, .svg, .jpg, .jpeg, .gif '
                 'or .webp')
     root = Path(root).resolve()
-    folder = list(Path(page).parent.parts)
+    folder = []
+    for name in Path(page).parent.parts:  # the page's folder by name: a route may cite docs/x/../wiki/page.md
+        if name == '..':
+            if not folder:
+                return 'an image on a page outside the repository'
+            folder.pop()
+        elif name != '.':
+            folder.append(name)
     names = list(folder)
     for name in path_text.split('/'):  # resolved by name, as a browser resolves the path in a URL
         if name == '.':  # a browser drops it, so a later .. would climb past a different folder
@@ -2981,6 +2988,8 @@ def plan_block(text, page=None, root=None, first=1):
                     index += 1
                 previous = 'table'
                 continue
+            if len(header) > 100:  # GitHub has limits on table width; the subset stays far inside them
+                bad(index, 'a table of more than 100 columns')
             names, rows, end = [], [], index + 2
             for cell in header:
                 shown, problem = plan_cell(cell)
