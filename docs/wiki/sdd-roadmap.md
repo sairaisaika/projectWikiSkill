@@ -40,7 +40,7 @@
 
 | ID | 需求 | 验收 | 状态 | 依据 |
 |---|---|---|---|---|
-| R-1 | 改动前找到约束这次改动的全部规则 | WHEN 给出任务或拟改文件 THEN `find`、`query`、`context` 列出全部责任路由、规则、源码位置和下一步阅读；索引过时、有歧义、未登记各有明确结果 | 已验证 | [架构](architecture.md) · [从文件查最近的改动](plan-history/reviews-and-retrospectives.md#从文件查最近的改动) |
+| R-1 | 改动前找到约束这次改动的规则 | WHEN 给出拟改文件 THEN `context` 列出持有它的全部路由、规则、源码位置和下一步阅读；WHEN 给出任务描述 THEN `find`、`query` 按相关度列出候选路由，写明候选总数并说明这不是完整的影响清单；索引过时、有歧义、未登记各有明确结果 | 已验证 | [架构](architecture.md) · [从文件查最近的改动](plan-history/reviews-and-retrospectives.md#从文件查最近的改动) |
 | R-2 | 改动后知道哪些规则要重审 | WHEN 规则绑定的正文、实现或测试变了 THEN `check --base-root` 把它列为待复核，重建索引后仍在，直到改写正文或记下回执；本仓库 CI 因此失败 | 已验证 | [#72](https://github.com/sairaisaika/projectWikiSkill/pull/72) · [#73](https://github.com/sairaisaika/projectWikiSkill/pull/73) · [让基线对照能够拦截](plan-history/reviews-and-retrospectives.md#让基线对照能够拦截先缩小绑定) |
 | R-3 | 失败时知道原因和恢复办法 | WHEN 入口或检查失败 THEN 输出给出发生层、原因、下一步和复验办法；错误、未观察、证据过时、语义未知分开报告 | 已验证 | [M1 恢复试验](plan-history/milestones-m1-m4.md#m1-forward-recovery-trial) |
 | R-4 | 看到插件真正加载并参与了工作 | WHEN 在一个宿主上配对试验 THEN 分开记录发现、调用、读取和答案正确率，附计数和未测原因 | 已验证 | [宿主验证记录](plan-history/release-and-hosts.md) |
@@ -143,7 +143,7 @@ sequenceDiagram
 | T-9 | 本仓库以外的真实项目用过调用边、过期点名和基线对照 | R-2、R-8 | 无 | 已验证 | [真实项目上的一次回放](plan-history/reviews-and-retrospectives.md#真实项目上的一次回放) | 只在副本上；TypeScript 项目用不到，见未决决策 |
 | T-10 | 被引用函数依赖的常量或辅助函数变了也能看到 | R-2 | 无 | 已接受 | 契约里写明的局限 | 未开始 |
 | T-11 | 从拟改文件查到最近改动它的提交和原因 | R-1 | 无 | 已验证 | [#76](https://github.com/sairaisaika/projectWikiSkill/pull/76) · [从文件查最近的改动](plan-history/reviews-and-retrospectives.md#从文件查最近的改动) | — |
-| T-12 | 版本号不变时三台机器也能拿到新内容 | R-5 | T-5 | 已验证 | [发布渠道方案](release-channel-plan.md#receive-updates-by-host) | T-5 发布后把三台机器切到渠道 |
+| T-12 | 版本号不变时三台机器也能拿到新内容 | R-5 | 无 | 已验证 | [发布渠道方案](release-channel-plan.md#receive-updates-by-host) · D-6 的卸载后重装 | 切到正式渠道见 T-65 |
 | T-13 | 技能很多时 Codex 仍能发现和调用 PWS | R-4 | 无 | 提议 | 一次启动日志里的警告 | 未验证 |
 | T-14 | 新增代码没有路由时提示 | R-2、R-13 | 无 | 已验证 | [改动新增的代码没有路由时的提示](plan-history/adoption-and-trials.md#改动新增的代码没有路由时的提示) | 已有文件里新增的函数看不到 |
 | T-15 | 没有命中名字时列出未核实的候选 | R-1 | 无 | 已入源码 | [没有命中名字时的未核实候选](plan-history/adoption-and-trials.md#没有命中名字时的未核实候选) | 同义词问法；审计里指出没有业务词别名的路由 |
@@ -196,6 +196,7 @@ sequenceDiagram
 | T-62 | 用户视图读事件，加本周和跨项目汇总 | R-20 | T-60 | 提议 | `context_report.py` 现在只读离线输入 | 未开始。验收：没测到的显示「未测」 |
 | T-63 | `evals/tasks.json` 迁到宿主自带的插件评估，发版时报和无插件基线的差和费用 | R-9、R-20 | T-41 | 提议 | 现在的评估只看命中，不看有无插件的差 | 未开始。只按正确率判失败；与 T-47 共用一套题 |
 | T-64 | 需求到测试的红绿矩阵和固定的变异脚本，对外只用合成项目 | R-14、R-20 | T-41、T-63 | 提议 | #97 的变异和随机对照都在本机的临时脚本里 | 未开始。对外使用前要有作者以外的人出的保留题、置信区间和人类读者 |
+| T-65 | 三台机器改为跟随正式渠道，不再卸载后重装 | R-5 | T-5、T-12 | 提议 | [发布渠道方案](release-channel-plan.md#receive-updates-by-host) | 等 T-5 发布 |
 
 ### 里程碑
 
@@ -212,8 +213,9 @@ flowchart TB
   T23 --> T24
   T18["T-18 清单跟上页面"] --> T19["T-19 大项目是否改用清单（使用者决定）"]
   T25 --> T19
-  T5["T-5 正式 beta / stable（等批准）"] --> T12["T-12 三台机器切到渠道"]
-  T4["T-4 三台机器跟上 main"] -.T-5 发布后改为跟随渠道.-> T12
+  T5["T-5 正式 beta / stable（等批准）"] --> T65["T-65 三台机器切到渠道"]
+  T12["T-12 版本不变时也能更新"] --> T65
+  T4["T-4 三台机器跟上 main"] -.T-5 发布后改为跟随渠道.-> T65
   T26 --> T33["T-33 依据种类与页长上限"]
   T33 --> T35["T-35 验证欠账视图"]
   T7["T-7 里程碑图的人类读者"]
@@ -281,7 +283,7 @@ flowchart TB
 - 是否开 T-43：任务状态由证据推出并提供规格驱动的命令，会碰到 D-8 和「任务编排暂不交付」。
   前面的 T-37 到 T-41 不依赖这个决定。
 - 工作机器在首个正式 beta 发布前跟随开发中的 main，版本号不变时宿主不会自动更新，靠卸载并重新安装。
-  是否先发布首个 beta 并让三个环境跟随 beta 渠道，等批准，见未完成项第 5 和第 12 项。
+  是否先发布首个 beta 并让三个环境跟随 beta 渠道，等批准，见 T-5 和 T-65。
 
 ## 5 记录
 
