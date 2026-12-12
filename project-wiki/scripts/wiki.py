@@ -2308,27 +2308,28 @@ PLAN_COLUMNS = {'acceptance': {'acceptance', 'acceptance criteria', '验收', '�
 PLAN_ID = re.compile(r'\b([RT])-(\d+)\b')
 PLAN_NAMED = re.compile(r'(?<![\w*\ue002\ue003])([*_]*)(R-\d+)\1(?![\w*\ue002\ue003])')  # an ID, wrapped in emphasis or not
 PLAN_FENCE = re.compile(r'(`{3,}|~{3,})(.*)$')
-PLAN_DELIMITER = re.compile(r'\s*:?-+:?\s*')
+PLAN_DELIMITER = re.compile(r'\s*:?-+:?\s*', re.ASCII)  # Markdown white space is ASCII
 PLAN_CODE_SPAN = re.compile(r'(`+)(?!`)((?:(?!\n[ \t]*\n)[\s\S])*?)(?<!`)\1(?!`)')
 PLAN_ATX = re.compile(r' {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$')
 PLAN_SETEXT = re.compile(r' {0,3}(=+|-+)[ \t]*$')
 PLAN_HTML_BLOCK = re.compile(r' {0,3}</?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h1|h2|h3|h4|h5|h6|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:[ \t>]|/>|$)', re.I)
 PLAN_CONTAINER = re.compile(r' {0,3}(?:>[ \t]?|(?:[-*+]|\d{1,9}[.)])[ \t]+)')
-PLAN_IMG = re.compile(r'<img\b[^>\n]*?\ssrc\s*=\s*(?:"[^"\s]+"|\'[^\'\s]+\'|[^\s"\'>]+)[^>\n]*>', re.I)
+PLAN_IMG = re.compile(r'<img\b[^>\n]*?\ssrc\s*=\s*(?:"[^"\s]+"|\'[^\'\s]+\'|[^\s"\'>]+)[^>\n]*>', re.I | re.ASCII)
 PLAN_TITLE = r'(?:[ \t]+(?:"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|\((?:\\.|[^()\\])*\)))?[ \t]*'
 PLAN_LABEL = r'(?:\\.|[^\[\]\\])'  # a character of link text or a label: escaped, or not a bracket
 PLAN_TARGET = r'(?:<(?:\\.|[^<>\n\\])*>|(?:\\.|[^\s()<>\\])+)'
 PLAN_INLINE_IMAGE = re.compile(r'(?<!\\)!\[' + PLAN_LABEL + r'*\]\([ \t]*(' + PLAN_TARGET + ')' + PLAN_TITLE + r'\)')
 PLAN_DEFINITION = re.compile(r' {0,3}\[(' + PLAN_LABEL + r'+)\]:[ \t]*(<(?:\\.|[^<>\n\\])*>|(?!<)\S+)' + PLAN_TITLE + r'$')
+PLAN_DEFINITION_ALONE = re.compile(r' {0,3}(\[' + PLAN_LABEL + r'+\]:)[ \t]*$')  # a label waiting for its destination
 PLAN_PICTURE_LABEL = '\x00'  # prefix of a reference label whose target an image can show
 PLAN_RAW_BLOCK = re.compile(r' {0,3}(?:<(pre|script|style|textarea)(?:[ \t>]|$)|(<\?)|(<!\[CDATA\[)|(<![A-Za-z]))', re.I)
 PLAN_COMMENT = re.compile(r'<!--(?:-?>|[\s\S]*?-->)')  # <!--> and <!---> are empty comments
 PLAN_TAG = re.compile(r'<(?:([A-Za-z][A-Za-z0-9-]*)((?:\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'|'
-                      r'[^\s"\'=<>`]+))?)*)\s*/?|/[A-Za-z][A-Za-z0-9-]*\s*)>')  # a closing tag has no attributes
-PLAN_HTML_LINE = re.compile(r' {0,3}(?:' + PLAN_TAG.pattern + r')[ \t]*$')  # a whole tag and nothing else
+                      r'[^\s"\'=<>`]+))?)*)\s*/?|/[A-Za-z][A-Za-z0-9-]*\s*)>', re.ASCII)  # a closing tag has no attributes
+PLAN_HTML_LINE = re.compile(r' {0,3}(?:' + PLAN_TAG.pattern + r')[ \t]*$', re.ASCII)  # a whole tag and nothing else
 PLAN_OPEN_QUOTE = re.compile(r'<[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'|'
-                             r'[^\s"\'=<>`]+))?)*\s+[A-Za-z_:][\w.:-]*\s*=\s*["\']')  # an open tag whose last quote is open
-PLAN_ATTRIBUTE = re.compile(r'\s+([A-Za-z_:][\w.:-]*)(?:\s*=\s*("[^"]*"|\'[^\']*\'|[^\s"\'=<>`]+))?')
+                             r'[^\s"\'=<>`]+))?)*\s+[A-Za-z_:][\w.:-]*\s*=\s*["\']', re.ASCII)  # an open tag whose last quote is open
+PLAN_ATTRIBUTE = re.compile(r'\s+([A-Za-z_:][\w.:-]*)(?:\s*=\s*("[^"]*"|\'[^\']*\'|[^\s"\'=<>`]+))?', re.ASCII)
 PLAN_ENTITY = re.compile(r'&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});')
 PLAN_REFERENCE_IMAGE = re.compile(r'!\[(' + PLAN_LABEL + r'*)\](?:\[(' + PLAN_LABEL + r'*)\]|(?![\[(]))')
 PLAN_PUNCTUATION = set('!"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~')
@@ -2626,8 +2627,10 @@ def plan_page(text):
     quote_hidden = False  # a comment or an HTML block opened inside the block quote
     unsure_comment = False  # a comment opened in a table row, which GitHub may show as text
     all_lines = plan_lines(text)
+    split_open = None
     definitions = []  # (line number, label, target) of each definition line; label None for a title line under one
     for number, line in enumerate(all_lines, 1):
+        label_above, split_open = split_open, None  # a definition label alone on the line before
         expanded = line.expandtabs(4)
         stripped = expanded.strip(' \t')  # a line of other white space is not blank in Markdown
         depth = len(expanded) - len(expanded.lstrip(' '))
@@ -2671,7 +2674,10 @@ def plan_page(text):
         if stripped and not html and depth < listing + 4 and expanded[start:start + 1] == '>':
             quoted = expanded[start + 1:].removeprefix(' ')  # the quote's content
             inset = len(quoted) - len(quoted.lstrip(' '))
-            definition = plan_definition(re.sub(r'^(?:[ ]*>[ ]?)+', '', expanded[start:]))
+            content = re.sub(r'^(?:[ ]*>[ ]?)+', '', expanded[start:])
+            definition = plan_definition(content)
+            split = bool(label_above and entries[-1][0] == label_above[0] and
+                         plan_definition(label_above[1] + ' ' + content.strip(' \t')))
             closing = re.fullmatch(r' {0,3}(`{3,}|~{3,})[ \t]*', quoted)
             quote_opening = PLAN_FENCE.match(quoted, inset) if inset < 4 else None
             if quote_hidden:
@@ -2680,9 +2686,13 @@ def plan_page(text):
                 if closing and closing.group(1)[0] == quote_fence[0] and len(closing.group(1)) >= len(quote_fence):
                     quote_fence = None
                 quoted = ''  # code inside the quote
+            elif split:
+                entries[-1], quoted = (label_above[0], '', 'split'), ''  # the destination is on this line
             elif definition:
                 definitions.append((number, definition.group(1), definition.group(2), True))
                 quoted = ''
+            elif PLAN_DEFINITION_ALONE.match(content):
+                split_open = (number, PLAN_DEFINITION_ALONE.match(content).group(1))  # shown, unless a destination follows
             elif quoted.lstrip(' ')[:1] == '<' or '<!--' in quoted:
                 quote_hidden, quoted = True, ''  # HTML or a comment: the rest of the quote is not read
             elif start > depth or inset >= 4 or quoted.lstrip(' ')[:1] == '>' or PLAN_ITEM_PREFIX.match(quoted) \
@@ -2690,7 +2700,7 @@ def plan_page(text):
                 quoted = ''  # code or a nested container: not read
             elif quote_opening and not (quote_opening.group(1)[0] == '`' and '`' in quote_opening.group(2)):
                 quote_fence, quoted = quote_opening.group(1), ''
-            entries.append((number, quoted, 'quote'))
+            entries.append((number, quoted, 'split' if split else 'quote'))
             blank_before, blank, defining = False, False, False
             continue
         quote_fence, quote_hidden = None, False  # a line outside the quote ends it, and any code or HTML in it
@@ -2746,9 +2756,18 @@ def plan_page(text):
             definitions.append((number, contained.group(1), contained.group(2), True))
         elif defining and stripped[:1] in ('"', "'", '('):
             definitions.append((number, None, None, False))  # a title under a definition: not read
-        defining = bool(definition)
-        entries.append((number, '' if definitions and definitions[-1][0] == number else visible,
-                        'html' if html else 'md'))
+        inner = expanded[start:] if start != depth else None
+        split = bool(label_above and stripped and not html and entries[-1][0] == label_above[0] and
+                     plan_definition(label_above[1] + ' ' + (visible if inner is None else inner).strip(' \t')))
+        if split:
+            entries[-1] = (label_above[0], '', 'split')  # the destination is on this line: read neither
+        elif not html and not definition and not contained:
+            alone = ((blank or defining) and PLAN_DEFINITION_ALONE.match(PLAN_COMMENT.sub('', visible)) or
+                     inner is not None and PLAN_DEFINITION_ALONE.match(inner))
+            split_open = (number, alone.group(1)) if alone else None
+        defining = bool(definition) or split
+        entries.append((number, '' if split or definitions and definitions[-1][0] == number else visible,
+                        'split' if split else 'html' if html else 'md'))
         blank = not stripped or not html and bool(PLAN_ATX.match(visible) or re.fullmatch(r' {0,3}-{3,}[ \t]*', visible))
     lines, runs = plan_lines(text), []
     for found in definitions:
@@ -2825,6 +2844,8 @@ def plan_problems(entries, references=frozenset()):
     if loose:
         problems.append('a line directly after a table may start another block or be a row: '
                         'leave a blank line after the table')
+    if any(kind == 'split' for _, kind in entries):
+        problems.append('a reference definition split over lines: write it on one line')
     if any(kind == 'unsure' for _, kind in entries):
         problems.append('an unclosed comment in a table row hides lines GitHub may show: close it on its line')
     for header, rows in tables:

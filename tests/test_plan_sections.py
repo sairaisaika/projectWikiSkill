@@ -556,6 +556,32 @@ class GitHubRendering(PlanCase):
         self.assertIn('no diagram (a mermaid block or an image)',
                       self.problems(GOOD.replace(MERMAID, '<div><?x <img src="plan.svg"> ?></div>\n')))
 
+    def test_only_ascii_white_space_separates_markup(self):
+        # checked against GitHub's renderer: each of these is shown as text
+        page = GOOD.replace('|---|---|---|\n| R-1', '|---\u00a0|---|---|\n| R-1', 1)
+        self.assertIn('no requirement rows (R-n)', self.problems(page))
+        state = GOOD.replace('| verified | abc1234 |', '| <b\u00a0>verified</b> | abc1234 |')
+        self.assertTrue(any('is not proposed' in problem for problem in self.problems(state)))
+        for diagram in ('<img\u00a0src="plan.svg">\n', '<img src="plan.svg" d\u00e9="x">\n'):
+            with self.subTest(diagram=diagram):
+                self.assertIn('no diagram (a mermaid block or an image)', self.problems(GOOD.replace(MERMAID, diagram)))
+
+    def test_a_definition_split_over_lines_is_reported(self):
+        # checked against GitHub's renderer: each label is defined, so [ ][proof] is a link that shows
+        # nothing and the image on the second line is a destination, not shown
+        split = 'a reference definition split over lines: write it on one line'
+        evidence = GOOD.replace('| verified | abc1234 |', '| verified | [ ][proof] |')
+        for page in (evidence.replace(MERMAID, MERMAID + '\n[proof]:\n  /proof\n'),
+                     evidence.replace(MERMAID, MERMAID + '\n> [proof]:\n> /proof\n'),
+                     GOOD.replace(MERMAID, MERMAID + '\n[g]:\n  ![m](plan.svg)\n')):
+            with self.subTest(page=page[-40:]):
+                self.assertIn(split, self.problems(page))
+                label = page[:page.index(']:')].count('\n') + 1
+                self.assertEqual([(line, text, kind) for line, text, kind in wiki.plan_page(page)[0] if line in (label, label + 1)],
+                                 [(label, '', 'split'), (label + 1, '', 'split')])  # neither line read
+        self.passes(GOOD.replace(MERMAID, MERMAID + '\n[note]:\nsome prose\n'))  # text: no destination and title
+        self.passes(GOOD.replace(MERMAID, MERMAID + '\nprose\n[note]:\n/note\n'))  # a definition cannot follow text
+
     def test_a_definition_needs_a_valid_destination(self):
         # checked against GitHub's renderer: these lines are text, so the label is not defined
         for definition in ('[g]: <plan.svg', '[g]: pl(an.svg', '[g]: pla)n.svg', '[g]: pl)a(n.svg'):
@@ -765,7 +791,7 @@ class RecordedGitHubVerdicts(unittest.TestCase):
     data = json.loads((ROOT / 'tests/data/plan_github_verdicts.json').read_text(encoding='utf-8'))
 
     def test_a_plan_that_fails_as_github_shows_it_fails_the_check(self):
-        self.assertEqual(len(self.data['plans']), 4113)
+        self.assertEqual(len(self.data['plans']), 4367)
         for plan in self.data['plans']:
             with self.subTest(text=plan['text']):
                 self.assertTrue(plan['github_problems'])

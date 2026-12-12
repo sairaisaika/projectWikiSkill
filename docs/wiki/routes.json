@@ -4189,7 +4189,7 @@
         },
         {
           "command": "python -m unittest discover -s tests -p test_plan_sections.py",
-          "scope": "Includes a comparison with GitHub's recorded rendering of 145 sample pages in tests/data/plan_github_renderings.json and of 4,113 random plans whose rendering breaks a rule in tests/data/plan_github_verdicts.json"
+          "scope": "Includes a comparison with GitHub's recorded rendering of 145 sample pages in tests/data/plan_github_renderings.json and of 4,367 random plans whose rendering breaks a rule in tests/data/plan_github_verdicts.json"
         }
       ],
       "reviewed_at": "2026-12-11",
