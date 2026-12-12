@@ -700,12 +700,14 @@ def task_dependencies(plan):
     assert not problems, problems
     depends = {}
     for header, rows in tables:
-        column = next((header.index(name) for name in ('依赖', 'Depends on') if name in header), None)
+        names = [re.sub(r'[(（].*?[)）]', '', name).strip().lower() for name in header]  # as plan_header_columns
+        column = next((names.index(name) for name in ('依赖', 'depends on') if name in names), None)
         if column is None:
             continue
         for row in rows:
-            if re.fullmatch(r'T-\d+', row[0]):
-                depends[row[0]] = set(re.findall(r'T-\d+', row[column]))
+            found = re.fullmatch(r'T-[0-9]+', (row[0] or '').strip())  # as plan_check reads an ID
+            if found:
+                depends[found.group(0)] = set(re.findall(r'(?<![\w-])T-[0-9]+(?![\w-])', row[column] or ''))
     return depends
 
 
@@ -765,6 +767,9 @@ class ThisRepositoryPlan(unittest.TestCase):
         plan = GOOD.split('<!-- pws:plan -->\n', 1)[1].split('<!-- /pws:plan -->', 1)[0]
         plan = plan.replace('| T-2 | Cached totals |', '| `T-2` | Cached \\| totals |')
         self.assertEqual(task_dependencies(plan), {'T-1': set(), 'T-2': {'T-1'}})
+        spaced = plan.replace('| `T-2` |', '| `  T-2  ` |')
+        self.assertEqual(wiki.plan_check(*wiki.plan_block(spaced))[1], 2)  # the check counts both tasks
+        self.assertEqual(task_dependencies(spaced), {'T-1': set(), 'T-2': {'T-1'}})
 
     def test_milestone_comments_are_not_edges_and_unknown_lines_fail(self):
         self.assertEqual(milestone_edges('flowchart TB\n  %% T1 --> T2\n  T1["one"] --> T3\n  T4 -.later.-> T5\n'),

@@ -28,7 +28,8 @@ def without_fenced_code(text):
     kept, fence = [], None
     for line in text.split('\n'):
         run = FENCE.match(line)
-        if fence is None and run:
+        if fence is None and run and not (run.group(1)[0] == '`' and '`' in line[run.end():]):
+            # a backtick fence's info string holds no backtick; ```x``` is inline code, not a fence
             fence = run.group(1)
             kept.append('')
         elif fence is not None:
@@ -89,6 +90,8 @@ class ConflictMarkers(unittest.TestCase):
         self.assertEqual(conflict_lines(shown, markdown=True), [])
         self.assertEqual(conflict_lines(shown), [4, 6, 8])  # outside Markdown a fence is just text
         self.assertEqual(conflict_lines(shown + '<<<<<<< HEAD\n', markdown=True), [10])
+        inline = '```example``` is inline code\n<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> main\n'
+        self.assertEqual(conflict_lines(inline, markdown=True), [2, 4, 6])
 
 
 if __name__ == '__main__':
