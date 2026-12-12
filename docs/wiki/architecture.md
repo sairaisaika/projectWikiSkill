@@ -323,7 +323,7 @@ Record the capture hash and approved repository-relative governing files in
 the private handoff when the receiver needs to verify coverage. Before sending
 an export as current, run `wiki.py context` and the relevant contract test.
 Use a separate, authorized maintenance step to rebuild a stale index. See the
-[same-revision acceptance case](sdd-roadmap.md#bind-governing-evidence-outside-the-edit-scope).
+[same-revision acceptance case](plan-history/release-and-hosts.md#bind-governing-evidence-outside-the-edit-scope).
 
 ## workflow-delegate
 
@@ -409,7 +409,7 @@ reading views are described above, with legacy packet views retained below.
 Proposed on 2026-11-30 from main revision 2fbe0d1. The reader is an optional
 surface for inspecting evidence. The CLI remains the entry point for producing
 a capture and works with the reader closed or absent.
-See the [milestone dependency graph](sdd-roadmap.md#里程碑依赖图) for the prerequisites
+See the [milestone dependency graph](plan-history/reviews-and-retrospectives.md#里程碑依赖图) for the prerequisites
 to the viewer and service decisions.
 
 #### Validate demand before implementation

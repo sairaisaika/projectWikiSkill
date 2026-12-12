@@ -1,9 +1,9 @@
 # Reader trial of the roadmap's milestone dependency graph, 2026-12-09
 
-Subject: the section [里程碑依赖图](../../docs/wiki/sdd-roadmap.md#里程碑依赖图) of the SDD
+Subject: the section [里程碑依赖图](../../docs/wiki/plan-history/reviews-and-retrospectives.md#里程碑依赖图) of the SDD
 roadmap as it was on main `d7b914f`, and four revisions of its legend and labels made
 during the trial. This is the last acceptance row of
-[M4-W](../../docs/wiki/sdd-roadmap.md#m4-w-wiki-diagram-authoring): given one dependency
+[M4-W](../../docs/wiki/plan-history/reviews-and-retrospectives.md#m4-w-wiki-diagram-authoring): given one dependency
 change, can a reader name the blocked work, the work that can continue, and the
 condition for each recheck.
 
