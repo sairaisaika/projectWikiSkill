@@ -1,0 +1,4 @@
+interface:
+  display_name: "Project Wiki"
+  short_description: "Find current Wiki rules and source evidence"
+  default_prompt: "Use $project-wiki to find the Wiki owners, rules, and source evidence for this task."

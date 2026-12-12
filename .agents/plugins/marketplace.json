@@ -1,0 +1,20 @@
+{
+  "name": "pws-beta",
+  "interface": {
+    "displayName": "Project Wiki (beta)"
+  },
+  "plugins": [
+    {
+      "name": "project-wiki",
+      "source": {
+        "source": "local",
+        "path": "./plugins/project-wiki"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}
