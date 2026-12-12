@@ -685,5 +685,44 @@ class RecordedGitHubRenderings(unittest.TestCase):
             with self.subTest(text=case['text']):
                 self.assertFalse(found and found['plans'])
 
+
+class ThisRepositoryPlan(unittest.TestCase):
+    """The repository's own plan: its milestone graph shows every dependency its task table names.
+
+    A reviewer found two missing edges by hand (eighth three-step retrospective). Solid edges
+    `A --> B` only; a dotted edge marks a recheck, not a dependency.
+    """
+
+    def test_the_milestone_graph_shows_every_task_dependency(self):
+        page = (ROOT / 'docs/wiki/sdd-roadmap.md').read_text(encoding='utf-8')
+        plan = page.split('<!-- pws:plan -->', 1)[1].split('<!-- /pws:plan -->', 1)[0]
+        header = next(line for line in plan.splitlines() if line.startswith('| ID |') and '依赖' in line)
+        column = [cell.strip() for cell in header.strip('|').split('|')].index('依赖')
+        depends = {}
+        for line in plan.splitlines():
+            cells = [cell.strip() for cell in line.strip().strip('|').split('|')]
+            if re.fullmatch(r'T-\d+', cells[0]) and len(cells) > column:
+                depends[cells[0]] = set(re.findall(r'T-\d+', cells[column]))
+        graph = plan.split('### 里程碑', 1)[1]
+        edges = {}
+        for line in graph.splitlines():
+            if '-->' in line and '-.' not in line:
+                before, after = line.split('-->', 1)
+                start, end = re.search(r'\bT(\d+)', before), re.search(r'\bT(\d+)', after)
+                edges.setdefault(f'T-{start.group(1)}', set()).add(f'T-{end.group(1)}')
+
+        def reaches(start, goal, seen=()):
+            return any(step == goal or (step not in seen and reaches(step, goal, (*seen, step)))
+                       for step in edges.get(start, ()))
+
+        self.assertGreater(len(depends), 60)
+        missing = sorted((before, task) for task, needs in depends.items() for before in needs
+                         if not reaches(before, task))
+        self.assertEqual(missing, [], 'draw these dependencies in the milestone graph')
+        extra = sorted((start, end) for start, ends in edges.items() for end in ends
+                       if start not in depends.get(end, set()))
+        self.assertEqual(extra, [], 'these graph edges are not in the task table')
+
+
 if __name__ == '__main__':
     unittest.main()
