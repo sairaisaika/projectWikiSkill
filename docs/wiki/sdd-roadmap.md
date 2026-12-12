@@ -81,7 +81,7 @@ flowchart LR
   check --> ci["CI 拦截"]
   adopt["wiki.py adopt"] -->|草稿| manifest
   native["项目原有 Wiki"] --> adopt
-  manifest --> package["package_plugin.py"]
+  skill["project-wiki/ 技能目录 · plugin.json · LICENSE · plugin_doctor.py"] --> package["package_plugin.py"]
   package --> hosts["Claude Code · Codex · Claude Desktop（三台机器）"]
 ```
 
@@ -105,6 +105,8 @@ sequenceDiagram
   W->>G: 比较本次改动与 main
   W-->>D: 待复核的规则和图、没有路由的新文件、计划形态
   D->>W: review 路由 规则 --revision 提交
+  W-->>D: 回执写进 routes.json，索引随之过期
+  D->>W: 再 build，再 check --reviews --base-root main
   D->>R: 推送；另一家模型复审，CI 运行同一个 check
   R-->>D: 通过才合入；合入后三台机器更新
 ```
@@ -206,6 +208,8 @@ flowchart TB
   T21["T-21 检索输出更短更快"] --> T8["T-8 阅读成本"]
   T15["T-15 没有命中名字时的候选"] --> T8
   T17["T-17 整个文件作为源"] --> T25["T-25 只在索引页上的文件"]
+  T22 --> T25
+  T23 --> T24
   T18["T-18 清单跟上页面"] --> T19["T-19 大项目是否改用清单（使用者决定）"]
   T25 --> T19
   T5["T-5 正式 beta / stable（等批准）"] --> T12["T-12 三台机器切到渠道"]
@@ -259,7 +263,7 @@ flowchart TB
 ```
 
 读法：实线从前置指向依赖它的任务；虚线标的是发生某个变化后要复查的地方，箭头从变化的一方指向复查的一方。
-没有连线的任务可以随时并行做。
+没有连线的任务可以随时并行做。已验证且没有后续任务的 T-1、T-2、T-3、T-6、T-9、T-11、T-14 不画。
 
 <!-- /pws:plan -->
 
@@ -270,8 +274,6 @@ flowchart TB
 - 首个 beta 需要确定批准的来源、回执和正式渠道写入者。Claude Code 已完成临时
   Git 市场的自动刷新验收，正式配置仍需用批准的渠道单独复验。
 - 本地服务仍以重复出现的真实阻塞为前提。后续评审先记录哪项决定在已有 CLI 或离线报告里无法完成。
-- 基线对照在本仓库 CI 里何时从只报告改为拦截。拦截前需要为引用 `main` 的规则启用回执，
-  或把这些规则绑定到比 `main` 更窄的符号。当前一次 CLI 改动会列出 3 到 4 条仍然成立的规则。
 - 最近几步做的调用边、按函数比较和回执都建立在 Python 符号和 PWS 清单上。实际在用的真实项目是 TypeScript，用的是自己的原生 Wiki。
   下一步是给 TypeScript 做符号绑定，还是让这些检查经原生 Wiki 接入生效，或者两者都不做、只保留与语言无关的功能，需要决定。
 - T-53 到 T-58 的几个取值：召回只算 Python 还是也算 JavaScript 和 TypeScript；降级前要求几个发布周期没有查询，没有发布节奏的项目是否按周算；改为警告的误报阈值；「已改名」是否并入 R-18 的旧一代；编辑时的提示先只做 Claude 还是等其他宿主也有编辑前钩子。
