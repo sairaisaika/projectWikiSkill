@@ -321,6 +321,21 @@ class MarkdownForms(PlanCase):
                 self.assertEqual(code, 1, report)
                 self.assertEqual([plan['line'] - 2 for plan in report['plan_sections']['plans']], lines)
 
+    def test_html_tag_names_match_ascii_letters_only(self):
+        # GitHub folds ASCII case only: </\u017fcript> (long s) does not close a script block, nor does
+        # <lin\u212a> (Kelvin sign) open an HTML block
+        for page in ('<script>\n</\u017fcript>\n\n' + GOOD + '\n</script>\n',
+                     '<pre>\n</pre\u212a>\n\n' + GOOD + '\n</pre>\n'):
+            with self.subTest(page=page[:20]):
+                code, report = self.check(page)
+                self.assertEqual(code, 1, report)
+        # <\u017fcript> and <lin\u212a> are text on GitHub: the plan after the first is read, and the heading after
+        # the second is a heading
+        code, report = self.check('<\u017fcript>\n\n' + GOOD + '\n</script>\n')
+        self.assertEqual(code, 0, report)
+        code, report = self.check('# Orders\n\n<lin\u212a>\n## Plan\n\nText.\n')
+        self.assertEqual([entry['line'] for entry in report['plan_sections']['unmarked']], [4], report)
+
     def test_markers_shown_as_code_are_not_reported(self):
         for page in ('# Orders\n\n```text\n<!-- pws:plan -->\n<!-- /pws:plan -->\n```\n',
                      '# Orders\n\n~~~~\n<!-- pws:plan -->\n```\n<!-- /pws:plan -->\n~~~~\n',
