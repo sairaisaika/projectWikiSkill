@@ -279,6 +279,13 @@ class MarkdownForms(PlanCase):
         number = page.split('\n').index('<!-- /pws:plan -->') + 1
         self.assertIn(f'line {number}: a plan marker that may be inside a comment', self.problems(page))
 
+    def test_a_page_with_an_upper_case_extension_is_read(self):
+        self.put('docs/wiki/routes.json', json.dumps(manifest(('docs/wiki/plan.MD',))))
+        self.put('docs/wiki/plan.MD', GOOD.replace(' abc1234 |', ' |'))
+        code, report = self.check(GOOD)  # writes orders.md, which no route cites now
+        self.assertEqual(code, 1, report)
+        self.assertEqual(report['plan_sections']['plans'][0]['problems'], ['T-1 is verified without evidence'])
+
     def test_nested_unmarked_headings_are_all_listed(self):
         code, report = self.check('# Roadmap\n\n## Plan\n\ntext\n')
         self.assertEqual(code, 0, report)

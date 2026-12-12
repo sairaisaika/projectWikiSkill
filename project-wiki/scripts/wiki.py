@@ -3117,7 +3117,7 @@ def plan_check(tables, diagrams, problems):
 def plan_sections(root, manifest):
     """Marked plan sections on the Markdown pages routes cite, and plan-like headings whose section holds no marker."""
     pages = sorted({doc.split('#', 1)[0] for row in manifest['routes'] for doc in row.get('docs', [])
-                    if isinstance(doc, str) and doc.split('#', 1)[0].endswith('.md')})
+                    if isinstance(doc, str) and doc.split('#', 1)[0].lower().endswith('.md')})
     plans, unmarked = [], []
     for page in pages:
         path = root / page
