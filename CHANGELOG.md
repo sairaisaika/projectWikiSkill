@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Plan: record that the first beta 0.2.41 is written to `beta` and what its acceptance still needs (T-5, T-65).
+
 ## 0.2.41 — first beta
 
 - Prepared for the first beta; published only after the owner confirms the release read-back. 0.2.40 was a candidate that reached no tag, release or channel ref, so the entries below cover every change since 0.2.39.

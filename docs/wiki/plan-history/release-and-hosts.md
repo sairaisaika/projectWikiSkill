@@ -2563,3 +2563,37 @@ command. These are included and the example was rerun. Ship the note
 with or after the audit capability. The local documentation branch
 does not replace either receipt-pinned candidate.
 Claude documentation review (private session, not linked)
+
+### Write the first beta 0.2.41
+
+On 2026-12-12 the owner saw the read-back below and confirmed the write.
+The beta is written, not yet accepted on a clean host (handoff step 3).
+Stable, tags and GitHub Releases stay empty and need separate approval.
+
+| Item | Value |
+| --- | --- |
+| Source | `main` at `62f5bb4ced09b0dba32bcc552e8f1f74f337a8fe` (#101), version 0.2.41 |
+| Push CI | Run 48997189459: six platform and Python checks and `channel-candidates` passed, `release` skipped |
+| ZIP | `3b5cfe06373db3c088c717922c822842c13b762fc5b71d0be569b2bfdf5cd31c` |
+| Release receipt | `90e2a92f715272faeaf56ba8c7b59857a39f8af5e7f211694ca5337ebec66a1d` |
+| Beta catalog receipt | `a80b80da7ba34340776d21cc5ae1b4222227b2a8e13b7cee657b4b726f780908` |
+| Stable catalog receipt (not written) | `6b1668c870d8ede5ceee2d306dbb2bf2bff6c772fdfec84b87f3496e5d1ec9c6` |
+| Beta catalog commit | `b753f5dd2338843b5a71a4405f0e8b69204fda27`, a root commit whose 38 files are the beta catalog |
+
+Before the write:
+
+- A local `release_channels.py build` from the same commit produced the same `candidates.json` as the run.
+- The beta catalog verified against its receipt, directly and from a checkout of the catalog commit.
+- The ZIP's contents matched the package directory.
+- A scan of the downloaded files and the unpacked ZIP found no local paths, host names, emails or tokens.
+- `plan-promotion` with both heads `absent` returned `beta_ready` with `bundle_verification: verified`.
+- `git ls-remote` found no `beta`, `stable` or tag, and there was no GitHub Release.
+
+The push used `--force-with-lease=refs/heads/beta:`, so it could only create the branch.
+
+After the write:
+
+- `git ls-remote` showed only `beta` at `b753f5d`.
+- A fresh clone of `beta` had one commit and verified against the receipt.
+- `plan-promotion` with that head returned `unchanged` with the bundle verified.
+- The three working machines then followed `main` at `62f5bb4` as before (D-6). On none of them does the default configuration select the `beta` channel yet (T-65).
