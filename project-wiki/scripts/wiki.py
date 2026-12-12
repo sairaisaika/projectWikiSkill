@@ -2598,7 +2598,7 @@ def plan_page(text):
                 fence, blank = None, True
             else:
                 closing = re.fullmatch(r' *(`{3,}|~{3,})[ \t]*', expanded[base:]) if depth - base < 4 else None
-                if closing and closing.group(1)[0] == marker[0] and len(closing.group(1)) >= len(marker):
+                if closing and closing.group(1)[0] == marker[0] and len(closing.group(1)) >= min(len(marker), 255):
                     entries.append((opened, '', 'mermaid' if mermaid and body else 'gap'))
                     fence, blank = None, True
                 else:
@@ -2629,7 +2629,7 @@ def plan_page(text):
             if quote_hidden:
                 quoted = ''  # inside a comment or an HTML block that opened in this quote
             elif quote_fence is not None:
-                if closing and closing.group(1)[0] == quote_fence[0] and len(closing.group(1)) >= len(quote_fence):
+                if closing and closing.group(1)[0] == quote_fence[0] and len(closing.group(1)) >= min(len(quote_fence), 255):
                     quote_fence = None
                 quoted = ''  # code inside the quote
             elif split:
@@ -2944,7 +2944,9 @@ def plan_block(text, page=None, root=None, first=1):
         elif fence:
             gap(index, 'code block')
             run, info = fence.groups()
-            closing = re.compile(r' {0,3}`{' + str(len(run)) + r',}[ \t]*')
+            if len(run) > 255:  # GitHub reads it as 255, so a shorter line than the opener closes it
+                bad(index, 'a code fence of more than 255 backticks')
+            closing = re.compile(r' {0,3}`{' + str(min(len(run), 255)) + r',}[ \t]*')
             end = next((later for later in range(index + 1, len(lines)) if closing.fullmatch(lines[later])), None)
             if end is None:
                 bad(index, 'a code block that is not closed')
@@ -2959,6 +2961,8 @@ def plan_block(text, page=None, root=None, first=1):
             previous = 'fence'
         elif PLAN_SUBSET_HEADING.fullmatch(line):
             gap(index, 'heading')
+            if '<!--' in line:
+                bad(index, 'a comment: only the plan markers may be comments')
             previous = 'heading'
         elif PLAN_SUBSET_BREAK.fullmatch(line):
             bad(index, 'a thematic break')
@@ -3127,6 +3131,12 @@ def plan_sections(root, manifest):
                 if number <= len(raw) and raw[number - 1].strip() in (PLAN_OPEN, PLAN_CLOSE) and \
                         raw[number - 1].rstrip(' \t') not in (PLAN_OPEN, PLAN_CLOSE):
                     problems_first = problems_first + [f'line {number}: start the plan marker at the first column']
+            before = raw[start - 2] if start > 1 else ''
+            if before.strip(' \t') and not (PLAN_SUBSET_HEADING.fullmatch(before) and
+                                             (start == 2 or not raw[start - 3].strip(' \t'))):
+                # a block GitHub opens on the line before, such as HTML, could hold the marker
+                problems_first = problems_first + [
+                    f'line {start}: leave a blank line before the plan marker, or a heading after one']
             plans.append({'page': page, 'line': start, 'requirements': counts[0], 'tasks': counts[1],
                           'diagrams': diagrams, 'problems': problems_first + counts[2]})
 

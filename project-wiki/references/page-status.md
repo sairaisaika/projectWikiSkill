@@ -117,11 +117,14 @@ subset leaves them out:
   anywhere outside a code block's body.
 - **Blank lines.** Leave a blank line between any two blocks: text and a table, a
   heading and a table, a list and text. Lines of one paragraph, items of one list and
-  rows of one table follow each other directly. The two markers need no blank line
-  around them.
-- **Not in the subset.** Block quotes, HTML, comments other than the markers, `~~~`
-  fences, indented code, thematic breaks and `=` or `-` underlines, reference
-  definitions, and a line starting with `[` that is not a link.
+  rows of one table follow each other directly. The opening marker follows a blank line,
+  or a heading that itself follows a blank line or starts the page, so that no block
+  GitHub opens on the line before, such as HTML after a thematic break, can hold it. The
+  closing marker needs no blank line before it.
+- **Not in the subset.** Block quotes, HTML, comments other than the markers (in
+  headings too), `~~~` fences, fences of more than 255 backticks, indented code,
+  thematic breaks and `=` or `-` underlines, reference definitions, and a line starting
+  with `[` that is not a link.
 - **Lists.** Each item is one line starting with `-`, `*`, `+` or a number and `.` or
   `)`, with one kind of marker per list. An item holds text, not a heading, a quote, a
   table, code, a checkbox or another list.

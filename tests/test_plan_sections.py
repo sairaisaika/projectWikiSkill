@@ -245,6 +245,26 @@ class MarkdownForms(PlanCase):
                 code, report = self.check(GOOD.replace('## Plan\n', f'{opening}\n\n## Plan\n') + '\n</pre>\n')
                 self.assertEqual(report.get('plan_sections', {}).get('plans', []), [], report)
 
+    def test_the_opening_marker_follows_a_blank_line_or_a_heading_that_does(self):
+        # an HTML block GitHub starts on the line before (here <br> after a thematic break) would swallow the marker
+        for before in ('***\n<br>\n', 'Text\n', '***\n<br>\n## Plan\n', '- item\n## Plan\n'):
+            with self.subTest(before=before):
+                page = GOOD.replace('## Plan\n', before)
+                number = page.split('\n').index('<!-- pws:plan -->') + 1
+                self.assertIn(f'line {number}: leave a blank line before the plan marker, or a heading after one',
+                              self.problems(page))
+        self.check(GOOD.replace('## Plan\n', '## Plan\n\n'))
+        code, report = self.check(GOOD.replace('# Orders\n\n## Plan\n', ''))
+        self.assertEqual((code, report['plan_sections']['plans'][0]['problems']), (0, []))
+        code, report = self.check(GOOD.replace('# Orders\n\n', ''))
+        self.assertEqual((code, report['plan_sections']['plans'][0]['problems']), (0, []))
+
+    def test_a_fence_opener_counts_at_most_255_backticks(self):
+        # GitHub reads a longer opener as 255 backticks, so a line of 255 closes it
+        hidden = '`' * 256 + '\nx\n' + '`' * 255 + '\n\n'
+        page = GOOD.replace('# Orders\n\n', '# Orders\n\n' + hidden).replace(' abc1234 |', ' |')
+        self.assertEqual(self.problems(page), ['T-1 is verified without evidence'])
+
     def test_nested_unmarked_headings_are_all_listed(self):
         code, report = self.check('# Roadmap\n\n## Plan\n\ntext\n')
         self.assertEqual(code, 0, report)
@@ -310,6 +330,15 @@ class SubsetForms(PlanCase):
     def test_ids_use_ascii_digits(self):
         self.passes(GOOD.replace('| T-2 | Cached totals | R-2 | T-1 | proposed | |',
                                  '| T-2 | Cached totals | R-2 | T-1 | proposed | |\n| T-\u0663 | Later | R-2 | T-1 | bogus | |'))
+
+    def test_a_fence_of_more_than_255_backticks_is_reported(self):
+        page = GOOD.replace(MERMAID, '`' * 256 + 'mermaid\nflowchart LR\n' + '`' * 255 + '\n' + '`' * 256 + '\n')
+        self.reported(page, 'line 10: a code fence of more than 255 backticks')
+        self.reported(page, 'line 13: a code block that is not closed')  # the line of 255 closed the first block
+
+    def test_a_comment_in_a_heading_is_reported(self):
+        self.reported(GOOD.replace('\n| ID | Outcome |', '\n# Tasks <!-- note -->\n\n| ID | Outcome |'),
+                      'line 15: a comment: only the plan markers may be comments')
 
     def test_a_mermaid_word_may_end_at_a_tab(self):
         # GitHub shows ```mermaid<TAB>title as a Mermaid block
