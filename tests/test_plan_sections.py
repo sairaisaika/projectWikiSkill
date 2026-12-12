@@ -566,6 +566,29 @@ class GitHubRendering(PlanCase):
             with self.subTest(diagram=diagram):
                 self.assertIn('no diagram (a mermaid block or an image)', self.problems(GOOD.replace(MERMAID, diagram)))
 
+    def test_a_split_definition_anywhere_on_the_page_is_reported(self):
+        # checked against GitHub's renderer: definitions apply to the whole page
+        page = GOOD.replace('| verified | abc1234 |', '| verified | [ ][proof] |') + '\n[proof]:\n /proof\n'
+        self.assertIn('a reference definition split over lines: write it on one line', self.problems(page))
+
+    def test_a_destination_may_hold_balanced_parentheses_and_angle_brackets(self):
+        # checked against GitHub's renderer: each of these is a link that shows nothing
+        for target in ('/proof(v1)', '/p(a(b(c)))', '/p<x>', '/p(a(b(c(d))))'):
+            with self.subTest(target=target):
+                page = GOOD.replace('| verified | abc1234 |', '| verified | [ ](' + target + ') |')
+                self.assertTrue(any(problem.startswith('T-1') for problem in self.problems(page)))
+        hidden = GOOD.replace('| T-2 | Cached totals | R-2 |', '| T-2 | Cached totals | [ ](/p(R-2)) |')
+        self.assertTrue(any('R-2' in problem or 'T-2' in problem for problem in self.problems(hidden)))
+        self.passes(GOOD.replace(MERMAID, '![m](plan(1).svg)\n'))
+        for evidence in ('[proof](/p(a(b(c))))', '[proof](/p<x>)', '`a](b`'):  # read, so not reported
+            with self.subTest(evidence=evidence):
+                self.passes(GOOD.replace('| verified | abc1234 |', '| verified | ' + evidence + ' |'))
+
+    def test_strikethrough_around_nothing_is_not_evidence(self):
+        # checked against GitHub's renderer: ~~<span></span>~~ is an empty deletion
+        page = GOOD.replace('| verified | abc1234 |', '| verified | ~~<span></span>~~ |')
+        self.assertIn('T-1 is verified without evidence', self.problems(page))
+
     def test_a_definition_split_over_lines_is_reported(self):
         # checked against GitHub's renderer: each label is defined, so [ ][proof] is a link that shows
         # nothing and the image on the second line is a destination, not shown

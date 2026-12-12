@@ -169,8 +169,11 @@ example is not taken for a plan. Write the plan so that the subset holds:
   space, such as a no-break space, does not end a paragraph or an HTML block.
 - Only ASCII white space separates markup: a no-break space inside a tag or a delimiter
   row leaves it text, as GitHub shows it.
-- A reference definition whose destination is on the next line is reported: write it on
-  one line.
+- A reference definition whose destination is on the next line, anywhere on the page, is
+  reported: write it on one line.
+- A link destination may hold parentheses balanced up to three deep. A row that still shows
+  `](` outside code holds a link the check did not read, and is reported.
+- A cell that shows only `*`, `_` or `~` marks around nothing has no content.
 - A reference definition counts only where GitHub reads one, with a valid destination
   (`<plan.svg` without its `>`, or unbalanced parentheses, defines nothing): after a blank line,
   a heading, a line of three or more `-` or another definition; directly below a

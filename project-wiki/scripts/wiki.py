@@ -2317,7 +2317,11 @@ PLAN_CONTAINER = re.compile(r' {0,3}(?:>[ \t]?|(?:[-*+]|\d{1,9}[.)])[ \t]+)')
 PLAN_IMG = re.compile(r'<img\b[^>\n]*?\ssrc\s*=\s*(?:"[^"\s]+"|\'[^\'\s]+\'|[^\s"\'>]+)[^>\n]*>', re.I | re.ASCII)
 PLAN_TITLE = r'(?:[ \t]+(?:"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|\((?:\\.|[^()\\])*\)))?[ \t]*'
 PLAN_LABEL = r'(?:\\.|[^\[\]\\])'  # a character of link text or a label: escaped, or not a bracket
-PLAN_TARGET = r'(?:<(?:\\.|[^<>\n\\])*>|(?:\\.|[^\s()<>\\])+)'
+PLAN_TARGET_CHAR = r'(?:\\.|[^\s()\\])'
+PLAN_TARGET_NEST = PLAN_TARGET_CHAR
+for _ in range(3):  # parentheses balanced three deep; a deeper destination is reported where it matters
+    PLAN_TARGET_NEST = r'(?:' + PLAN_TARGET_CHAR + r'|\((?:' + PLAN_TARGET_NEST + r')*\))'
+PLAN_TARGET = r'(?:<(?:\\.|[^<>\n\\])*>|(?!<)' + PLAN_TARGET_NEST + r'+)'
 PLAN_INLINE_IMAGE = re.compile(r'(?<!\\)!\[' + PLAN_LABEL + r'*\]\([ \t]*(' + PLAN_TARGET + ')' + PLAN_TITLE + r'\)')
 PLAN_DEFINITION = re.compile(r' {0,3}\[(' + PLAN_LABEL + r'+)\]:[ \t]*(<(?:\\.|[^<>\n\\])*>|(?!<)\S+)' + PLAN_TITLE + r'$')
 PLAN_DEFINITION_ALONE = re.compile(r' {0,3}(\[' + PLAN_LABEL + r'+\]:)[ \t]*$')  # a label waiting for its destination
@@ -2524,11 +2528,20 @@ def plan_visible(cell, marks=False, references=frozenset()):
 
 def plan_shown(cell, references=frozenset()):
     """Whether a cell shows anything: a picture or a character that is not white space or invisible. Outside code,
-    a bare * or _ is not counted: around content that shows nothing it is emphasis, which shows nothing itself."""
-    text = re.sub(PLAN_CODE_OPEN + '.*?' + PLAN_CODE_CLOSE, lambda code: code.group(0).replace('*', 'x').replace('_', 'x'),
+    a bare *, _ or ~ is not counted: around content that shows nothing it is emphasis or strikethrough, which shows
+    nothing itself."""
+    text = re.sub(PLAN_CODE_OPEN + '.*?' + PLAN_CODE_CLOSE,
+                  lambda code: code.group(0).replace('*', 'x').replace('_', 'x').replace('~', 'x'),
                   plan_visible(cell, marks=True, references=references), flags=re.S)
     return any(not (char.isspace() or unicodedata.category(char) in ('Cc', 'Cf', 'Zs', 'Zl', 'Zp'))
-               for char in plan_plain(text.replace('*', ' ').replace('_', ' ')))
+               for char in plan_plain(text.replace('*', ' ').replace('_', ' ').replace('~', ' ')))
+
+
+def plan_unread_link(cell, references=frozenset()):
+    """Whether a cell still shows ]( outside code: a link or image the check did not read, which may show less."""
+    text = re.sub(PLAN_CODE_OPEN + '.*?' + PLAN_CODE_CLOSE, '', plan_visible(cell, marks=True, references=references),
+                  flags=re.S)
+    return '](' in text
 
 
 def plan_words(cell, references=frozenset()):
@@ -2854,6 +2867,8 @@ def plan_problems(entries, references=frozenset()):
             if not found:
                 continue
             name = found.group(0)
+            if any(plan_unread_link(cell, references) for cell in cells[1:]):
+                problems.append(f'{name} has a link the check cannot read: write it more simply')
             if found.group(1) == 'R':
                 column = plan_column(header, 'acceptance', references)
                 if column is None:
@@ -2899,8 +2914,12 @@ def plan_sections(root, manifest):
         entries, references = plan_page(path.read_text(encoding='utf-8-sig', errors='replace'))
         block, start, extra, pending, paragraph, table = None, None, [], [], [], False
 
+        split_elsewhere = any(kind == 'split' for _, _, kind in entries)  # definitions apply to the whole page
+
         def finish(problems_first):
             counts = plan_problems(block, references)
+            if split_elsewhere and not any(kind == 'split' for _, kind in block):
+                problems_first = problems_first + ['a reference definition split over lines: write it on one line']
             plans.append({'page': page, 'line': start, 'requirements': counts[0], 'tasks': counts[1],
                           'diagrams': counts[2], 'problems': problems_first + counts[3]})
 
