@@ -2710,7 +2710,7 @@ skill folders were moved there, not deleted.
 | --- | --- | --- |
 | Windows | Claude and Codex `project-wiki@project-wiki-local` 0.2.41 from `main`; old test markets `pws-beta` (a 0.2.40 candidate directory) and `pws-stable` | Claude and Codex `project-wiki@pws-beta` 0.2.41 at user scope; the old `pws-beta` test market replaced by the Git channel. `project-wiki-local` and the test `pws-stable` stay registered; their remaining project-local installs belong to old fixture projects |
 | Ubuntu | Claude `project-wiki@project-wiki` from the repository root market (`main`); standalone copies in the Claude and Codex skill folders | Claude and Codex `project-wiki@pws-beta` 0.2.41; root market removed; both standalone copies in the backup |
-| macOS | As Ubuntu, without a standalone Claude copy | As Ubuntu |
+| macOS | As Ubuntu, without a standalone Claude copy | Claude and Codex `project-wiki@pws-beta` 0.2.41; root market removed; the standalone Codex copy in the backup (there was no Claude copy) |
 
 Claude Code: `claude plugin marketplace add <repo>.git#beta --scope user` and
 `claude plugin install project-wiki@pws-beta --scope user`. Its `autoUpdate`
@@ -2741,7 +2741,16 @@ file in this project builds the plugin package?" without naming the plugin:
 In all three sessions `context` exited 1 on the question and the agent then
 searched the docs (T-67).
 
-Not covered: Claude auto-update and a Codex marketplace upgrade need the next beta to observe. To return a machine to
-`main`, restore the backed-up records and settings, or reinstall from the
-development market and move the standalone folders back.
+Not covered: Claude auto-update and a Codex marketplace upgrade need the next beta to observe.
+
+To return a machine to `main`, do both of these:
+
+1. Restore the Claude and Codex entries. Either copy the backed-up records and
+   settings back, or uninstall `project-wiki@pws-beta` and reinstall from the
+   development market (Windows: `project-wiki-local`; Ubuntu and macOS: the
+   repository root market `project-wiki`).
+2. Move each standalone folder back from the backup. Codex on Ubuntu and
+   macOS used them, as did the Claude skill folder on Ubuntu. Restore
+   `.codex/skills/project-wiki` on both and `.claude/skills/project-wiki` on
+   Ubuntu. Windows had none.
 
