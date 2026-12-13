@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 0.2.41 is the first release: `beta` and `stable` carry it, and the GitHub Release `v0.2.41` holds its package and receipt. The READMEs now show how to install from a channel. The plan records the writes, the clean-host acceptance and what was not covered (T-5), and a ranking defect found during acceptance (T-67). The three working machines now follow `beta` (D-6, T-65).
+
 ## 0.2.41 — first beta
 
 - Prepared for the first beta; published only after the owner confirms the release read-back. 0.2.40 was a candidate that reached no tag, release or channel ref, so the entries below cover every change since 0.2.39.

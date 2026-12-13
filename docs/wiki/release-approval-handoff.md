@@ -1,6 +1,6 @@
 # PWS 0.2.40 合入与验收交接
 
-2026-12-12：堆叠 PR 的逐层合入已放弃，首个 beta 改为 0.2.41，从批准时读回的 `main` 发布（计划的 T-5）。[实际审批点](#实际审批点)和[回退与渠道修复](#回退与渠道修复)是现行步骤；其余各节和[0.2.40 候选时期的审批证据](#0240-候选时期的审批证据)是当时的演练记录，只作参考。
+2026-12-12：堆叠 PR 的逐层合入已放弃，首个 beta 改为 0.2.41，从批准时读回的 `main` 发布（计划的 T-5）。同日使用者确认后，`beta` 写入 `b753f5d`（[记录](plan-history/release-and-hosts.md#write-the-first-beta-0241)），第 3 步在 Ubuntu 上验收（[记录](plan-history/release-and-hosts.md#accept-the-beta-on-a-clean-host)），`stable` 写入 `1bfd6e8`，tag 和 Release `v0.2.41` 已发布（[记录](plan-history/release-and-hosts.md#promote-stable-and-publish-the-first-release)）。第 5 步三台机器切换到 `beta` 也已完成（T-65）。[实际审批点](#实际审批点)和[回退与渠道修复](#回退与渠道修复)是现行步骤；其余各节和[0.2.40 候选时期的审批证据](#0240-候选时期的审批证据)是当时的演练记录，只作参考。
 
 ## 验收规格
 
@@ -370,9 +370,11 @@ Windows 和 macOS 对新 ZIP 与两份市场回执重建一致，包内 CLI 已�
    原生市场刷新、实际加载、hook 信任和主动调用各有独立证据。
    正式迁移先记录本机现有入口与候选收到的回执。在授权的新会话中确认
    实际执行的 Skill 路径及包文件，再核对 Wiki 结果。旧安装的版本号或
-   找对页的回答都不足以确认加载来源。三台机器现在的入口（2026-12-12 读回）：Windows 的 Claude
-   和 Codex 都用本地市场的 0.2.40，插件缓存里还有 `pws-beta`、`pws-stable` 两个测试市场的旧包；
-   Ubuntu 和 macOS 的 Claude 插件是 0.2.40，Codex 用另装的技能目录。迁移时按宿主保存实际旧目录和作用域。
+   找对页的回答都不足以确认加载来源。2026-12-12 已按使用者决定把三台机器切到 `beta`（T-65）：Claude Code 和 Codex
+   都是用户级的 `project-wiki@pws-beta` 0.2.41，切换前的记录、设置和独立技能目录备份在各机器的
+   `~/pws-backups/20261212-t65`，过程见[切换记录](plan-history/release-and-hosts.md#switch-the-working-machines-to-beta)。
+   切换前的入口只作历史：Windows 用本地市场的 0.2.41（同日早些时候是 0.2.40），Ubuntu 和 macOS
+   的 Claude 插件跟随 main，Codex 和 Ubuntu 的 Claude 另有独立技能目录。
 
 ### 回退与渠道修复
 

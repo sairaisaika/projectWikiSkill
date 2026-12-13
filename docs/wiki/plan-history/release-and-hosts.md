@@ -2563,3 +2563,198 @@ command. These are included and the example was rerun. Ship the note
 with or after the audit capability. The local documentation branch
 does not replace either receipt-pinned candidate.
 Claude documentation review (private session, not linked)
+
+### Write the first beta 0.2.41
+
+On 2026-12-12 the owner saw the read-back below and confirmed the write.
+The writer was the maintainer's Claude Code session, acting on that
+confirmation. The approval covered only creating `beta` at the commit
+below. Stable, tags and GitHub Releases stayed empty and were approved separately.
+
+| Item | Value |
+| --- | --- |
+| Source | `main` at `62f5bb4ced09b0dba32bcc552e8f1f74f337a8fe` (#101), version 0.2.41 |
+| Push CI | Run 48997189459: six platform and Python checks and `channel-candidates` passed, `release` skipped |
+| ZIP | `3b5cfe06373db3c088c717922c822842c13b762fc5b71d0be569b2bfdf5cd31c` |
+| Release receipt | `90e2a92f715272faeaf56ba8c7b59857a39f8af5e7f211694ca5337ebec66a1d` |
+| Beta catalog receipt | `a80b80da7ba34340776d21cc5ae1b4222227b2a8e13b7cee657b4b726f780908` |
+| Stable catalog receipt | `6b1668c870d8ede5ceee2d306dbb2bf2bff6c772fdfec84b87f3496e5d1ec9c6` |
+| Beta catalog commit | `b753f5dd2338843b5a71a4405f0e8b69204fda27`, a root commit whose 38 files are the beta catalog |
+
+The checks before the write, with `<run>` as the downloaded artifact
+`pws-channel-candidates-62f5bb4…` and `<repo>` as a scratch repository
+holding the catalog commit:
+
+```sh
+python scripts/release_channels.py build --commit 62f5bb4ced09b0dba32bcc552e8f1f74f337a8fe --output <local>
+# <local>/candidates.json is identical to <run>/candidates.json
+python scripts/release_channels.py verify --catalog <run>/catalogs/beta --receipt-sha256 a80b80da…   # exit 0
+python scripts/release_channels.py verify --catalog <checkout of b753f5d> --receipt-sha256 a80b80da…   # exit 0
+python scripts/release_channels.py plan-promotion --history-repo <repo> --stable-head absent --beta-head absent \
+  --bundle <run>/bundle --candidate <run>/catalogs/beta a80b80da…   # beta_ready, bundle_verification verified
+git ls-remote --refs https://github.com/sairaisaika/projectWikiSkill.git refs/heads/beta refs/heads/stable 'refs/tags/*'   # no rows
+gh release list --repo sairaisaika/projectWikiSkill   # no rows
+```
+
+The ZIP, extracted, was identical to `<run>/bundle/package`. A search of
+all 113 downloaded files and the extracted ZIP found no Windows or Unix
+home paths, host names, email addresses or token-shaped strings.
+
+The write, which could only create the branch, and its output:
+
+```sh
+git -C <repo> push --porcelain --force-with-lease=refs/heads/beta: https://github.com/sairaisaika/projectWikiSkill.git b753f5dd2338843b5a71a4405f0e8b69204fda27:refs/heads/beta
+# *  b753f5dd2338843b5a71a4405f0e8b69204fda27:refs/heads/beta  [new branch]
+```
+
+After the write, `git ls-remote` showed only `beta` at `b753f5d`. A fresh
+single-branch clone of `beta` had one commit and verified against the
+catalog receipt. `plan-promotion` with that head and the same bundle returned
+`unchanged` with `bundle_verification: verified`.
+
+The three working machines then followed `main` at `62f5bb4` as before
+(D-6). The Windows Claude and Codex caches matched a package built from that
+commit. The Ubuntu and macOS skill digests matched it too. None of them
+selected the `beta` channel in its default configuration (T-65).
+
+#### Accept the beta on a clean host
+
+On Ubuntu, a script worked in a temporary directory. It cloned `main`
+and built the 0.2.41 candidates from `62f5bb4`. The release receipt and the
+beta catalog receipt matched the pins above. It also built the previous
+`main` commit `1656757` as the rollback target: version 0.2.40, release
+receipt `b5b03139…`, beta catalog receipt `96385553…`.
+
+| Step | Result |
+| --- | --- |
+| Claude Code 2.1.339, separate `CLAUDE_CONFIG_DIR` and plugin cache: `marketplace add <repo>.git#beta`, `install project-wiki@pws-beta --scope user` | 0.2.41 installed; the install record's `gitCommitSha` is `b753f5d`; `pws-sync --check` against the bundle and release receipt pin returned `same` |
+| Fresh session in the logged-in default profile, on a clone of `main` without `AGENTS.md` or `CLAUDE.md`, with `--plugin-dir <installed path>` and the profile's own project-wiki plugin disabled | The session listed one project-wiki plugin, 0.2.41 at the installed path. It called `project-wiki:project-wiki`, ran that path's `skills/project-wiki/scripts/wiki.py`, and answered correctly: `scripts/package_plugin.py`, documented in `architecture.md#packaging` |
+| Rollback in the same separate profile: uninstall, remove the market, add the verified 0.2.40 catalog directory, install | 0.2.40 installed; `pws-sync --check` against the 0.2.40 bundle returned `same` for both the cache copy and the catalog's `plugins/project-wiki` |
+| Return: uninstall, remove, add `#beta` again, install | 0.2.41 installed, `gitCommitSha` `b753f5d`, `same` |
+| Codex 0.164.0, separate `CODEX_HOME`: `marketplace add <repo> --ref beta`, `plugin add project-wiki@pws-beta` | Cache `plugins/cache/pws-beta/project-wiki/0.2.41`, `same` |
+| Default profile | Hashes of its plugin record and settings were the same before and after |
+
+On Windows, Claude Code 2.1.280 in a separate profile also installed from
+`#beta`: its record showed `gitCommitSha` `b753f5d`, and `pws-sync --check`
+returned `same`. A Claude CLI session there loaded only that 0.2.41 plugin.
+The CLI was not logged in, so the session could not answer.
+
+Not covered:
+
+- The separate profiles have no login. The fresh session therefore loaded
+  the installed files with `--plugin-dir` rather than through that profile's
+  own marketplace record.
+- No Codex model session used the beta, and macOS was not tried. Its Claude CLI
+  is not logged in.
+- After the rollback and after the return, only the files were compared. No
+  fresh session ran on 0.2.40 or on the returned 0.2.41.
+
+A first session left the skill unnamed. It took Ubuntu's older standalone
+`project-wiki` in the user's skills folder instead of the plugin's skill.
+Its `context` question also tied between two unrelated routes (T-67).
+
+### Promote stable and publish the first release
+
+After the beta acceptance the owner approved stable, the tag and the GitHub
+Release together. The writer was the same maintainer session.
+
+| Item | Value |
+| --- | --- |
+| Stable catalog commit | `1bfd6e8ff01a509d0406e484bc60c002b19ce316`, a root commit of the run's `catalogs/stable`; it differs from `b753f5d` only in the two marketplaces and the channel receipt |
+| Tag | Lightweight `v0.2.41` on `62f5bb4ced09b0dba32bcc552e8f1f74f337a8fe` |
+| Release | `v0.2.41`, formal, latest; assets `package.zip` (`sha256:3b5cfe06…`) and `release-receipt.json` (`sha256:90e2a92f…`); notes are the publisher's own text |
+
+Before the stable write:
+
+```sh
+python scripts/release_channels.py check-transition --candidate <run>/catalogs/stable 6b1668c8… \
+  --approved-beta <run>/catalogs/beta a80b80da…   # promotion_ready
+python scripts/release_channels.py plan-promotion --history-repo <clone of beta> --stable-head absent \
+  --beta-head b753f5dd… --approved-beta-commit b753f5dd… --bundle <run>/bundle \
+  --candidate <run>/catalogs/stable 6b1668c8…   # promotion_ready, bundle_verification verified
+```
+
+The push used `--force-with-lease=refs/heads/stable:` after a read showed
+`stable` and tags absent and `beta` at `b753f5d`. It created `stable` at
+`1bfd6e8`. A fresh clone of `stable` had one commit and verified against the
+stable receipt. `plan-promotion` with both heads then returned `unchanged`
+with the bundle verified.
+
+The release followed the publisher in `scripts/release_plugin.py`, done by hand
+because the release job stays switched off:
+
+1. Check both asset files against the receipt pins.
+2. Check that `main` was still `62f5bb4` and there was no tag or release.
+3. Push the lightweight tag.
+4. Create a draft with the two assets and check both uploaded digests.
+5. Publish it as latest.
+
+Read back: the tag's object is the commit `62f5bb4`. The release is not a
+draft or prerelease and is the latest. Its two asset digests match. The
+downloaded `release-receipt.json` is byte-identical to the run's.
+This is the formal baseline that `released_receipt` expects; the
+next publication compares against it.
+
+Native installs from `stable` in separate Windows profiles: Claude Code
+recorded `gitCommitSha` `1bfd6e8`, and both its cache and Codex's returned
+`same` against the release receipt. No session used stable, and no
+release notification was checked.
+
+### Switch the working machines to beta
+
+On 2026-12-12 the owner chose `beta` for the three working machines (D-6,
+T-65). Each machine first copied its Claude plugin records, Claude settings and
+Codex config into `~/pws-backups/20261212-t65`. Standalone `project-wiki`
+skill folders were moved there, not deleted.
+
+| Machine | Before | After |
+| --- | --- | --- |
+| Windows | Claude and Codex `project-wiki@project-wiki-local` 0.2.41 from `main`; old test markets `pws-beta` (a 0.2.40 candidate directory) and `pws-stable` | Claude and Codex `project-wiki@pws-beta` 0.2.41 at user scope; the old `pws-beta` test market replaced by the Git channel. `project-wiki-local` and the test `pws-stable` stay registered; their remaining project-local installs belong to old fixture projects |
+| Ubuntu | Claude `project-wiki@project-wiki` from the repository root market (`main`); standalone copies in the Claude and Codex skill folders | Claude and Codex `project-wiki@pws-beta` 0.2.41; root market removed; both standalone copies in the backup |
+| macOS | As Ubuntu, without a standalone Claude copy | Claude and Codex `project-wiki@pws-beta` 0.2.41; root market removed; the standalone Codex copy in the backup (there was no Claude copy) |
+
+Claude Code: `claude plugin marketplace add <repo>.git#beta --scope user` and
+`claude plugin install project-wiki@pws-beta --scope user`. Its `autoUpdate`
+is set to `true` on the `pws-beta` entry of `known_marketplaces.json`, the field
+the `/plugin` toggle writes. Every install record shows `gitCommitSha` `b753f5d`.
+Codex: `codex plugin marketplace add <repo> --ref beta` and
+`codex plugin add project-wiki@pws-beta`.
+
+On every machine, both caches were checked with `pws-sync --check` against the
+release receipt pin, using a bundle rebuilt from `62f5bb4`. All six returned
+`same`. On Windows the Claude cache first returned `invalid_target`
+(`claude_cache_markers_present`): three `.in_use` files written by running
+Claude processes. A copy without them returned `same`, and the file lists were
+otherwise identical.
+
+Fresh sessions in the default profiles, on a clone of `main` without
+`AGENTS.md` or `CLAUDE.md`, asked "Use the project-wiki skill to answer: which
+file in this project builds the plugin package?" without naming the plugin:
+
+| Host | Result |
+| --- | --- |
+| Ubuntu, Claude Code 2.1.339 | Listed only `project-wiki@pws-beta` 0.2.41; called `project-wiki:project-wiki`; ran `wiki.py` from the `pws-beta` 0.2.41 cache; answered `scripts/package_plugin.py` |
+| Ubuntu, Codex 0.164.0 | Read `SKILL.md` and ran `wiki.py` from the `pws-beta` 0.2.41 cache; same answer |
+| Windows, Codex | Same as Ubuntu Codex |
+| macOS | Not run. The Claude CLI is not logged in. Codex 0.154.0 rejected both models tried for this account |
+| Windows, Claude Code | Not run. The Claude CLI is not logged in |
+
+In all three sessions `context` exited 1 on the question and the agent then
+searched the docs (T-67).
+
+Not covered: Claude auto-update and a Codex marketplace upgrade need the next beta to observe.
+
+To return a machine to `main`, either copy the backed-up records, settings and
+Codex config back, or reinstall by host:
+
+- Claude Code: uninstall `project-wiki@pws-beta` and install from the development
+  market (Windows: `project-wiki@project-wiki-local`; Ubuntu and macOS: `project-wiki@project-wiki`
+  from the repository root market, added again).
+- Codex on Windows: remove `project-wiki@pws-beta` and add `project-wiki@project-wiki-local`.
+- Codex on Ubuntu and macOS: remove `project-wiki@pws-beta`. Before the switch there was no
+  Codex plugin, only the standalone folder.
+
+In both cases, move each standalone folder back from the backup:
+`.codex/skills/project-wiki` on Ubuntu and macOS and `.claude/skills/project-wiki`
+on Ubuntu. Windows had none.
+

@@ -2225,7 +2225,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#release-gate-and-offline-comparison",
             "baseline": {
-              "revision": "3264d959af8274716773ad2af7a2440dc8bfd6df",
+              "revision": "7f9e9d7567587ae898e2a59a480b8712ab583356",
               "statement_sha256": "03709e614292ee9265644805d86be9c6649e8cd268eea749ac829881d9166345",
               "targets": [
                 {
@@ -2233,8 +2233,8 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "release-gate-and-offline-comparison",
-                  "sha256": "1022d8cf71a394a236beff139ef15906f0875fc9995a70c001a52ae676b25e8b",
-                  "line": 518,
+                  "sha256": "f8aebc6e347a2304b28c9a9992a84e0990b68786dd36a0002f917ab451b0aa2f",
+                  "line": 645,
                   "git_path": "docs/wiki/architecture.md"
                 },
                 {
@@ -2274,7 +2274,7 @@
                   "git_path": "tests/test_release_sync.py"
                 }
               ],
-              "repository_url": "https://github.com/sairaisaika/projectWikiSkill"
+              "repository_url": null
             }
           }
         }

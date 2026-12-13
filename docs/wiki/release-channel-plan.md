@@ -9,8 +9,9 @@ version, prove what loaded, and return to the prior version.
 PR #5 provides the exact-Git-object bundler, disabled release gate and
 read-only offline comparison. The candidate integrates that foundation with
 current main, including regenerated indexes. Review the combined candidate or
-land #5 and rebase the channel work. The publication guard stays disabled and
-its first-release bootstrap remains a prerequisite for publication. The offline
+land #5 and rebase the channel work. The publication guard stays disabled. Its first-release bootstrap was done by
+hand on 2026-12-12: `v0.2.41`, with `beta` and `stable` written from the same
+reviewed build ([record](plan-history/release-and-hosts.md#promote-stable-and-publish-the-first-release)). The offline
 comparison diagnoses package identity.
 
 Context7 and Superpowers publish host-specific installation instructions for

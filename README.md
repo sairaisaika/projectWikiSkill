@@ -13,12 +13,13 @@ PWS is a portable Skill that connects that question to the project's Wiki, imple
 
 | Host | Install and verify |
 |---|---|
-| Claude Code | [Development marketplace](README.md#claude-code-development-marketplace) · [Candidate rehearsal (unpublished)](docs/wiki/release-channel-plan.md#claude-code-candidate) |
-| Codex | [Standalone Skill](README.md#let-a-skill-loader-find-it) · [Candidate rehearsal (unpublished)](docs/wiki/release-channel-plan.md#codex-candidate) |
+| Claude Code | [Stable or beta channel](README.md#install-from-a-release-channel) · [Development marketplace](README.md#claude-code-development-marketplace) |
+| Codex | [Stable or beta channel](README.md#install-from-a-release-channel) · [Standalone Skill](README.md#let-a-skill-loader-find-it) |
 | DSH or any agent | [Standalone Skill and CLI](README.md#install) · [Verify and switch versions in DSH](docs/wiki/release-channel-plan.md#dsh-and-standalone-candidate) |
 
-The root Claude Code marketplace follows development `main`. Stable and beta
-are candidate catalogs awaiting publication. For a verified candidate bundle or
+The `stable` and `beta` branches are the release channels; both carry 0.2.41, the
+[first release](https://github.com/sairaisaika/projectWikiSkill/releases/tag/v0.2.41).
+The root Claude Code marketplace follows development `main`. For a verified bundle or
 standalone copy, follow the [version check](docs/wiki/release-channel-plan.md#verify-the-selected-package),
 [updates and notifications](docs/wiki/release-channel-plan.md#receive-updates-by-host),
 [rollback steps](docs/wiki/release-channel-plan.md#roll-back-from-a-verified-local-snapshot),
@@ -77,6 +78,22 @@ Place the same whole directory in the host's **documented Skill discovery path**
 - **[Claude Code](https://code.claude.com/docs/en/skills):** project-local `.claude/skills/project-wiki/`; invoke `/project-wiki`.
 
 Follow each host's documentation for user-wide paths and discovery. These examples do not establish support for other hosts or their hooks.
+
+### Install from a release channel
+
+Each channel is a Git branch holding one catalog for both hosts. Use `stable`, or `beta` to get new versions first.
+
+```sh
+claude plugin marketplace add https://github.com/sairaisaika/projectWikiSkill.git#stable
+claude plugin install project-wiki@pws-stable
+```
+
+```sh
+codex plugin marketplace add https://github.com/sairaisaika/projectWikiSkill.git --ref stable
+codex plugin add project-wiki@pws-stable
+```
+
+For beta, replace `stable` with `beta` in the ref and the marketplace name. Use one channel per profile. To check that the installed files match the release, follow [Verify the selected package](docs/wiki/release-channel-plan.md#verify-the-selected-package) with the release's `release-receipt.json`. To pick up a later version, see [updates by host](docs/wiki/release-channel-plan.md#receive-updates-by-host).
 
 <a name="在-claude-code-安装插件"></a>
 <a name="claude-code-marketplace-plugin"></a>
