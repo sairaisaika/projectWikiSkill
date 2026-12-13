@@ -1324,7 +1324,7 @@ def rank(query, routes):
             matched = (re.search(r'(?<!\w)' + re.escape(alias) + r'(?!\w)', ascii_value) is not None
                        if ascii_alias else alias in value)
             if matched:
-                points += 10 + min(len(alias), 30) / 10
+                points += ALIAS_POINTS + min(len(alias), 30) / 10
                 if ascii_alias and new_tokens:
                     exact_split_tokens.update(words(alias) & new_tokens)
         points += (sum(weight[token] for token in sorted(tokens & set(weight)) if word_forms(token) & route_words)
@@ -3343,13 +3343,17 @@ def find_gate(root, manifest):
     return current_index(root, manifest)[1]
 
 
-# A leader must be ahead by more than this: half of the least one shared word adds.
+# A leader that only shares words must be ahead by more than this: half of the least one shared word adds.
 TIE_MARGIN = 0.5
+# A whole alias match scores at least this much; between such leaders, as before, only equal scores tie.
+ALIAS_POINTS = 10
 
 
 def leading_tie(hits):
-    """The routes within TIE_MARGIN of the leader, when there are two or more; otherwise none."""
-    tied = [row for row in hits if round(hits[0]['match_score'] - row['match_score'], 2) <= TIE_MARGIN]
+    """The routes that tie with the leader, when there are two or more; otherwise none. Below ALIAS_POINTS every route
+    within TIE_MARGIN of the leader ties with it; from ALIAS_POINTS up only routes with the same score do."""
+    margin = TIE_MARGIN if hits and hits[0]['match_score'] < ALIAS_POINTS else 0
+    tied = [row for row in hits if round(hits[0]['match_score'] - row['match_score'], 2) <= margin]
     return tied if len(tied) > 1 else []
 
 

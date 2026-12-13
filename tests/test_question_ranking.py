@@ -73,6 +73,18 @@ class RarityTest(unittest.TestCase):
         self.assertEqual(wiki.leading_tie([{'id': 'a', 'match_score': 3.51}, {'id': 'b', 'match_score': 3.0}]), [])
         self.assertEqual(wiki.leading_tie([{'id': 'a', 'match_score': 3.0}]), [])
 
+    def test_a_longer_whole_alias_still_wins_by_its_length(self):
+        routes = [route('pair', 'Pair', 'import from'), route('single', 'Single', 'import')]
+        self.assertEqual(leader('import from', routes), 'pair')
+        self.assertEqual(wiki.leading_tie([{'id': 'a', 'match_score': 12.1}, {'id': 'b', 'match_score': 11.6}]), [])
+        self.assertEqual([row['id'] for row in wiki.leading_tie([{'id': 'a', 'match_score': 12.1}, {'id': 'b', 'match_score': 12.1}])],
+                         ['a', 'b'])
+
+    def test_a_common_word_tells_routes_apart_only_inside_a_whole_alias(self):
+        routes = [route('early', 'Early', 'before capture'), route('late', 'Late', 'after capture')]
+        self.assertEqual(leader('What runs before the capture?', routes), 'tie:early,late')
+        self.assertEqual(leader('What runs before capture?', routes), 'early')
+
     def test_a_single_route_still_matches(self):
         self.assertEqual(leader('bundle', [route('bundler', 'Bundle maker')]), 'bundler')
 
