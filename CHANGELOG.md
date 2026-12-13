@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+## 0.2.42 — beta
+
+- Prepared for the beta; written to `beta` only after the release read-back is checked. The user decided on 2026-12-13 that a beta is tested in three rounds on the three working machines before `stable` is asked for. The entries below cover every change since 0.2.41.
 - `evals/question-answers.json` records the answer to every question in the three question sets, naming the tied routes. `tests/test_question_ranking.py` fails when an answer moves and the file was not recorded again, so a ranking or alias change shows each question it moves in the diff. On the manifest from the first commit of #105 the test names h16, g26 and g42; review had found two of them. The ninth three-step retrospective is in `docs/wiki/plan-history/reviews-and-retrospectives.md`.
 - The plan adds R-21: every task in a project's plan can be traced to a requirement with WHEN…THEN acceptance, a scenario, the check written first with evidence that it failed before it passed, and the stage it joins with the gate before merge; `check` will only report what is missing. Tasks T-68 to T-71 cover the plan-section form, the report, reading stage plans in a project's own wiki, and a replay of three requirements that went off plan in a downstream project. The record is in `docs/wiki/plan-history/adoption-and-trials.md`.
 - A question that names `prepush` or says 推送前检查 reaches the `wiki-helper` route, which gains those two aliases. "pre-push" written as two words still reaches `edit-gate`, whose title says "pre-edit": an alias with the word "pre" or "push" would also have pulled an unrelated question about push notifications and tied an edit-gate question.
