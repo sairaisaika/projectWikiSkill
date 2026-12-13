@@ -2634,9 +2634,10 @@ receipt `b5b03139…`, beta catalog receipt `96385553…`.
 | Codex 0.164.0, separate `CODEX_HOME`: `marketplace add <repo> --ref beta`, `plugin add project-wiki@pws-beta` | Cache `plugins/cache/pws-beta/project-wiki/0.2.41`, `same` |
 | Default profile | Hashes of its plugin record and settings were the same before and after |
 
-On Windows, the same separate-profile install gave the same record and
-`same`. A Claude CLI session there loaded only the 0.2.41 plugin, but the CLI
-was not logged in, so it could not answer.
+On Windows, Claude Code 2.1.280 in a separate profile also installed from
+`#beta`: its record showed `gitCommitSha` `b753f5d`, and `pws-sync --check`
+returned `same`. A Claude CLI session there loaded only that 0.2.41 plugin.
+The CLI was not logged in, so the session could not answer.
 
 Not covered:
 
