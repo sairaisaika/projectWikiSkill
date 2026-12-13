@@ -346,7 +346,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#wiki-helper",
             "baseline": {
-              "revision": "15810885b46572fff45d20fd4c45049ee534eb21",
+              "revision": "d860ff4535863e0558a9de2269fa32cd7ca01bb6",
               "statement_sha256": "560a88f4b4345f1f7f815301779c2a45a02d4ec127f3240b0007085d8f69e4dc",
               "targets": [
                 {
@@ -354,7 +354,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "wiki-helper",
-                  "sha256": "62d063611c1bdbe202f8e42fa0edca75c609982b627aaa22ce53779beb32c79e",
+                  "sha256": "b3084bf44878087aceea1ca3453c198617158d9a769edf742846ceb4a566bb8a",
                   "line": 13,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -412,7 +412,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#wiki-helper",
             "baseline": {
-              "revision": "15810885b46572fff45d20fd4c45049ee534eb21",
+              "revision": "d860ff4535863e0558a9de2269fa32cd7ca01bb6",
               "statement_sha256": "4840edb957e667eb5e88d2db3521309aa6e292b9187be5580eea4e83520c8864",
               "targets": [
                 {
@@ -420,7 +420,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "wiki-helper",
-                  "sha256": "62d063611c1bdbe202f8e42fa0edca75c609982b627aaa22ce53779beb32c79e",
+                  "sha256": "b3084bf44878087aceea1ca3453c198617158d9a769edf742846ceb4a566bb8a",
                   "line": 13,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -463,7 +463,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#wiki-helper",
             "baseline": {
-              "revision": "15810885b46572fff45d20fd4c45049ee534eb21",
+              "revision": "d860ff4535863e0558a9de2269fa32cd7ca01bb6",
               "statement_sha256": "ae0517a934de58e028aeb8199a5f996dcaee6f7d879a9d42b1726dc67fdac0ca",
               "targets": [
                 {
@@ -471,7 +471,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "wiki-helper",
-                  "sha256": "62d063611c1bdbe202f8e42fa0edca75c609982b627aaa22ce53779beb32c79e",
+                  "sha256": "b3084bf44878087aceea1ca3453c198617158d9a769edf742846ceb4a566bb8a",
                   "line": 13,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -498,8 +498,8 @@
                   "kind": "needle",
                   "path": ".github/workflows/check.yml",
                   "selector": "python -B scripts/prepush.py --base",
-                  "sha256": "553762183cabc3d1f9fad256db146d8bdeadf22384acb9104c964d6c834caf20",
-                  "line": 36,
+                  "sha256": "7aa5620325fec258886fd153e2751f3775cec21f3b628f04e0b01e7f63ec4629",
+                  "line": 41,
                   "git_path": ".github/workflows/check.yml"
                 },
                 {
@@ -525,7 +525,7 @@
                   "kind": "file",
                   "path": "tests/test_live_index.py",
                   "selector": "",
-                  "sha256": "41df605eaaa65f3adc0afc1286e160305c272bc0c5229b2a1b0b014c33b6050d",
+                  "sha256": "47bfba0ad84ce09fd21b864b72ed3b027878015f46db9da48c6deffdb1f92312",
                   "line": 1,
                   "git_path": "tests/test_live_index.py"
                 }
@@ -580,7 +580,7 @@
           "review": {
             "section": "project-wiki/references/route-contract.md#field-semantics",
             "baseline": {
-              "revision": "15810885b46572fff45d20fd4c45049ee534eb21",
+              "revision": "d860ff4535863e0558a9de2269fa32cd7ca01bb6",
               "statement_sha256": "e69b59bf355a20e19e3ee4eda1bb1f739c28460fdbb91d0809a50973c903319d",
               "targets": [
                 {
@@ -588,7 +588,7 @@
                   "kind": "section",
                   "path": "project-wiki/references/route-contract.md",
                   "selector": "field-semantics",
-                  "sha256": "a7b1aef1aa8388e5b7aade63f4fd41f095ff26499e41a951632c8cf82a9de2de",
+                  "sha256": "ec2ea2e7707555c36df39b84423f8a9854b87f31dd5d9baac98d65ee4a1a6b4b",
                   "line": 54,
                   "git_path": "project-wiki/references/route-contract.md"
                 },
@@ -2247,7 +2247,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#release-gate-and-offline-comparison",
             "baseline": {
-              "revision": "15810885b46572fff45d20fd4c45049ee534eb21",
+              "revision": "d860ff4535863e0558a9de2269fa32cd7ca01bb6",
               "statement_sha256": "03709e614292ee9265644805d86be9c6649e8cd268eea749ac829881d9166345",
               "targets": [
                 {
@@ -2273,8 +2273,8 @@
                   "kind": "needle",
                   "path": ".github/workflows/check.yml",
                   "selector": "PWS_CI_RECEIPT_SHA256:",
-                  "sha256": "553762183cabc3d1f9fad256db146d8bdeadf22384acb9104c964d6c834caf20",
-                  "line": 129,
+                  "sha256": "7aa5620325fec258886fd153e2751f3775cec21f3b628f04e0b01e7f63ec4629",
+                  "line": 134,
                   "git_path": ".github/workflows/check.yml"
                 },
                 {
