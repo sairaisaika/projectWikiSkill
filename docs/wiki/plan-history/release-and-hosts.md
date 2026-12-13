@@ -2758,3 +2758,84 @@ In both cases, move each standalone folder back from the backup:
 `.codex/skills/project-wiki` on Ubuntu and macOS and `.claude/skills/project-wiki`
 on Ubuntu. Windows had none.
 
+### Release 0.2.42 through beta, three test rounds and stable
+
+On 2026-12-13 the owner decided the release flow: a version set on `main` goes to
+`beta`, is tested in three rounds on the three working machines, and only then is
+`stable` asked for. For this beta the owner let the write go ahead once Codex had
+checked the read-back; stable, the tag and the GitHub Release were approved after the
+three rounds. The writer was the maintainer's Claude Code session.
+
+| Item | Value |
+| --- | --- |
+| Source | `main` at `cd1e06f5172b0b29405b88cfed99f8732b109870` (#107), version 0.2.42 |
+| Push CI | Run 49080140804: six check jobs and `channel-candidates` passed, `release` skipped |
+| ZIP | `1a7a59ce54a8ad4ad28987cb2be32f636676e7eaccc4176dca6478d7263a1471` |
+| Release receipt | `86d51ed19f295920c57b008c4d356218a1ddb50d74006eed6b8cdad70a36de6d` |
+| Beta catalog receipt | `b6b0cf6a873c608f33a282ad04da3d7d5bb1d495b80c6360d3007f9d0250c66b` |
+| Stable catalog receipt | `e6dd214ccdfbab2222e26d03b28bec009a351fe447d02f5b431ad33067d96866` |
+| Beta catalog commit | `b7b3ac67f545863d15e7dd4d307462b86a1ae6fa`, child of `b753f5d`; its tree is the run's `catalogs/beta` |
+| Stable catalog commit | `4dcf3080fcc281d596ebdde5684eab1cdc1cf18d`, child of `1bfd6e8`; it differs from `b7b3ac6` only in the two marketplaces and the channel receipt |
+| Tag and release | Lightweight `v0.2.42` on `cd1e06f`; Release `v0.2.42`, formal and latest, with `package.zip` and `release-receipt.json` |
+
+Before the beta write, a local `release_channels.py build --commit cd1e06f…` gave a
+byte-identical `candidates.json` and the same ZIP. The run's beta catalog and the
+proposed commit verified against the beta receipt. `plan-promotion` against the live
+`stable` `1bfd6e8` and `beta` `b753f5d` returned `beta_ready` with the bundle
+verified. A scan of the 146 downloaded and extracted files found no home paths, host
+names, email addresses or token-shaped strings. Codex then checked the read-back
+from the local evidence and answered OK TO WRITE, with three notes: `plan-promotion`
+writes temporary snapshots, the push lease protects only `beta`, and the exact
+commits must be read back afterwards. Immediately before the push both live heads
+and the archive digest were read again.
+
+```sh
+git push --porcelain --force-with-lease=refs/heads/beta:b753f5dd… <repo> b7b3ac67…:refs/heads/beta   # b753f5d..b7b3ac6
+git push --porcelain --force-with-lease=refs/heads/stable:1bfd6e8f… <repo> 4dcf3080…:refs/heads/stable   # 1bfd6e8..4dcf308
+```
+
+After each write, `git ls-remote` showed the other channel and the tags unchanged, a
+fresh clone of the written branch verified against its receipt, and `plan-promotion`
+against the live histories returned `unchanged` with the bundle verified (history
+counts 2 and 2 after stable). Before stable, `check-transition` and `plan-promotion`
+with approved beta `b7b3ac6` returned `promotion_ready`. The release followed the
+publisher in `scripts/release_plugin.py` by hand: the assets matched the pins, the
+`v0.2.41` source is an ancestor of `cd1e06f`, `main` was still `cd1e06f`, no
+`v0.2.42` tag or release existed; then the tag, a draft whose two uploaded digests
+matched, and publication as latest. The downloaded `release-receipt.json` is
+byte-identical to the run's, and the downloaded ZIP has the pinned digest.
+
+#### Three test rounds on the working machines
+
+Each round checked both caches on each machine with `pws-sync --check` against the
+release receipt, using a bundle rebuilt from `cd1e06f` on that machine, then ran fresh
+sessions in the default profiles on a shallow clone of `main` without `AGENTS.md` or
+`CLAUDE.md`. Each round asked a different question through the skill, without naming
+the plugin.
+
+Round 1 also moved the machines. Starting one Claude session did not update the
+plugin on any machine (the `pws-beta` market kept its earlier update time), so each
+was updated with `claude plugin marketplace update pws-beta` and `claude plugin update
+project-wiki@pws-beta --scope user`; the records then show 0.2.42 at `b7b3ac6`. Ubuntu's
+Codex cache was already 0.2.42 before any command; Windows and macOS needed
+`codex plugin marketplace upgrade pws-beta`.
+
+| Round | Question | Caches | Sessions |
+| --- | --- | --- | --- |
+| 1 | Where is the pre-push command that runs what CI runs, and which steps does it run? | Six of six `same` 0.2.42 | Ubuntu Claude and Codex, Windows Codex: loaded 0.2.42 and answered `scripts/prepush.py` with its steps |
+| 2 | Which file builds the plugin package, and what does it check before writing the archive? | Six of six `same` | The same three: `scripts/package_plugin.py` and its checks; Claude added that `release_plugin.py` writes the ZIP |
+| 3 | Where does the helper decide that two routes tie, and how big a lead counts as no tie? | Six of six `same` | The same three: `leading_tie`, a margin of 0.5, and the whole-alias case |
+
+What the rounds did not cover or found:
+
+- macOS ran no session: its Claude CLI is not logged in, and its Codex rejected
+  `gpt-6.1-sol` and its default model for this account. Windows Claude ran no session:
+  its CLI uses a local model and is not logged in.
+- Round 1's question ties `edit-gate` and `version-status` in `context` and `find`;
+  the route that owns `scripts/prepush.py` is not a candidate (T-72). Round 2's first
+  phrasing ties `doctor` and `packaging`, the tie already listed under T-67. In round 3
+  Codex's `context` exited 1 because a shallow clone cannot verify review receipts; the
+  full checkout selects one route.
+- The Windows Codex sessions read Codex's own memory file, which may hold notes from
+  earlier reviews; the sessions cannot rule out that it helped.
+- Installs from `stable` and release notifications were not checked.
