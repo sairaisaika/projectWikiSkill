@@ -197,9 +197,10 @@ sequenceDiagram
 | T-62 | 用户视图读事件，加本周和跨项目汇总 | R-20 | T-60 | 提议 | `context_report.py` 现在只读离线输入 | 未开始。验收：没测到的显示「未测」 |
 | T-63 | `evals/tasks.json` 迁到宿主自带的插件评估，发版时报和无插件基线的差和费用 | R-9、R-20 | T-41 | 提议 | 现在的评估只看命中，不看有无插件的差 | 未开始。只按正确率判失败；与 T-47 共用一套题 |
 | T-64 | 需求到测试的红绿矩阵和固定的变异脚本，对外只用合成项目 | R-14、R-20 | T-41、T-63 | 提议 | #97 的变异和随机对照都在本机的临时脚本里 | 未开始。计划检查自己的那一部分拆成 T-66。对外使用前要有作者以外的人出的保留题、置信区间和人类读者 |
-| T-65 | 三台机器改为跟随正式渠道，不再卸载后重装 | R-5 | T-5、T-12 | 已部署 | 使用者 2026-12-12 决定跟随 `beta`。三台机器的 Claude Code 和 Codex 都装上 `project-wiki@pws-beta` 0.2.41，包与发行回执一致；Ubuntu 的 Claude 和 Codex、Windows 的 Codex 新会话不点名插件也用上了它。见[切换记录](plan-history/release-and-hosts.md#switch-the-working-machines-to-beta) | Claude 的自动更新要等下一个 beta 才能观察；Codex 要手动 `codex plugin marketplace upgrade pws-beta`。macOS 没有会话验证：Claude CLI 没登录，Codex CLI 0.154.0 用不了这个账户的模型；Windows 的 Claude CLI 没登录 |
+| T-65 | 三台机器改为跟随正式渠道，不再卸载后重装 | R-5 | T-5、T-12 | 已部署 | 使用者 2026-12-12 决定跟随 `beta`。三台机器的 Claude Code 和 Codex 都装上 `project-wiki@pws-beta` 0.2.41，包与发行回执一致；Ubuntu 的 Claude 和 Codex、Windows 的 Codex 新会话不点名插件也用上了它。见[切换记录](plan-history/release-and-hosts.md#switch-the-working-machines-to-beta)。2026-12-13 的 0.2.42 经 `beta` 到了三台机器，三轮测试里六份缓存每轮都与发行回执一致，见[0.2.42 的发布与三轮测试](plan-history/release-and-hosts.md#release-0242-through-beta-three-test-rounds-and-stable) | 0.2.42 上 Claude 的自动更新没有在启动一次会话后生效，三台都用命令更新；Ubuntu 的 Codex 自己更新了，Windows 和 macOS 要 `codex plugin marketplace upgrade pws-beta`。macOS 没有会话验证：Claude CLI 没登录，Codex 用不了这个账户可用的模型；Windows 的 Claude CLI 没登录 |
 | T-66 | 计划检查的变异清单和与 GitHub 渲染的随机对照放进仓库，别人能重跑 | R-14 | T-26 | 提议 | [第八次三步回顾](plan-history/reviews-and-retrospectives.md#第八次三步回顾)：#97 最后 100 个变异和 1,500 份随机计划的对照只在本机的临时脚本里 | 未开始。验收：一条命令在新克隆上重跑变异，结果与记录一致；随机对照先查接口的每小时上限，没有网络时跳过并说明；T-28 已完成，可以开始 |
 | T-67 | 一句完整的自然问句也能排到对的路由，不被问句里的通用词带偏 | R-9 | 无 | 已入源码 | [完整问句的排序](plan-history/adoption-and-trials.md#完整问句的排序)：两句复现问话都由 `context` 选中 `packaging`；只用来验证的 42 道独立题对的从 28 到 30，选错的仍是 3 | 约四分之一的独立题仍并列；准备任务时记录上下文的问句会选到 `task-views`；路由里的词不去词尾；没在大项目上量 |
+| T-72 | 刚加的功能用自然问法也能找到它的路由：问「CI 跑的推送前命令在哪」时选中 `wiki-helper` | R-9 | 无 | 提议 | [0.2.42 的三轮测试](plan-history/release-and-hosts.md#release-0242-through-beta-three-test-rounds-and-stable)：这句问话在 `context` 和 `find` 里并列 `edit-gate` 和 `version-status`，`wiki-helper` 不在候选里，三个会话都靠读文档找到 `scripts/prepush.py`；#105 试过的别名「pre-push command」会带走别的题 | 未开始。验收：这句和另外两种说法都选中 `wiki-helper`，`evals/question-answers.json` 里没有别的题变化 |
 | T-68 | 计划章节的写法加上三项：场景、先写的检查及其先失败后通过的证据、插进哪个阶段和合并前的门；技能指南和计划章节指南写明，旧计划不改也照常通过 | R-21 | T-26 | 提议 | [项目计划落到规格、场景、检查和阶段门](plan-history/adoption-and-trials.md#项目计划落到规格场景检查和阶段门)：一个下游项目 2026-12-12 的三个新需求都偏离了原计划，其中一个没写规格和场景就动手、测试事后补，一个没有验收标准 | 未开始。验收：本页和样例计划不改仍通过 `check`；计划章节指南里有新写法的样例，并有测试读它 |
 | T-69 | `check` 读这三项，对缺项只报告、不拦截 | R-21 | T-68 | 提议 | D-8 和 T-43 的决定：只报告，不加规格驱动的命令 | 未开始。验收：缺场景、缺先失败证据、缺阶段门的任务各列出一条，`check` 的退出码不变；改成警告按 T-58 的门槛另议 |
 | T-70 | 原生 Wiki 里的阶段计划也能被读到：加 `pws:plan` 标记，或经 `adopt` 派生 | R-14、R-21 | T-69 | 提议 | `check` 只读加了标记的计划，下游项目的阶段计划写在它自己的原生 Wiki 里 | 未开始。先在那个下游项目的副本上试，项目名不进本仓库。验收：副本里的阶段计划被读到并列出缺项，原文件不被改写 |
@@ -270,6 +271,7 @@ flowchart TB
   T63 --> T64["T-64 需求到测试的红绿矩阵"]
   T26 --> T66["T-66 计划检查的变异和随机对照进仓库"]
   T67["T-67 完整问句排到对的路由"]
+  T72["T-72 新功能的自然问法"]
   T26 --> T68["T-68 计划写场景、先失败的检查和阶段门"]
   T68 --> T69["T-69 check 报出缺项（只报告）"]
   T69 --> T70["T-70 原生 Wiki 的阶段计划接入"]
@@ -293,8 +295,9 @@ flowchart TB
 - 最近几步做的调用边、按函数比较和回执都建立在 Python 符号和 PWS 清单上。实际在用的真实项目是 TypeScript，用的是自己的原生 Wiki。
   下一步是给 TypeScript 做符号绑定，还是让这些检查经原生 Wiki 接入生效，或者两者都不做、只保留与语言无关的功能，需要决定。
 - T-61 不依赖宿主遥测，使用者也不开遥测。只看触发次数会鼓励多注入，汇总里把触发数和 PWS 多花的 token 放在一起。
-- 三台工作机器从 2026-12-12 起跟随 `beta`（D-6、T-65）。main 上的合入要等下一个 beta 发布才到机器上，
-  发 beta 前仍把读回的提交、CI 和回执交使用者确认。
+- 三台工作机器从 2026-12-12 起跟随 `beta`（D-6、T-65）。main 上的合入要等下一个 beta 发布才到机器上。
+  使用者 2026-12-13 定下发布流程：版本在 `main` 上定好后写入 `beta`，在三台机器上测三轮，之后再请示 `stable`；
+  0.2.42 的 beta 写入由使用者授权为 Codex 核对读回无误即可，stable、tag 和 Release 在三轮之后批准。
 
 ## 5 记录
 

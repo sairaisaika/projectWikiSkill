@@ -17,7 +17,7 @@ PWS 是一个可独立使用的工程 Skill，把这些问题连到项目自己�
 | Codex | [stable 或 beta 渠道](README.zh-CN.md#从发布渠道安装) · [独立 Skill](README.zh-CN.md#让-skill-loader-发现它) |
 | DSH 或其他 Agent | [独立 Skill 与 CLI](README.zh-CN.md#安装) · [DSH 验版本与切换（英文）](docs/wiki/release-channel-plan.md#dsh-and-standalone-candidate) |
 
-`stable` 和 `beta` 两个分支是发布渠道，现在都是 0.2.41，即[首个发行版](https://github.com/sairaisaika/projectWikiSkill/releases/tag/v0.2.41)。
+`stable` 和 `beta` 两个分支是发布渠道，现在都是 0.2.42，即[最新的发行版](https://github.com/sairaisaika/projectWikiSkill/releases/tag/v0.2.42)。
 仓库根目录的 Claude Code 市场跟随开发 `main`。有经过核验的发行包或独立副本时，按[验版本（英文）](docs/wiki/release-channel-plan.md#verify-the-selected-package)、
 [更新与通知](docs/wiki/release-channel-plan.md#按宿主接收更新)和
 [回退（含中文说明）](docs/wiki/release-channel-plan.md#roll-back-from-a-verified-local-snapshot)操作。

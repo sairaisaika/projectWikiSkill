@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 0.2.42 is released: `beta` and `stable` carry it, and the GitHub Release `v0.2.42` holds its package and receipt. It reached the three working machines through `beta` and passed three test rounds there before `stable`; the record is in `docs/wiki/plan-history/release-and-hosts.md`. The plan adds T-72: a question about the pre-push command finds no owning route.
 ## 0.2.42 — beta
 
 - Prepared for the beta; written to `beta` only after the release read-back is checked. The user decided on 2026-12-13 that a beta is tested in three rounds on the three working machines before `stable` is asked for. The entries below cover every change since 0.2.41.

@@ -17,8 +17,8 @@ PWS is a portable Skill that connects that question to the project's Wiki, imple
 | Codex | [Stable or beta channel](README.md#install-from-a-release-channel) · [Standalone Skill](README.md#let-a-skill-loader-find-it) |
 | DSH or any agent | [Standalone Skill and CLI](README.md#install) · [Verify and switch versions in DSH](docs/wiki/release-channel-plan.md#dsh-and-standalone-candidate) |
 
-The `stable` and `beta` branches are the release channels; both carry 0.2.41, the
-[first release](https://github.com/sairaisaika/projectWikiSkill/releases/tag/v0.2.41).
+The `stable` and `beta` branches are the release channels; both carry 0.2.42, the
+[latest release](https://github.com/sairaisaika/projectWikiSkill/releases/tag/v0.2.42).
 The root Claude Code marketplace follows development `main`. For a verified bundle or
 standalone copy, follow the [version check](docs/wiki/release-channel-plan.md#verify-the-selected-package),
 [updates and notifications](docs/wiki/release-channel-plan.md#receive-updates-by-host),
