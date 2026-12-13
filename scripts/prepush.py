@@ -1,0 +1,167 @@
+'''Run before pushing: the checks CI runs, in one command, with the same result.
+
+CI's check job calls this script, so a step added here runs in both places. It builds the generated view and
+fails if that changed a committed file, then runs check --reviews, the comparison with the base revision, the
+fixture project's check and evaluation, and both test suites. It never records a review receipt: a rule whose
+cited source changed is listed for a person to review.
+
+    python scripts/prepush.py                      compare with origin/main, as a pull request into main does
+    python scripts/prepush.py --base REV           compare with REV, as a push compares with the commit it replaced
+    python scripts/prepush.py --base none          skip the comparison, as the first push of a new branch does
+    python scripts/prepush.py --no-tests           everything except the two test suites, for a quick look
+'''
+from __future__ import annotations
+
+import argparse
+import io
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+WIKI = ROOT / 'project-wiki/scripts/wiki.py'
+FIXTURE = 'evals/fixture-project'
+GENERATED = ('docs/wiki/route-index.md', 'docs/wiki/route-index.json')
+
+
+def run(*args, capture=False):
+    return subprocess.run([sys.executable, '-B', *map(str, args)], cwd=ROOT, text=True, encoding='utf-8',
+                          capture_output=capture)
+
+
+def git(*args):
+    return subprocess.run(['git', '-C', str(ROOT), *args], capture_output=True, check=True)
+
+
+def generated_files():
+    return {name: (ROOT / name).read_bytes() if (ROOT / name).is_file() else None for name in GENERATED}
+
+
+def build_step():
+    before = generated_files()
+    result = run(WIKI, 'build', '--root', '.', capture=True)
+    if result.returncode:
+        return 'FAIL', 'build failed: ' + (result.stdout + result.stderr).strip()[-2000:]
+    changed = [name for name, content in generated_files().items() if content != before[name]]
+    if changed:
+        return 'FAIL', 'build changed ' + ', '.join(changed) + '; review and commit the result'
+    return 'PASS', 'the committed generated files match the manifest'
+
+
+def base_tree(revision, target):
+    '''The files of one revision, as git archive writes them; the repository itself is not touched.'''
+    with tarfile.open(fileobj=io.BytesIO(git('archive', '--format=tar', revision).stdout)) as archive:
+        if hasattr(tarfile, 'data_filter'):
+            archive.extractall(target, filter='data')
+        else:
+            archive.extractall(target)
+
+
+def comparison_lines(report, new_routes=()):
+    compared = report.get('base_comparison')
+    if compared is None:
+        return ['the comparison did not run: ' + str(report.get('error') or 'the Wiki is not ready')]
+    lines = [f'status {compared.get("status")}; compared {compared.get("compared")}']
+    lines += [f'rule to review {row["route_id"]} / {row["rule_id"]}: '
+              + ', '.join(item['selector'] for item in row['changed']) for row in compared.get('rules_to_review', [])]
+    lines += [f'diagram to review {row["diagram"]}: ' + ', '.join(item['selector'] for item in row['changed'])
+              for row in compared.get('diagrams_to_review', [])]
+    lines += [f'not compared (coverage is incomplete) {row["route_id"]}: {row["reason"]}'
+              for row in compared.get('skipped_routes', [])]
+    lines += [f'not compared (coverage is incomplete) {route}: new route, not in the base manifest'
+              for route in new_routes]
+    return lines
+
+
+def route_ids(path):
+    try:
+        return {row['id'] for row in json.loads(Path(path).read_text(encoding='utf-8'))['routes']}
+    except (OSError, ValueError, KeyError, TypeError):
+        return set()
+
+
+def base_step(base, report_path):
+    if base == 'none':
+        return 'SKIP', 'no base revision given'
+    try:
+        revision = git('rev-parse', '--verify', base + '^{commit}').stdout.decode().strip()
+        head = git('rev-parse', 'HEAD').stdout.decode().strip()
+    except subprocess.CalledProcessError as error:
+        return 'FAIL', f'cannot read the base revision {base}: ' + error.stderr.decode(errors='replace').strip()
+    # Equal commits are still compared: the working tree may hold edits that are not committed yet.
+    behind = subprocess.run(['git', '-C', str(ROOT), 'merge-base', '--is-ancestor', revision, 'HEAD']).returncode != 0
+    with tempfile.TemporaryDirectory(prefix='pws-base-') as folder:
+        base_tree(revision, folder)
+        result = run(WIKI, 'check', '--root', '.', '--base-root', folder, capture=True)
+        new_routes = sorted(route_ids(ROOT / 'docs/wiki/routes.json') - route_ids(Path(folder) / 'docs/wiki/routes.json'))
+    try:
+        report = json.loads(result.stdout)
+    except ValueError:
+        report = None
+    if isinstance(report, dict) and isinstance(report.get('base_comparison'), dict):
+        report['base_comparison']['new_routes'] = new_routes
+    if report_path:
+        Path(report_path).write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n' if report is not None
+                                     else result.stdout, encoding='utf-8')
+    if report is None:
+        lines = ['check printed no report: ' + (result.stdout + result.stderr).strip()[-2000:]]
+    else:
+        lines = comparison_lines(report, new_routes)
+    if behind:
+        lines.append(f'HEAD does not contain {base}: a pull request compares the merge of both, so its list can '
+                     f'differ until {base} is merged in')
+    return ('FAIL' if result.returncode else 'PASS'), f'against {base} ({revision[:12]}): ' + '\n      '.join(lines)
+
+
+def failure_excerpt(output, limit=60):
+    '''From the first unittest failure or error when there is one, else the last lines; git warnings left out.'''
+    lines = [line for line in output.strip().splitlines() if not line.startswith('warning: in the working copy of')]
+    starts = [index for index, line in enumerate(lines) if line.startswith(('FAIL: ', 'ERROR: '))]
+    shown = lines[starts[0]:starts[0] + limit] if starts else lines[-limit:]
+    return ('from the first failure:' if starts else 'last lines of its output:') + '\n      ' + '\n      '.join(shown)
+
+
+def command_step(*args):
+    '''One command; its output is shown only when it fails, last lines first to read.'''
+    result = run(*args, capture=True)
+    if not result.returncode:
+        return 'PASS', ''
+    return 'FAIL', f'exit {result.returncode}; ' + failure_excerpt(result.stdout + result.stderr)
+
+
+def steps(args):
+    yield 'build', build_step
+    yield 'check --reviews', lambda: command_step(WIKI, 'check', '--root', '.', '--reviews')
+    yield 'base comparison', lambda: base_step(args.base, args.report)
+    yield 'fixture check', lambda: command_step(WIKI, 'check', '--root', FIXTURE)
+    yield 'fixture evaluate', lambda: command_step(WIKI, 'evaluate', '--root', FIXTURE, '--tasks', 'evals/tasks.json')
+    if not args.no_tests:
+        yield 'tests', lambda: command_step('-m', 'unittest', 'discover', '-s', 'tests')
+        yield 'fixture tests', lambda: command_step('-m', 'unittest', 'discover', '-s', f'{FIXTURE}/tests')
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--base', default='origin/main',
+                        help='revision to compare with, or none (default: origin/main, the target of a pull request)')
+    parser.add_argument('--report', help='write the JSON report of the base comparison to this file')
+    parser.add_argument('--no-tests', action='store_true', help='skip the two test suites')
+    args = parser.parse_args(argv)
+    results = []
+    for name, step in steps(args):
+        print(f'== {name}', flush=True)
+        status, detail = step()
+        results.append((name, status, detail))
+    print('\nSummary')
+    for name, status, detail in results:
+        print(f'  {status} {name}' + (f': {detail}' if detail else ''))
+    failed = [name for name, status, _ in results if status == 'FAIL']
+    print('\n' + ('Not ready to push: ' + ', '.join(failed) if failed else 'Ready to push: every step of CI\'s check job passed here.'))
+    return 1 if failed else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

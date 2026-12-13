@@ -1,11 +1,12 @@
 """Count how a wiki.py ranks a set of questions: right, tied, unknown or decisively wrong.
 
     python evals/question_ranking_trial.py --wiki-py project-wiki/scripts/wiki.py \
-        --index docs/wiki/route-index.json evals/full-questions.json evals/full-questions-heldout-1.json
+        --index docs/wiki/routes.json evals/full-questions.json evals/full-questions-heldout-1.json
 
 Pass an older wiki.py (for example one written out with `git show main:project-wiki/scripts/wiki.py`) to compare.
 A question is right when its only expected route leads without a tie, or when it expects no route and none matches.
-Nothing is written; the helper's own lookup commands are not run, only its `rank` and `leading_tie`.
+Nothing is written; the helper's own lookup commands are not run, only its `rank` and `leading_tie`. Ranking reads
+only route ids, titles and aliases, so --index takes the manifest or a committed route-index.json alike.
 """
 import argparse
 import importlib.util
@@ -33,7 +34,7 @@ def outcome(wiki, routes, task):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--wiki-py', required=True, type=Path)
-    parser.add_argument('--index', required=True, type=Path)
+    parser.add_argument('--index', required=True, type=Path, help='routes.json, or a route-index.json where one is committed')
     parser.add_argument('--each', action='store_true', help='print every question that is not right')
     parser.add_argument('tasks', nargs='+', type=Path)
     args = parser.parse_args(argv)

@@ -1,6 +1,7 @@
 {
   "schema_version": 2,
   "project": "project-wiki skill (maintainer wiki)",
+  "route_index": "live",
   "quality": {
     "min_structural_score": 85,
     "max_query_words": 450
@@ -130,8 +131,15 @@
           "id": "ci",
           "role": "consumer",
           "path": ".github/workflows/check.yml",
-          "reason": "CI runs check/evaluate on the fixture and check on this repo",
-          "needle": "wiki.py check --root evals/fixture-project"
+          "reason": "CI's check job runs the pre-push command, so a contributor and CI run the same steps",
+          "needle": "python -B scripts/prepush.py --base"
+        },
+        {
+          "id": "prepush",
+          "role": "implementation",
+          "path": "scripts/prepush.py",
+          "reason": "The one pre-push command: build without a change to a committed file, check --reviews, the base comparison, the fixture checks and the tests",
+          "symbol": "steps"
         },
         {
           "id": "diagram-review",
@@ -299,7 +307,7 @@
         ],
         "outputs": [
           "JSON reports (plain text for list and non-JSON query)",
-          "build writes only docs/wiki/route-index.json and route-index.md",
+          "build writes only the generated index: docs/wiki/route-index.json and route-index.md, or with route_index live route-index.md alone, removing a left-over route-index.json",
           "Explicit review writes only baseline receipts on existing rules. Opted-in find, status and check --reviews expose navigation, review diagnostics and verified locators."
         ],
         "errors": [
@@ -338,7 +346,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#wiki-helper",
             "baseline": {
-              "revision": "548bbff2112cb13acce943034db80f9911db41ba",
+              "revision": "d860ff4535863e0558a9de2269fa32cd7ca01bb6",
               "statement_sha256": "560a88f4b4345f1f7f815301779c2a45a02d4ec127f3240b0007085d8f69e4dc",
               "targets": [
                 {
@@ -346,7 +354,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "wiki-helper",
-                  "sha256": "3dc5e12b9266516c5054566c0401acfc8b7429f67016072869bf58b2926baee3",
+                  "sha256": "b3084bf44878087aceea1ca3453c198617158d9a769edf742846ceb4a566bb8a",
                   "line": 13,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -356,7 +364,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "resolve_route",
                   "sha256": "4c9a8b495f85fef35eb3d686a4617c1d30afba78da5fae418a5e22898ce7ee11",
-                  "line": 820,
+                  "line": 822,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -404,7 +412,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#wiki-helper",
             "baseline": {
-              "revision": "548bbff2112cb13acce943034db80f9911db41ba",
+              "revision": "d860ff4535863e0558a9de2269fa32cd7ca01bb6",
               "statement_sha256": "4840edb957e667eb5e88d2db3521309aa6e292b9187be5580eea4e83520c8864",
               "targets": [
                 {
@@ -412,7 +420,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "wiki-helper",
-                  "sha256": "3dc5e12b9266516c5054566c0401acfc8b7429f67016072869bf58b2926baee3",
+                  "sha256": "b3084bf44878087aceea1ca3453c198617158d9a769edf742846ceb4a566bb8a",
                   "line": 13,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -422,7 +430,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "audit",
                   "sha256": "a305ae9834dadc42cbed6aca79c6f0030cd310752462e5ddb96c4f3a8acea0ce",
-                  "line": 971,
+                  "line": 973,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -441,7 +449,7 @@
         },
         {
           "id": "stale-fails-no-repair",
-          "statement": "check fails on a missing, stale or tampered route index and never rewrites it; only build writes.",
+          "statement": "check fails on a missing, stale or tampered route index and never rewrites it; only build writes. With route_index live the committed index is a view of the manifest without positions, check fails while it differs or a route-index.json is left beside it, and queries compute positions when asked.",
           "source_ids": [
             "check-command",
             "build-command",
@@ -449,20 +457,21 @@
           ],
           "tests": [
             "tests/test_wiki.py",
-            "tests/test_skill_package.py"
+            "tests/test_skill_package.py",
+            "tests/test_live_index.py"
           ],
           "review": {
             "section": "docs/wiki/architecture.md#wiki-helper",
             "baseline": {
-              "revision": "548bbff2112cb13acce943034db80f9911db41ba",
-              "statement_sha256": "e34857e6ff762af697ae41d92d429d0215bacfe405a09d9c62ce0186c9ffce68",
+              "revision": "1bcefe6121103dec6502b0392eecdb3c6a0f96b7",
+              "statement_sha256": "ae0517a934de58e028aeb8199a5f996dcaee6f7d879a9d42b1726dc67fdac0ca",
               "targets": [
                 {
                   "key": "section",
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "wiki-helper",
-                  "sha256": "3dc5e12b9266516c5054566c0401acfc8b7429f67016072869bf58b2926baee3",
+                  "sha256": "b3084bf44878087aceea1ca3453c198617158d9a769edf742846ceb4a566bb8a",
                   "line": 13,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -471,8 +480,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "run_check",
-                  "sha256": "e80b247a62744579508828386934585a1b9f66f9bda12ac0f1260807805c73d2",
-                  "line": 3783,
+                  "sha256": "d27164fcd73bcf64545da28ebce37aba73dcbe4110190ab2fa86b5cae562fcd4",
+                  "line": 3869,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -480,17 +489,17 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "run_build",
-                  "sha256": "7d186edcff2e139c4b32352d5a9276e70db69ded296032ab308413c502f0544f",
-                  "line": 3754,
+                  "sha256": "f8736ce8a382576509b50d9252e8f58e4dcbddc9902099421ae7b2568d66afa8",
+                  "line": 3829,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
                   "key": "source:ci",
                   "kind": "needle",
                   "path": ".github/workflows/check.yml",
-                  "selector": "wiki.py check --root evals/fixture-project",
-                  "sha256": "ab1baf3f78c2157cb449b40e211587ca6fc14f4612f727ffd59b78b4105b69c5",
-                  "line": 24,
+                  "selector": "python -B scripts/prepush.py --base",
+                  "sha256": "ae3dc8b6b879f895d46aced2e4a3e050023b5b4d975ce2b4bd890bdc48c633f2",
+                  "line": 42,
                   "git_path": ".github/workflows/check.yml"
                 },
                 {
@@ -510,6 +519,15 @@
                   "sha256": "3bd343f57a7a4106725807a053ef73fda7b3fc00fac93c57966688dbb78cdb72",
                   "line": 1,
                   "git_path": "tests/test_skill_package.py"
+                },
+                {
+                  "key": "test:tests/test_live_index.py",
+                  "kind": "file",
+                  "path": "tests/test_live_index.py",
+                  "selector": "",
+                  "sha256": "47bfba0ad84ce09fd21b864b72ed3b027878015f46db9da48c6deffdb1f92312",
+                  "line": 1,
+                  "git_path": "tests/test_live_index.py"
                 }
               ],
               "repository_url": null
@@ -518,7 +536,7 @@
         },
         {
           "id": "review-survives-rebuild",
-          "statement": "A generated index is not a section evidence review; only explicit committed review replaces the baseline.",
+          "statement": "A generated index, or the view build writes for a live route_index, is not a section evidence review; only explicit committed review replaces the baseline.",
           "source_ids": [
             "section-review",
             "record-review",
@@ -562,7 +580,7 @@
           "review": {
             "section": "project-wiki/references/route-contract.md#field-semantics",
             "baseline": {
-              "revision": "548bbff2112cb13acce943034db80f9911db41ba",
+              "revision": "d860ff4535863e0558a9de2269fa32cd7ca01bb6",
               "statement_sha256": "e69b59bf355a20e19e3ee4eda1bb1f739c28460fdbb91d0809a50973c903319d",
               "targets": [
                 {
@@ -570,7 +588,7 @@
                   "kind": "section",
                   "path": "project-wiki/references/route-contract.md",
                   "selector": "field-semantics",
-                  "sha256": "0f6397ae7d89b70a3e4890f9e0fa7005fa68f6009cfe87bc411205725a8af58a",
+                  "sha256": "ec2ea2e7707555c36df39b84423f8a9854b87f31dd5d9baac98d65ee4a1a6b4b",
                   "line": 54,
                   "git_path": "project-wiki/references/route-contract.md"
                 },
@@ -580,7 +598,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "reuse_matches",
                   "sha256": "133d67ae184711fd621bbf46b2a35f7cb88c6c3cfe93601de87d8e9a7935ce2d",
-                  "line": 1412,
+                  "line": 1414,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -589,7 +607,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "reuse_terms",
                   "sha256": "70a3edcc22c768badae4bb33f272de2ae975cb05b86fbe2c3a706de581d8c5ca",
-                  "line": 1340,
+                  "line": 1342,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -673,7 +691,9 @@
         "tests/test_rule_carryover.py",
         "tests/test_terminal_cli.py",
         "tests/test_python_floor.py",
-        "tests/test_question_ranking.py"
+        "tests/test_question_ranking.py",
+        "tests/test_live_index.py",
+        "tests/test_prepush.py"
       ],
       "checks": [
         {
@@ -2227,7 +2247,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#release-gate-and-offline-comparison",
             "baseline": {
-              "revision": "7f9e9d7567587ae898e2a59a480b8712ab583356",
+              "revision": "1bcefe6121103dec6502b0392eecdb3c6a0f96b7",
               "statement_sha256": "03709e614292ee9265644805d86be9c6649e8cd268eea749ac829881d9166345",
               "targets": [
                 {
@@ -2236,7 +2256,7 @@
                   "path": "docs/wiki/architecture.md",
                   "selector": "release-gate-and-offline-comparison",
                   "sha256": "f8aebc6e347a2304b28c9a9992a84e0990b68786dd36a0002f917ab451b0aa2f",
-                  "line": 645,
+                  "line": 647,
                   "git_path": "docs/wiki/architecture.md"
                 },
                 {
@@ -2253,8 +2273,8 @@
                   "kind": "needle",
                   "path": ".github/workflows/check.yml",
                   "selector": "PWS_CI_RECEIPT_SHA256:",
-                  "sha256": "ab1baf3f78c2157cb449b40e211587ca6fc14f4612f727ffd59b78b4105b69c5",
-                  "line": 131,
+                  "sha256": "ae3dc8b6b879f895d46aced2e4a3e050023b5b4d975ce2b4bd890bdc48c633f2",
+                  "line": 137,
                   "git_path": ".github/workflows/check.yml"
                 },
                 {
@@ -3242,7 +3262,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "d45d241b2cbb5bcb6d903fa10b2e34bc7c458e29",
+              "revision": "15810885b46572fff45d20fd4c45049ee534eb21",
               "statement_sha256": "59f66f55fe514a757a4b41e584bfa0165e7ccf4dc874245bed53d98a1be56eb0",
               "targets": [
                 {
@@ -3251,7 +3271,7 @@
                   "path": "docs/wiki/architecture.md",
                   "selector": "existing-wiki-adoption",
                   "sha256": "2d53f67e9c1ffd9760af88c04323018ace678d61e75b3445b7def9f757163233",
-                  "line": 28,
+                  "line": 30,
                   "git_path": "docs/wiki/architecture.md"
                 },
                 {
@@ -3268,8 +3288,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "load",
-                  "sha256": "2d24e6abdc686001421de55d8b1515820bcc6fdaaa8046fde9cfb63124efb6da",
-                  "line": 113,
+                  "sha256": "2b9e165cff542c29237d36e242eee56a7bc69c7c57827852163c2703fb1b86d0",
+                  "line": 115,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -3912,7 +3932,7 @@
           "review": {
             "section": "docs/wiki/engineering-entry.md#per-change-surface-convention",
             "baseline": {
-              "revision": "dabbcd02767d3482941f26618817a14dba6fd8a4",
+              "revision": "15810885b46572fff45d20fd4c45049ee534eb21",
               "statement_sha256": "8a66ba6418848725d66b486b4643f5106b7bf865842612845029909d311070a6",
               "targets": [
                 {
@@ -3920,8 +3940,8 @@
                   "kind": "section",
                   "path": "docs/wiki/engineering-entry.md",
                   "selector": "per-change-surface-convention",
-                  "sha256": "de06f01ab1a7c74c827780500989a98040891d39a88a00b13393bd0a19407802",
-                  "line": 157,
+                  "sha256": "7ef74d14865fe304c3713a133c63eeff7c9b5d621e2f8f7678ee7f413fa54f03",
+                  "line": 179,
                   "git_path": "docs/wiki/engineering-entry.md"
                 },
                 {
@@ -4033,6 +4053,13 @@
           "symbol": "outcome"
         },
         {
+          "id": "index-merge",
+          "role": "implementation",
+          "path": "evals/index_merge_trial.py",
+          "reason": "Replays the merges in this repository's history: conflicts in the committed index and in the live view, and whether each clean view merge equals a rebuild",
+          "symbol": "replay"
+        },
+        {
           "id": "render-diagrams",
           "role": "implementation",
           "path": "evals/render-diagrams.mjs",
@@ -4058,7 +4085,8 @@
         "docs/wiki/plan-history/adoption-and-trials.md#入口方式的实测",
         "docs/wiki/plan-history/adoption-and-trials.md#只读检索的成本",
         "docs/wiki/plan-history/adoption-and-trials.md#历史回放",
-        "docs/wiki/plan-history/adoption-and-trials.md#完整问句的排序"
+        "docs/wiki/plan-history/adoption-and-trials.md#完整问句的排序",
+        "docs/wiki/plan-history/adoption-and-trials.md#生成的索引不在合并时冲突"
       ],
       "tests": [
         "tests/test_context_trial.py",
@@ -4244,7 +4272,7 @@
       "rules": [
         {
           "id": "marked-plan-has-sdd-shape",
-          "statement": "check fails while a marked plan section is written outside the plan subset, or lacks a requirement row with acceptance criteria, a diagram, or task rows whose requirements column names one of its requirements, with a known state and, once deployed or verified, evidence; a plan-like heading without a marker is listed and never fails check.",
+          "statement": "check fails, in either route_index mode, while a marked plan section is written outside the plan subset, or lacks a requirement row with acceptance criteria, a diagram, or task rows whose requirements column names one of its requirements, with a known state and, once deployed or verified, evidence; a plan-like heading without a marker is listed and never fails check.",
           "source_ids": [
             "sections",
             "page",
@@ -4293,10 +4321,6 @@
     }
   ],
   "left_out": [
-    {
-      "path": "docs/wiki/route-index.json",
-      "reason": "Generated by build from routes.json; it records every route's digests, so no route can hold it."
-    },
     {
       "path": "evals/fixture-project/",
       "reason": "A separate sample project with its own manifest, checked by check --root evals/fixture-project."
