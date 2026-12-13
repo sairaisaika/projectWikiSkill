@@ -463,7 +463,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#wiki-helper",
             "baseline": {
-              "revision": "d860ff4535863e0558a9de2269fa32cd7ca01bb6",
+              "revision": "1bcefe6121103dec6502b0392eecdb3c6a0f96b7",
               "statement_sha256": "ae0517a934de58e028aeb8199a5f996dcaee6f7d879a9d42b1726dc67fdac0ca",
               "targets": [
                 {
@@ -498,8 +498,8 @@
                   "kind": "needle",
                   "path": ".github/workflows/check.yml",
                   "selector": "python -B scripts/prepush.py --base",
-                  "sha256": "7aa5620325fec258886fd153e2751f3775cec21f3b628f04e0b01e7f63ec4629",
-                  "line": 41,
+                  "sha256": "ae3dc8b6b879f895d46aced2e4a3e050023b5b4d975ce2b4bd890bdc48c633f2",
+                  "line": 42,
                   "git_path": ".github/workflows/check.yml"
                 },
                 {
@@ -2247,7 +2247,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#release-gate-and-offline-comparison",
             "baseline": {
-              "revision": "d860ff4535863e0558a9de2269fa32cd7ca01bb6",
+              "revision": "1bcefe6121103dec6502b0392eecdb3c6a0f96b7",
               "statement_sha256": "03709e614292ee9265644805d86be9c6649e8cd268eea749ac829881d9166345",
               "targets": [
                 {
@@ -2273,8 +2273,8 @@
                   "kind": "needle",
                   "path": ".github/workflows/check.yml",
                   "selector": "PWS_CI_RECEIPT_SHA256:",
-                  "sha256": "7aa5620325fec258886fd153e2751f3775cec21f3b628f04e0b01e7f63ec4629",
-                  "line": 134,
+                  "sha256": "ae3dc8b6b879f895d46aced2e4a3e050023b5b4d975ce2b4bd890bdc48c633f2",
+                  "line": 137,
                   "git_path": ".github/workflows/check.yml"
                 },
                 {
