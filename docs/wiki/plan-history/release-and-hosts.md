@@ -2645,6 +2645,8 @@ Not covered:
   own marketplace record.
 - No Codex model session used the beta, and macOS was not tried. Its Claude CLI
   is not logged in.
+- After the rollback and after the return, only the files were compared. No
+  fresh session ran on 0.2.40 or on the returned 0.2.41.
 
 A first session left the skill unnamed. It took Ubuntu's older standalone
 `project-wiki` in the user's skills folder instead of the plugin's skill.
@@ -2696,4 +2698,50 @@ Native installs from `stable` in separate Windows profiles: Claude Code
 recorded `gitCommitSha` `1bfd6e8`, and both its cache and Codex's returned
 `same` against the release receipt. No session used stable, and no
 release notification was checked.
+
+### Switch the working machines to beta
+
+On 2026-12-12 the owner chose `beta` for the three working machines (D-6,
+T-65). Each machine first copied its Claude plugin records, Claude settings and
+Codex config into `~/pws-backups/20261212-t65`. Standalone `project-wiki`
+skill folders were moved there, not deleted.
+
+| Machine | Before | After |
+| --- | --- | --- |
+| Windows | Claude and Codex `project-wiki@project-wiki-local` 0.2.41 from `main`; old test markets `pws-beta` (a 0.2.40 candidate directory) and `pws-stable` | Claude and Codex `project-wiki@pws-beta` 0.2.41 at user scope; the old `pws-beta` test market replaced by the Git channel. `project-wiki-local` and the test `pws-stable` stay registered; their remaining project-local installs belong to old fixture projects |
+| Ubuntu | Claude `project-wiki@project-wiki` from the repository root market (`main`); standalone copies in the Claude and Codex skill folders | Claude and Codex `project-wiki@pws-beta` 0.2.41; root market removed; both standalone copies in the backup |
+| macOS | As Ubuntu, without a standalone Claude copy | As Ubuntu |
+
+Claude Code: `claude plugin marketplace add <repo>.git#beta --scope user` and
+`claude plugin install project-wiki@pws-beta --scope user`. Its `autoUpdate`
+is set to `true` on the `pws-beta` entry of `known_marketplaces.json`, the field
+the `/plugin` toggle writes. Every install record shows `gitCommitSha` `b753f5d`.
+Codex: `codex plugin marketplace add <repo> --ref beta` and
+`codex plugin add project-wiki@pws-beta`.
+
+On every machine, both caches were checked with `pws-sync --check` against the
+release receipt pin, using a bundle rebuilt from `62f5bb4`. All six returned
+`same`. On Windows the Claude cache first returned `invalid_target`
+(`claude_cache_markers_present`): three `.in_use` files written by running
+Claude processes. A copy without them returned `same`, and the file lists were
+otherwise identical.
+
+Fresh sessions in the default profiles, on a clone of `main` without
+`AGENTS.md` or `CLAUDE.md`, asked "Use the project-wiki skill to answer: which
+file in this project builds the plugin package?" without naming the plugin:
+
+| Host | Result |
+| --- | --- |
+| Ubuntu, Claude Code 2.1.339 | Listed only `project-wiki@pws-beta` 0.2.41; called `project-wiki:project-wiki`; ran `wiki.py` from the `pws-beta` 0.2.41 cache; answered `scripts/package_plugin.py` |
+| Ubuntu, Codex 0.164.0 | Read `SKILL.md` and ran `wiki.py` from the `pws-beta` 0.2.41 cache; same answer |
+| Windows, Codex | Same as Ubuntu Codex |
+| macOS | Not run. The Claude CLI is not logged in. Codex 0.154.0 rejected both models tried for this account |
+| Windows, Claude Code | Not run. The Claude CLI is not logged in |
+
+In all three sessions `context` exited 1 on the question and the agent then
+searched the docs (T-67).
+
+Not covered: Claude auto-update and a Codex marketplace upgrade need the next beta to observe. To return a machine to
+`main`, restore the backed-up records and settings, or reinstall from the
+development market and move the standalone folders back.
 

@@ -120,7 +120,7 @@ sequenceDiagram
 | D-3 | 允许整个文件作为源 | 只允许符号或行 | 大项目上大量引用只写了路径 |
 | D-4 | 用历史回放测试 | 只在当前代码上测 | 当前代码已按 Wiki 整理过，测不出另写和返工 |
 | D-5 | 入口靠 `AGENTS.md` 里的一段，不只靠技能描述 | 只靠技能描述；提交前钩子 | 只靠描述时代理很少调用，见[入口方式的实测](plan-history/adoption-and-trials.md#入口方式的实测) |
-| D-6 | 正式渠道发布前，三台机器跟随 main，用本地包卸载后重装 | 等正式渠道 | 版本号不变时宿主不更新，见 T-12 |
+| D-6 | 三台机器的 Claude Code 和 Codex 都装 `beta` 渠道的插件（2026-12-12 起，T-65）；此前跟随 main，用本地包卸载后重装 | 继续跟随 main | 使用者 2026-12-12 决定。宿主按版本号原生更新，不再重装；代价是 main 上的合入要等下一个 beta 发布才到机器上 |
 | D-7 | 计划写成需求、设计、任务三段并配图，用标记让 `check` 读 | 按时间顺序的阶段日志 | 日志没有验收和依赖，读者要自己拼出计划 |
 | D-9 | 需求、规则、场景、测试、任务和实现的关系编进已有的生成索引，仍由手写的清单、计划表和测试编译 | 另起一个图存储或常驻服务 | 索引已经是派生的、`check` 会发现它过期；新格式只有在 T-37 测出现有索引太慢时才考虑 |
 | D-8 | 不做完整的规格编排，只链接项目已有的规范 | 内置需求到任务的编排 | 会与已有工具重叠，扩大适配和迁移，见[调研](plan-history/research-and-early-spec.md) |
@@ -136,7 +136,7 @@ sequenceDiagram
 | T-2 | 本仓库 CI 的基线对照失败即拦截 | R-2、R-13 | 无 | 已验证 | [#72](https://github.com/sairaisaika/projectWikiSkill/pull/72) · [#73](https://github.com/sairaisaika/projectWikiSkill/pull/73) | 四条引用其他脚本 `main` 的规则没有改绑 |
 | T-3 | 过期点名覆盖「规则 id 重复且重复项在前」 | R-2 | 无 | 已验证 | [#68](https://github.com/sairaisaika/projectWikiSkill/pull/68) | — |
 | T-4 | 三台机器实际加载的 PWS 与 main 生成的包一致 | R-5 | 每次合入 | 已部署 | 每次合入后核对，最近一次见 PR 记录 | 真实新会话的验证没有覆盖全部机器 |
-| T-5 | 正式 beta 和 stable 发布 | R-5 | 无 | 已部署 | 使用者 2026-12-12 决定：第八次三步回顾合入后发首个 beta，版本号 0.2.41；[发布交接](release-approval-handoff.md)。同日使用者确认后写入 `beta`（`b753f5d`），见[首个 beta 写入](plan-history/release-and-hosts.md#write-the-first-beta-0241)；Ubuntu 上在单独的配置里从 `beta` 安装、新会话使用、回退到 0.2.40 再回来都通过，见[验收](plan-history/release-and-hosts.md#accept-the-beta-on-a-clean-host)。使用者随后批准 stable、tag 和 Release：`stable` 指向 `1bfd6e8`，tag `v0.2.41` 在 `62f5bb4`，Release `v0.2.41` 是第一个正式发行版，见[记录](plan-history/release-and-hosts.md#promote-stable-and-publish-the-first-release) | 新会话是用 `--plugin-dir` 加载安装好的文件，没有经过单独配置自己的市场记录（单独配置没有登录）；没有 Codex 模型会话用过 beta；macOS 没试；没有会话用过 stable；Release 通知没验证 |
+| T-5 | 正式 beta 和 stable 发布 | R-5 | 无 | 已部署 | 使用者 2026-12-12 决定：第八次三步回顾合入后发首个 beta，版本号 0.2.41；[发布交接](release-approval-handoff.md)。同日使用者确认后写入 `beta`（`b753f5d`），见[首个 beta 写入](plan-history/release-and-hosts.md#write-the-first-beta-0241)；Ubuntu 上在单独的配置里从 `beta` 安装和新会话使用通过，回退到 0.2.40 再回来只核对了文件，见[验收](plan-history/release-and-hosts.md#accept-the-beta-on-a-clean-host)。使用者随后批准 stable、tag 和 Release：`stable` 指向 `1bfd6e8`，tag `v0.2.41` 在 `62f5bb4`，Release `v0.2.41` 是第一个正式发行版，见[记录](plan-history/release-and-hosts.md#promote-stable-and-publish-the-first-release) | 回退和回来之后没有开新会话验证；验收时的新会话是用 `--plugin-dir` 加载安装好的文件，没有经过单独配置自己的市场记录（单独配置没有登录），切到 `beta` 后的默认配置会话见 T-65；没有 Codex 模型会话用过 beta；macOS 没试；没有会话用过 stable；Release 通知没验证 |
 | T-6 | 路线图进入 main | R-13 | 无 | 已验证 | 2026-12-09 进入 main | — |
 | T-7 | M4-W 的里程碑依赖图通过读者验证 | R-7 | 无 | 已入源码 | [里程碑图的读者验证](plan-history/reviews-and-retrospectives.md#里程碑图的读者验证) | 人类读者作答 |
 | T-8 | 在基线有余量的任务上测出阅读成本 | R-9 | T-21、T-15 | 已入源码 | [只读检索的成本](plan-history/adoption-and-trials.md#只读检索的成本) · [大项目上的入口实测](plan-history/adoption-and-trials.md#大项目上的入口实测) | 基线会答错的任务没有出现 |
@@ -196,9 +196,9 @@ sequenceDiagram
 | T-62 | 用户视图读事件，加本周和跨项目汇总 | R-20 | T-60 | 提议 | `context_report.py` 现在只读离线输入 | 未开始。验收：没测到的显示「未测」 |
 | T-63 | `evals/tasks.json` 迁到宿主自带的插件评估，发版时报和无插件基线的差和费用 | R-9、R-20 | T-41 | 提议 | 现在的评估只看命中，不看有无插件的差 | 未开始。只按正确率判失败；与 T-47 共用一套题 |
 | T-64 | 需求到测试的红绿矩阵和固定的变异脚本，对外只用合成项目 | R-14、R-20 | T-41、T-63 | 提议 | #97 的变异和随机对照都在本机的临时脚本里 | 未开始。计划检查自己的那一部分拆成 T-66。对外使用前要有作者以外的人出的保留题、置信区间和人类读者 |
-| T-65 | 三台机器改为跟随正式渠道，不再卸载后重装 | R-5 | T-5、T-12 | 提议 | [发布渠道方案](release-channel-plan.md#receive-updates-by-host) | `beta` 已写入，宜在 T-5 的 beta 验收后开始；每台机器默认配置的改动分别授权（发布交接第 5 步） |
+| T-65 | 三台机器改为跟随正式渠道，不再卸载后重装 | R-5 | T-5、T-12 | 已部署 | 使用者 2026-12-12 决定跟随 `beta`。三台机器的 Claude Code 和 Codex 都装上 `project-wiki@pws-beta` 0.2.41，包与发行回执一致；Ubuntu 的 Claude 和 Codex、Windows 的 Codex 新会话不点名插件也用上了它。见[切换记录](plan-history/release-and-hosts.md#switch-the-working-machines-to-beta) | Claude 的自动更新要等下一个 beta 才能观察；Codex 要手动 `codex plugin marketplace upgrade pws-beta`。macOS 没有会话验证：Claude CLI 没登录，Codex CLI 0.154.0 用不了这个账户的模型；Windows 的 Claude CLI 没登录 |
 | T-66 | 计划检查的变异清单和与 GitHub 渲染的随机对照放进仓库，别人能重跑 | R-14 | T-26 | 提议 | [第八次三步回顾](plan-history/reviews-and-retrospectives.md#第八次三步回顾)：#97 最后 100 个变异和 1,500 份随机计划的对照只在本机的临时脚本里 | 未开始。验收：一条命令在新克隆上重跑变异，结果与记录一致；随机对照先查接口的每小时上限，没有网络时跳过并说明；排在 T-28 之后 |
-| T-67 | 一句完整的自然问句也能排到对的路由，不被问句里的通用词带偏 | R-9 | 无 | 提议 | [首个 beta 验收](plan-history/release-and-hosts.md#accept-the-beta-on-a-clean-host)：“Which file builds the plugin package, and which wiki page section documents it?” 在 `find` 和 `context` 里都并列到无关的 `plan-sections` 和 `task-views`；只问 “build the plugin package” 时 `context` 选中 `packaging` | 未开始。验收：这句问话和一组同类的完整问句选中持有它们的路由；原有排序测试不退化 |
+| T-67 | 一句完整的自然问句也能排到对的路由，不被问句里的通用词带偏 | R-9 | 无 | 提议 | [首个 beta 验收](plan-history/release-and-hosts.md#accept-the-beta-on-a-clean-host)：“Which file builds the plugin package, and which wiki page section documents it?” 在 `find` 和 `context` 里都并列到无关的 `plan-sections` 和 `task-views`；只问 “build the plugin package” 时 `context` 选中 `packaging`；“Which file builds the plugin package?” 在 `context` 里并列 `doctor` 和 `packaging` 并以 1 退出，T-65 的三次新会话都因此改用搜索 | 未开始。验收：这句问话和一组同类的完整问句选中持有它们的路由；原有排序测试不退化 |
 
 ### 里程碑
 
@@ -216,7 +216,7 @@ flowchart TB
   T18["T-18 清单跟上页面"] --> T19["T-19 大项目是否改用清单（先并存）"]
   T25 --> T19
   T20 --> T19
-  T5["T-5 首个发行版 0.2.41（beta、stable 已写入）"] --> T65["T-65 三台机器切到渠道"]
+  T5["T-5 首个发行版 0.2.41（beta、stable 已写入）"] --> T65["T-65 三台机器跟随 beta"]
   T12["T-12 版本不变时也能更新"] --> T65
   T4["T-4 三台机器跟上 main"] -.T-5 发布后改为跟随渠道.-> T65
   T26 --> T33["T-33 依据种类与页长上限"]
@@ -284,8 +284,8 @@ flowchart TB
 - 最近几步做的调用边、按函数比较和回执都建立在 Python 符号和 PWS 清单上。实际在用的真实项目是 TypeScript，用的是自己的原生 Wiki。
   下一步是给 TypeScript 做符号绑定，还是让这些检查经原生 Wiki 接入生效，或者两者都不做、只保留与语言无关的功能，需要决定。
 - T-61 不依赖宿主遥测，使用者也不开遥测。只看触发次数会鼓励多注入，汇总里把触发数和 PWS 多花的 token 放在一起。
-- 工作机器仍跟随开发中的 main，版本号不变时宿主不会自动更新，靠卸载并重新安装。
-  三个环境是否改为跟随 `beta` 渠道，见 T-65。
+- 三台工作机器从 2026-12-12 起跟随 `beta`（D-6、T-65）。main 上的合入要等下一个 beta 发布才到机器上，
+  发 beta 前仍把读回的提交、CI 和回执交使用者确认。
 
 ## 5 记录
 
