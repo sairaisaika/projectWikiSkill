@@ -119,6 +119,24 @@ class RepositoryQuestionsTest(unittest.TestCase):
                 else:
                     self.assertEqual(answer, expected)
 
+    def test_every_recorded_answer_is_unchanged(self):
+        """A change to the ranking or to an alias moves no question unless evals/question-answers.json is recorded
+        again in the same change, so the diff shows every question it moves, held-out questions included."""
+        trial_spec = importlib.util.spec_from_file_location('ranking_trial', ROOT / 'evals/question_ranking_trial.py')
+        trial = importlib.util.module_from_spec(trial_spec)
+        trial_spec.loader.exec_module(trial)
+        routes = json.loads((ROOT / 'docs/wiki/routes.json').read_text(encoding='utf-8'))['routes']
+        recorded = json.loads((ROOT / 'evals/question-answers.json').read_text(encoding='utf-8'))
+        current = trial.answers(wiki, routes, [ROOT / 'evals' / name for name in recorded])
+        moved = [f'{name} {qid}: recorded {recorded[name].get(qid)!r}, now {got!r}'
+                 for name, questions in current.items() for qid, got in questions.items()
+                 if recorded[name].get(qid, 'missing') != got]
+        moved += [f'{name} {qid}: recorded but no longer asked' for name in recorded for qid in recorded[name]
+                  if qid not in current[name]]
+        self.assertEqual(moved, [], 'If these moves are intended, record again: python evals/question_ranking_trial.py '
+                         '--wiki-py project-wiki/scripts/wiki.py --index docs/wiki/routes.json '
+                         '--record evals/question-answers.json ' + ' '.join(f'evals/{name}' for name in recorded))
+
     def test_context_selects_packaging_for_the_release_question(self):
         result = subprocess.run([sys.executable, '-B', str(ROOT / 'project-wiki/scripts/wiki.py'), 'context', '--root', str(ROOT),
                                  'Which file builds the plugin package?'], capture_output=True, text=True, encoding='utf-8')
