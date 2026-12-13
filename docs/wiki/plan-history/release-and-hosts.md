@@ -2744,14 +2744,17 @@ searched the docs (T-67).
 
 Not covered: Claude auto-update and a Codex marketplace upgrade need the next beta to observe.
 
-To return a machine to `main`, do both of these:
+To return a machine to `main`, either copy the backed-up records, settings and
+Codex config back, or reinstall by host:
 
-1. Restore the Claude and Codex entries. Either copy the backed-up records and
-   settings back, or uninstall `project-wiki@pws-beta` and reinstall from the
-   development market (Windows: `project-wiki-local`; Ubuntu and macOS: the
-   repository root market `project-wiki`).
-2. Move each standalone folder back from the backup. Codex on Ubuntu and
-   macOS used them, as did the Claude skill folder on Ubuntu. Restore
-   `.codex/skills/project-wiki` on both and `.claude/skills/project-wiki` on
-   Ubuntu. Windows had none.
+- Claude Code: uninstall `project-wiki@pws-beta` and install from the development
+  market (Windows: `project-wiki@project-wiki-local`; Ubuntu and macOS: `project-wiki@project-wiki`
+  from the repository root market, added again).
+- Codex on Windows: remove `project-wiki@pws-beta` and add `project-wiki@project-wiki-local`.
+- Codex on Ubuntu and macOS: remove `project-wiki@pws-beta`. Before the switch there was no
+  Codex plugin, only the standalone folder.
+
+In both cases, move each standalone folder back from the backup:
+`.codex/skills/project-wiki` on Ubuntu and macOS and `.claude/skills/project-wiki`
+on Ubuntu. Windows had none.
 
