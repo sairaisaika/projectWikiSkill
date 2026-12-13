@@ -119,6 +119,19 @@ After merging a base branch into a pull request, list every conflicted file with
 marker, and `tests/test_plan_sections.py` fails when the plan's milestone graph leaves out a
 dependency its task table names.
 
+A check that cannot do part of its work fails, or prints what it did not compare. Give each such
+path a test, and take no shortcut when two inputs are equal or one is empty: four of the six review
+findings on the pre-push command were a skipped comparison that still passed.
+
+A change to the ranking or to an alias moves questions besides the one it aims at.
+`tests/test_question_ranking.py` fails when any answer in the three question sets differs from
+[`evals/question-answers.json`](../../evals/question-answers.json). Record the file again only on
+purpose, and read its diff: it names each moved question, and which routes each tie holds.
+
+Write each proposed task's acceptance as a condition someone can decide, with a number or an
+observed result. Write steps that differ per machine as one row per machine and action, filled
+from the commands actually run.
+
 ### Verify the exact merge preview after a base change
 
 A stacked PR can keep the same head and file tree while its GitHub merge
