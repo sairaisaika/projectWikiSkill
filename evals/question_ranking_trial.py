@@ -8,7 +8,7 @@ Pass an older wiki.py (for example one written out with `git show main:project-w
 tests/test_question_ranking.py fails when an answer differs from evals/question-answers.json, so a change to the
 ranking or to an alias shows every question it moves in the diff, and the file is recorded again on purpose.
 A question is right when its only expected route leads without a tie, or when it expects no route and none matches.
-Nothing is written; the helper's own lookup commands are not run, only its `rank` and `leading_tie`. Ranking reads
+Without --record nothing is written; the helper's own lookup commands are not run, only its `rank` and `leading_tie`. Ranking reads
 only route ids, titles and aliases, so --index takes the manifest or a committed route-index.json alike.
 """
 import argparse
