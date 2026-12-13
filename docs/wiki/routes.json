@@ -672,7 +672,8 @@
         "tests/test_base_comparison.py",
         "tests/test_rule_carryover.py",
         "tests/test_terminal_cli.py",
-        "tests/test_python_floor.py"
+        "tests/test_python_floor.py",
+        "tests/test_question_ranking.py"
       ],
       "checks": [
         {
@@ -1792,7 +1793,7 @@
         "预编辑",
         "编辑前",
         "改码前",
-        "拦截 编辑"
+        "拦截 编辑", "block edits"
       ],
       "sources": [
         {
@@ -3605,7 +3606,7 @@
         "三步回顾",
         "回顾",
         "已知失败",
-        "发布交接"
+        "发布交接", "open work"
       ],
       "docs": [
         "docs/wiki/sdd-roadmap.md#3-任务",
@@ -4023,6 +4024,13 @@
           "symbol": "run_one"
         },
         {
+          "id": "question-ranking",
+          "role": "implementation",
+          "path": "evals/question_ranking_trial.py",
+          "reason": "Counts how a given wiki.py ranks a question set: right, tied, unknown or decisively wrong",
+          "symbol": "outcome"
+        },
+        {
           "id": "render-diagrams",
           "role": "implementation",
           "path": "evals/render-diagrams.mjs",
@@ -4047,7 +4055,8 @@
       "docs": [
         "docs/wiki/plan-history/adoption-and-trials.md#入口方式的实测",
         "docs/wiki/plan-history/adoption-and-trials.md#只读检索的成本",
-        "docs/wiki/plan-history/adoption-and-trials.md#历史回放"
+        "docs/wiki/plan-history/adoption-and-trials.md#历史回放",
+        "docs/wiki/plan-history/adoption-and-trials.md#完整问句的排序"
       ],
       "tests": [
         "tests/test_context_trial.py",

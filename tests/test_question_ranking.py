@@ -1,0 +1,109 @@
+"""A full natural question reaches the route that owns it: another form of an alias word still counts, and a word that
+most routes name counts for less than one that few routes name."""
+import importlib.util
+import json
+from pathlib import Path
+import subprocess
+import sys
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location('question_ranking_wiki', ROOT / 'project-wiki/scripts/wiki.py')
+wiki = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(wiki)
+
+
+def route(route_id, title, *aliases):
+    return {'id': route_id, 'title': title, 'aliases': list(aliases)}
+
+
+def leader(question, routes):
+    hits = wiki.rank(question, routes)
+    tied = wiki.leading_tie(hits)
+    if tied:
+        return 'tie:' + ','.join(row['id'] for row in tied)
+    return hits[0]['id'] if hits else None
+
+
+class WordFormTest(unittest.TestCase):
+    def test_another_form_of_an_alias_word_counts(self):
+        routes = [route('bundler', 'Bundle maker', 'bundle build'), route('checker', 'Bundle checker', 'bundle check')]
+        self.assertEqual(leader('Which file builds the bundle?', routes), 'bundler')
+        self.assertEqual(leader('Which file checks the bundle?', routes), 'checker')
+
+    def test_word_forms(self):
+        cases = {'builds': 'build', 'building': 'build', 'documented': 'document', 'classes': 'class',
+                 'packaging': 'package', 'creates': 'create', 'creating': 'create', 'entries': 'entry'}
+        for word, other in cases.items():
+            with self.subTest(word=word):
+                self.assertTrue(wiki.word_forms(word) & wiki.word_forms(other))
+
+    def test_a_route_word_is_taken_as_written(self):
+        routes = [route('booking', 'Slot booking'), route('ledger', 'Ledger')]
+        self.assertEqual(leader('Where is the book kept?', routes), None)
+        self.assertEqual(leader('Who is booking slots?', routes), 'booking')
+
+    def test_short_or_unrelated_words_stay_apart(self):
+        for word, other in {'notes': 'not', 'class': 'clas', 'status': 'statu', 'string': 'str', 'used': 'us'}.items():
+            with self.subTest(word=word):
+                self.assertFalse(wiki.word_forms(word) & wiki.word_forms(other))
+
+
+class RarityTest(unittest.TestCase):
+    def test_a_word_most_routes_name_counts_less_than_a_rare_one(self):
+        routes = [route(f'note-{name}', f'Notes {name}', f'wiki page section {name}') for name in ('red', 'blue', 'green', 'gold')]
+        routes.append(route('bundler', 'Bundle maker', 'bundle compile build'))
+        self.assertEqual(leader('Which wiki page section documents the bundle build step?', routes), 'bundler')
+
+    def test_routes_that_name_the_same_words_still_tie(self):
+        routes = [route('first', 'First', 'synthetictier'), route('second', 'Second', 'synthetictier'), route('third', 'Third', 'other')]
+        self.assertEqual(leader('synthetictier', routes), 'tie:first,second')
+
+    def test_a_whole_alias_phrase_still_outranks_matching_words(self):
+        routes = [route('criteria', 'Criteria', 'acceptance criteria'), route('bundler', 'Bundle maker', 'bundle compile build step')]
+        self.assertEqual(leader('acceptance criteria for the bundle build step', routes), 'criteria')
+
+    def test_common_words_count_for_nothing(self):
+        routes = [route('derive', 'Derive routes from a wiki'), route('capture', 'Capture into a packet')]
+        self.assertIsNone(leader('Which code reads from it into memory?', routes))
+
+    def test_a_lead_of_half_a_point_or_less_is_a_tie(self):
+        hits = [{'id': 'a', 'match_score': 3.5}, {'id': 'b', 'match_score': 3.0}, {'id': 'c', 'match_score': 2.9}]
+        self.assertEqual([row['id'] for row in wiki.leading_tie(hits)], ['a', 'b'])
+        self.assertEqual(wiki.leading_tie([{'id': 'a', 'match_score': 3.51}, {'id': 'b', 'match_score': 3.0}]), [])
+        self.assertEqual(wiki.leading_tie([{'id': 'a', 'match_score': 3.0}]), [])
+
+    def test_a_single_route_still_matches(self):
+        self.assertEqual(leader('bundle', [route('bundler', 'Bundle maker')]), 'bundler')
+
+
+class RepositoryQuestionsTest(unittest.TestCase):
+    """The question set in evals/full-questions.json against this repository's own routes."""
+
+    # Questions that still tie: the owner is among the tied routes, so the answer stays undecided, never wrong.
+    # "ranks" does not meet the alias word "ranking", because route words are taken as written.
+    STILL_TIED = {'question-ranking'}
+
+    def test_the_full_question_set(self):
+        routes = json.loads((ROOT / 'docs/wiki/route-index.json').read_text(encoding='utf-8'))['routes']
+        tasks = json.loads((ROOT / 'evals/full-questions.json').read_text(encoding='utf-8'))['tasks']
+        self.assertLessEqual(self.STILL_TIED, {task['id'] for task in tasks})
+        for task in tasks:
+            with self.subTest(task=task['id']):
+                expected = task['expected_routes'][0] if task['expected_routes'] else None
+                answer = leader(task['query'], routes)
+                if task['id'] in self.STILL_TIED:
+                    self.assertTrue(answer.startswith('tie:') and expected in answer[4:].split(','), answer)
+                else:
+                    self.assertEqual(answer, expected)
+
+    def test_context_selects_packaging_for_the_release_question(self):
+        result = subprocess.run([sys.executable, '-B', str(ROOT / 'project-wiki/scripts/wiki.py'), 'context', '--root', str(ROOT),
+                                 'Which file builds the plugin package?'], capture_output=True, text=True, encoding='utf-8')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('CONTEXT CURRENT: 1 selected task route.', result.stdout)
+        self.assertIn('NEXT READ: docs/wiki/architecture.md#packaging [packaging]', result.stdout)
+
+
+if __name__ == '__main__':
+    unittest.main()

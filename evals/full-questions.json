@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "thresholds": {"min_top1": 0.8, "min_top2": 0.9, "min_tasks": 10, "min_unknown": 2},
+  "tasks": [
+    {"id": "package-build", "query": "Which file builds the plugin package?", "expected_routes": ["packaging"]},
+    {"id": "package-build-and-page", "query": "Which file builds the plugin package, and which wiki page section documents it?", "expected_routes": ["packaging"]},
+    {"id": "package-check", "query": "Where is the code that checks a built package and the host evidence?", "expected_routes": ["doctor"]},
+    {"id": "disk-space", "query": "Which script records how much disk space a project uses?", "expected_routes": ["storage-inventory"]},
+    {"id": "adopt-wiki", "query": "How do I turn an existing wiki into routes?", "expected_routes": ["existing-wiki-adoption"]},
+    {"id": "glossary", "query": "Where are glossary terms bound to their source locations?", "expected_routes": ["term-bindings"]},
+    {"id": "skill-description", "query": "Which file holds the skill description that hosts read?", "expected_routes": ["skill-entry"]},
+    {"id": "session-start", "query": "Where is the hook that delivers a saved packet when a session starts?", "expected_routes": ["lifecycle-delivery"]},
+    {"id": "edit-block", "query": "Which code blocks an edit until the wiki was read?", "expected_routes": ["edit-gate"]},
+    {"id": "open-work", "query": "Where do I find the open work and its acceptance criteria?", "expected_routes": ["project-record"]},
+    {"id": "installed-version", "query": "How do I check which version is actually installed on a machine?", "expected_routes": ["version-status"]},
+    {"id": "question-ranking", "query": "Which file ranks routes for a question?", "expected_routes": ["wiki-helper"]},
+    {"id": "return-recapture", "query": "How does the coordinator recapture what a delegated task returned?", "expected_routes": ["capture-return"]},
+    {"id": "delegate-packet", "query": "Which command starts and delegates a wiki work packet?", "expected_routes": ["workflow-delegate"]},
+    {"id": "plan-shape", "query": "Where are plan sections in the SDD shape checked?", "expected_routes": ["plan-sections"]},
+    {"id": "trial-scripts", "query": "Which scripts run the evaluation trials?", "expected_routes": ["evaluation-trials"]},
+    {"id": "unrelated-baking", "query": "How do I bake sourdough bread?", "expected_routes": []},
+    {"id": "unrelated-geography", "query": "What is the capital of France?", "expected_routes": []}
+  ]
+}
