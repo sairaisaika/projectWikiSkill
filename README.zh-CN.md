@@ -13,12 +13,12 @@ PWS 是一个可独立使用的工程 Skill，把这些问题连到项目自己�
 
 | 宿主 | 安装与验证 |
 |---|---|
-| Claude Code | [开发市场](README.zh-CN.md#claude-code-开发市场) · [候选演练，未发布（英文）](docs/wiki/release-channel-plan.md#claude-code-candidate) |
-| Codex | [独立 Skill](README.zh-CN.md#让-skill-loader-发现它) · [候选演练，未发布（英文）](docs/wiki/release-channel-plan.md#codex-candidate) |
+| Claude Code | [stable 或 beta 渠道](README.zh-CN.md#从发布渠道安装) · [开发市场](README.zh-CN.md#claude-code-开发市场) |
+| Codex | [stable 或 beta 渠道](README.zh-CN.md#从发布渠道安装) · [独立 Skill](README.zh-CN.md#让-skill-loader-发现它) |
 | DSH 或其他 Agent | [独立 Skill 与 CLI](README.zh-CN.md#安装) · [DSH 验版本与切换（英文）](docs/wiki/release-channel-plan.md#dsh-and-standalone-candidate) |
 
-仓库根目录的 Claude Code 市场跟随开发 `main`。Stable 和 beta 候选市场待发布。
-有经过核验的候选包或独立副本时，按[验版本（英文）](docs/wiki/release-channel-plan.md#verify-the-selected-package)、
+`stable` 和 `beta` 两个分支是发布渠道，现在都是 0.2.41，即[首个发行版](https://github.com/sairaisaika/projectWikiSkill/releases/tag/v0.2.41)。
+仓库根目录的 Claude Code 市场跟随开发 `main`。有经过核验的发行包或独立副本时，按[验版本（英文）](docs/wiki/release-channel-plan.md#verify-the-selected-package)、
 [更新与通知](docs/wiki/release-channel-plan.md#按宿主接收更新)和
 [回退（含中文说明）](docs/wiki/release-channel-plan.md#roll-back-from-a-verified-local-snapshot)操作。
 实际支持范围见[宿主验收](docs/wiki/release-channel-plan.md#host-coverage-for-the-rehearsed-candidate)和[状态页](docs/wiki/status.md#current-state)。
@@ -82,6 +82,22 @@ python project-wiki/scripts/wiki.py query --root evals/fixture-project "How are 
 <a name="在-claude-code-安装插件"></a>
 <a name="claude-code通过插件市场安装"></a>
 <a name="claude-code-marketplace-plugin"></a>
+### 从发布渠道安装
+
+每个渠道是一个 Git 分支，里面是两种宿主共用的一份市场。一般用 `stable`，想早拿到新版本用 `beta`。
+
+```sh
+claude plugin marketplace add https://github.com/sairaisaika/projectWikiSkill.git#stable
+claude plugin install project-wiki@pws-stable
+```
+
+```sh
+codex plugin marketplace add https://github.com/sairaisaika/projectWikiSkill.git --ref stable
+codex plugin add project-wiki@pws-stable
+```
+
+用 beta 时，把 ref 和市场名里的 `stable` 换成 `beta`。一个配置只用一个渠道。核对装好的文件是否与发行版一致，用发行版附带的 `release-receipt.json` 按[验版本（英文）](docs/wiki/release-channel-plan.md#verify-the-selected-package)操作；之后怎么收到新版本，见[按宿主接收更新](docs/wiki/release-channel-plan.md#按宿主接收更新)。
+
 ### Claude Code 开发市场
 
 ```sh

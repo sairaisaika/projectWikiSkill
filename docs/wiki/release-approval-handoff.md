@@ -1,6 +1,6 @@
 # PWS 0.2.40 合入与验收交接
 
-2026-12-12：堆叠 PR 的逐层合入已放弃，首个 beta 改为 0.2.41，从批准时读回的 `main` 发布（计划的 T-5）。同日使用者确认后，`beta` 已写入 `b753f5d`，记录见[首个 beta 写入](plan-history/release-and-hosts.md#write-the-first-beta-0241)；下一步是第 3 步的验收。[实际审批点](#实际审批点)和[回退与渠道修复](#回退与渠道修复)是现行步骤；其余各节和[0.2.40 候选时期的审批证据](#0240-候选时期的审批证据)是当时的演练记录，只作参考。
+2026-12-12：堆叠 PR 的逐层合入已放弃，首个 beta 改为 0.2.41，从批准时读回的 `main` 发布（计划的 T-5）。同日使用者确认后，`beta` 写入 `b753f5d`（[记录](plan-history/release-and-hosts.md#write-the-first-beta-0241)），第 3 步在 Ubuntu 上验收（[记录](plan-history/release-and-hosts.md#accept-the-beta-on-a-clean-host)），`stable` 写入 `1bfd6e8`，tag 和 Release `v0.2.41` 已发布（[记录](plan-history/release-and-hosts.md#promote-stable-and-publish-the-first-release)）。第 5 步三台机器切换渠道是 T-65。[实际审批点](#实际审批点)和[回退与渠道修复](#回退与渠道修复)是现行步骤；其余各节和[0.2.40 候选时期的审批证据](#0240-候选时期的审批证据)是当时的演练记录，只作参考。
 
 ## 验收规格
 

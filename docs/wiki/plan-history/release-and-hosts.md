@@ -2649,3 +2649,51 @@ Not covered:
 A first session left the skill unnamed. It took Ubuntu's older standalone
 `project-wiki` in the user's skills folder instead of the plugin's skill.
 Its `context` question also tied between two unrelated routes (T-67).
+
+### Promote stable and publish the first release
+
+After the beta acceptance the owner approved stable, the tag and the GitHub
+Release together. The writer was the same maintainer session.
+
+| Item | Value |
+| --- | --- |
+| Stable catalog commit | `1bfd6e8ff01a509d0406e484bc60c002b19ce316`, a root commit of the run's `catalogs/stable`; it differs from `b753f5d` only in the two marketplaces and the channel receipt |
+| Tag | Lightweight `v0.2.41` on `62f5bb4ced09b0dba32bcc552e8f1f74f337a8fe` |
+| Release | `v0.2.41`, formal, latest; assets `package.zip` (`sha256:3b5cfe06…`) and `release-receipt.json` (`sha256:90e2a92f…`); notes are the publisher's own text |
+
+Before the stable write:
+
+```sh
+python scripts/release_channels.py check-transition --candidate <run>/catalogs/stable 6b1668c8… \
+  --approved-beta <run>/catalogs/beta a80b80da…   # promotion_ready
+python scripts/release_channels.py plan-promotion --history-repo <clone of beta> --stable-head absent \
+  --beta-head b753f5dd… --approved-beta-commit b753f5dd… --bundle <run>/bundle \
+  --candidate <run>/catalogs/stable 6b1668c8…   # promotion_ready, bundle_verification verified
+```
+
+The push used `--force-with-lease=refs/heads/stable:` after a read showed
+`stable` and tags absent and `beta` at `b753f5d`. It created `stable` at
+`1bfd6e8`. A fresh clone of `stable` had one commit and verified against the
+stable receipt. `plan-promotion` with both heads then returned `unchanged`
+with the bundle verified.
+
+The release followed the publisher in `scripts/release_plugin.py`, done by hand
+because the release job stays switched off:
+
+1. Check both asset files against the receipt pins.
+2. Check that `main` was still `62f5bb4` and there was no tag or release.
+3. Push the lightweight tag.
+4. Create a draft with the two assets and check both uploaded digests.
+5. Publish it as latest.
+
+Read back: the tag's object is the commit `62f5bb4`. The release is not a
+draft or prerelease and is the latest. Its two asset digests match. The
+downloaded `release-receipt.json` is byte-identical to the run's.
+This is the formal baseline that `released_receipt` expects; the
+next publication compares against it.
+
+Native installs from `stable` in separate Windows profiles: Claude Code
+recorded `gitCommitSha` `1bfd6e8`, and both its cache and Codex's returned
+`same` against the release receipt. No session used stable, and no
+release notification was checked.
+

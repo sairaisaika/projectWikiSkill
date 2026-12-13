@@ -673,9 +673,11 @@ Dry-run planning remains an explicit read-only script path, not a writable CI jo
 Even when enabled in a future reviewed change, absence of a formal release returns
 `bootstrap_required`. There is no automatic first release, baseline inference from
 `0.2.39`, or bootstrap flag. A separately authorized bootstrap must establish an
-exact main tag and complete receipt/assets accepted by this gate; it is outside
-this PR. A missing or incompatible baseline, ambiguous inventory, ancestry gap,
-changed audience, stale main or failed matrix blocks publication.
+exact main tag and complete receipt/assets accepted by this gate. That bootstrap
+was done by hand on 2026-12-12: the lightweight tag `v0.2.41` on `62f5bb4` and a
+formal release whose only assets are that build's `package.zip` and
+`release-receipt.json`. A missing or incompatible baseline, ambiguous inventory,
+ancestry gap, changed audience, stale main or failed matrix blocks publication.
 
 After bootstrap, compare against the highest numeric formal release, not the
 previous commit alone. Verify its exact lightweight tag, commit, version and asset

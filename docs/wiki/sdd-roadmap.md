@@ -136,7 +136,7 @@ sequenceDiagram
 | T-2 | 本仓库 CI 的基线对照失败即拦截 | R-2、R-13 | 无 | 已验证 | [#72](https://github.com/sairaisaika/projectWikiSkill/pull/72) · [#73](https://github.com/sairaisaika/projectWikiSkill/pull/73) | 四条引用其他脚本 `main` 的规则没有改绑 |
 | T-3 | 过期点名覆盖「规则 id 重复且重复项在前」 | R-2 | 无 | 已验证 | [#68](https://github.com/sairaisaika/projectWikiSkill/pull/68) | — |
 | T-4 | 三台机器实际加载的 PWS 与 main 生成的包一致 | R-5 | 每次合入 | 已部署 | 每次合入后核对，最近一次见 PR 记录 | 真实新会话的验证没有覆盖全部机器 |
-| T-5 | 正式 beta 和 stable 发布 | R-5 | 无 | 已部署 | 使用者 2026-12-12 决定：第八次三步回顾合入后发首个 beta，版本号 0.2.41；[发布交接](release-approval-handoff.md)。同日使用者看过读回的提交、CI、包回执和预期分支状态后确认写入，`beta` 指向 `b753f5d`，读回见[首个 beta 写入](plan-history/release-and-hosts.md#write-the-first-beta-0241)。Ubuntu 上在单独的配置里从 `beta` 安装、新会话使用、回退到 0.2.40 再回来都通过，见[验收](plan-history/release-and-hosts.md#accept-the-beta-on-a-clean-host) | 新会话是用 `--plugin-dir` 加载安装好的文件，没有经过单独配置自己的市场记录（单独配置没有登录）；没有 Codex 模型会话，macOS 没试。stable、tag 和 Release 未写 |
+| T-5 | 正式 beta 和 stable 发布 | R-5 | 无 | 已部署 | 使用者 2026-12-12 决定：第八次三步回顾合入后发首个 beta，版本号 0.2.41；[发布交接](release-approval-handoff.md)。同日使用者确认后写入 `beta`（`b753f5d`），见[首个 beta 写入](plan-history/release-and-hosts.md#write-the-first-beta-0241)；Ubuntu 上在单独的配置里从 `beta` 安装、新会话使用、回退到 0.2.40 再回来都通过，见[验收](plan-history/release-and-hosts.md#accept-the-beta-on-a-clean-host)。使用者随后批准 stable、tag 和 Release：`stable` 指向 `1bfd6e8`，tag `v0.2.41` 在 `62f5bb4`，Release `v0.2.41` 是第一个正式发行版，见[记录](plan-history/release-and-hosts.md#promote-stable-and-publish-the-first-release) | 新会话是用 `--plugin-dir` 加载安装好的文件，没有经过单独配置自己的市场记录（单独配置没有登录）；没有 Codex 模型会话用过 beta；macOS 没试；没有会话用过 stable；Release 通知没验证 |
 | T-6 | 路线图进入 main | R-13 | 无 | 已验证 | 2026-12-09 进入 main | — |
 | T-7 | M4-W 的里程碑依赖图通过读者验证 | R-7 | 无 | 已入源码 | [里程碑图的读者验证](plan-history/reviews-and-retrospectives.md#里程碑图的读者验证) | 人类读者作答 |
 | T-8 | 在基线有余量的任务上测出阅读成本 | R-9 | T-21、T-15 | 已入源码 | [只读检索的成本](plan-history/adoption-and-trials.md#只读检索的成本) · [大项目上的入口实测](plan-history/adoption-and-trials.md#大项目上的入口实测) | 基线会答错的任务没有出现 |
@@ -216,7 +216,7 @@ flowchart TB
   T18["T-18 清单跟上页面"] --> T19["T-19 大项目是否改用清单（先并存）"]
   T25 --> T19
   T20 --> T19
-  T5["T-5 首个 beta 0.2.41（已写入）"] --> T65["T-65 三台机器切到渠道"]
+  T5["T-5 首个发行版 0.2.41（beta、stable 已写入）"] --> T65["T-65 三台机器切到渠道"]
   T12["T-12 版本不变时也能更新"] --> T65
   T4["T-4 三台机器跟上 main"] -.T-5 发布后改为跟随渠道.-> T65
   T26 --> T33["T-33 依据种类与页长上限"]
@@ -278,8 +278,8 @@ flowchart TB
 
 - 先由哪位真实使用者、哪个仓库提供一次规则变更或评审任务。以使用者同意和实际可用宿主为准。
 - #9 已确定先用显式章节和受约束的规则证据。遇到新格式需求时，重新比较原生路径的兼容成本。
-- 首个 beta 0.2.41 已写入（T-5），还没在干净宿主上验收。Claude Code 已完成临时
-  Git 市场的自动刷新验收，正式配置仍需用 `beta` 渠道单独复验。
+- 0.2.41 已发布到 `beta` 和 `stable`，也是第一个 GitHub Release（T-5）。Claude Code 已完成临时
+  Git 市场的自动刷新验收，正式渠道上的自动刷新要等下一个版本才能观察。
 - 本地服务仍以重复出现的真实阻塞为前提。后续评审先记录哪项决定在已有 CLI 或离线报告里无法完成。
 - 最近几步做的调用边、按函数比较和回执都建立在 Python 符号和 PWS 清单上。实际在用的真实项目是 TypeScript，用的是自己的原生 Wiki。
   下一步是给 TypeScript 做符号绑定，还是让这些检查经原生 Wiki 接入生效，或者两者都不做、只保留与语言无关的功能，需要决定。
