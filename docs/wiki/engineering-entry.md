@@ -54,7 +54,7 @@ Before pushing, run `python scripts/prepush.py`: it runs what CI's check job run
 calls the same script. A pull request fails CI when a Wiki rule or declared diagram is left
 unchanged while a source it cites changed since the base revision. The step is
 `wiki.py check --root . --base-root <base tree>`, which the script runs against `origin/main`
-(CI passes the pull request's base revision); the list is in the job summary. For each listed entry, compare it with the changed source and its
+(CI passes the pull request's base revision, or for a push the commit it replaced); the list is in the job summary. For each listed entry, compare it with the changed source and its
 tests, then either revise it in the same pull request or record a review receipt:
 add `"review": {"section": "<one of the route's docs with an anchor>"}` to the rule (or
 `"review": {}` to a diagram), commit, run

@@ -105,7 +105,8 @@ class LiveIndexTests(LiveIndexCase):
         self.assertEqual(self.recovery_line(result), line + 5)
         self.assertTrue(result['authority'].startswith('positions computed from current sources;'))
         code, output = self.call('context', '--file', 'src/recovery.py')
-        while (more := re.search(r"'--cursor' '([^']+)'", output.split('--- END CONTENT ---')[-1])):
+        # The next part is a shell command, quoted for PowerShell on Windows and for sh elsewhere.
+        while (more := re.search(r"--cursor'?\s+'?([A-Za-z0-9+/=_-]+)", output.split('--- END CONTENT ---')[-1])):
             output += self.call('context', '--file', 'src/recovery.py', '--cursor', more.group(1))[1]
         self.assertNotIn('stale_index', output)
         self.assertIn(f'src/recovery.py:{line + 5}', output)

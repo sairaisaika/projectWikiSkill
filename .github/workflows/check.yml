@@ -26,12 +26,17 @@ jobs:
         # receipt; see docs/wiki/engineering-entry.md, section Maintenance.
         shell: bash
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          # A pull request is compared with its base revision; a push with the commit it replaced. The first push
+          # of a new branch replaced none, and is compared when its pull request opens.
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           base=none
-          if [ -n "$BASE_SHA" ]; then
-            git cat-file -e "$BASE_SHA^{commit}" || git fetch --no-tags origin "$BASE_SHA"
-            base="$BASE_SHA"
+          if [ -n "$BASE_SHA" ] && [ "$BASE_SHA" != "0000000000000000000000000000000000000000" ]; then
+            if git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null || git fetch --no-tags origin "$BASE_SHA"; then
+              base="$BASE_SHA"
+            else
+              echo "The base revision $BASE_SHA is not reachable (a rewritten history); nothing to compare."
+            fi
           fi
           python -B scripts/prepush.py --base "$base" --report "$RUNNER_TEMP/base-comparison.json"
       - name: List Wiki statements to review against the base revision

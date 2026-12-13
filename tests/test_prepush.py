@@ -25,6 +25,16 @@ class PrepushTests(unittest.TestCase):
         quick = [name for name, _ in prepush.steps(SimpleNamespace(no_tests=True, base='none', report=None))]
         self.assertEqual(quick, names[:-2])
 
+    def test_the_base_revision_of_head_itself_is_still_compared(self):
+        # The working tree can hold edits that are not committed; equal commit IDs must not skip them.
+        status, detail = prepush.base_step('HEAD', None)
+        self.assertIn(status, ('PASS', 'FAIL'))
+        self.assertTrue(detail.startswith('against HEAD ('), detail)
+
+    def test_a_push_is_compared_with_the_commit_it_replaced(self):
+        workflow = (ROOT / '.github/workflows/check.yml').read_text(encoding='utf-8')
+        self.assertIn('BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}', workflow)
+
     def test_no_base_is_skipped_and_said_so(self):
         self.assertEqual(prepush.base_step('none', None), ('SKIP', 'no base revision given'))
 
@@ -32,9 +42,10 @@ class PrepushTests(unittest.TestCase):
         lines = prepush.comparison_lines({'base_comparison': {
             'status': 'compared', 'compared': 3, 'diagrams_to_review': [],
             'rules_to_review': [{'route_id': 'r', 'rule_id': 'x', 'changed': [{'selector': 'f'}]}],
-            'skipped_routes': [{'route_id': 'new', 'reason': 'not in the base manifest'}]}})
+            'skipped_routes': [{'route_id': 'odd', 'reason': 'base route does not resolve'}]}}, ['added'])
         self.assertEqual(lines, ['status compared; compared 3', 'rule to review r / x: f',
-                                 'not compared (coverage is incomplete) new: not in the base manifest'])
+                                 'not compared (coverage is incomplete) odd: base route does not resolve',
+                                 'not compared (coverage is incomplete) added: new route, not in the base manifest'])
         self.assertEqual(prepush.comparison_lines({'valid': False, 'error': 'broken'}),
                          ['the comparison did not run: broken'])
 

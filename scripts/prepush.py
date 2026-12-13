@@ -6,7 +6,8 @@ fixture project's check and evaluation, and both test suites. It never records a
 cited source changed is listed for a person to review.
 
     python scripts/prepush.py                      compare with origin/main, as a pull request into main does
-    python scripts/prepush.py --base none          skip the comparison, as a push to a branch does
+    python scripts/prepush.py --base REV           compare with REV, as a push compares with the commit it replaced
+    python scripts/prepush.py --base none          skip the comparison, as the first push of a new branch does
     python scripts/prepush.py --no-tests           everything except the two test suites, for a quick look
 '''
 from __future__ import annotations
@@ -59,7 +60,7 @@ def base_tree(revision, target):
             archive.extractall(target)
 
 
-def comparison_lines(report):
+def comparison_lines(report, new_routes=()):
     compared = report.get('base_comparison')
     if compared is None:
         return ['the comparison did not run: ' + str(report.get('error') or 'the Wiki is not ready')]
@@ -70,7 +71,16 @@ def comparison_lines(report):
               for row in compared.get('diagrams_to_review', [])]
     lines += [f'not compared (coverage is incomplete) {row["route_id"]}: {row["reason"]}'
               for row in compared.get('skipped_routes', [])]
+    lines += [f'not compared (coverage is incomplete) {route}: new route, not in the base manifest'
+              for route in new_routes]
     return lines
+
+
+def route_ids(path):
+    try:
+        return {row['id'] for row in json.loads(Path(path).read_text(encoding='utf-8'))['routes']}
+    except (OSError, ValueError, KeyError, TypeError):
+        return set()
 
 
 def base_step(base, report_path):
@@ -81,16 +91,16 @@ def base_step(base, report_path):
         head = git('rev-parse', 'HEAD').stdout.decode().strip()
     except subprocess.CalledProcessError as error:
         return 'FAIL', f'cannot read the base revision {base}: ' + error.stderr.decode(errors='replace').strip()
-    if revision == head:
-        return 'SKIP', f'HEAD is the base revision {revision[:12]}; nothing to compare'
+    # Equal commits are still compared: the working tree may hold edits that are not committed yet.
     behind = subprocess.run(['git', '-C', str(ROOT), 'merge-base', '--is-ancestor', revision, 'HEAD']).returncode != 0
     with tempfile.TemporaryDirectory(prefix='pws-base-') as folder:
         base_tree(revision, folder)
         result = run(WIKI, 'check', '--root', '.', '--base-root', folder, capture=True)
+        new_routes = sorted(route_ids(ROOT / 'docs/wiki/routes.json') - route_ids(Path(folder) / 'docs/wiki/routes.json'))
     if report_path:
         Path(report_path).write_text(result.stdout, encoding='utf-8')
     try:
-        lines = comparison_lines(json.loads(result.stdout))
+        lines = comparison_lines(json.loads(result.stdout), new_routes)
     except ValueError:
         lines = ['check printed no report: ' + (result.stdout + result.stderr).strip()[-2000:]]
     if behind:

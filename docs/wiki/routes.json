@@ -536,7 +536,7 @@
         },
         {
           "id": "review-survives-rebuild",
-          "statement": "A generated index is not a section evidence review; only explicit committed review replaces the baseline.",
+          "statement": "A generated index, or the view build writes for a live route_index, is not a section evidence review; only explicit committed review replaces the baseline.",
           "source_ids": [
             "section-review",
             "record-review",
@@ -4272,7 +4272,7 @@
       "rules": [
         {
           "id": "marked-plan-has-sdd-shape",
-          "statement": "check fails while a marked plan section is written outside the plan subset, or lacks a requirement row with acceptance criteria, a diagram, or task rows whose requirements column names one of its requirements, with a known state and, once deployed or verified, evidence; a plan-like heading without a marker is listed and never fails check.",
+          "statement": "check fails, in either route_index mode, while a marked plan section is written outside the plan subset, or lacks a requirement row with acceptance criteria, a diagram, or task rows whose requirements column names one of its requirements, with a known state and, once deployed or verified, evidence; a plan-like heading without a marker is listed and never fails check.",
           "source_ids": [
             "sections",
             "page",

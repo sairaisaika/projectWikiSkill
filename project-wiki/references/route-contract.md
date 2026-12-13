@@ -56,7 +56,7 @@ Adapt records to actual code; do not populate fields with guessed paths.
 - `route_index` (top level, optional): `committed` (the default) or `live`. `committed`
   keeps the generated index below in the repository. `live` keeps only a view of the
   manifest without positions; readers compute positions when asked. See
-  [Generated artifacts](#generated-artifacts).
+  [Generated artifacts](route-contract.md#generated-artifacts).
 - `aliases`: the words a requester would use for the route. A whole alias in a question
   counts for most; otherwise each shared word counts, and a word that few routes
   name counts for more than one that most routes name. Write a route word in its
