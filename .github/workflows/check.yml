@@ -32,11 +32,12 @@ jobs:
         run: |
           base=none
           if [ -n "$BASE_SHA" ] && [ "$BASE_SHA" != "0000000000000000000000000000000000000000" ]; then
-            if git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null || git fetch --no-tags origin "$BASE_SHA"; then
-              base="$BASE_SHA"
-            else
-              echo "The base revision $BASE_SHA is not reachable (a rewritten history); nothing to compare."
-            fi
+            # A base that cannot be read fails the job: passing without the comparison would hide a changed source.
+            git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null || git fetch --no-tags origin "$BASE_SHA" || {
+              echo "::error::The base revision $BASE_SHA cannot be fetched, so the Wiki comparison cannot run."
+              exit 1
+            }
+            base="$BASE_SHA"
           fi
           python -B scripts/prepush.py --base "$base" --report "$RUNNER_TEMP/base-comparison.json"
       - name: List Wiki statements to review against the base revision
@@ -64,6 +65,8 @@ jobs:
               print(f"- diagram `{row['diagram']}`: " + ", ".join(f"`{item['selector']}`" for item in row["changed"]))
           for row in report.get("skipped_routes", []):
               print(f"- skipped route `{row['route_id']}`: {row['reason']}")
+          for route in report.get("new_routes", []):
+              print(f"- not compared, new route `{route}`: not in the base manifest")
           PY
   channel-candidates:
     needs: check

@@ -97,16 +97,31 @@ def base_step(base, report_path):
         base_tree(revision, folder)
         result = run(WIKI, 'check', '--root', '.', '--base-root', folder, capture=True)
         new_routes = sorted(route_ids(ROOT / 'docs/wiki/routes.json') - route_ids(Path(folder) / 'docs/wiki/routes.json'))
-    if report_path:
-        Path(report_path).write_text(result.stdout, encoding='utf-8')
     try:
-        lines = comparison_lines(json.loads(result.stdout), new_routes)
+        report = json.loads(result.stdout)
     except ValueError:
+        report = None
+    if isinstance(report, dict) and isinstance(report.get('base_comparison'), dict):
+        report['base_comparison']['new_routes'] = new_routes
+    if report_path:
+        Path(report_path).write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n' if report is not None
+                                     else result.stdout, encoding='utf-8')
+    if report is None:
         lines = ['check printed no report: ' + (result.stdout + result.stderr).strip()[-2000:]]
+    else:
+        lines = comparison_lines(report, new_routes)
     if behind:
         lines.append(f'HEAD does not contain {base}: a pull request compares the merge of both, so its list can '
                      f'differ until {base} is merged in')
     return ('FAIL' if result.returncode else 'PASS'), f'against {base} ({revision[:12]}): ' + '\n      '.join(lines)
+
+
+def failure_excerpt(output, limit=60):
+    '''From the first unittest failure or error when there is one, else the last lines; git warnings left out.'''
+    lines = [line for line in output.strip().splitlines() if not line.startswith('warning: in the working copy of')]
+    starts = [index for index, line in enumerate(lines) if line.startswith(('FAIL: ', 'ERROR: '))]
+    shown = lines[starts[0]:starts[0] + limit] if starts else lines[-limit:]
+    return ('from the first failure:' if starts else 'last lines of its output:') + '\n      ' + '\n      '.join(shown)
 
 
 def command_step(*args):
@@ -114,8 +129,7 @@ def command_step(*args):
     result = run(*args, capture=True)
     if not result.returncode:
         return 'PASS', ''
-    tail = (result.stdout + result.stderr).strip().splitlines()[-40:]
-    return 'FAIL', f'exit {result.returncode}; last lines of its output:\n      ' + '\n      '.join(tail)
+    return 'FAIL', f'exit {result.returncode}; ' + failure_excerpt(result.stdout + result.stderr)
 
 
 def steps(args):

@@ -1,6 +1,9 @@
 """The one pre-push command is what CI's check job runs, so the two reach the same result."""
 import importlib.util
+import json
 from pathlib import Path
+import tempfile
+import unittest.mock
 from types import SimpleNamespace
 import unittest
 
@@ -34,6 +37,26 @@ class PrepushTests(unittest.TestCase):
     def test_a_push_is_compared_with_the_commit_it_replaced(self):
         workflow = (ROOT / '.github/workflows/check.yml').read_text(encoding='utf-8')
         self.assertIn('BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}', workflow)
+
+    def test_a_base_that_cannot_be_fetched_fails_the_job(self):
+        workflow = (ROOT / '.github/workflows/check.yml').read_text(encoding='utf-8')
+        self.assertIn('git fetch --no-tags origin "$BASE_SHA" || {', workflow)
+        self.assertIn('cannot be fetched, so the Wiki comparison cannot run."\n              exit 1', workflow)
+
+    def test_a_failing_suite_shows_its_failures_not_git_warnings(self):
+        output = '\n'.join(['warning: in the working copy of \'a.py\', LF will be replaced by CRLF'] * 80
+                            + ['....F', '=' * 10, 'FAIL: test_x (t.T)', 'AssertionError: 1 != 2', 'FAILED (failures=1)'])
+        excerpt = prepush.failure_excerpt(output)
+        self.assertTrue(excerpt.startswith('from the first failure:'))
+        self.assertIn('FAIL: test_x (t.T)', excerpt)
+        self.assertNotIn('warning: in the working copy', excerpt)
+
+    def test_the_saved_report_names_new_routes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            report = Path(folder) / 'report.json'
+            with unittest.mock.patch.object(prepush, 'route_ids', side_effect=[{'a', 'new'}, {'a'}]):
+                prepush.base_step('HEAD', report)
+            self.assertEqual(json.loads(report.read_text(encoding='utf-8'))['base_comparison']['new_routes'], ['new'])
 
     def test_no_base_is_skipped_and_said_so(self):
         self.assertEqual(prepush.base_step('none', None), ('SKIP', 'no base revision given'))
