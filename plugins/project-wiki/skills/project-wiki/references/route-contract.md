@@ -53,6 +53,15 @@ Adapt records to actual code; do not populate fields with guessed paths.
 
 ## Field semantics
 
+- `route_index` (top level, optional): `committed` (the default) or `live`. `committed`
+  keeps the generated index below in the repository. `live` keeps only a view of the
+  manifest without positions; readers compute positions when asked. See
+  [Generated artifacts](route-contract.md#generated-artifacts).
+- `aliases`: the words a requester would use for the route. A whole alias in a question
+  counts for most; otherwise each shared word counts, and a word that few routes
+  name counts for more than one that most routes name. Write a route word in its
+  plain form ("build", not "builds"): a question word meets it with or without an
+  English ending, but route words are not reduced.
 - `kind`: interface, behavior, architecture, or plan. An implemented interface
   should locate its declaration and implementation separately; one source may serve
   both roles through two records. Pure functions do not need invented callers:
@@ -132,7 +141,7 @@ See [change navigation](change-navigation.md) for schema and scope evaluation.
 
 ## Rule statements carried over a changed source
 
-`build` recomputes positions and hashes. It copies each rule `statement` unchanged, so
+This section applies to a `committed` index. `build` recomputes positions and hashes. It copies each rule `statement` unchanged, so
 a rebuilt index can present a rule whose cited code now behaves differently. Without
 any opt-in the helper makes that visible at three points:
 
@@ -426,6 +435,29 @@ recording real contracts, rules, checks and evidence. Leave unreviewed routes ex
 or curated routes. Locations use current line numbers and UTF-8/LF-normalized SHA-256;
 CRLF/LF changes alone do not cause drift. A changed source file flags all routes
 referencing that file: this is a conservative review signal, not semantic diffing.
+
+That is the `committed` index. Because it records line numbers and whole-file hashes,
+two branches that each change a cited file both rewrite it, and merging them conflicts
+in the index even when the sources merge cleanly. With `"route_index": "live"`:
+
+- `build` writes only `route-index.md`: each route under its own heading, its sources
+  named by file and symbol, needle or whole file, never by line, and its sections. It is
+  computed from the manifest alone, so a source edit never changes it, and edits to
+  different routes change different lines. `build` removes a left-over `route-index.json`.
+- `find`, `context`, `query` and `status` compute positions and hashes from the current
+  sources on every call and never refuse for an old index. They still refuse for a
+  broken route or an unresolved source, and a stale review receipt still closes `find`.
+- `check` fails, and writes nothing, while `route-index.md` is missing or differs from the
+  manifest, or a `route-index.json` is left beside it; `view_problems` lists which.
+- There is no recorded index, so `build` lists no rules carried over (see below). A
+  changed cited source is found by `check --base-root` against the target branch, and an
+  opted-in rule by its receipt.
+
+The mode is read from the manifest, never inferred from which files exist, so deleting
+a committed index does not turn its checks off. Replaying the 47 merges of `main` into a
+branch in this repository's history, the view conflicted once, where `routes.json` also
+conflicted, and each of the other 45 merges that could be checked equalled the view
+built from the merged manifest.
 
 `check` fails for malformed records, broken/ambiguous source positions, missing
 docs/anchors/tests/evidence, stale snapshots or a structural score below the configured

@@ -162,6 +162,8 @@ def load(root):
             if not isinstance(exception, dict) or exception.get('kind') not in required or exception['kind'] in seen or not text(exception.get('reason')):
                 raise Invalid('Diagram exceptions require a unique required kind and explicit reason')
             seen.add(exception['kind'])
+    if manifest.get('route_index', 'committed') not in INDEX_MODES:
+        raise Invalid('route_index must be committed or live')
     task_maps(manifest)
     return manifest
 
@@ -1264,6 +1266,22 @@ def words(value):
     return set(re.findall(r'\w+', value.casefold())) - STOP
 
 
+def word_forms(word):
+    """The word and what it reads as without one English ending (ies, ing, ed, es, s), so "builds" meets "build" and
+    "packaging" meets "package". A form under four letters is dropped: short words only ever meet themselves."""
+    stems = []
+    if word.endswith('ies'):
+        stems.append(word[:-3] + 'y')
+    elif word.endswith(('ing', 'ed')):
+        base = word[:-3] if word.endswith('ing') else word[:-2]
+        stems += [base, base + 'e']
+    elif word.endswith('es') and word[:-2].endswith(('s', 'x', 'z', 'ch', 'sh')):
+        stems.append(word[:-2])
+    elif word.endswith('s') and not word.endswith(('ss', 'us', 'is')):
+        stems.append(word[:-1])
+    return {word} | {stem for stem in stems if len(stem) >= 4}
+
+
 DERIVED_FROM = re.compile(r'[^\s:]+\.md:[1-9]\d*')
 HAN_RUN = re.compile(r'[\u4e00-\u9fff]+')
 REUSE_SHOWN = 3
@@ -1284,14 +1302,25 @@ def rank(query, routes):
     value = query.casefold().strip()
     if not value:
         return []
-    tokens = words(value)
+    tokens = words(value) - COMMON_WORDS
     ascii_value = HAN_ASCII_BOUNDARY.sub(' ', value)
-    new_tokens = words(ascii_value) - tokens if ascii_value != value else set()
+    new_tokens = words(ascii_value) - words(value) - COMMON_WORDS if ascii_value != value else set()
+    named = [words(' '.join([row['id'], row['title'], *row.get('aliases', [])])) - COMMON_WORDS for row in routes]
+    # A question word meets a route word as written or without one ending; route words are taken as written, so
+    # "builds" meets "build" but "book" never meets "booking". Common words count for nothing. A word weighs 1 when
+    # every route names it and 2 when one route does; a whole alias phrase still adds 10. See leading_tie for ties.
+    weight = {}
+    for token in tokens | new_tokens:
+        forms = word_forms(token) if token in tokens else {token}
+        naming = sum(bool(forms & route_words) for route_words in named)
+        if naming:
+            weight[token] = 1 + math.log(len(routes) / naming) / math.log(len(routes)) if len(routes) > 1 else 1
     hits = []
-    for row in routes:
+    for row, route_words in zip(routes, named):
         aliases = [row['id'], row['title'], *row.get('aliases', [])]
         points = 0
         exact_split_tokens = set()
+        alias_matched = False
         for alias in aliases:
             alias = alias.casefold().strip()
             ascii_alias = alias.isascii()
@@ -1299,13 +1328,15 @@ def rank(query, routes):
                        if ascii_alias else alias in value)
             if matched:
                 points += 10 + min(len(alias), 30) / 10
+                alias_matched = True
                 if ascii_alias and new_tokens:
                     exact_split_tokens.update(words(alias) & new_tokens)
-        points += len(tokens & words(' '.join(aliases))) + len(exact_split_tokens)
+        points += (sum(weight[token] for token in sorted(tokens & set(weight)) if word_forms(token) & route_words)
+                   + sum(weight[token] for token in sorted(exact_split_tokens)))
         if points:
-            hits.append((points, row))
-    return [dict(row, match_score=round(points, 2))
-            for points, row in sorted(hits, key=lambda item: (-item[0], item[1]['id']))]
+            hits.append((points, row, alias_matched))
+    return [dict(row, match_score=round(points, 2), match_alias=alias_matched)
+            for points, row, alias_matched in sorted(hits, key=lambda item: (-item[0], item[1]['id']))]
 
 
 def reuse_terms(value):
@@ -1515,7 +1546,8 @@ def snapshot(root, manifest):
     return {'schema_version': 2, 'project': manifest['project'],
             'routes': [resolve_route(root, row, 2) for row in manifest['routes']],
             **({'task_maps': [task_outline(root, manifest, item['id']) for item in task_maps(manifest)]}
-               if manifest.get('task_maps') else {})}
+               if manifest.get('task_maps') else {}),
+            **({'route_index': 'live'} if live_index(manifest) else {})}
 
 
 def markdown_index(current):
@@ -1542,8 +1574,77 @@ def index_paths(root):
     return local(root, 'docs/wiki/route-index.json'), local(root, 'docs/wiki/route-index.md')
 
 
+# committed: build writes route-index.json and route-index.md with current lines and file hashes, and every reader
+# refuses while they differ from the sources. live: build writes only a view of the manifest without positions,
+# readers compute positions when asked, and a changed cited source is found by the comparison with a base tree.
+INDEX_MODES = ('committed', 'live')
+
+
+def live_index(manifest):
+    return manifest.get('route_index') == 'live'
+
+
+def code_span(value):
+    """Inline code that survives a backtick in the value."""
+    fence = '`' * (max((len(run) for run in re.findall(r'`+', value)), default=0) + 1)
+    return f'{fence} {value} {fence}' if fence != '`' else f'`{value}`'
+
+
+def view_source(item):
+    """One source as the manifest names it: path and symbol, needle or whole file, never a line."""
+    if item.get('whole_file'):
+        where_text = 'whole file'
+    elif text(item.get('symbol')):
+        where_text = code_span(item['symbol'])
+    else:
+        where_text = 'line with ' + code_span(str(item.get('needle', '')))
+    return f'{code_span(item["path"])} {where_text} ({item.get("role", "legacy")})'
+
+
+def route_view(current):
+    """The committed page of a live index: each route under its own heading, so edits to different routes touch
+    different lines and merge without a conflict. It reads manifest fields only, so a source edit never changes it."""
+    lines = [f'# {current["project"]}: route view', '',
+             'Generated by build from routes.json; do not edit it by hand. Sources are named by file and symbol or '
+             'needle, not by line: `find`, `context` and `query` give current lines. Read only the relevant route.']
+    for row in current['routes']:
+        lines += ['', f'## {row["id"]}: {row["title"]}', '']
+        lines += [f'- {view_source(item)}' for item in row.get('sources', [])] or ['- Planned; no implementation asserted']
+        links = [f'[{reference.removeprefix("docs/wiki/")}]({reference.removeprefix("docs/wiki/")})'
+                 for reference in row.get('docs', []) if reference.startswith('docs/wiki/')]
+        if links:
+            lines.append('- Read: ' + ', '.join(links))
+    if current.get('task_maps'):
+        lines += ['', '## Compound task maps', '', 'Declared scope; query individual routes before implementation.']
+        for item in current['task_maps']:
+            lines += ['', f'- {item["id"]}: {item["title"]}']
+            for surface in item['surfaces']:
+                lines.append(f'  - {surface["id"]}: {surface["question"]} → ' + ', '.join(surface['route_ids']))
+    return '\n'.join(lines) + '\n'
+
+
+def view_problems(root, current):
+    """What keeps a live index's committed files from matching the manifest; an empty list when they match."""
+    machine, human = index_paths(root)
+    problems = []
+    try:
+        if not human.is_file():
+            problems.append('docs/wiki/route-index.md is missing; run build')
+        elif human.read_text(encoding='utf-8-sig') != route_view(current):
+            problems.append('docs/wiki/route-index.md differs from routes.json; run build')
+    except (ValueError, OSError):
+        problems.append('docs/wiki/route-index.md cannot be read; run build')
+    if machine.exists():
+        problems.append('docs/wiki/route-index.json is not used when route_index is live; run build to remove it')
+    return problems
+
+
 def index_staleness(root, current):
-    """Whether the committed index differs from the live projection, and the recorded index when readable."""
+    """Whether the committed index differs from the live projection, and the recorded index when readable.
+
+    For a live index only the view is compared, and there is no recorded index."""
+    if current.get('route_index') == 'live':
+        return bool(view_problems(root, current)), None
     machine, human = index_paths(root)
     if not machine.is_file():
         return True, None
@@ -3303,6 +3404,8 @@ def current_index(root, manifest, *, distinguish_source=False, stale_files=()):
             return None, {'reason': 'unresolved_source', 'detail': 'Cannot verify source for: ' + ', '.join(unavailable) + '; see audit'}
         return None, invalid_wiki_gate(report)
     current = snapshot(root, manifest)
+    if live_index(manifest):
+        return current, None
     stale, recorded = index_staleness(root, current)
     if stale:
         changes = stale_file_changes(root, recorded, current, stale_files)
@@ -3316,10 +3419,17 @@ def find_gate(root, manifest):
     return current_index(root, manifest)[1]
 
 
+# A leader that only shares words must be ahead by more than this: half of the least one shared word adds.
+TIE_MARGIN = 0.5
+
+
 def leading_tie(hits):
-    if len(hits) > 1 and hits[0]['match_score'] == hits[1]['match_score']:
-        return [row for row in hits if row['match_score'] == hits[0]['match_score']]
-    return []
+    """The routes that tie with the leader, when there are two or more; otherwise none. When no whole alias matched
+    the leader (`match_alias`), every route within TIE_MARGIN of it ties with it; when one did, only routes with the
+    same score do, as before, so a longer whole alias still wins."""
+    margin = TIE_MARGIN if hits and not hits[0].get('match_alias') else 0
+    tied = [row for row in hits if round(hits[0]['match_score'] - row['match_score'], 2) <= margin]
+    return tied if len(tied) > 1 else []
 
 
 def navigation_view(gate):
@@ -3336,7 +3446,7 @@ def find(root, manifest, question):
     hits = rank(question, manifest['routes'])
     gate = find_gate(root, manifest)
     review_fields = {}
-    if hits and (len(hits) == 1 or hits[0]['match_score'] != hits[1]['match_score']):
+    if hits and not leading_tie(hits):
         reviews = section_reviews(root, manifest, hits[0]['id'])
         if reviews['rules']:
             review_fields = {'section_reviews': reviews, 'navigation_gate': navigation_view(gate)}
@@ -3375,7 +3485,8 @@ def find(root, manifest, question):
             'boundary': row.get('boundary'), 'unknowns': row.get('unknowns', []),
             'match': {'score': row['match_score'], 'runner_up': hits[1]['id'] if len(hits) > 1 else None,
                       'runner_up_score': hits[1]['match_score'] if len(hits) > 1 else None, 'candidate_count': len(hits)},
-            'authority': 'on-disk route index matches current sources; Git provenance and semantic accuracy not verified',
+            'authority': ('positions computed from current sources' if live_index(manifest)
+                          else 'on-disk route index matches current sources') + '; Git provenance and semantic accuracy not verified',
             **({'rule_reviews': {'declared': len(cited), 'opted_in': sum('review' in rule for rule in cited)}}
                if cited else {})}
 
@@ -3551,8 +3662,7 @@ def measure(manifest, header, baselines, trials):
     selfw = [row for row in eligible if row['witness'] == 'self' and row['cold']]
     def matches_leader(row):
         top = rank(row['query'], manifest['routes'])
-        return bool(top and top[0]['id'] == row['route_id']
-                    and (len(top) == 1 or top[0]['match_score'] > top[1]['match_score']))
+        return bool(top and top[0]['id'] == row['route_id'] and not leading_tie(top))
 
     agreement = [row for row in wiki if row['found']]
     agreed = sum(matches_leader(row) for row in agreement)
@@ -3718,6 +3828,17 @@ def build_parser():
 
 def run_build(root, current):
     """build: the only command that writes the generated index."""
+    if current.get('route_index') == 'live':
+        machine, human = index_paths(root)
+        human.parent.mkdir(parents=True, exist_ok=True)
+        human.write_text(route_view(current), encoding='utf-8', newline='\n')
+        removed = []
+        if machine.exists():
+            machine.unlink()
+            removed.append(machine.relative_to(root).as_posix())
+        emit({'built': len(current['routes']), 'outputs': [human.relative_to(root).as_posix()],
+              **({'removed': removed} if removed else {})})
+        return 0
     carried = carried_over_rules(index_staleness(root, current)[1], current)
     machine, human = index_paths(root)
     machine.parent.mkdir(parents=True, exist_ok=True)
@@ -3747,7 +3868,9 @@ def unrouted_additions(root, manifest, base_root):
 
 def run_check(root, manifest, args, report, current, reviews, drawn, authored):
     """check: compare the stored index with current sources and report. It never writes."""
-    stale, recorded = index_staleness(root, current)
+    live = current.get('route_index') == 'live'
+    problems = view_problems(root, current) if live else []
+    stale, recorded = (bool(problems), None) if live else index_staleness(root, current)
     carried = carried_over_rules(recorded, current) if stale else []
     calls = report.get('diagram_calls')
     if calls and calls['unresolved']:
@@ -3760,7 +3883,7 @@ def run_check(root, manifest, args, report, current, reviews, drawn, authored):
     ready = (not stale and (reviews is None or reviews['ready']) and (drawn is None or drawn['ready'])
              and not (calls and calls['unresolved']) and not (compared and 'next' in compared)
              and (plans is None or plans['ready']))
-    emit({'valid': True, 'snapshot_stale': stale, 'ready': ready,
+    emit({'valid': True, 'snapshot_stale': stale, 'ready': ready, **({'view_problems': problems} if live else {}),
           **({'base_comparison': compared} if compared is not None else {}),
           **({'reuse_notices': reuse_notices(root, manifest, args.base_root.resolve()),
               'unrouted_additions': unrouted_additions(root, manifest, args.base_root.resolve())} if args.base_root else {}),
@@ -3769,7 +3892,7 @@ def run_check(root, manifest, args, report, current, reviews, drawn, authored):
           **({'section_reviews': reviews} if reviews is not None else {}),
           **({'diagram_reviews': drawn} if drawn and drawn['diagrams'] else {}),
           **({'plan_sections': plans} if plans is not None else {}),
-          **({'navigation_gate': navigation_view(STALE_INDEX_GATE if stale else None)}
+          **({'navigation_gate': navigation_view(STALE_INDEX_GATE if stale and not live else None)}
              if reviews and reviews['rules'] else {}),
           'route_count': len(current['routes']), 'structural_minimum': report['structural_minimum'],
           'diagram_coverage': report['diagram_coverage'],
@@ -4132,7 +4255,9 @@ def context_lines(root, manifest, question, files):
         if row['id'] in reviews:
             lines.extend(review_text(reviews[row['id']]))
     if chosen:
-        lines.append('Freshness: the route index matches current declarations and located sources. Verify semantics at the cited page and source.')
+        lines.append('Freshness: ' + ('positions were computed from current sources for this answer.' if live_index(manifest)
+                                      else 'the route index matches current declarations and located sources.')
+                     + ' Verify semantics at the cited page and source.')
     if missing:
         return 'unregistered', lines, summary_end
     return ('needs_review' if pending else 'current'), lines, summary_end
