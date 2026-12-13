@@ -76,7 +76,6 @@
         "base-root",
         "compare against a base tree",
         "基线对照",
-        "pre-push command",
         "prepush",
         "推送前检查"
       ],
