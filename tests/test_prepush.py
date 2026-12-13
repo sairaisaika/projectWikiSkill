@@ -58,6 +58,16 @@ class PrepushTests(unittest.TestCase):
                 prepush.base_step('HEAD', report)
             self.assertEqual(json.loads(report.read_text(encoding='utf-8'))['base_comparison']['new_routes'], ['new'])
 
+    def test_a_question_about_the_pre_push_command_reaches_its_route(self):
+        spec = importlib.util.spec_from_file_location('wiki_for_prepush', ROOT / 'project-wiki/scripts/wiki.py')
+        wiki = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(wiki)
+        routes = json.loads((ROOT / 'docs/wiki/routes.json').read_text(encoding='utf-8'))['routes']
+        for question in ('pre-push command', 'what does prepush run before I push'):
+            with self.subTest(question):
+                hits = wiki.rank(question, routes)
+                self.assertEqual((hits[0]['id'], wiki.leading_tie(hits)), ('wiki-helper', []))
+
     def test_no_base_is_skipped_and_said_so(self):
         self.assertEqual(prepush.base_step('none', None), ('SKIP', 'no base revision given'))
 
