@@ -294,7 +294,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#wiki-helper",
             "baseline": {
-              "revision": "1b1b50ecdaefbe81f48545d7f0e147a4fbf59e97",
+              "revision": "548bbff2112cb13acce943034db80f9911db41ba",
               "statement_sha256": "560a88f4b4345f1f7f815301779c2a45a02d4ec127f3240b0007085d8f69e4dc",
               "targets": [
                 {
@@ -302,7 +302,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "wiki-helper",
-                  "sha256": "1ca1e288fb369fa201c9fb26eae0b02426ad7118f85c43762f921f48306ac18a",
+                  "sha256": "3dc5e12b9266516c5054566c0401acfc8b7429f67016072869bf58b2926baee3",
                   "line": 13,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -360,7 +360,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#wiki-helper",
             "baseline": {
-              "revision": "1b1b50ecdaefbe81f48545d7f0e147a4fbf59e97",
+              "revision": "548bbff2112cb13acce943034db80f9911db41ba",
               "statement_sha256": "4840edb957e667eb5e88d2db3521309aa6e292b9187be5580eea4e83520c8864",
               "targets": [
                 {
@@ -368,7 +368,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "wiki-helper",
-                  "sha256": "1ca1e288fb369fa201c9fb26eae0b02426ad7118f85c43762f921f48306ac18a",
+                  "sha256": "3dc5e12b9266516c5054566c0401acfc8b7429f67016072869bf58b2926baee3",
                   "line": 13,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -410,7 +410,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#wiki-helper",
             "baseline": {
-              "revision": "1b1b50ecdaefbe81f48545d7f0e147a4fbf59e97",
+              "revision": "548bbff2112cb13acce943034db80f9911db41ba",
               "statement_sha256": "e34857e6ff762af697ae41d92d429d0215bacfe405a09d9c62ce0186c9ffce68",
               "targets": [
                 {
@@ -418,7 +418,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "wiki-helper",
-                  "sha256": "1ca1e288fb369fa201c9fb26eae0b02426ad7118f85c43762f921f48306ac18a",
+                  "sha256": "3dc5e12b9266516c5054566c0401acfc8b7429f67016072869bf58b2926baee3",
                   "line": 13,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -428,7 +428,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "run_check",
                   "sha256": "e80b247a62744579508828386934585a1b9f66f9bda12ac0f1260807805c73d2",
-                  "line": 3782,
+                  "line": 3783,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -437,7 +437,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "run_build",
                   "sha256": "7d186edcff2e139c4b32352d5a9276e70db69ded296032ab308413c502f0544f",
-                  "line": 3753,
+                  "line": 3754,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -518,7 +518,7 @@
           "review": {
             "section": "project-wiki/references/route-contract.md#field-semantics",
             "baseline": {
-              "revision": "1b1b50ecdaefbe81f48545d7f0e147a4fbf59e97",
+              "revision": "548bbff2112cb13acce943034db80f9911db41ba",
               "statement_sha256": "e69b59bf355a20e19e3ee4eda1bb1f739c28460fdbb91d0809a50973c903319d",
               "targets": [
                 {
@@ -536,7 +536,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "reuse_matches",
                   "sha256": "133d67ae184711fd621bbf46b2a35f7cb88c6c3cfe93601de87d8e9a7935ce2d",
-                  "line": 1410,
+                  "line": 1412,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -545,7 +545,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "reuse_terms",
                   "sha256": "70a3edcc22c768badae4bb33f272de2ae975cb05b86fbe2c3a706de581d8c5ca",
-                  "line": 1338,
+                  "line": 1340,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -900,7 +900,7 @@
           "reason": "This repository's own manifest; its generated index is left out because it records every route's digests",
           "whole_file": true,
           "line": null,
-          "sha256": "0cf392664f8ed93daf465ea772d33d5c98c8e7268b827523bbbd47208dc6f084"
+          "sha256": "23b04d021452b7c52c22adc7dc36b42e834888926053ee01124be39fb036fe9a"
         },
         {
           "id": "evaluation-tasks",
