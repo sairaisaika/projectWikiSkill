@@ -75,7 +75,9 @@
         "base comparison",
         "base-root",
         "compare against a base tree",
-        "基线对照"
+        "基线对照",
+        "prepush",
+        "推送前检查"
       ],
       "sources": [
         {
