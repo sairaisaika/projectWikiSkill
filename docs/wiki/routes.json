@@ -4055,6 +4055,13 @@
           "symbol": "answer"
         },
         {
+          "id": "question-answers",
+          "role": "declaration",
+          "path": "evals/question-answers.json",
+          "reason": "Every question's recorded answer in the three question sets; tests/test_question_ranking.py fails when one moves",
+          "whole_file": true
+        },
+        {
           "id": "index-merge",
           "role": "implementation",
           "path": "evals/index_merge_trial.py",
