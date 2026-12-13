@@ -3,16 +3,16 @@
   "channel": "beta",
   "repository": "sairaisaika/projectWikiSkill",
   "repository_id": 1466210381,
-  "source_commit": "62f5bb4ced09b0dba32bcc552e8f1f74f337a8fe",
-  "version": "0.2.41",
+  "source_commit": "cd1e06f5172b0b29405b88cfed99f8732b109870",
+  "version": "0.2.42",
   "plugin": "project-wiki",
   "profile": "no-hooks",
-  "release_receipt_sha256": "90e2a92f715272faeaf56ba8c7b59857a39f8af5e7f211694ca5337ebec66a1d",
-  "archive_sha256": "3b5cfe06373db3c088c717922c822842c13b762fc5b71d0be569b2bfdf5cd31c",
-  "payload_sha256": "2cc8a27cb2835148491a6c5528fc1871a270ffcc11f72a3b5ef78fc4cfb5bd32",
-  "skill_sha256": "d8c79413819878d76aee08b403a2c474dac383850200996f7f738329c7aeed2d",
+  "release_receipt_sha256": "86d51ed19f295920c57b008c4d356218a1ddb50d74006eed6b8cdad70a36de6d",
+  "archive_sha256": "1a7a59ce54a8ad4ad28987cb2be32f636676e7eaccc4176dca6478d7263a1471",
+  "payload_sha256": "446e97705a780dc1d4795ff6f9ed6dc5e276b76427250de566f40cd6a9538c77",
+  "skill_sha256": "747a3998efa3c8e1efff4459f7582878718c92af656024e23e2188a61ce71f8e",
   "catalog_files": {
-    ".claude-plugin/marketplace.json": "a47850a4fe6f1398f42bc7108ae2fb68606158cb11ed47b83e2f39cbc7d53f0e",
+    ".claude-plugin/marketplace.json": "2231e2f4e3bd4e424b87af63f60a4fe4a65d370a281c594da7b97a6889d0c760",
     ".agents/plugins/marketplace.json": "f6269960d076a306c399056a98b19646a5ce7f29df38d04dc6265a0545f378fc",
     ".gitattributes": "705fd4d6451a31d36b3df7de96f83f30ac976c9b4a6d1e51671d8e2f33e2d0da"
   }
