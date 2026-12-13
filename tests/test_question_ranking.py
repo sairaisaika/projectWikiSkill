@@ -76,9 +76,19 @@ class RarityTest(unittest.TestCase):
     def test_a_longer_whole_alias_still_wins_by_its_length(self):
         routes = [route('pair', 'Pair', 'import from'), route('single', 'Single', 'import')]
         self.assertEqual(leader('import from', routes), 'pair')
-        self.assertEqual(wiki.leading_tie([{'id': 'a', 'match_score': 12.1}, {'id': 'b', 'match_score': 11.6}]), [])
-        self.assertEqual([row['id'] for row in wiki.leading_tie([{'id': 'a', 'match_score': 12.1}, {'id': 'b', 'match_score': 12.1}])],
-                         ['a', 'b'])
+        alias = {'match_alias': True}
+        self.assertEqual(wiki.leading_tie([{'id': 'a', 'match_score': 12.1, **alias}, {'id': 'b', 'match_score': 11.6, **alias}]), [])
+        self.assertEqual([row['id'] for row in wiki.leading_tie([{'id': 'a', 'match_score': 12.1, **alias},
+                                                                 {'id': 'b', 'match_score': 12.1, **alias}])], ['a', 'b'])
+
+    def test_many_shared_words_without_a_whole_alias_keep_the_half_point_tie(self):
+        words = 'amber birch cedar delta elm frost grove hazel'
+        routes = [route('first', words + ' alpha'), route('second', words + ' beta'), route('third', words + ' beta'),
+                  route('fourth', words)]
+        hits = wiki.rank('hazel grove frost elm delta cedar birch amber alpha beta', routes)
+        self.assertGreaterEqual(hits[0]['match_score'], 10)
+        self.assertFalse(hits[0]['match_alias'])
+        self.assertEqual([row['id'] for row in wiki.leading_tie(hits)], ['first', 'second', 'third'])
 
     def test_a_common_word_tells_routes_apart_only_inside_a_whole_alias(self):
         routes = [route('early', 'Early', 'before capture'), route('late', 'Late', 'after capture')]
