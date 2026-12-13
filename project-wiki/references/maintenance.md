@@ -472,7 +472,9 @@ synthetic change before trusting the generator or a gate that reads its pages.
 Not committing generated views at all (computing them in CI or in the reader) is
 the structural alternative and a decision for the owner
 ([wiki evolution](wiki-evolution.md#4-diagnose-a-miss-before-repairing-it)); these
-rules apply while they are committed.
+rules apply while they are committed. For this helper's own index the owner can set
+`"route_index": "live"`: only a view without positions is committed, and readers
+compute positions ([route contract](route-contract.md#generated-artifacts)).
 
 #### Key derived rows on stable identities
 

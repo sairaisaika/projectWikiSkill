@@ -107,7 +107,7 @@ class RepositoryQuestionsTest(unittest.TestCase):
     STILL_TIED = {'question-ranking'}
 
     def test_the_full_question_set(self):
-        routes = json.loads((ROOT / 'docs/wiki/route-index.json').read_text(encoding='utf-8'))['routes']
+        routes = json.loads((ROOT / 'docs/wiki/routes.json').read_text(encoding='utf-8'))['routes']
         tasks = json.loads((ROOT / 'evals/full-questions.json').read_text(encoding='utf-8'))['tasks']
         self.assertLessEqual(self.STILL_TIED, {task['id'] for task in tasks})
         for task in tasks:

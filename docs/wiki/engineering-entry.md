@@ -50,10 +50,11 @@ For product direction, proposed requirements, and phased acceptance, see the
 
 ## Maintenance
 
-A pull request fails CI when a Wiki rule or declared diagram is left unchanged while a
-source it cites changed since the base revision. The step is
-`wiki.py check --root . --base-root <base checkout>`, run for pull requests on one matrix cell, and the list is
-in the job summary. For each listed entry, compare it with the changed source and its
+Before pushing, run `python scripts/prepush.py`: it runs what CI's check job runs, and CI
+calls the same script. A pull request fails CI when a Wiki rule or declared diagram is left
+unchanged while a source it cites changed since the base revision. The step is
+`wiki.py check --root . --base-root <base tree>`, which the script runs against `origin/main`
+(CI passes the pull request's base revision); the list is in the job summary. For each listed entry, compare it with the changed source and its
 tests, then either revise it in the same pull request or record a review receipt:
 add `"review": {"section": "<one of the route's docs with an anchor>"}` to the rule (or
 `"review": {}` to a diagram), commit, run
@@ -182,8 +183,9 @@ A change touches at most these surfaces:
 1. **Code**: the module that implements the behavior.
 2. **Route manifest**: if a routed source, symbol, needle or test changed, update
    `docs/wiki/routes.json`, then run `python project-wiki/scripts/wiki.py build --root .` and
-   commit the regenerated `route-index.json`/`route-index.md`. The index stores source line
-   numbers, so a line shift alone makes `check` report stale.
+   commit the regenerated `route-index.md`. This repository sets `"route_index": "live"`: the
+   view names sources by symbol or needle, not by line, so a line shift changes no generated
+   file and `route-index.json` is not committed.
 3. **Test**: the guarding test file under `tests/` (table below), red before green.
 4. **CHANGELOG.md**: one entry, with a link to a report if new evidence was produced.
 5. **The one owning page**: the `docs/wiki/` section for an engineering fact, or the

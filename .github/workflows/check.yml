@@ -19,26 +19,25 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - run: python -m unittest discover -s tests -v
-      - run: python -m unittest discover -s evals/fixture-project/tests -v
-      - run: python project-wiki/scripts/wiki.py check --root evals/fixture-project
-      - run: python project-wiki/scripts/wiki.py evaluate --root evals/fixture-project --tasks evals/tasks.json
-      - run: python project-wiki/scripts/wiki.py check --root .
-      - name: Keep recorded review receipts current
-        # A rule that opted in to a receipt closes find for its route once its evidence changes.
-        run: python project-wiki/scripts/wiki.py check --root . --reviews
-      - name: Fail when a Wiki statement is left unchanged while a cited source changed
-        # A listed rule or diagram is acknowledged by revising it or by a current review receipt.
-        # See docs/wiki/engineering-entry.md, section Maintenance. The list also goes to the job summary.
-        if: github.event_name == 'pull_request' && matrix.os == 'ubuntu-latest' && matrix.python == '3.13'
+      - name: Run the pre-push checks (scripts/prepush.py, the command a contributor runs before pushing)
+        # Build must leave the committed view unchanged; then check --reviews, the comparison with the pull
+        # request's base revision, the fixture project's check and evaluation, and both test suites.
+        # A rule or diagram listed by the comparison is acknowledged by revising it or by a current review
+        # receipt; see docs/wiki/engineering-entry.md, section Maintenance.
         shell: bash
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          git cat-file -e "$BASE_SHA^{commit}" || git fetch --no-tags origin "$BASE_SHA"
-          git worktree add --detach "$RUNNER_TEMP/pws-base" "$BASE_SHA"
-          status=0
-          python project-wiki/scripts/wiki.py check --root . --base-root "$RUNNER_TEMP/pws-base" > "$RUNNER_TEMP/base-comparison.json" || status=$?
+          base=none
+          if [ -n "$BASE_SHA" ]; then
+            git cat-file -e "$BASE_SHA^{commit}" || git fetch --no-tags origin "$BASE_SHA"
+            base="$BASE_SHA"
+          fi
+          python -B scripts/prepush.py --base "$base" --report "$RUNNER_TEMP/base-comparison.json"
+      - name: List Wiki statements to review against the base revision
+        if: always() && github.event_name == 'pull_request' && matrix.os == 'ubuntu-latest' && matrix.python == '3.13'
+        shell: bash
+        run: |
           python - "$RUNNER_TEMP/base-comparison.json" >> "$GITHUB_STEP_SUMMARY" <<'PY'
           import json
           import sys
@@ -61,7 +60,6 @@ jobs:
           for row in report.get("skipped_routes", []):
               print(f"- skipped route `{row['route_id']}`: {row['reason']}")
           PY
-          exit "$status"
   channel-candidates:
     needs: check
     runs-on: ubuntu-latest

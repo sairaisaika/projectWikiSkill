@@ -14,6 +14,5 @@ This repository documents itself with its own skill. Ask the wiki before reading
   (requirements R-n with acceptance, tasks T-n with state and evidence); stage records are in `docs/wiki/plan-history/`.
 - Use `python3` where `python` is not on the path.
 - Before asking for review, match each new sentence that says the helper does something to a test or a measured number.
-- Before pushing, run the tests, `python project-wiki/scripts/wiki.py build --root .` after changing the helper or
-  the manifest, and `python project-wiki/scripts/wiki.py check --root . --reviews --base-root <checkout of main>`.
-  CI blocks on that last command.
+- Before pushing, run `python scripts/prepush.py`. It builds, checks review receipts, compares with `origin/main`
+  and runs the tests. CI's check job runs the same script on three systems and two Python versions.
