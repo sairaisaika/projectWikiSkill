@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A full question now reaches the route that owns it more often. In `rank`, a question word also meets a route word without one English ending ("builds" meets "build"; route words are taken as written), a word that few routes name counts up to twice as much as one that every route names, and common words count for nothing. A leader without a whole alias match must be ahead by more than half a point; otherwise the routes tie and `find` and `context` select none. When a whole alias matched the leader, only equal scores tie, as before; ranked routes carry `match_alias` to say which. On 42 questions written by another agent after the change was final, 27 of the 38 that have an owner now reach it instead of 25, 3 of the 4 unrelated ones still get no route, and 3 pick a wrong route, as before (`evals/question_ranking_trial.py`, `evals/full-questions*.json`). Two aliases were added to this repository's routes. T-67 in the plan.
 - 0.2.41 is the first release: `beta` and `stable` carry it, and the GitHub Release `v0.2.41` holds its package and receipt. The READMEs now show how to install from a channel. The plan records the writes, the clean-host acceptance and what was not covered (T-5), and a ranking defect found during acceptance (T-67). The three working machines now follow `beta` (D-6, T-65).
 
 ## 0.2.41 — first beta

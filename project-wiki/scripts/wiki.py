@@ -1264,6 +1264,22 @@ def words(value):
     return set(re.findall(r'\w+', value.casefold())) - STOP
 
 
+def word_forms(word):
+    """The word and what it reads as without one English ending (ies, ing, ed, es, s), so "builds" meets "build" and
+    "packaging" meets "package". A form under four letters is dropped: short words only ever meet themselves."""
+    stems = []
+    if word.endswith('ies'):
+        stems.append(word[:-3] + 'y')
+    elif word.endswith(('ing', 'ed')):
+        base = word[:-3] if word.endswith('ing') else word[:-2]
+        stems += [base, base + 'e']
+    elif word.endswith('es') and word[:-2].endswith(('s', 'x', 'z', 'ch', 'sh')):
+        stems.append(word[:-2])
+    elif word.endswith('s') and not word.endswith(('ss', 'us', 'is')):
+        stems.append(word[:-1])
+    return {word} | {stem for stem in stems if len(stem) >= 4}
+
+
 DERIVED_FROM = re.compile(r'[^\s:]+\.md:[1-9]\d*')
 HAN_RUN = re.compile(r'[\u4e00-\u9fff]+')
 REUSE_SHOWN = 3
@@ -1284,14 +1300,25 @@ def rank(query, routes):
     value = query.casefold().strip()
     if not value:
         return []
-    tokens = words(value)
+    tokens = words(value) - COMMON_WORDS
     ascii_value = HAN_ASCII_BOUNDARY.sub(' ', value)
-    new_tokens = words(ascii_value) - tokens if ascii_value != value else set()
+    new_tokens = words(ascii_value) - words(value) - COMMON_WORDS if ascii_value != value else set()
+    named = [words(' '.join([row['id'], row['title'], *row.get('aliases', [])])) - COMMON_WORDS for row in routes]
+    # A question word meets a route word as written or without one ending; route words are taken as written, so
+    # "builds" meets "build" but "book" never meets "booking". Common words count for nothing. A word weighs 1 when
+    # every route names it and 2 when one route does; a whole alias phrase still adds 10. See leading_tie for ties.
+    weight = {}
+    for token in tokens | new_tokens:
+        forms = word_forms(token) if token in tokens else {token}
+        naming = sum(bool(forms & route_words) for route_words in named)
+        if naming:
+            weight[token] = 1 + math.log(len(routes) / naming) / math.log(len(routes)) if len(routes) > 1 else 1
     hits = []
-    for row in routes:
+    for row, route_words in zip(routes, named):
         aliases = [row['id'], row['title'], *row.get('aliases', [])]
         points = 0
         exact_split_tokens = set()
+        alias_matched = False
         for alias in aliases:
             alias = alias.casefold().strip()
             ascii_alias = alias.isascii()
@@ -1299,13 +1326,15 @@ def rank(query, routes):
                        if ascii_alias else alias in value)
             if matched:
                 points += 10 + min(len(alias), 30) / 10
+                alias_matched = True
                 if ascii_alias and new_tokens:
                     exact_split_tokens.update(words(alias) & new_tokens)
-        points += len(tokens & words(' '.join(aliases))) + len(exact_split_tokens)
+        points += (sum(weight[token] for token in sorted(tokens & set(weight)) if word_forms(token) & route_words)
+                   + sum(weight[token] for token in sorted(exact_split_tokens)))
         if points:
-            hits.append((points, row))
-    return [dict(row, match_score=round(points, 2))
-            for points, row in sorted(hits, key=lambda item: (-item[0], item[1]['id']))]
+            hits.append((points, row, alias_matched))
+    return [dict(row, match_score=round(points, 2), match_alias=alias_matched)
+            for points, row, alias_matched in sorted(hits, key=lambda item: (-item[0], item[1]['id']))]
 
 
 def reuse_terms(value):
@@ -3316,10 +3345,17 @@ def find_gate(root, manifest):
     return current_index(root, manifest)[1]
 
 
+# A leader that only shares words must be ahead by more than this: half of the least one shared word adds.
+TIE_MARGIN = 0.5
+
+
 def leading_tie(hits):
-    if len(hits) > 1 and hits[0]['match_score'] == hits[1]['match_score']:
-        return [row for row in hits if row['match_score'] == hits[0]['match_score']]
-    return []
+    """The routes that tie with the leader, when there are two or more; otherwise none. When no whole alias matched
+    the leader (`match_alias`), every route within TIE_MARGIN of it ties with it; when one did, only routes with the
+    same score do, as before, so a longer whole alias still wins."""
+    margin = TIE_MARGIN if hits and not hits[0].get('match_alias') else 0
+    tied = [row for row in hits if round(hits[0]['match_score'] - row['match_score'], 2) <= margin]
+    return tied if len(tied) > 1 else []
 
 
 def navigation_view(gate):
@@ -3336,7 +3372,7 @@ def find(root, manifest, question):
     hits = rank(question, manifest['routes'])
     gate = find_gate(root, manifest)
     review_fields = {}
-    if hits and (len(hits) == 1 or hits[0]['match_score'] != hits[1]['match_score']):
+    if hits and not leading_tie(hits):
         reviews = section_reviews(root, manifest, hits[0]['id'])
         if reviews['rules']:
             review_fields = {'section_reviews': reviews, 'navigation_gate': navigation_view(gate)}
@@ -3551,8 +3587,7 @@ def measure(manifest, header, baselines, trials):
     selfw = [row for row in eligible if row['witness'] == 'self' and row['cold']]
     def matches_leader(row):
         top = rank(row['query'], manifest['routes'])
-        return bool(top and top[0]['id'] == row['route_id']
-                    and (len(top) == 1 or top[0]['match_score'] > top[1]['match_score']))
+        return bool(top and top[0]['id'] == row['route_id'] and not leading_tie(top))
 
     agreement = [row for row in wiki if row['found']]
     agreed = sum(matches_leader(row) for row in agreement)

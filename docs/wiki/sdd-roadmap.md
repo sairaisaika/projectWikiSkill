@@ -198,7 +198,7 @@ sequenceDiagram
 | T-64 | 需求到测试的红绿矩阵和固定的变异脚本，对外只用合成项目 | R-14、R-20 | T-41、T-63 | 提议 | #97 的变异和随机对照都在本机的临时脚本里 | 未开始。计划检查自己的那一部分拆成 T-66。对外使用前要有作者以外的人出的保留题、置信区间和人类读者 |
 | T-65 | 三台机器改为跟随正式渠道，不再卸载后重装 | R-5 | T-5、T-12 | 已部署 | 使用者 2026-12-12 决定跟随 `beta`。三台机器的 Claude Code 和 Codex 都装上 `project-wiki@pws-beta` 0.2.41，包与发行回执一致；Ubuntu 的 Claude 和 Codex、Windows 的 Codex 新会话不点名插件也用上了它。见[切换记录](plan-history/release-and-hosts.md#switch-the-working-machines-to-beta) | Claude 的自动更新要等下一个 beta 才能观察；Codex 要手动 `codex plugin marketplace upgrade pws-beta`。macOS 没有会话验证：Claude CLI 没登录，Codex CLI 0.154.0 用不了这个账户的模型；Windows 的 Claude CLI 没登录 |
 | T-66 | 计划检查的变异清单和与 GitHub 渲染的随机对照放进仓库，别人能重跑 | R-14 | T-26 | 提议 | [第八次三步回顾](plan-history/reviews-and-retrospectives.md#第八次三步回顾)：#97 最后 100 个变异和 1,500 份随机计划的对照只在本机的临时脚本里 | 未开始。验收：一条命令在新克隆上重跑变异，结果与记录一致；随机对照先查接口的每小时上限，没有网络时跳过并说明；排在 T-28 之后 |
-| T-67 | 一句完整的自然问句也能排到对的路由，不被问句里的通用词带偏 | R-9 | 无 | 提议 | [首个 beta 验收](plan-history/release-and-hosts.md#accept-the-beta-on-a-clean-host)：“Which file builds the plugin package, and which wiki page section documents it?” 在 `find` 和 `context` 里都并列到无关的 `plan-sections` 和 `task-views`；只问 “build the plugin package” 时 `context` 选中 `packaging`；“Which file builds the plugin package?” 在 `context` 里并列 `doctor` 和 `packaging` 并以 1 退出，T-65 的三次新会话都因此改用搜索 | 未开始。验收：这句问话和一组同类的完整问句选中持有它们的路由；原有排序测试不退化 |
+| T-67 | 一句完整的自然问句也能排到对的路由，不被问句里的通用词带偏 | R-9 | 无 | 已入源码 | [完整问句的排序](plan-history/adoption-and-trials.md#完整问句的排序)：两句复现问话都由 `context` 选中 `packaging`；只用来验证的 42 道独立题对的从 28 到 30，选错的仍是 3 | 约四分之一的独立题仍并列；准备任务时记录上下文的问句会选到 `task-views`；路由里的词不去词尾；没在大项目上量 |
 
 ### 里程碑
 

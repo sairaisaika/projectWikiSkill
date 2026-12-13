@@ -53,6 +53,11 @@ Adapt records to actual code; do not populate fields with guessed paths.
 
 ## Field semantics
 
+- `aliases`: the words a requester would use for the route. A whole alias in a question
+  counts for most; otherwise each shared word counts, and a word that few routes
+  name counts for more than one that most routes name. Write a route word in its
+  plain form ("build", not "builds"): a question word meets it with or without an
+  English ending, but route words are not reduced.
 - `kind`: interface, behavior, architecture, or plan. An implemented interface
   should locate its declaration and implementation separately; one source may serve
   both roles through two records. Pure functions do not need invented callers:

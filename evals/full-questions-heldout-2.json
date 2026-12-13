@@ -1,0 +1,291 @@
+{
+ "schema_version": 1,
+ "tasks": [
+  {
+   "id": "g01",
+   "query": "I want to change how the helper decides which wiki route is the best match for a question; which file should I edit?",
+   "expected_routes": [
+    "wiki-helper"
+   ]
+  },
+  {
+   "id": "g02",
+   "query": "Where would I fix a bug where the check command exits with an error even though the generated route index was rebuilt?",
+   "expected_routes": [
+    "wiki-helper"
+   ]
+  },
+  {
+   "id": "g03",
+   "query": "I want the capture command to refuse when a watched file changes while the native router is running; where is that logic?",
+   "expected_routes": [
+    "workflow-capture"
+   ]
+  },
+  {
+   "id": "g04",
+   "query": "If I add a new option for the command that records a native task-context report before a packet is created, which code and which page need updating?",
+   "expected_routes": [
+    "workflow-capture"
+   ]
+  },
+  {
+   "id": "g05",
+   "query": "Where would I change how a child task handed to a worker is allowed to narrow the list of files it may edit?",
+   "expected_routes": [
+    "workflow-delegate"
+   ]
+  },
+  {
+   "id": "g06",
+   "query": "I want a read-only task to record something extra at the moment it starts; which function builds that task packet?",
+   "expected_routes": [
+    "workflow-delegate"
+   ]
+  },
+  {
+   "id": "g07",
+   "query": "I want to change how the show command prints a saved packet in bounded text pages with a continuation cursor; where is that?",
+   "expected_routes": [
+    "task-views"
+   ]
+  },
+  {
+   "id": "g08",
+   "query": "Where do I fix a bug where the compact index view of a saved snapshot leaves out a file's owning page?",
+   "expected_routes": [
+    "task-views"
+   ]
+  },
+  {
+   "id": "g09",
+   "query": "I want the recapture step after a worker finishes to also list files that were moved; where does it decide which changed paths to include?",
+   "expected_routes": [
+    "capture-return"
+   ]
+  },
+  {
+   "id": "g10",
+   "query": "Where would a bug live where the coordinator's second capture of the real diff accepts a different native command than the saved one?",
+   "expected_routes": [
+    "capture-return"
+   ]
+  },
+  {
+   "id": "g11",
+   "query": "I want to add a new kind of problem that the closing step reports when a reviewer's answers do not match the real changes; which code do I edit?",
+   "expected_routes": [
+    "finish-reconciliation"
+   ]
+  },
+  {
+   "id": "g12",
+   "query": "Where is the blank form for reviewers generated, the one where every page and capability starts as unreviewed?",
+   "expected_routes": [
+    "finish-reconciliation"
+   ]
+  },
+  {
+   "id": "g13",
+   "query": "I want to change how much saved task information gets injected when an agent session starts; which file controls the size limit and what to send?",
+   "expected_routes": [
+    "lifecycle-delivery"
+   ]
+  },
+  {
+   "id": "g14",
+   "query": "If I change the matcher for which session start events trigger delivery of the saved packet, which config files and docs must I update?",
+   "expected_routes": [
+    "lifecycle-delivery"
+   ]
+  },
+  {
+   "id": "g15",
+   "query": "Where would I change how a pre-edit check blocks an edit when the agent has not looked at the wiki recently?",
+   "expected_routes": [
+    "edit-gate"
+   ]
+  },
+  {
+   "id": "g16",
+   "query": "I want the blocking hook to accept a new key in its per-project JSON settings file; where do I edit the code and which page documents it?",
+   "expected_routes": [
+    "edit-gate"
+   ]
+  },
+  {
+   "id": "g17",
+   "query": "I want the built plugin zip to include another kind of file; where does the build script decide which suffixes are allowed?",
+   "expected_routes": [
+    "packaging"
+   ]
+  },
+  {
+   "id": "g18",
+   "query": "Where do I fix the release tooling when the marketplace catalog version does not agree with the plugin manifest version?",
+   "expected_routes": [
+    "packaging"
+   ]
+  },
+  {
+   "id": "g19",
+   "query": "I want the inspector of a built package to also check a new piece of evidence that the user supplies from their Codex install; which script do I change?",
+   "expected_routes": [
+    "doctor"
+   ]
+  },
+  {
+   "id": "g20",
+   "query": "Where would I fix a bug where the offline comparison of an installed package against a pinned release receipt wrongly reports a match?",
+   "expected_routes": [
+    "doctor"
+   ]
+  },
+  {
+   "id": "g21",
+   "query": "I created a bunch of scratch output while working; where do the rules say where a new file may go and what should not be staged?",
+   "expected_routes": [
+    "repository-hygiene"
+   ]
+  },
+  {
+   "id": "g22",
+   "query": "Where is the guidance on separating design records from by-products like drafts and agent transcripts before I commit?",
+   "expected_routes": [
+    "repository-hygiene"
+   ]
+  },
+  {
+   "id": "g23",
+   "query": "Which page tells me what has actually been verified for the current release versus what is still waiting on CI?",
+   "expected_routes": [
+    "version-status"
+   ]
+  },
+  {
+   "id": "g24",
+   "query": "I want to record that a new version was merged and tested; where is the table of verified states that I add a row to?",
+   "expected_routes": [
+    "version-status"
+   ]
+  },
+  {
+   "id": "g25",
+   "query": "I want the survey of a project's existing Markdown wiki to detect more kinds of page headings when it proposes routes; where is that code?",
+   "expected_routes": [
+    "existing-wiki-adoption"
+   ]
+  },
+  {
+   "id": "g26",
+   "query": "Where would I fix a bug where the command that derives a first set of routes from someone's old wiki pages creates a wrong owner file?",
+   "expected_routes": [
+    "existing-wiki-adoption"
+   ]
+  },
+  {
+   "id": "g27",
+   "query": "I want the disk usage report to skip a folder by name without ever looking inside; which script handles that?",
+   "expected_routes": [
+    "storage-inventory"
+   ]
+  },
+  {
+   "id": "g28",
+   "query": "Where do I change the depth or entry budget that makes the directory size listing report itself as partial?",
+   "expected_routes": [
+    "storage-inventory"
+   ]
+  },
+  {
+   "id": "g29",
+   "query": "Where can I find the list of work that is still open and the lessons from past retrospectives?",
+   "expected_routes": [
+    "project-record"
+   ]
+  },
+  {
+   "id": "g30",
+   "query": "Where is the record of earlier mistakes and the hand-over notes for approving a release written down?",
+   "expected_routes": [
+    "project-record"
+   ]
+  },
+  {
+   "id": "g31",
+   "query": "I want to add a new kind of locator for where a glossary word is displayed, such as a different file format; where is that handled?",
+   "expected_routes": [
+    "term-bindings"
+   ]
+  },
+  {
+   "id": "g32",
+   "query": "Where do I fix the preview that lists everything to edit when I rename a defined term across code, copy and tests?",
+   "expected_routes": [
+    "term-bindings"
+   ]
+  },
+  {
+   "id": "g33",
+   "query": "I want to change the short description and default prompt a host shows for this skill; which files hold them?",
+   "expected_routes": [
+    "skill-entry"
+   ]
+  },
+  {
+   "id": "g34",
+   "query": "Where would I edit the first instructions an agent reads when the skill loads, and what else must stay in sync?",
+   "expected_routes": [
+    "skill-entry"
+   ]
+  },
+  {
+   "id": "g35",
+   "query": "I want to change how the experiment that measures reading cost with and without a wiki scores an answer; which script is it?",
+   "expected_routes": [
+    "evaluation-trials"
+   ]
+  },
+  {
+   "id": "g36",
+   "query": "Where is the harness that checks whether an agent reuses an existing implementation instead of writing a new one?",
+   "expected_routes": [
+    "evaluation-trials"
+   ]
+  },
+  {
+   "id": "g37",
+   "query": "I want to change which columns or state values the check accepts in a page's plan table; where is that?",
+   "expected_routes": [
+    "plan-sections"
+   ]
+  },
+  {
+   "id": "g38",
+   "query": "Where is the guidance on marking a plan section so the helper can read its rows and diagram?",
+   "expected_routes": [
+    "plan-sections"
+   ]
+  },
+  {
+   "id": "g39",
+   "query": "Where do I change the user login and password reset flow?",
+   "expected_routes": []
+  },
+  {
+   "id": "g40",
+   "query": "I want to change the database schema migration for orders; which file should I edit?",
+   "expected_routes": []
+  },
+  {
+   "id": "g41",
+   "query": "Where is the Dockerfile or Kubernetes deployment configuration for the production server?",
+   "expected_routes": []
+  },
+  {
+   "id": "g42",
+   "query": "Where would I fix the mobile app's push notification sound?",
+   "expected_routes": []
+  }
+ ]
+}

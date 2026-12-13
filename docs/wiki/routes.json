@@ -338,7 +338,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#wiki-helper",
             "baseline": {
-              "revision": "20cb0fd4b74206d8874b90ebc8b15ad25e98db11",
+              "revision": "548bbff2112cb13acce943034db80f9911db41ba",
               "statement_sha256": "560a88f4b4345f1f7f815301779c2a45a02d4ec127f3240b0007085d8f69e4dc",
               "targets": [
                 {
@@ -346,7 +346,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "wiki-helper",
-                  "sha256": "5427c6b18fc2353e6a5123365ee94f800c4c31fb53da7e225fd52d9d916ad1b6",
+                  "sha256": "3dc5e12b9266516c5054566c0401acfc8b7429f67016072869bf58b2926baee3",
                   "line": 13,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -356,7 +356,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "resolve_route",
                   "sha256": "4c9a8b495f85fef35eb3d686a4617c1d30afba78da5fae418a5e22898ce7ee11",
-                  "line": 818,
+                  "line": 820,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -404,7 +404,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#wiki-helper",
             "baseline": {
-              "revision": "20cb0fd4b74206d8874b90ebc8b15ad25e98db11",
+              "revision": "548bbff2112cb13acce943034db80f9911db41ba",
               "statement_sha256": "4840edb957e667eb5e88d2db3521309aa6e292b9187be5580eea4e83520c8864",
               "targets": [
                 {
@@ -412,7 +412,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "wiki-helper",
-                  "sha256": "5427c6b18fc2353e6a5123365ee94f800c4c31fb53da7e225fd52d9d916ad1b6",
+                  "sha256": "3dc5e12b9266516c5054566c0401acfc8b7429f67016072869bf58b2926baee3",
                   "line": 13,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -422,7 +422,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "audit",
                   "sha256": "a305ae9834dadc42cbed6aca79c6f0030cd310752462e5ddb96c4f3a8acea0ce",
-                  "line": 969,
+                  "line": 971,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -454,7 +454,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#wiki-helper",
             "baseline": {
-              "revision": "dabbcd02767d3482941f26618817a14dba6fd8a4",
+              "revision": "548bbff2112cb13acce943034db80f9911db41ba",
               "statement_sha256": "e34857e6ff762af697ae41d92d429d0215bacfe405a09d9c62ce0186c9ffce68",
               "targets": [
                 {
@@ -462,7 +462,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "wiki-helper",
-                  "sha256": "5427c6b18fc2353e6a5123365ee94f800c4c31fb53da7e225fd52d9d916ad1b6",
+                  "sha256": "3dc5e12b9266516c5054566c0401acfc8b7429f67016072869bf58b2926baee3",
                   "line": 13,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -472,7 +472,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "run_check",
                   "sha256": "e80b247a62744579508828386934585a1b9f66f9bda12ac0f1260807805c73d2",
-                  "line": 2941,
+                  "line": 3783,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -481,7 +481,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "run_build",
                   "sha256": "7d186edcff2e139c4b32352d5a9276e70db69ded296032ab308413c502f0544f",
-                  "line": 2912,
+                  "line": 3754,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -562,7 +562,7 @@
           "review": {
             "section": "project-wiki/references/route-contract.md#field-semantics",
             "baseline": {
-              "revision": "a0a0232df5e9d89e3da5843d56153c2f1b556048",
+              "revision": "548bbff2112cb13acce943034db80f9911db41ba",
               "statement_sha256": "e69b59bf355a20e19e3ee4eda1bb1f739c28460fdbb91d0809a50973c903319d",
               "targets": [
                 {
@@ -570,7 +570,7 @@
                   "kind": "section",
                   "path": "project-wiki/references/route-contract.md",
                   "selector": "field-semantics",
-                  "sha256": "ed131d551af11e79a6bf1346095a3b9a42fb79b69592d07277bb112ed34472de",
+                  "sha256": "0f6397ae7d89b70a3e4890f9e0fa7005fa68f6009cfe87bc411205725a8af58a",
                   "line": 54,
                   "git_path": "project-wiki/references/route-contract.md"
                 },
@@ -580,7 +580,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "reuse_matches",
                   "sha256": "133d67ae184711fd621bbf46b2a35f7cb88c6c3cfe93601de87d8e9a7935ce2d",
-                  "line": 1381,
+                  "line": 1412,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -589,7 +589,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "reuse_terms",
                   "sha256": "70a3edcc22c768badae4bb33f272de2ae975cb05b86fbe2c3a706de581d8c5ca",
-                  "line": 1309,
+                  "line": 1340,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -672,7 +672,8 @@
         "tests/test_base_comparison.py",
         "tests/test_rule_carryover.py",
         "tests/test_terminal_cli.py",
-        "tests/test_python_floor.py"
+        "tests/test_python_floor.py",
+        "tests/test_question_ranking.py"
       ],
       "checks": [
         {
@@ -1792,7 +1793,8 @@
         "预编辑",
         "编辑前",
         "改码前",
-        "拦截 编辑"
+        "拦截 编辑",
+        "block edits"
       ],
       "sources": [
         {
@@ -3605,7 +3607,8 @@
         "三步回顾",
         "回顾",
         "已知失败",
-        "发布交接"
+        "发布交接",
+        "open work"
       ],
       "docs": [
         "docs/wiki/sdd-roadmap.md#3-任务",
@@ -4023,6 +4026,13 @@
           "symbol": "run_one"
         },
         {
+          "id": "question-ranking",
+          "role": "implementation",
+          "path": "evals/question_ranking_trial.py",
+          "reason": "Counts how a given wiki.py ranks a question set: right, tied, unknown or decisively wrong",
+          "symbol": "outcome"
+        },
+        {
           "id": "render-diagrams",
           "role": "implementation",
           "path": "evals/render-diagrams.mjs",
@@ -4047,7 +4057,8 @@
       "docs": [
         "docs/wiki/plan-history/adoption-and-trials.md#入口方式的实测",
         "docs/wiki/plan-history/adoption-and-trials.md#只读检索的成本",
-        "docs/wiki/plan-history/adoption-and-trials.md#历史回放"
+        "docs/wiki/plan-history/adoption-and-trials.md#历史回放",
+        "docs/wiki/plan-history/adoption-and-trials.md#完整问句的排序"
       ],
       "tests": [
         "tests/test_context_trial.py",
