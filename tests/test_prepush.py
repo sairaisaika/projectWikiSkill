@@ -72,6 +72,18 @@ class PrepushTests(unittest.TestCase):
         self.assertEqual((hits[0]['id'], wiki.leading_tie(hits)), ('edit-gate', []))
         self.assertNotIn('wiki-helper', [row['id'] for row in wiki.rank("Where would I fix the mobile app's push notification sound?", routes)])
 
+    def test_natural_questions_about_the_pre_push_command_reach_its_route(self):
+        spec = importlib.util.spec_from_file_location('wiki_for_prepush_natural', ROOT / 'project-wiki/scripts/wiki.py')
+        wiki = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(wiki)
+        routes = json.loads((ROOT / 'docs/wiki/routes.json').read_text(encoding='utf-8'))['routes']
+        # The question the 0.2.42 test rounds asked, and two other ways of asking it.
+        for question in ('where is the pre-push command that CI runs', 'what do I run before pushing',
+                         '推送前要跑哪个命令'):
+            with self.subTest(question):
+                hits = wiki.rank(question, routes)
+                self.assertEqual((hits[0]['id'], wiki.leading_tie(hits)), ('wiki-helper', []))
+
     def test_no_base_is_skipped_and_said_so(self):
         self.assertEqual(prepush.base_step('none', None), ('SKIP', 'no base revision given'))
 
