@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- A question that writes "pre-push" with a hyphen now reaches the `wiki-helper` route through its alias `prepush`: in `rank`, words joined by a hyphen also read as one word, for whole aliases only, so no word "pre" or "push" is added to any route. The route also gains the aliases 推送前 and "before pushing". "where is the pre-push command that CI runs", the question the 0.2.42 test rounds asked, tied `edit-gate` and `version-status` and now selects `wiki-helper`, as do "what do I run before pushing" and 推送前要跑哪个命令 (`tests/test_prepush.py`). None of the 104 recorded answers in `evals/question-answers.json` moves. T-72 in the plan.
+- A question that writes "pre-push" with a hyphen now reaches the `wiki-helper` route through its alias `prepush`: in `rank`, ASCII letters or digits joined by a hyphen also read as one word, for whole ASCII aliases only, so no word "pre" or "push" is added to any route. The route also gains the aliases 推送前 and "before pushing". "where is the pre-push command that CI runs", the question the 0.2.42 test rounds asked, tied `edit-gate` and `version-status` and now selects `wiki-helper`, as do "what do I run before pushing" and 推送前要跑哪个命令 (`tests/test_prepush.py`). None of the 104 recorded answers in `evals/question-answers.json` moves. T-72 in the plan.
 - 0.2.42 is released: `beta` and `stable` carry it, and the GitHub Release `v0.2.42` holds its package and receipt. It reached the three working machines through `beta` and passed three test rounds there before `stable`; the record is in `docs/wiki/plan-history/release-and-hosts.md`. The plan adds T-72: a question about the pre-push command finds no owning route.
 ## 0.2.42 — beta
 
