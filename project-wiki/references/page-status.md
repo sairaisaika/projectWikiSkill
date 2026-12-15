@@ -246,48 +246,65 @@ not move them or add a marker. Name each page in the manifest instead:
 ```
 
 A page is named once, by a project-relative path ending in `.md`. `check` then reads the
-whole page and never changes it. Its tasks are the `T-n` rows of its tables and every
-heading that starts with `Task N` or `任务 N`, written with `#` or underlined with `=` or
-`-`; such a task runs to the next heading of its level or above, so a deeper heading stays
-inside it; a task
-opened under a deeper heading ends there too, and the task around it goes on after it. Tables, headings and labels in code, comments or HTML are not read. In a task, a line that starts
-with a bold label and a colon gives one item of its trace, its value on the same line,
-written as in the columns above:
+whole page and never changes it. The reader reads the page's top level only, and finds
+where each block ends as GitHub does:
 
-```markdown
-### Task 2: The newer total wins
+- **Tasks.** A heading at the top level that starts with `Task N` or `任务 N`, written with
+  `#` or underlined with `=` or `-`, opens a task. The task runs to the next heading of its
+  level or above, so a deeper heading stays inside it. A task opened under a deeper heading
+  ends there too, and the task around it goes on after it. The `T-n` rows of a plan table
+  are tasks as well.
+- **Labels.** In a task, a line of a top-level paragraph written `**Label:** value` or
+  `**Label**: value`, with white space before the value, gives one item of its trace:
 
-**Scenarios:** S-2
-**First check:** `test_newer_total_wins`, written first
-**Stage and gate:** next stage; gate: tests, review and a two-tab trial
-**State:** proposed
-```
+  ```markdown
+  ### Task 2: The newer total wins
 
-The labels may also be written 场景, 先写的检查, 阶段和门 and 状态. The label is bold only as GitHub shows it: no space just
-inside either `**`, and after `:**` a space, the end of the line or punctuation. A label without its
-colon is not read, nor one in a paragraph that an underline makes a heading, in a table row, inside
-a code span that runs across lines, or on a line that continues a quote without its `>`. Requirement
-and scenario rows are read from the page's tables, which follow the plan subset: each row starts
-and ends with `|`.
+  **Scenarios:** S-2
+  **First check:** `test_newer_total_wins`, written first
+  **Stage and gate:** next stage; gate: tests, review and a two-tab trial
+  **State:** proposed
+  ```
+
+  The labels may also be written 场景, 先写的检查, 阶段和门 and 状态. Their values are
+  written as in the columns above. A label given twice keeps the later value.
+- **Tables.** A plan table is a table at the top level that does not continue a paragraph's
+  text and follows the plan subset: each row, header and divider included, starts and ends with `|`,
+  and every row is one the subset reads. Requirement and scenario rows are read from plan
+  tables too.
+- **Steps.** A list item written `- [ ]` or `- [x]` in a task is a step to check off.
+
+Nothing inside a quote, a list item, HTML, a comment, a fence or indented code is read,
+including a line that continues a quote or a list item without its marker. A line in a
+table is not a label, nor a line that starts inside a code span opened on a line above.
 
 `check` lists each such page under `plan_sections.declared`: its number of tasks, its
-`trace` as above, and `notes` on what it could not read: a label's value, or a cell of a
-row whose first cell shows a requirement, scenario or task ID, outside the plan subset;
-a heading or a task label on a line it reads as a comment, HTML, a quote or indented code;
-a row that starts with an ID in a table that does not follow the plan subset;
-or a page that no longer exists. The reader may see less than GitHub shows, never more:
-where it leaves out a line GitHub may show, such as a heading indented four spaces inside a
-list item or one after a comment opener inside a code span, the note names that line
-instead of a task going missing. It
-only reports: `ready` and the exit code do not depend on it, and the shape a marker asks
-for (acceptance criteria, a diagram) is not checked there. To have the shape checked, mark
-the plan on a page a route cites.
+`trace` as above, and `notes`. Each note names a line the reader left unread where GitHub
+may show something:
+
+- a heading, task heading, task label or `T-n` row inside a quote, list item, HTML,
+  comment or indented code;
+- a label written in another form, such as `__First check:__` or `**First check:**x`;
+- a label given twice;
+- a label's value, or a cell of a row whose first cell shows an ID, outside the plan subset;
+- a row that shows an ID in a table that is not a plan table;
+- a page that no longer exists.
+
+After a heading inside a quote or list item, no label or step is read up to the next
+heading the reader reads, since the task it belongs to is unknown; the note says so. Code
+in a fence is an example and is not named. The reader may see less than GitHub shows,
+never more, and never leaves out a task heading or `T-n` row GitHub shows without
+naming it: a test holds the reader against 300 generated pages as GitHub renders them.
+It only reports: `ready` and the exit code do not depend on it, and the shape a marker
+asks for (acceptance criteria, a diagram) is not checked there. To have the shape
+checked, mark the plan on a page a route cites.
 
 `wiki.py adopt` lists, under its item `plans`, the pages in the documentation directories
 it reads (`--docs DIR` names others, such as `specs`) that hold a plan the manifest does
 not name and carry no plan marker: a page with `T-n` rows, or with task headings of which
-at least one holds a step to check off (`- [ ]` or `- [x]`). A record kept per task, such
-as rulings under `Task N` headings, holds no step and is not listed. `adopt --write`
+at least one holds a step to check off (`- [ ]` or `- [x]`), or with a task heading inside a
+quote or list item on a page that holds such a step. A record kept per task, such as
+rulings under `Task N` headings, holds no step and is not listed. `adopt --write`
 names the pages it lists under `plans`, and changes none of them.
 
 ### Milestone dependency graph

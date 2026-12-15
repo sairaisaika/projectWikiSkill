@@ -1,0 +1,191 @@
+"""Record what GitHub shows for generated stage-plan pages, to compare the whole-page plan reader against.
+
+Each page is built from fragments that a plan kept in a project's own wiki may hold: task headings written with # or
+underlined, labels such as **First check:**, steps to check off, quotes, list items, fences, HTML, comments, indented
+code, tables with and without outer pipes, and code spans across lines. Every fragment carries a token of its own, so
+what GitHub shows can be matched to the line that wrote it. The pages are rendered once by GitHub's Markdown API (mode
+markdown, as for a file in a repository) and the result is written to tests/data/native_plan_github_renderings.json:
+
+- events: the headings and labels GitHub shows at the top level of the page, in order, as
+  ["h", level, title] and ["l", label, value];
+- tasks: every heading GitHub shows whose title starts with Task N, at any depth;
+- rows: the first cell of every table row GitHub shows that holds a task ID, at any depth.
+
+Each page's HTML is kept too, so the three lists can be derived again without the network:
+python evals/native_plan_renderings.py --reparse.
+
+Run: python evals/native_plan_renderings.py [--pages N] [--seed S]. It needs the GitHub CLI, signed in.
+"""
+from __future__ import annotations
+
+import argparse
+import html.parser
+import json
+import random
+import re
+import subprocess
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / 'tests/data/native_plan_github_renderings.json'
+
+
+def fragments(k):
+    """The fragments for token k: each is (kind, text)."""
+    return [
+        ('atx-task', f'### Task {k}: t{k}'), ('atx-task', f'## Task {k}: t{k}'), ('atx-task', f'#### Task {k}: t{k}'),
+        ('atx-other', f'### Notes h{k}'), ('atx-other', f'## Review h{k}'),
+        ('setext-task', f'Task {k}: t{k}\n========'), ('setext-task', f'Task {k}: t{k}\n--------'),
+        ('label', f'**First check:** `v{k}`'), ('label', f'**Scenarios:** S-{k}'), ('label', f'**State:** proposed v{k}'),
+        ('labels', f'**Scenarios:** S-{k}\n**First check:** `v{k}`\n**Stage and gate:** next stage v{k}'),
+        ('odd-label', f'** First check:** `v{k}`'), ('odd-label', f'**First check: ** `v{k}`'),
+        ('odd-label', f'**First check:**`v{k}`'), ('odd-label', f'**First check**: `v{k}`'),
+        ('odd-label', f'**First check:**v{k}'), ('odd-label', f'__First check:__ `v{k}`'),
+        ('step', f'- [ ] Step s{k}'), ('step', f'- [x] **Step {k}: write the test**'), ('step', f'* [ ] Step s{k}'),
+        ('quote', f'> Note q{k}'), ('quote', f'> - Note q{k}'), ('quote', f'> # Q{k}'), ('quote', f'> Note q{k}\n> ====='),
+        ('quote', f'> ### Task {k}: t{k}'), ('quote', f'> **First check:** `v{k}`'), ('quote', f'>\n> > Deep q{k}'),
+        ('list', f'- item i{k}'), ('list', f'- ### Task {k}: t{k}'), ('list', f'1. item i{k}'), ('list', f'2. item i{k}'),
+        ('list', f'- item i{k}\n\n    ### Task {k}: t{k}'), ('list', f'- item i{k}\n  **First check:** `v{k}`'),
+        ('list', f'- item i{k}\n\n  Task {k}: t{k}\n  ---'), ('list', f'- item i{k}\n\n      code c{k}'),
+        ('list', f'-\titem i{k}'), ('list', f'- - ### Task {k}: t{k}'),
+        ('fence', f'```\n### Task {k}: t{k}\n```'), ('fence', f'~~~\n**First check:** `v{k}`\n~~~'),
+        ('fence', f'````md\n```\n### Task {k}: t{k}\n````'),
+        ('html', f'<div>\n**First check:** `v{k}`\n</div>'), ('html', f'<details>\n\n### Task {k}: t{k}\n\n</details>'),
+        ('comment', f'<!--\n### Task {k}: t{k}\n-->'), ('comment', f'<!-- **First check:** `v{k}` -->'),
+        ('indented', f'    ### Task {k}: t{k}'), ('indented', f'\t**First check:** `v{k}`'),
+        ('table', f'| ID | Outcome | State |\n|---|---|---|\n| T-{k} | r{k} | proposed |'),
+        ('table', f'| ID | First check |\n|---|---|\n| T-{k} | `v{k}` |'),
+        ('bare-table', f'ID | Outcome\n---|---\nT-{k} | r{k}'), ('bare-table', f'| ID | Outcome\n|---|---\n| T-{k} | r{k}'),
+        ('bare-table', f'ID | Outcome |\n|---|---|\n| T-{k} | r{k} |'),
+        ('paragraph', f'Plain text p{k}'), ('paragraph', f'See `example\n**First check:** `v{k}`\nend` p{k}'),
+        ('paragraph', f'Paragraph p{k}\n2. ### Review h{k}'), ('paragraph', f'Paragraph p{k}\n- ### Review h{k}'),
+        ('paragraph', f'**First check:** `v{k}` | note\n---|---'),
+        ('break', '---'), ('break', '***'), ('break', '* * *'),
+    ]
+
+
+def page(rng, index):
+    parts = []
+    for n in range(rng.randint(3, 9)):
+        kind, text = rng.choice(fragments(index * 20 + n + 1))
+        parts.append(text)
+        parts.append(rng.choice(['\n', '\n\n', '\n\n']))
+    return ''.join(parts).rstrip('\n') + '\n'
+
+
+class Shown(html.parser.HTMLParser):
+    """What GitHub's HTML shows: top-level headings and labels in order, task headings at any depth, ID rows."""
+
+    CONTAINERS = {'blockquote', 'li', 'table', 'pre', 'ul', 'ol'}  # Markdown after raw HTML such as <details> is
+    # still at the top level of the page
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.stack, self.events, self.tasks, self.rows = [], [], [], []
+        self.heading = None  # [level, text, top]
+        self.paragraph = None  # pieces of a top-level paragraph: ('t', text) or ('b', bold text)
+        self.bold = None
+        self.cell = None
+        self.first_cell = False
+
+    def top(self):
+        return not any(tag in self.CONTAINERS for tag in self.stack)
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6'):
+            self.heading = [int(tag[1]), '', self.top()]
+        elif tag == 'p' and self.top():
+            self.paragraph = []
+        elif tag == 'strong' and self.paragraph is not None:
+            self.bold = ''
+        elif tag == 'tr':
+            self.first_cell = True
+        elif tag in ('td', 'th') and self.first_cell:
+            self.cell, self.first_cell = '', False
+        elif tag == 'br' and self.paragraph is not None:
+            self.paragraph.append(('t', '\n'))
+        if tag not in ('br', 'img', 'input', 'hr'):
+            self.stack.append(tag)
+
+    def handle_endtag(self, tag):
+        if tag in self.stack:
+            while self.stack and self.stack.pop() != tag:
+                pass
+        if tag in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6') and self.heading:
+            level, title, top = self.heading
+            title = title.strip()
+            if top:
+                self.events.append(['h', level, title])
+            if re.match(r'(?i)task\s*[0-9]+', title):
+                self.tasks.append(title)
+            self.heading = None
+        elif tag == 'strong' and self.bold is not None and self.paragraph is not None:
+            self.paragraph.append(('b', self.bold))
+            self.bold = None
+        elif tag == 'p' and self.paragraph is not None:
+            self.labels(self.paragraph)
+            self.paragraph = None
+        elif tag in ('td', 'th') and self.cell is not None:
+            if re.fullmatch(r'\s*T-[0-9]+\s*', self.cell):
+                self.rows.append(self.cell.strip())
+            self.cell = None
+
+    def handle_data(self, data):
+        if self.heading is not None:
+            self.heading[1] += data
+        if self.bold is not None:
+            self.bold += data
+        elif self.paragraph is not None and self.heading is None:
+            self.paragraph.append(('t', data))
+        if self.cell is not None:
+            self.cell += data
+
+    def labels(self, pieces):
+        """A label is bold text at the start of a line of a top-level paragraph, ending with a colon or followed by
+        one; its value is the rest of that line."""
+        line_start = True
+        for index, (kind, text) in enumerate(pieces):
+            if kind == 'b' and line_start:
+                rest, value = '', ''
+                for _, more in pieces[index + 1:]:
+                    if '\n' in more:
+                        rest += more.split('\n', 1)[0]
+                        break
+                    rest += more
+                name = text.strip()
+                if name.endswith((':', '：')):
+                    self.events.append(['l', name[:-1].strip(), rest.strip()])
+                elif rest.lstrip().startswith((':', '：')):
+                    self.events.append(['l', name, rest.lstrip()[1:].strip()])
+            line_start = kind == 't' and text.endswith('\n') or (kind == 't' and not text.strip() and line_start)
+
+
+def render(text):
+    done = subprocess.run(['gh', 'api', 'markdown', '-f', f'text={text}', '-f', 'mode=markdown'],
+                          capture_output=True, text=True, encoding='utf-8', check=True)
+    return done.stdout
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--pages', type=int, default=300)
+    parser.add_argument('--seed', type=int, default=70)
+    parser.add_argument('--reparse', action='store_true', help='derive the lists again from the HTML kept')
+    args = parser.parse_args()
+    rng = random.Random(args.seed)
+    kept = json.loads(OUT.read_text(encoding='utf-8'))['pages'] if args.reparse else None
+    cases = []
+    for index in range(len(kept) if kept else args.pages):
+        text = kept[index]['text'] if kept else page(rng, index)
+        rendered = kept[index]['html'] if kept else render(text)
+        shown = Shown()
+        shown.feed(rendered)
+        cases.append({'text': text, 'events': shown.events, 'tasks': shown.tasks, 'rows': shown.rows,
+                      'html': rendered})
+    OUT.write_text(json.dumps({'renderer': 'GitHub Markdown API, mode markdown', 'seed': args.seed,
+                               'pages': cases}, ensure_ascii=False, indent=1) + '\n', encoding='utf-8', newline='\n')
+    print(f'{len(cases)} pages written to {OUT.relative_to(ROOT)}')
+
+
+if __name__ == '__main__':
+    main()
