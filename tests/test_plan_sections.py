@@ -858,15 +858,30 @@ class TracedPlanSample(unittest.TestCase):
         for name, row in scenarios.items():
             self.assertIn(row['requirement'].strip(), requirements, name)
             self.assertRegex(row['scenario'], r'(?i)^given .+ when .+ then ', name)
+        for name, row in scenarios.items():  # one case with real values: digits on both sides of "then"
+            given, _, then = row['scenario'].partition(' then ')
+            self.assertRegex(given, r'[0-9]', name)
+            self.assertRegex(then, r'[0-9]', name)
         for row in tasks:
             named = set(re.findall(r'S-[0-9]+', row['scenarios']))
             self.assertTrue(named and named <= set(scenarios), row['id'])
-            self.assertTrue(row['first check'].strip(), row['id'])
-            self.assertTrue(row['stage and gate'].strip(), row['id'])
+            # the form the guide defines: the check by name, then the stage, then what must pass before merge
+            self.assertRegex(row['first check'], r'^[^ ]', row['id'])
+            self.assertTrue(row['first check'].split(':')[0].split(',')[0].strip().startswith('test_'), row['id'])
+            self.assertRegex(row['stage and gate'], r'^(current|next) stage; gate: \S', row['id'])
         done = [row for row in tasks if row['state'].startswith(('in source', 'deployed', 'verified'))]
-        self.assertTrue(done)
+        waiting = [row for row in tasks if row not in done]
+        self.assertTrue(done and waiting)
         for row in done:  # work that landed says where its first check failed and where it passed
-            self.assertRegex(row['first check'], r'failed at \S+.*passed at \S+', row['id'])
+            self.assertRegex(row['first check'], r': failed at [0-9a-f]{7,40}, passed at [0-9a-f]{7,40}$', row['id'])
+        for row in waiting:
+            self.assertNotIn('failed at', row['first check'], row['id'])
+
+    def test_the_guide_asks_it_of_every_new_or_changed_task(self):
+        guide = (ROOT / 'project-wiki/references/page-status.md').read_text(encoding='utf-8')
+        section = guide.split('**Trace each task.**', 1)[1].split('````markdown', 1)[0]
+        self.assertIn('every task you add or change', section)
+        self.assertNotIn('optional', section)
 
 
 class ThisRepositoryPlan(unittest.TestCase):

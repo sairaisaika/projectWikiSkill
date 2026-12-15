@@ -80,9 +80,10 @@ names what it chose, what it ruled out and why.
   description of the system. Long working records (trial logs, review rounds) go to a
   history page the row links to, not into the plan.
 
-**Trace each task (optional).** A task that changes behaviour can say, before its code is
-written, how it will be shown to work and where it joins the work: the scenarios it must
-make true, the check written first, and the stage and gate. Add a scenario table:
+**Trace each task.** For every task you add or change, write down before its code is
+written how it will be shown to work and where it joins the work: the scenarios it must
+make true, the check written first, and the stage and gate. Rows written before a plan
+used this form may lack it until they change. Add a scenario table:
 
 | Column | Content |
 |---|---|
@@ -95,8 +96,8 @@ and three columns to the task table:
 | Column | Content |
 |---|---|
 | Scenarios | the `S-` rows the task must make true |
-| First check | the test or check written before the change; once the task is in source, where it failed first and where it passed: `failed at <revision or log>, passed at <revision>` |
-| Stage and gate | whether the task joins the current stage or the next one, and what must pass before it merges |
+| First check | the test or check written before the change, by name; once the task is in source, followed by where it failed first and where it passed: `` `name`: failed at <revision>, passed at <revision> `` |
+| Stage and gate | `current stage` or `next stage`, then `; gate:` and what must pass before it merges |
 
 The headers may also be written 场景, 先写的检查 and 阶段和门. A scenario is narrower than
 acceptance: acceptance states the rule, a scenario one case of it with real values.
@@ -111,7 +112,7 @@ acceptance: acceptance states the rule, a scenario one case of it with real valu
 | ID | Requirement | Scenario |
 |---|---|---|
 | S-1 | R-1 | Given a saved order of three items totalling 42.00 when the page reloads then the total shows 42.00 |
-| S-2 | R-1 | Given the order was saved again in another tab when this page reloads then it shows the newer total |
+| S-2 | R-1 | Given the order was saved here at 42.00 and then in another tab at 50.00 when this page reloads then the total shows 50.00 |
 
 ```mermaid
 flowchart LR
