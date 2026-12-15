@@ -4382,14 +4382,14 @@
           "role": "implementation",
           "path": "evals/plan_check_mutations.py",
           "symbol": "run",
-          "reason": "Runs the 280 recorded mutations of the plan reader, each on a copy of the checkout, and names every one the plan tests miss or that no longer applies"
+          "reason": "Runs the 284 recorded mutations of the plan reader, each on a copy of the checkout, and names every one the plan tests miss or that no longer applies"
         },
         {
           "id": "native-renderings",
           "role": "implementation",
           "path": "evals/native_plan_renderings.py",
           "symbol": "main",
-          "reason": "Records how GitHub renders 1000 generated plan pages, which the whole-page reader is tested against"
+          "reason": "Records how GitHub renders 1100 generated plan pages, which the whole-page reader is tested against"
         },
         {
           "id": "render-comparison",
@@ -4701,7 +4701,7 @@
         },
         {
           "command": "python -m unittest discover -s tests -p test_plan_sections.py",
-          "scope": "Includes GitHub's recorded rendering of 1000 generated pages in tests/data/native_plan_github_renderings.json: the whole-page reader reads no task or label GitHub does not show at the top level, and names each task heading and task row GitHub shows that it leaves out"
+          "scope": "Includes GitHub's recorded rendering of 1100 generated pages in tests/data/native_plan_github_renderings.json: the whole-page reader reads no task or label GitHub does not show at the top level, and names each task heading and task row GitHub shows that it leaves out"
         }
       ],
       "reviewed_at": "2026-12-11",

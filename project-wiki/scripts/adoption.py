@@ -1175,7 +1175,8 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
             lines_, native = wiki.plan_lines(text_), wiki.plan_native(text_)
             bare = any((wiki.plan_first_id(lines_[at - 1]) or '').startswith('T-')  # also an ID the trace cannot read
                        for _, _, rows, _ in native['tables'] for at in rows)
-            held = any(re.match(r'line [0-9]+: a task heading inside ', note) for note in read['notes']) and \
+            held = any(re.match(r'line [0-9]+: a task heading inside an? (?:quote|list item)\b', note)
+                       for note in read['notes']) and \
                 bool(native['steps'])
             if (stepped or bare or held or read['tasks'] > len(headed)) and \
                     not any(kind == 'marker' for _, _, kind in wiki.plan_page(text_)[0]):

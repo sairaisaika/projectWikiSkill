@@ -98,6 +98,9 @@ def fragments(k):
         ('html-heading', f'<table>\n<tr><td>T-<em>{k}</em></td><td>r{k}</td></tr>\n</table>'),
         ('html-heading', f'Task {k} <span title="<h3>Task {k}</h3>">x</span>\n======'),
         ('html-heading', f'### Task {k} <span title="<h3>x</h3>">t{k}</span>'), ('html-in-block', f'- item i{k}\n\n      - [ ] Step s{k}'),
+        ('raw', f'<pre\f>\n\n### Task {k}: t{k}\n</pre>'), ('raw', f'<pre\v>\n\n### Task {k}: t{k}\n</pre>'),
+        ('html-heading', f'<table>\n<tr><td>T-<em\n>{k}</em></td><td>r{k}</td></tr>\n</table>'),
+        ('html-in-block', f'- item i{k}\n  - sub\n    - sub\n      - [ ] Step s{k}'),
     ]
 
 
@@ -128,9 +131,15 @@ class Shown(html.parser.HTMLParser):
     def top(self):
         return not any(tag in self.CONTAINERS for tag in self.stack)
 
+    def markdown_top(self):
+        """A heading Markdown wrote (GitHub wraps it in div.markdown-heading) outside a quote or list is at the top
+        level, also where raw HTML left open, such as <pre> or <table>, holds it: Markdown writes no heading inside
+        its own code blocks or tables, and the page shows it as a heading."""
+        return 'markdown-heading' in self.stack and not any(tag in ('blockquote', 'li', 'ul', 'ol') for tag in self.stack)
+
     def handle_starttag(self, tag, attrs):
         if tag in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6'):
-            self.heading = [int(tag[1]), '', self.top()]
+            self.heading = [int(tag[1]), '', self.top() or self.markdown_top()]
         elif tag == 'p' and self.top():
             self.paragraph = []
         elif tag == 'strong' and self.paragraph is not None:
@@ -142,10 +151,12 @@ class Shown(html.parser.HTMLParser):
         elif tag == 'br' and self.paragraph is not None:
             self.paragraph.append(('t', '\n'))
         if tag not in ('br', 'img', 'input', 'hr'):
-            self.stack.append(tag)
+            self.stack.append('markdown-heading' if tag == 'div' and ('class', 'markdown-heading') in attrs else tag)
 
     def handle_endtag(self, tag):
-        if tag in self.stack:
+        if tag == 'div' and self.stack and self.stack[-1] == 'markdown-heading':
+            self.stack.pop()
+        elif tag in self.stack:
             while self.stack and self.stack.pop() != tag:
                 pass
         if tag in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6') and self.heading:
@@ -205,7 +216,7 @@ def render(text):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--pages', type=int, default=1000)
+    parser.add_argument('--pages', type=int, default=1100)
     parser.add_argument('--seed', type=int, default=70)
     parser.add_argument('--reparse', action='store_true', help='derive the lists again from the HTML kept')
     args = parser.parse_args()

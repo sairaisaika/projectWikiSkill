@@ -695,12 +695,15 @@ class NativePlanAgainstGitHub(unittest.TestCase):
     @staticmethod
     def line_of(lines, token):
         """The line that writes the token, also with a tag or character reference inside it, as T-<em>1</em>."""
-        found = [n for n, line in enumerate(lines, 1) if re.search(re.escape(token) + r'(?![0-9])', line)]
-        return (found or [n for n, line in enumerate(lines, 1)
-                          if re.search(re.escape(token) + r'(?![0-9])', html.unescape(re.sub(r'<[^>]*>', '', line)))])[0]
+        for span in (0, 1, 2):  # as written, or as shown, or as shown with a tag written over this line and the next
+            for n in range(1, len(lines) + 1):
+                text = '\n'.join(lines[n - 1:n + max(span - 1, 0)])
+                text = html.unescape(re.sub(r'<[^>]*>', '', text)) if span else text
+                if re.search(re.escape(token) + r'(?![0-9])', text):
+                    return n
 
     def test_the_reader_reads_what_github_shows_and_names_what_it_leaves_out(self):
-        self.assertEqual(len(self.data['pages']), 1000)
+        self.assertEqual(len(self.data['pages']), 1100)
         counts = {'tasks': 0, 'labels read': 0, 'labels named': 0, 'tasks named': 0, 'rows named': 0}
         for case in self.data['pages']:
             text, lines = case['text'], case['text'].split('\n')
@@ -734,8 +737,8 @@ class NativePlanAgainstGitHub(unittest.TestCase):
                     if row not in read_rows:
                         self.assertIn(self.line_of(lines, row), noted, row)
                         counts['rows named'] += 1
-        self.assertEqual(counts, {'tasks': 668, 'labels read': 62, 'labels named': 113, 'tasks named': 1098,
-                                  'rows named': 824})
+        self.assertEqual(counts, {'tasks': 688, 'labels read': 70, 'labels named': 109, 'tasks named': 1166,
+                                  'rows named': 870})
 
 
 class RecordedGitHubRenderings(unittest.TestCase):
@@ -1344,6 +1347,7 @@ class AdoptedStagePlan(NativePlanCase):
         self.put('wiki/quoted.md', '# Rulings\n\n> ## Task 1\n>\n> Agreed.\n')
         self.put('wiki/bold.md', '# Stage\n\n| ID | Outcome |\n|---|---|\n| **T-1** | Reader |\n')
         self.put('wiki/entity.md', '# Stage\n\n| ID | Outcome |\n|---|---|\n| T&#45;1 | Reader |\n')
+        self.put('wiki/coded.md', '# Example\n\n    ### Task 1\n\n- [ ] unrelated step\n')  # code, not a quote or item
         code, report = self.call('adopt')
         self.assertEqual(code, 0, report)
         found = next(row for row in report['checklist'] if row['id'] == 'plans')
@@ -1672,6 +1676,24 @@ class DeclaredPlanTrace(NativePlanCase):
                 self.assertEqual([r for _, r, _ in headed], [{}])
         self.assertEqual(wiki.plan_task_sections('### Task 1\n\n- first\n\n      - [ ] code example\n')[2], 0)
         self.assertEqual(wiki.plan_task_sections('### Task 1\n\n- first\n\n  - [ ] a step\n')[2], 1)
+
+    def test_review_round_18_cases_are_read_or_named(self):
+        """As GitHub renders them: a form feed or vertical tab after <pre opens raw HTML; an ID whose inline tag runs
+        over lines is named; a checkbox nested in items is a step, counted from the deepest item's content."""
+        for space in ('\f', '\v'):
+            with self.subTest(space=repr(space)):
+                page = f'<pre{space}>\n\n### Task 1\n\n**First check:** `a`\n</pre>\n'
+                self.assertEqual(self.declared('wiki/stage.md', page)['tasks'], 0)
+        self.assertEqual(self.declared('wiki/stage.md', '<table>\n<tr><td>T-<em\n>1</em></td><td>r</td></tr>\n</table>\n')
+                         ['notes'], ['line 2: a T-1 row inside HTML, which the reader does not read'])
+        # HTML in a quote holds no paragraph, so the next line is no lazy continuation: it is read by its own blocks,
+        # though on GitHub the <div> left open wraps it
+        self.assertEqual(wiki.plan_task_sections('### Task 1\n\n> <div>\n**First check:** `a`\n')[0],
+                         [('Task 1', {'first check': 'a'}, '')])
+        nested = '### Task 1\n\n- first\n  - second\n    - third\n      - [ ] Write the test\n'
+        self.assertEqual(wiki.plan_task_sections(nested)[2], 1)
+        self.assertEqual(wiki.plan_task_sections('### Task 1\n\n- first\n  - second\n\n          - [ ] code\n')[2], 0)
+        self.assertEqual(wiki.plan_task_sections('### Task 1\n\n- first\n  - second\n\n  text\n\n      - [ ] code\n')[2], 0)
 
     def test_fences_nested_in_blocks_end_with_their_block(self):
         # a fence ends where the quote or list item nested around it ends, and what follows is named as before

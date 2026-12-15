@@ -3419,7 +3419,7 @@ def plan_native(text):
     lines = plan_lines(text)
     out = {'headings': {}, 'text': {}, 'steps': set(), 'tables': [], 'unread': []}
     paragraph, paragraphs, region, html_blocks = [], [], None, []  # html_blocks: [first line, last line]
-    lazies = []  # (number, line) for each line continuing a quoted or listed paragraph lazily
+    lazies, nests = [], []  # lazies: (number, line) for each line continuing a quoted or listed paragraph lazily
     contained = []  # (line, its text inside the quote or list item, where) for HTML there written over lines
 
     def unread(number, where, column=None, lazy=False, continuing=False):
@@ -3497,7 +3497,11 @@ def plan_native(text):
                     continue
                 contained.append((number, inner, 'a list item'))
                 region = ('list', column, plan_open_after(inner, open_), None)
-                if PLAN_STEP_ANY.match(inner) and not isinstance(open_, tuple) and plan_indent(inner) < 4:
+                nests[:] = [nested for nested in nests if nested <= plan_indent(inner)]
+                code = plan_indent(inner) >= (nests[-1] if nests else 0) + 4  # past the deepest item's content
+                if not code and plan_item_column(inner) is not None:
+                    nests.append(plan_item_column(inner))
+                if PLAN_STEP_ANY.match(inner) and not isinstance(open_, tuple) and not code:
                     # in HTML, or indented as code, it is no step
                     out['steps'].add(number)
                 unread(number, 'a list item', column, continuing=open_ is True and not plan_opener(inner))
@@ -3576,6 +3580,7 @@ def plan_native(text):
             expanded = line.expandtabs(4)
             fence = plan_fence_open(expanded[column:])
             region = ('list', column, not fence and plan_open_after(expanded[column:], False), fence)
+            nests = []  # the content column of each item nested in this one and open, inside its content
             if not fence:
                 contained.append((number, expanded[column:], 'a list item'))
             if PLAN_STEP_ANY.match(expanded):
@@ -3767,7 +3772,7 @@ def plan_opener(line):
 def plan_html_start(line, interrupting):
     """How the HTML block a line starts ends: a pattern its last line holds, '' for one that runs to a blank line, or
     None when the line starts none. A lone tag starts one only where it does not interrupt a paragraph."""
-    for start, end in ((r'<(?:script|pre|style|textarea)(?:[ \t>]|$)', r'(?i)</(?:script|pre|style|textarea)>'),
+    for start, end in ((r'<(?:script|pre|style|textarea)(?:[ \t\v\f>]|$)', r'(?i)</(?:script|pre|style|textarea)>'),
                        (r'<!--', '-->'), (r'<\?', r'\?>'), (r'<![A-Za-z]', '>'), (r'<!\[CDATA\[', r'\]\]>')):
         if re.match(r' {0,3}' + start, line, re.I):
             return end
@@ -3934,14 +3939,19 @@ def plan_html_shown(block, rows=True):
         title = ' '.join(plan_shown_text(heading.group(2)).split())
         found.append((heading.start(2) + len(heading.group(2)) - len(heading.group(2).lstrip()),
                       'a task heading' if PLAN_TASK_HEADING.match(title) else 'a heading'))
-    start = 0
-    for text in block.split('\n') if rows else []:
-        apart = re.sub(r'</?(?:t[dhr]|th(?:ead)?|tbody|tfoot|table|caption|br|p|div|li|[uod]l|d[td]|h[1-6])(?=[\s/>]|$)'
-                       r'[^>]*>?', ' ', text, flags=re.I)  # a block or cell ends the text, formatting joins it
-        shown = re.search(r'(?<![\w-])[RST]-[0-9]+(?![\w-])', html.unescape(re.sub(r'<[^>]*>?', '', apart)))
-        if shown:
-            found.append((start, f'a {shown.group(0)} row'))
-        start += len(text) + 1
+    text, at = [], []  # the block's text as shown, and the offset in the block each character comes from
+    for piece in re.finditer(r'<[^>]*>?|&#?\w+;|[^<&]+|&', block) if rows else []:
+        if piece.group(0).startswith('<'):  # a block or cell ends the text, formatting joins it, also over lines
+            if re.match(r'</?(?:t[dhr]|th(?:ead)?|tbody|tfoot|table|caption|br|p|div|li|[uod]l|d[td]|h[1-6])(?=[\s/>]|$)',
+                        piece.group(0), re.I):
+                text.append(' '), at.append(piece.start())
+            continue
+        shown = html.unescape(piece.group(0)) if piece.group(0).startswith('&') else piece.group(0)
+        text += shown
+        at += [piece.start() + min(index, len(piece.group(0)) - 1) for index in range(len(shown))]  # within a reference
+    for shown in re.finditer(r'(?<![\w-])[RST]-[0-9]+(?![\w-])', ''.join(text)):
+        start = block.rfind('\n', 0, at[shown.start()]) + 1  # named on the line its first character is written on
+        found.append((start, f'a {shown.group(0)} row'))
     return found
 
 
