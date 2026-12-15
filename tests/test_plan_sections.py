@@ -697,7 +697,7 @@ class NativePlanAgainstGitHub(unittest.TestCase):
         return next(n for n, line in enumerate(lines, 1) if re.search(re.escape(token) + r'(?![0-9])', line))
 
     def test_the_reader_reads_what_github_shows_and_names_what_it_leaves_out(self):
-        self.assertEqual(len(self.data['pages']), 800)
+        self.assertEqual(len(self.data['pages']), 900)
         counts = {'tasks': 0, 'labels read': 0, 'labels named': 0, 'tasks named': 0, 'rows named': 0}
         for case in self.data['pages']:
             text, lines = case['text'], case['text'].split('\n')
@@ -731,8 +731,8 @@ class NativePlanAgainstGitHub(unittest.TestCase):
                     if row not in read_rows:
                         self.assertIn(self.line_of(lines, row), noted, row)
                         counts['rows named'] += 1
-        self.assertEqual(counts, {'tasks': 552, 'labels read': 39, 'labels named': 113, 'tasks named': 935,
-                                  'rows named': 542})
+        self.assertEqual(counts, {'tasks': 559, 'labels read': 52, 'labels named': 88, 'tasks named': 1025,
+                                  'rows named': 621})
 
 
 class RecordedGitHubRenderings(unittest.TestCase):
@@ -1622,6 +1622,36 @@ class DeclaredPlanTrace(NativePlanCase):
         headed, _, _ = wiki.plan_task_sections('### Task 1\n\n    ### Task 2\n\n**First check:** `a`\n')
         self.assertEqual([r for _, r, _ in headed], [{'first check': 'a'}])
         self.assertEqual(self.declared('wiki/stage.md', '> <!--\n>\n> <h3>Task 1</h3>\n> -->\n')['notes'], [])
+
+    def test_review_round_16_cases_are_read_or_named(self):
+        """As GitHub renders them: a no-break space does not make a line blank; a heading tag inside a paragraph is named
+        and stops reading; an ID in HTML is named on its line even where end tags are left out; a checkbox in a
+        comment is no step. HTML is not parsed further: a heading tag in an attribute also stops reading."""
+        html = 'inside HTML, which the reader does not read'
+        for page, tasks, noted in (
+                ('<div>\n\u00a0\n### Task 2\n</div>\n', [], ['line 3: a task heading ' + html]),
+                ('### Task 1\n\nText <h3>Task 2</h3>\n\n**First check:** `a`\n', ['Task 1'],
+                 ['line 3: a task heading ' + html + STOP]),
+                ('<table>\n<tr><td>\nT-1\n</table>\n', [], ['line 3: a T-1 row ' + html]),
+                ('### Task 1\n\n<div title="<h3>Task 2</h3>">\n</div>\n\n**First check:** `a`\n', ['Task 1'],
+                 ['line 3: a task heading ' + html + STOP])):
+            with self.subTest(page=page):
+                headed, _, _ = wiki.plan_task_sections(page)
+                self.assertEqual(([n for n, _, _ in headed], self.declared('wiki/stage.md', page)['notes']), (tasks, noted))
+                self.assertEqual([r for _, r, _ in headed], [{}] * len(tasks))
+        self.assertEqual(wiki.plan_task_sections('### Task 1\n\n- <!--\n  - [ ] example\n  -->\n')[2], 0)
+        # a later line of quoted HTML loses the quote marker, not the > that closes a tag; an ID in a tag is not shown
+        for page in ('> <h3\n> >Task 1</h3>\n', '> > <h3\n> > >Task 1</h3>\n'):
+            self.assertEqual(wiki.plan_native(page)['unread'], [(2, 'a task heading', 'a quote')])
+        self.assertEqual(self.declared('wiki/stage.md', '<div title="T-1">\n</div>\n')['notes'], [])
+        # a heading tag in a table row, or in a line continuing a list item lazily, also stops reading
+        for page, line in (('ID | Outcome\n---|---\nText <h3>Task 2</h3>\n', 3), ('- a\n\n\tb\nText <h3>Task 2</h3>\n', 4)):
+            with self.subTest(page=page):
+                notes = self.declared('wiki/stage.md', '### Task 1\n\n' + page + '\n**First check:** `a`\n')['notes']
+                self.assertIn(f'line {line + 2}: a task heading ' + html + STOP, notes)
+        # a heading tag in a code span is code
+        headed, _, _ = wiki.plan_task_sections('### Task 1\n\nText `<h3>` here\n**First check:** `a`\n')
+        self.assertEqual([r for _, r, _ in headed], [{'first check': 'a'}])
 
     def test_fences_nested_in_blocks_end_with_their_block(self):
         # a fence ends where the quote or list item nested around it ends, and what follows is named as before
