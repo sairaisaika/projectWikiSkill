@@ -4318,7 +4318,7 @@
       "rules": [
         {
           "id": "marked-plan-has-sdd-shape",
-          "statement": "check fails, in either route_index mode, while a marked plan section is written outside the plan subset, or lacks a requirement row with acceptance criteria, a diagram, or task rows whose requirements column names one of its requirements, with a known state and, once deployed or verified, evidence; a plan-like heading without a marker is listed and never fails check.",
+          "statement": "check fails, in either route_index mode, while a marked plan section is written outside the plan subset, or lacks a requirement row with acceptance criteria, a diagram, or task rows whose requirements column names one of its requirements, with a known state and, once deployed or verified, evidence; a plan-like heading without a marker is listed and never fails check; each task's scenarios, first check and stage and gate are read and what is missing is listed under the plan's trace, which never fails check either.",
           "source_ids": [
             "sections",
             "page",
@@ -4326,7 +4326,8 @@
             "cells",
             "image",
             "shape",
-            "check"
+            "check",
+            "trace"
           ],
           "tests": [
             "tests/test_plan_sections.py"
