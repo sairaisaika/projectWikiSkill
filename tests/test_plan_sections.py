@@ -1268,10 +1268,12 @@ class AdoptedStagePlan(NativePlanCase):
         self.put('wiki/done.md', '# Done\n\n### Task 1: Reader\n\n* [x] **Step 1: Write the failing test**\n')
         self.put('wiki/example.md', '# Example\n\n<!--\n| ID | Outcome |\n|---|---|\n| T-1 | Example |\n-->\n')
         self.put('wiki/notes.md', '# Rulings\n\n- Notes\n  Task 1: decision\n  ----------------\n\n- [ ] Follow up\n')
+        self.put('wiki/bare.md', '# Stage\n\nID | Outcome\n---|---\nT-1 | Reader\n')
         code, report = self.call('adopt')
         self.assertEqual(code, 0, report)
         found = next(row for row in report['checklist'] if row['id'] == 'plans')
-        self.assertEqual(found['items'], [{'page': 'wiki/done.md', 'tasks': 1}, {'page': 'wiki/stage-2.md', 'tasks': 3},
+        self.assertEqual(found['items'], [{'page': 'wiki/bare.md', 'tasks': 0}, {'page': 'wiki/done.md', 'tasks': 1},
+                                          {'page': 'wiki/stage-2.md', 'tasks': 3},
                                           {'page': 'wiki/table.md', 'tasks': 1}])
 
 
@@ -1418,6 +1420,22 @@ class DeclaredPlanTrace(NativePlanCase):
                                        ('**First check:** `test_reader` \\| x | note', '---|---', {})):
             with self.subTest(header=header, delimiter=delimiter):
                 headed, _, _ = wiki.plan_task_sections('### Task 1\n\n' + header + '\n' + delimiter + '\n')
+                self.assertEqual([r for _, r, _ in headed], [row])
+
+    def test_a_task_row_in_a_table_without_outer_pipes_is_noted(self):
+        outside = ' row in a table without outer pipes, which the trace leaves out; a plan table starts and ends each row with |'
+        plan = self.declared('wiki/stage.md', '# Stage\n\nID | Outcome\n---|---\nT-1 | Reader\n`S-2` | Writer\nnot | a row\n')
+        self.assertEqual((plan['tasks'], plan['notes']), (0, ['line 5: a T-1' + outside, 'line 6: a S-2' + outside]))
+        plan = self.declared('wiki/stage.md', '# Stage\n\nT-1 | Reader\n')
+        self.assertEqual(plan['notes'], [])
+
+    def test_a_label_is_read_only_where_github_shows_it_bold(self):
+        for line, row in (('** First check:** `a`', {}), ('**First check: ** `a`', {}), ('**First check **: `a`', {}),
+                          ('**First check:**test_a', {}), ('**First check:**`a`', {'first check': 'a'}),
+                          ('**First check :** `a`', {'first check': 'a'}), ('**First check**: `a`', {'first check': 'a'}),
+                          ('**First check**:`a`', {'first check': 'a'})):
+            with self.subTest(line=line):
+                headed, _, _ = wiki.plan_task_sections('### Task 1\n\n' + line + '\n')
                 self.assertEqual([r for _, r, _ in headed], [row])
 
     def test_a_page_that_also_marks_a_plan_is_noted(self):

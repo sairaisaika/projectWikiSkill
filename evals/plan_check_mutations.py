@@ -7,7 +7,7 @@ once per worker into a temporary folder, applies one mutation at a time to the c
 so the checkout itself is never changed. The plan tests first run on each copy without a mutation; if they fail
 there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED") and every one whose
 piece is no longer in wiki.py ("STALE"), and exits 1 if there is any. The first 100 are the list that ended the review
-of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 61 the plans a manifest names (T-70). When the plan reader changes,
+of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 67 the plans a manifest names (T-70). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
 """
 import argparse
@@ -168,7 +168,7 @@ MUTATIONS = [
     ('task runs past any heading', '            if current is not None and level <= current[3]:\n                current = None\n', ''),
     ('task ended by a deeper heading', '            if current is not None and level <= current[3]:', '            if current is not None:'),
     ('labels read in comments and HTML', "        if kind != 'md' or number in titles:", '        if number in titles:'),
-    ('label without a colon read', '        if not label or not (label.group(2) or label.group(3)):', '        if not label:'),
+    ('label without a colon read', "    r' {0,3}\\*\\*(?=[^\\s*])([^*:：]*?[^*:：\\s])(?:[ \\t]*([:：])\\*\\*(?![^\\W_])|\\*\\*[ \\t]*([:：]))[ \\t]*(.*)$')", "    r' {0,3}\\*\\*(?=[^\\s*])([^*:：]*?[^*:：\\s])(?:[ \\t]*([:：])\\*\\*(?![^\\W_])|\\*\\*[ \\t]*([:：])?)[ \\t]*(.*)$')"),
     ('label value unread taken as empty', '            current[1][kind] = value  # None', "            current[1][kind] = value or ''  # None"),
     ('label left unread not noted', "        if reason:\n            notes.append(f'line {number}: {current[0]}", "        if False:\n            notes.append(f'line {number}: {current[0]}"),
     ('state label ignored', "        if kind == 'state':\n            current[2] = value\n", "        if kind == 'state':\n            continue\n"),
@@ -209,7 +209,7 @@ MUTATIONS = [
     ('quoted lines not checked', "if kind in ('gap', 'html', 'quote') else None", "if kind in ('gap', 'html') else None"),
     ('fenced code named', "if kind in ('gap', 'html', 'quote') else None", "if kind in ('gap', 'html', 'quote', 'code') else None"),
     ('markers left on an unread line', "        rest = rest[prefix.end():].lstrip(' ')", '        break'),
-    ('any bold label named', '            any(label.group(1).strip().lower() in words for words in PLAN_TASK_LABELS.values()):', '            True:'),
+    ('any bold label named', '    if label and any(label.group(1).strip().lower() in words for words in PLAN_TASK_LABELS.values()):', '    if label:'),
     ('list not numbered 1 interrupts a paragraph', 'int(listed.group(1)[:-1]) != 1)):', 'False)):'),
     ('empty item interrupts a paragraph', '(not text[listed.end():].strip() or (', '(False or ('),
     ('paragraph inside an item interrupted', 'if listed and paragraph and (item is None or inside) and', 'if listed and paragraph and item is None and'),
@@ -218,6 +218,12 @@ MUTATIONS = [
     ('leading pipe counted as a cell', "    row = row[1:] if row.startswith('|') else row\n", ''),
     ('trailing pipe counted as a cell', "    row = row[:-1] if row.endswith('|') and not row.endswith('\\\\|') else row\n", ''),
     ('underlined unread text not named', "re.fullmatch(r'(=+|-+)[ \\t]*', plan_unwrapped(below)):", 'False:'),
+    ('space after opening bold read', "    r' {0,3}\\*\\*(?=[^\\s*])([^*:：]*?[^*:：\\s])(?:[ \\t]*([:：])\\*\\*(?![^\\W_])|\\*\\*[ \\t]*([:：]))[ \\t]*(.*)$')", "    r' {0,3}\\*\\*([^*:：]*?[^*:：\\s])(?:[ \\t]*([:：])\\*\\*(?![^\\W_])|\\*\\*[ \\t]*([:：]))[ \\t]*(.*)$')"),
+    ('space before closing bold read', "    r' {0,3}\\*\\*(?=[^\\s*])([^*:：]*?[^*:：\\s])(?:[ \\t]*([:：])\\*\\*(?![^\\W_])|\\*\\*[ \\t]*([:：]))[ \\t]*(.*)$')", "    r' {0,3}\\*\\*(?=[^\\s*])([^*:：]*?[^*:：])(?:[ \\t]*([:：])\\*\\*(?![^\\W_])|\\*\\*[ \\t]*([:：]))[ \\t]*(.*)$')"),
+    ('space between colon and closing bold read', "    r' {0,3}\\*\\*(?=[^\\s*])([^*:：]*?[^*:：\\s])(?:[ \\t]*([:：])\\*\\*(?![^\\W_])|\\*\\*[ \\t]*([:：]))[ \\t]*(.*)$')", "    r' {0,3}\\*\\*(?=[^\\s*])([^*:：]*?[^*:：\\s])(?:[ \\t]*([:：])[ \\t]*\\*\\*(?![^\\W_])|\\*\\*[ \\t]*([:：]))[ \\t]*(.*)$')"),
+    ('closing bold before a letter read', "    r' {0,3}\\*\\*(?=[^\\s*])([^*:：]*?[^*:：\\s])(?:[ \\t]*([:：])\\*\\*(?![^\\W_])|\\*\\*[ \\t]*([:：]))[ \\t]*(.*)$')", "    r' {0,3}\\*\\*(?=[^\\s*])([^*:：]*?[^*:：\\s])(?:[ \\t]*([:：])\\*\\*|\\*\\*[ \\t]*([:：]))[ \\t]*(.*)$')"),
+    ('rows outside the subset not named', "            notes.append(f'line {number}: a {shown.strip()} {PLAN_OUTSIDE_ROW}')", '            pass'),
+    ('subset rows named too', "            if '|' in line and not PLAN_ROW.match(line) else None", "            if '|' in line else None"),
 ]
 
 

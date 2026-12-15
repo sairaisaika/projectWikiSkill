@@ -2467,7 +2467,9 @@ PLAN_CHECK_NAME = re.compile(r'(?!(?i:tbd|tba|todo|none|n/a)(?=[:,]|$))(?=(?:[^A
 PLAN_RUN = re.compile(r': failed at [0-9a-f]{7,40}, passed at [0-9a-f]{7,40}$')
 PLAN_SCENARIO = re.compile(r'(?is)given .+ when .+ then .+|假如.+当.+那么.+')
 PLAN_TASK_HEADING = re.compile(r'(?i)(task|任务)[ \t]*([0-9]+)(?=$|[\s:：.。,，)）(（-])')
-PLAN_TASK_LABEL = re.compile(r' {0,3}\*\*([^*:：]+?)[ \t]*([:：])?[ \t]*\*\*[ \t]*([:：])?[ \t]*(.*)$')
+PLAN_TASK_LABEL = re.compile(  # bold as GitHub shows it: no white space just inside either **
+    r' {0,3}\*\*(?=[^\s*])([^*:：]*?[^*:：\s])(?:[ \t]*([:：])\*\*(?![^\W_])|\*\*[ \t]*([:：]))[ \t]*(.*)$')
+PLAN_OUTSIDE_ROW = 'row in a table without outer pipes, which the trace leaves out; a plan table starts and ends each row with |'
 PLAN_TASK_STEP = re.compile(r' {0,3}[-*+][ \t]+\[[ xX]\][ \t]')  # a step to check off, as - [ ] or - [x]
 PLAN_BREAK = re.compile(r' {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$')  # a thematic break
 PLAN_TASK_LABELS = dict(PLAN_TRACE_COLUMNS, state=PLAN_COLUMNS['state'])
@@ -3352,7 +3354,7 @@ def plan_task_sections(text):
         if current is not None and PLAN_TASK_STEP.match(line):
             current[4] = True
         label = PLAN_TASK_LABEL.match(line) if current is not None else None
-        if not label or not (label.group(2) or label.group(3)):
+        if not label:
             continue
         word = label.group(1).strip().lower()
         kind = next((kind for kind, words in PLAN_TASK_LABELS.items() if word in words), None)
@@ -3493,8 +3495,7 @@ def plan_unread_kind(line, below=''):
     if re.match(r'#{1,6}(?:[ \t]|$)', rest):
         return 'a heading'
     label = PLAN_TASK_LABEL.match(rest)
-    if label and (label.group(2) or label.group(3)) and \
-            any(label.group(1).strip().lower() in words for words in PLAN_TASK_LABELS.values()):
+    if label and any(label.group(1).strip().lower() in words for words in PLAN_TASK_LABELS.values()):
         return 'a task label'
     return None
 
@@ -3527,6 +3528,14 @@ def declared_plan(root, page):
              if at and int(at.group(1)) <= len(shown) and plan_row_id(shown[int(at.group(1)) - 1])]
     headed, unread, _ = plan_task_sections(text)
     notes += unread
+    # a table GitHub shows without outer pipes is outside the plan subset: its rows that start with an ID are named
+    _, rows = plan_headings(plan_page(text)[0])
+    for number in sorted(rows):
+        line = lines[number - 1]
+        shown = plan_cell(re.split(r'(?<!\\)\|', line.strip().removeprefix('|'))[0].strip())[0] \
+            if '|' in line and not PLAN_ROW.match(line) else None
+        if shown and re.fullmatch(r'[RST]-[0-9]+', shown.strip()):
+            notes.append(f'line {number}: a {shown.strip()} {PLAN_OUTSIDE_ROW}')
     # the reader may see less than GitHub shows, never more: a heading or a label it leaves out is named, so that a
     # task is not lost silently (fenced code is shown as code by GitHub too, so it is not named)
     for number, _, kind in plan_page(text)[0]:

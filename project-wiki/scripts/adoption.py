@@ -1170,8 +1170,9 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
             text_ = (root / page['path']).read_text(encoding='utf-8-sig', errors='replace')
             headed, _, stepped = wiki.plan_task_sections(text_)
             # task headings count as a plan once a task holds a step to check off; a record kept per task, such as
-            # rulings, has none. T-n rows are a plan's own form.
-            if (stepped or read['tasks'] > len(headed)) and \
+            # rulings, has none. T-n rows are a plan's own form, also in a table the trace leaves out.
+            bare = any(re.search(r': a T-[0-9]+ ' + re.escape(wiki.PLAN_OUTSIDE_ROW), note) for note in read['notes'])
+            if (stepped or bare or read['tasks'] > len(headed)) and \
                     not any(kind == 'marker' for _, _, kind in wiki.plan_page(text_)[0]):
                 unplanned.append({'page': page['path'], 'tasks': read['tasks']})
         item('plans', not unplanned,
