@@ -823,71 +823,31 @@ def missing_and_extra(depends, edges):
     return missing, extra
 
 
-TRACE_NAMES = {'id': 'id', 'requirement': 'requirement', 'requirements': 'requirement', '需求': 'requirement',
-               'scenario': 'scenario', 'scenarios': 'scenario', '场景': 'scenario', 'first check': 'first check',
-               '先写的检查': 'first check', 'stage and gate': 'stage and gate', '阶段和门': 'stage and gate',
-               'state': 'state', 'status': 'state', '状态': 'state', 'outcome': 'outcome', '结果': 'outcome'}
-TRACE_CELLS = ('scenario', 'first check', 'stage and gate')
-# a test, file or command, as code spans read once unwrapped: starts with a letter or digit, has _ / or . inside it
-CHECK_NAME = r'[A-Za-z0-9][\w-]*(?:[_/.][\w-]+)+(?:\(\))?(?=[:,]|$)'
 UNTRACED_RECORD = ROOT / 'tests/data/untraced-plan-rows.json'
 
 
 def trace_problems(plan, page):
-    """A plan's task traces as the guide defines them (references/page-status.md, "Trace each task"), read with the
-    plan check's own table reader: ([(task, state)] traced, {task: digest} untraced, [problem]). A task with all three
-    cells empty is untraced, which rows written before the form may be; one with only some of them is a problem. The
-    digest covers the cells that define the task, its outcome and requirements, so a changed task no longer matches
-    the record of untraced rows (UNTRACED_RECORD)."""
+    """A plan's traces as `check` reads them (wiki.plan_trace): ([(task, state)] traced, {task: digest} untraced,
+    [problem]). The digest covers the cells that define an untraced task, its outcome and requirements, so a changed
+    task no longer matches the record of untraced rows (UNTRACED_RECORD)."""
     tables, _, found = wiki.plan_block(plan, page, ROOT)
-    problems, requirements, scenarios, tasks = list(found), set(), {}, []
-    for header, rows in tables:
-        names = [TRACE_NAMES.get(re.sub(r'[(（].*?[)）]', '', name).strip().lower()) for name in header]
-        for cells in rows:
-            row = {name: (cell or '').strip() for name, cell in zip(names, cells) if name}
-            kind = re.fullmatch(r'([RST])-[0-9]+', (cells[0] or '').strip())
-            if not kind:
-                continue
-            name = kind.group(0)
-            {'R': lambda: requirements.add(name), 'S': lambda: scenarios.__setitem__(name, row),
-             'T': lambda: tasks.append((name, row))}[kind.group(1)]()
-    for name, row in scenarios.items():
-        if row.get('requirement') not in requirements:
-            problems.append(f'{name} names no requirement of this plan')
-        text = row.get('scenario', '')
-        found = re.fullmatch(r'(?is)given (.+) when .+ then (.+)|假如(.+)当.+那么(.+)', text)
-        if not found:
-            problems.append(f'{name} is not one Given … when … then … case')
-            continue
-        given, then = (found.group(1), found.group(2)) if found.group(1) else (found.group(3), found.group(4))
-        if not (re.search(r'[0-9]', given) and re.search(r'[0-9]', then)):  # greedy: the outcome after the last then
-            problems.append(f'{name} has no real values on both sides of then')
+    trace = wiki.plan_trace(tables)
     traced, untraced = [], {}
-    for name, row in tasks:
-        filled = [cell for cell in TRACE_CELLS if row.get(cell)]
-        if not filled:
-            untraced[name] = hashlib.sha256(f"{row.get('outcome', '')}\n{row.get('requirement', '')}".encode()).hexdigest()[:16]
-            continue
-        if len(filled) < len(TRACE_CELLS):
-            problems.append(f'{name} lacks {", ".join(c for c in TRACE_CELLS if c not in filled)}')
-            continue
-        found = wiki.PLAN_STATE.match(row.get('state', '').lower())
-        state = wiki.PLAN_STATES[found.group(1)] if found else None
-        traced.append((name, state))
-        named = set(re.findall(r'(?<![\w-])S-[0-9]+(?![\w-])', row['scenario']))
-        if not named or not named <= set(scenarios):
-            problems.append(f'{name} names no scenario of this plan or one it lacks')
-        check = row['first check']
-        if not re.match(CHECK_NAME, check):
-            problems.append(f'{name} does not name its first check')
-        if not re.match(r'(current|next) stage; gate: \S', row['stage and gate']):
-            problems.append(f'{name} does not say its stage and gate')
-        if state in ('in source', 'deployed', 'verified'):
-            if not re.search(r': failed at [0-9a-f]{7,40}, passed at [0-9a-f]{7,40}$', check):
-                problems.append(f'{name} is {state} without where its first check failed and passed')
-        elif 'failed at' in check or 'passed at' in check:
-            problems.append(f'{name} is {state} yet records a run of its first check')
-    return traced, untraced, problems
+    for header, rows in tables:
+        columns = wiki.plan_header_columns(header)[0]
+        names = [re.sub(r'[(（].*?[)）]', '', name).strip().lower() for name in header]
+        outcome = next((index for index, name in enumerate(names) if name in ('outcome', '结果')), None)
+        for cells in rows:
+            name = (cells[0] or '').strip()
+            if not re.fullmatch(r'T-[0-9]+', name):
+                continue
+            if name in trace['untraced']:
+                text = f"{cells[outcome] if outcome is not None else ''}\n{cells[columns['requirements']]}"
+                untraced[name] = hashlib.sha256(text.encode()).hexdigest()[:16]
+            else:
+                state = wiki.PLAN_STATE.match((cells[columns['state']] or '').strip().lower())
+                traced.append((name, wiki.PLAN_STATES[state.group(1)] if state else None))
+    return traced, untraced, list(found) + trace['missing']
 
 
 class TraceReport(PlanCase):
