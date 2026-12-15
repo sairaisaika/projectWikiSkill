@@ -859,7 +859,7 @@ class TracedPlanSample(unittest.TestCase):
             self.assertIn(row['requirement'].strip(), requirements, name)
             self.assertRegex(row['scenario'], r'(?i)^given .+ when .+ then ', name)
         for name, row in scenarios.items():  # one case with real values: digits on both sides of "then"
-            given, _, then = row['scenario'].partition(' then ')
+            given, _, then = row['scenario'].rpartition(' then ')  # the outcome's then, after any 'and then'
             self.assertRegex(given, r'[0-9]', name)
             self.assertRegex(then, r'[0-9]', name)
         for row in tasks:
@@ -876,6 +876,7 @@ class TracedPlanSample(unittest.TestCase):
             self.assertRegex(row['first check'], r': failed at [0-9a-f]{7,40}, passed at [0-9a-f]{7,40}$', row['id'])
         for row in waiting:
             self.assertNotIn('failed at', row['first check'], row['id'])
+            self.assertNotIn('passed at', row['first check'], row['id'])
 
     def test_the_guide_asks_it_of_every_new_or_changed_task(self):
         guide = (ROOT / 'project-wiki/references/page-status.md').read_text(encoding='utf-8')
