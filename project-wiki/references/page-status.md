@@ -96,16 +96,20 @@ and three columns to the task table:
 | Column | Content |
 |---|---|
 | Scenarios | the `S-` rows the task must make true |
-| First check | the test or check written before the change, by name; once the task is in source, followed by where it failed first and where it passed: `` `name`: failed at <revision>, passed at <revision> `` |
+| First check | the test or check written before the change, by name; once the task is in source, followed by where it failed first and where it passed: `` `name`: failed at <revision>, passed at <revision> ``. Where it failed may be written as soon as it has |
 | Stage and gate | `current stage` or `next stage`, then `; gate:` and what must pass before it merges |
 
 The headers may also be written 场景, 先写的检查 and 阶段和门. A scenario is narrower than
 acceptance: acceptance states the rule, a scenario one case of it with real values.
 `check` reads them and lists, under each plan's `trace`, the tasks traced, the tasks with none of the
-three (`untraced`) and what is `missing`: a task with only some of them, a scenario that names no
-requirement of the plan or has no values, a check without a name, a landed task without where its
-check failed and passed, a stage without its gate. It only reports: `ready` and the exit code do not
-depend on it, so a plan without these columns passes as before.
+three (`untraced`) and what is `missing`: a task with only some of them or naming a scenario the plan
+lacks, a scenario that names no requirement of the plan or is not one `Given … when … then …` case,
+a check without a name (a placeholder such as TBD is not one), a landed task without where its check
+failed and passed, a task not yet landed that records where its check passed, a stage not written
+`current stage` or `next stage` with its gate, and a trace column named twice. A cell outside the plan
+subset is reported once, among the plan's problems. Whether a scenario's values are real is left to the
+reader. It only reports: `ready` and the exit code do not depend on it, so a plan without these columns
+passes as before.
 
 ````markdown
 <!-- pws:plan -->
