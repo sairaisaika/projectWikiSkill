@@ -4282,6 +4282,7 @@
         "tests/test_plan_sections.py",
         "tests/data/plan_github_renderings.json",
         "tests/data/plan_github_verdicts.json",
+        "tests/data/untraced-plan-rows.json",
         "tests/test_plan_check_tools.py"
       ],
       "interface": {
