@@ -28,8 +28,8 @@ RECORD = json.loads((ROOT / 'evals/plan-render-comparison.json').read_text(encod
 class MutationListTest(unittest.TestCase):
     def test_every_mutation_still_applies_once_to_the_plan_reader(self):
         source = (ROOT / 'project-wiki/scripts/wiki.py').read_text(encoding='utf-8')
-        self.assertEqual(len(mutations.MUTATIONS), 212)
-        self.assertEqual(len({name for name, _, _ in mutations.MUTATIONS}), 212)
+        self.assertEqual(len(mutations.MUTATIONS), 227)
+        self.assertEqual(len({name for name, _, _ in mutations.MUTATIONS}), 227)
         self.assertEqual(mutations.stale(source), [])
         for name, old, new in mutations.MUTATIONS:
             self.assertNotEqual(old, new, name)

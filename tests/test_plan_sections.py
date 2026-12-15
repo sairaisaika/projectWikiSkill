@@ -697,7 +697,7 @@ class NativePlanAgainstGitHub(unittest.TestCase):
         return next(n for n, line in enumerate(lines, 1) if re.search(re.escape(token) + r'(?![0-9])', line))
 
     def test_the_reader_reads_what_github_shows_and_names_what_it_leaves_out(self):
-        self.assertEqual(len(self.data['pages']), 300)
+        self.assertEqual(len(self.data['pages']), 400)
         counts = {'tasks': 0, 'labels read': 0, 'labels named': 0, 'tasks named': 0, 'rows named': 0}
         for case in self.data['pages']:
             text, lines = case['text'], case['text'].split('\n')
@@ -719,7 +719,7 @@ class NativePlanAgainstGitHub(unittest.TestCase):
                 for name, kind, value in set(labels) - read:
                     at = self.line_of(lines, re.search(r'v[0-9]+|S-[0-9]+', value).group(0))
                     heading = self.line_of(lines, name)
-                    self.assertTrue(at in noted or any(heading < stop < at for stop in stops), (name, kind, value))
+                    self.assertTrue(at in noted or any(heading <= stop < at for stop in stops), (name, kind, value))
                     counts['labels named'] += 1
                 for title in case['tasks']:
                     name = 'Task ' + wiki.PLAN_TASK_HEADING.match(title).group(2)
@@ -731,8 +731,8 @@ class NativePlanAgainstGitHub(unittest.TestCase):
                     if row not in read_rows:
                         self.assertIn(self.line_of(lines, row), noted, row)
                         counts['rows named'] += 1
-        self.assertEqual(counts, {'tasks': 159, 'labels read': 37, 'labels named': 18, 'tasks named': 167,
-                                  'rows named': 115})
+        self.assertEqual(counts, {'tasks': 246, 'labels read': 41, 'labels named': 71, 'tasks named': 314,
+                                  'rows named': 170})
 
 
 class RecordedGitHubRenderings(unittest.TestCase):
@@ -1446,6 +1446,63 @@ class DeclaredPlanTrace(NativePlanCase):
         headed, notes, _ = wiki.plan_task_sections('### Task 1\n\n**Requirement:** *R-1*\n\n**需求:** R-2\n')
         self.assertEqual(([r for _, r, _ in headed], notes), ([{}], []))
 
+    def test_inline_html_across_lines_hides_what_it_holds(self):
+        """Review round 11: a comment or tag that a paragraph opens on one line and closes on a later one hides the
+        lines in between, as GitHub does; a label there is named, not read."""
+        for page, row, notes in (
+                ('### Task 1\n\nparagraph <!--\n**First check:** `test_hidden`\n-->\n', {},
+                 ['line 4: a task label inside a comment, which the reader does not read']),
+                ('### Task 1\n\ntext <span title="a\n**First check:** `x`\n">y</span>\n', {},
+                 ['line 4: a task label inside HTML, which the reader does not read']),
+                ('### Task 1\n\ntext <!-- x -->\n**First check:** `a`\n', {'first check': 'a'}, []),
+                ('### Task 1\n\ntext <!--\n**First check:** `a`\n', {'first check': 'a'}, []),
+                ('### Task 1\n\n`<!--` text\n**First check:** `a`\n-->\n', {'first check': 'a'}, [])):
+            with self.subTest(page=page):
+                headed, _, _ = wiki.plan_task_sections(page)
+                plan = self.declared('wiki/stage.md', page)
+                self.assertEqual(([r for _, r, _ in headed], plan['notes']), ([row], notes))
+
+    def test_a_reference_definition_is_not_part_of_a_heading_title(self):
+        for page, tasks in (('[x]: /url\nTask 1: Reader\n=====\n', ['Task 1']),
+                            ('[x]: /url "title"\n[y]: <a b>\nTask 1: Reader\n-----\n', ['Task 1']),
+                            ('[x]: /url\n=====\n\n### Task 2\n', ['Task 2'])):
+            with self.subTest(page=page):
+                headed, _, _ = wiki.plan_task_sections(page)
+                self.assertEqual([name for name, _, _ in headed], tasks)
+
+    def test_a_task_heading_written_with_formatting_is_named_and_stops_reading(self):
+        formatted = 'line {}: a task heading written with formatting, which the reader does not read' + STOP
+        for page, read, notes in (
+                ('### `Task 1`: Reader\n\n**First check:** `a`\n', [], [formatted.format(1)]),
+                ('### **Task 1**: Reader\n\n**First check:** `a`\n', [], [formatted.format(1)]),
+                ('### [Task 1](#t): Reader\n', [], [formatted.format(1)]),
+                ('### Task 1\n\n#### **Task 2**\n\n**First check:** `a`\n\n### Task 3\n\n**First check:** `b`\n',
+                 [('Task 1', {}), ('Task 3', {'first check': 'b'})], [formatted.format(3)]),
+                ('- ### **Task 1**\n\n  - [ ] x\n', [],
+                 ['line 1: a task heading inside a list item, which the reader does not read' + STOP])):
+            with self.subTest(page=page):
+                headed, _, _ = wiki.plan_task_sections(page)
+                plan = self.declared('wiki/stage.md', page)
+                self.assertEqual(([(n, r) for n, r, _ in headed], plan['notes']), (read, notes))
+
+    def test_a_task_id_written_with_formatting_is_named(self):
+        outside = (' row in a table outside the plan subset, which the trace leaves out; a plan table starts and ends '
+                   'each row, its header and divider included, with |')
+        plan = self.declared('wiki/stage.md', '# Stage\n\n| ID | Outcome |\n|---|---|\n| **T-1** | Reader |\n')
+        self.assertEqual(plan['tasks'], 0)
+        self.assertEqual([note.split(':')[0] for note in plan['notes']], ['line 5'])
+        plan = self.declared('wiki/stage.md', '# Stage\n\nID | Outcome\n---|---\n**T-1** | Reader\n')
+        self.assertEqual((plan['tasks'], plan['notes']), (0, ['line 5: a T-1' + outside]))
+
+    def test_a_step_in_a_fence_inside_a_list_item_is_an_example(self):
+        for page, stepped in (('### Task 1\n\n- ```\n  - [ ] example\n  ```\n', 0),
+                              ('### Task 1\n\n- Write\n\n  ```\n  - [ ] example\n  ```\n\n  - [ ] real\n', 1),
+                              ('### Task 1\n\n- ~~~\n  ### Task 2\n  ~~~\n', 0)):
+            with self.subTest(page=page):
+                headed, _, found = wiki.plan_task_sections(page)
+                self.assertEqual(([n for n, _, _ in headed], found), (['Task 1'], stepped))
+                self.assertEqual(self.declared('wiki/stage.md', page)['notes'], [])
+
     def test_a_heading_inside_a_list_item_is_named_and_stops_reading(self):
         """GitHub shows a heading that opens a list item, but the reader reads headings at the top level only: it names
         each one, and reads no label or step after it until the next heading it reads, since the section it would
@@ -1562,6 +1619,17 @@ class DeclaredPlanTrace(NativePlanCase):
             with self.subTest(line=line):
                 headed, found, _ = wiki.plan_task_sections('### Task 1\n\n' + line + '\n')
                 self.assertEqual(([r for _, r, _ in headed], found), ([row], notes))
+
+    def test_a_label_line_in_a_paragraph_may_be_indented(self):
+        # Markdown takes a paragraph line's indent off, a tab included, and GitHub shows the label
+        for page in ('### Task 1\n\nPlain text\n\t**First check:** `a`\n', '### Task 1\n\nText\n      **First check:** `a`\n'):
+            with self.subTest(page=page):
+                headed, _, _ = wiki.plan_task_sections(page)
+                self.assertEqual([r for _, r, _ in headed], [{'first check': 'a'}])
+
+    def test_a_line_of_an_underlined_title_is_not_a_label(self):
+        headed, _, _ = wiki.plan_task_sections('# Task 1\n\nReview\n**First check:** `a`\n-----\n')
+        self.assertEqual([r for _, r, _ in headed], [{}])
 
     def test_a_label_given_twice_names_both_lines(self):
         headed, notes, _ = wiki.plan_task_sections('### Task 1\n\n**First check:** `a`\n\n**First check:** `b`\n')

@@ -253,7 +253,8 @@ where each block ends as GitHub does:
   `#` or underlined with `=` or `-`, opens a task. The task runs to the next heading of its
   level or above, so a deeper heading stays inside it. A task opened under a deeper heading
   ends there too, and the task around it goes on after it. The `T-n` rows of a plan table
-  are tasks as well.
+  are tasks as well. A task heading written with code, emphasis or a link, such as
+  ``### `Task 1` ``, is named and not read.
 - **Labels.** In a task, a line of a top-level paragraph written `**Label:** value` or
   `**Label**: value`, with white space before the value, gives one item of its trace:
 
@@ -276,25 +277,28 @@ where each block ends as GitHub does:
 
 Nothing inside a quote, a list item, HTML, a comment, a fence or indented code is read,
 including a line that continues a quote or a list item without its marker. A line in a
-table is not a label, nor a line that starts inside a code span opened on a line above.
+table is not a label, nor a line that starts inside a code span, a comment or an HTML tag
+opened on a line above.
 
 `check` lists each such page under `plan_sections.declared`: its number of tasks, its
 `trace` as above, and `notes`. Each note names a line the reader left unread where GitHub
 may show something:
 
 - a heading, task heading, task label or `T-n` row inside a quote, list item, HTML,
-  comment or indented code;
+  comment or indented code, or a label inside a comment or tag a paragraph runs across lines;
+- a task heading written with formatting;
 - a label written in another form, such as `__First check:__` or `**First check:**x`;
 - a label given twice;
 - a label's value, or a cell of a row whose first cell shows an ID, outside the plan subset;
 - a row that shows an ID in a table that is not a plan table;
 - a page that no longer exists.
 
-After a heading inside a quote or list item, no label or step is read up to the next
-heading the reader reads, since the task it belongs to is unknown; the note says so. Code
-in a fence is an example and is not named. The reader may see less than GitHub shows,
+After a heading inside a quote or list item, or a task heading written with formatting,
+no label or step is read up to the next heading the reader reads, since the task it
+belongs to is unknown; the note says so. Code in a fence, also one inside a quote or list
+item, is an example: it is not named, and a step in it is not counted. The reader may see less than GitHub shows,
 never more, and never leaves out a task heading or `T-n` row GitHub shows without
-naming it: a test holds the reader against 300 generated pages as GitHub renders them.
+naming it: a test holds the reader against 400 generated pages as GitHub renders them.
 It only reports: `ready` and the exit code do not depend on it, and the shape a marker
 asks for (acceptance criteria, a diagram) is not checked there. To have the shape
 checked, mark the plan on a page a route cites.

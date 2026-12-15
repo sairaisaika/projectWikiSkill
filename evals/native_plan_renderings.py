@@ -2,7 +2,8 @@
 
 Each page is built from fragments that a plan kept in a project's own wiki may hold: task headings written with # or
 underlined, labels such as **First check:**, steps to check off, quotes, list items, fences, HTML, comments, indented
-code, tables with and without outer pipes, and code spans across lines. Every fragment carries a token of its own, so
+code, tables with and without outer pipes, code spans and inline HTML across lines, link reference definitions, task
+headings and IDs written with formatting, and fences inside quotes and list items. Every fragment carries a token of its own, so
 what GitHub shows can be matched to the line that wrote it. The pages are rendered once by GitHub's Markdown API (mode
 markdown, as for a file in a repository) and the result is written to tests/data/native_plan_github_renderings.json:
 
@@ -61,6 +62,15 @@ def fragments(k):
         ('paragraph', f'Paragraph p{k}\n2. ### Review h{k}'), ('paragraph', f'Paragraph p{k}\n- ### Review h{k}'),
         ('paragraph', f'**First check:** `v{k}` | note\n---|---'),
         ('break', '---'), ('break', '***'), ('break', '* * *'),
+        ('inline-html', f'Text p{k} <!--\n**First check:** `v{k}`\n-->'),
+        ('inline-html', f'Text p{k} <span title="a\n**First check:** `v{k}`\n">x</span>'),
+        ('reference', f'[r{k}]: /url\nTask {k}: t{k}\n====='),
+        ('formatted', f'### `Task {k}`: t{k}'), ('formatted', f'### **Task {k}**: t{k}'),
+        ('formatted', f'### [Task {k}](#t{k}): t{k}'), ('formatted', f'**Task {k}**: t{k}\n-----'),
+        ('formatted-id', f'| ID | Outcome |\n|---|---|\n| **T-{k}** | r{k} |'),
+        ('formatted-id', f'ID | Outcome\n---|---\n**T-{k}** | r{k}'),
+        ('fence-in-block', f'- ```\n  - [ ] Step s{k}\n  ```'), ('fence-in-block', f'- ~~~\n  ### Task {k}: t{k}\n  ~~~'),
+        ('fence-in-block', f'> ```\n> ### Task {k}: t{k}\n> ```'),
     ]
 
 
@@ -168,7 +178,7 @@ def render(text):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--pages', type=int, default=300)
+    parser.add_argument('--pages', type=int, default=400)
     parser.add_argument('--seed', type=int, default=70)
     parser.add_argument('--reparse', action='store_true', help='derive the lists again from the HTML kept')
     args = parser.parse_args()
