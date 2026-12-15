@@ -823,77 +823,146 @@ def missing_and_extra(depends, edges):
     return missing, extra
 
 
-TRACE_NAMES = {'id': 'id', 'requirement': 'requirement', 'requirements': 'requirement', '需求': 'requirement',
-               'scenario': 'scenario', 'scenarios': 'scenario', '场景': 'scenario', 'first check': 'first check',
-               '先写的检查': 'first check', 'stage and gate': 'stage and gate', '阶段和门': 'stage and gate',
-               'state': 'state', 'status': 'state', '状态': 'state', 'outcome': 'outcome', '结果': 'outcome'}
-TRACE_CELLS = ('scenario', 'first check', 'stage and gate')
-# a test, file or command, as code spans read once unwrapped: starts with a letter or digit, has _ / or . inside it
-CHECK_NAME = r'[A-Za-z0-9][\w-]*(?:[_/.][\w-]+)+(?:\(\))?(?=[:,]|$)'
 UNTRACED_RECORD = ROOT / 'tests/data/untraced-plan-rows.json'
 
 
-def trace_problems(plan, page):
-    """A plan's task traces as the guide defines them (references/page-status.md, "Trace each task"), read with the
-    plan check's own table reader: ([(task, state)] traced, {task: digest} untraced, [problem]). A task with all three
-    cells empty is untraced, which rows written before the form may be; one with only some of them is a problem. The
-    digest covers the cells that define the task, its outcome and requirements, so a changed task no longer matches
-    the record of untraced rows (UNTRACED_RECORD)."""
-    tables, _, found = wiki.plan_block(plan, page, ROOT)
-    problems, requirements, scenarios, tasks = list(found), set(), {}, []
+def scenarios_without_numbers(plan, page):
+    """Scenario rows whose case has no number before or after its last then. The guide asks for real values, which may be
+    words; this repository's sample and plan use amounts and counts, so their scenarios are held to numbers here."""
+    tables, _, _ = wiki.plan_block(plan, page, ROOT)
+    lacking = []
     for header, rows in tables:
-        names = [TRACE_NAMES.get(re.sub(r'[(（].*?[)）]', '', name).strip().lower()) for name in header]
+        names = [re.sub(r'[(（].*?[)）]', '', name).strip().lower() for name in header]
+        if not ({'scenario', '场景'} & set(names)):
+            continue
+        at = next(index for index, name in enumerate(names) if name in ('scenario', '场景'))
         for cells in rows:
-            row = {name: (cell or '').strip() for name, cell in zip(names, cells) if name}
-            kind = re.fullmatch(r'([RST])-[0-9]+', (cells[0] or '').strip())
-            if not kind:
-                continue
-            name = kind.group(0)
-            {'R': lambda: requirements.add(name), 'S': lambda: scenarios.__setitem__(name, row),
-             'T': lambda: tasks.append((name, row))}[kind.group(1)]()
-    for name, row in scenarios.items():
-        if row.get('requirement') not in requirements:
-            problems.append(f'{name} names no requirement of this plan')
-        text = row.get('scenario', '')
-        found = re.fullmatch(r'(?is)given (.+) when .+ then (.+)|假如(.+)当.+那么(.+)', text)
-        if not found:
-            problems.append(f'{name} is not one Given … when … then … case')
-            continue
-        given, then = (found.group(1), found.group(2)) if found.group(1) else (found.group(3), found.group(4))
-        if not (re.search(r'[0-9]', given) and re.search(r'[0-9]', then)):  # greedy: the outcome after the last then
-            problems.append(f'{name} has no real values on both sides of then')
+            if re.fullmatch(r'S-[0-9]+', (cells[0] or '').strip()):
+                text = cells[at] or ''
+                given, _, then = text.rpartition(' then ') if ' then ' in text else text.rpartition('那么')
+                if not (re.search(r'[0-9]', given) and re.search(r'[0-9]', then)):
+                    lacking.append(cells[0].strip())
+    return lacking
+
+
+def trace_problems(plan, page):
+    """A plan's traces as `check` reads them (wiki.plan_trace): ([(task, state)] traced, {task: digest} untraced,
+    [problem]). The digest covers the cells that define an untraced task, its outcome and requirements, so a changed
+    task no longer matches the record of untraced rows (UNTRACED_RECORD)."""
+    tables, _, found = wiki.plan_block(plan, page, ROOT)
+    trace = wiki.plan_trace(tables)
     traced, untraced = [], {}
-    for name, row in tasks:
-        filled = [cell for cell in TRACE_CELLS if row.get(cell)]
-        if not filled:
-            untraced[name] = hashlib.sha256(f"{row.get('outcome', '')}\n{row.get('requirement', '')}".encode()).hexdigest()[:16]
-            continue
-        if len(filled) < len(TRACE_CELLS):
-            problems.append(f'{name} lacks {", ".join(c for c in TRACE_CELLS if c not in filled)}')
-            continue
-        found = wiki.PLAN_STATE.match(row.get('state', '').lower())
-        state = wiki.PLAN_STATES[found.group(1)] if found else None
-        traced.append((name, state))
-        named = set(re.findall(r'(?<![\w-])S-[0-9]+(?![\w-])', row['scenario']))
-        if not named or not named <= set(scenarios):
-            problems.append(f'{name} names no scenario of this plan or one it lacks')
-        check = row['first check']
-        if not re.match(CHECK_NAME, check):
-            problems.append(f'{name} does not name its first check')
-        if not re.match(r'(current|next) stage; gate: \S', row['stage and gate']):
-            problems.append(f'{name} does not say its stage and gate')
-        if state in ('in source', 'deployed', 'verified'):
-            if not re.search(r': failed at [0-9a-f]{7,40}, passed at [0-9a-f]{7,40}$', check):
-                problems.append(f'{name} is {state} without where its first check failed and passed')
-        elif 'failed at' in check or 'passed at' in check:
-            problems.append(f'{name} is {state} yet records a run of its first check')
-    return traced, untraced, problems
+    for header, rows in tables:
+        columns = wiki.plan_header_columns(header)[0]
+        names = [re.sub(r'[(（].*?[)）]', '', name).strip().lower() for name in header]
+        outcome = next((index for index, name in enumerate(names) if name in ('outcome', '结果')), None)
+        for cells in rows:
+            name = (cells[0] or '').strip()
+            if not re.fullmatch(r'T-[0-9]+', name):
+                continue
+            if name in trace['untraced']:
+                text = f"{cells[outcome] if outcome is not None else ''}\n{cells[columns['requirements']]}"
+                untraced[name] = hashlib.sha256(text.encode()).hexdigest()[:16]
+            else:
+                state = wiki.PLAN_STATE.match((cells[columns['state']] or '').strip().lower())
+                traced.append((name, wiki.PLAN_STATES[state.group(1)] if state else None))
+    return traced, untraced, list(found) + trace['missing']
+
+
+class TraceReport(PlanCase):
+    """R-21 and T-69: `check` reads each task's scenarios, first check and stage and gate, and lists what is missing
+    without changing its exit code (S-1 to S-3 in docs/wiki/sdd-roadmap.md)."""
+
+    def traced_page(self):
+        guide = (ROOT / 'project-wiki/references/page-status.md').read_text(encoding='utf-8')
+        found = re.search(r'\n(`{3,})markdown\n(<!-- pws:plan -->\n[\s\S]*?\n<!-- /pws:plan -->)\n\1\n', guide)
+        return '# Orders\n\n## Plan\n' + found.group(2) + '\n'
+
+    def trace(self, page):
+        code, report = self.check(page)
+        self.assertEqual(code, 0, report)  # reported only: the exit code does not change
+        self.assertTrue(report['plan_sections']['ready'])
+        plan = report['plan_sections']['plans'][0]
+        self.assertEqual(plan['problems'], [])
+        return plan['trace']
+
+    def test_check_lists_missing_trace_items(self):
+        page = self.traced_page()
+        self.assertEqual(self.trace(page), {'traced': 2, 'untraced': [], 'missing': []})
+        # S-1: of 2 tasks, 1 has an empty scenario cell
+        trace = self.trace(page.replace('| R-1 | S-2 | `test_newer_total_wins`', '| R-1 | | `test_newer_total_wins`'))
+        self.assertEqual(trace['missing'], ['T-2 has no scenarios'])
+        # S-2: a task in source names its first check but not where it failed and passed
+        trace = self.trace(page.replace('`test_total_survives_reload`: failed at a1b2c3d, passed at e4f5a6b',
+                                        '`test_total_survives_reload`'))
+        self.assertEqual(trace['missing'], ['T-1 is in source without where its first check failed and passed'])
+        # S-3: a task without its stage and gate
+        trace = self.trace(page.replace('| next stage; gate: tests, review and a two-tab trial |', '| |'))
+        self.assertEqual(trace['missing'], ['T-2 has no stage and gate'])
+
+    def test_a_column_named_twice_is_reported_and_not_read(self):
+        page = self.traced_page().replace('| Scenarios | First check |', '| Scenarios | 场景 | First check |', 1)
+        page = page.replace('|---|---|---|---|---|---|---|---|\n', '|---|---|---|---|---|---|---|---|---|\n', 1)
+        page = page.replace('| R-1 | S-1 |', '| R-1 | S-99 | S-1 |', 1).replace('| R-1 | S-2 |', '| R-1 | S-2 | S-2 |', 1)
+        self.assertEqual(self.trace(page)['missing'], ['a table names its scenarios column twice'])  # and nothing read from it
+
+    def test_every_scenario_row_is_read_and_a_repeated_id_is_reported(self):
+        page = self.traced_page()
+        first = '| S-1 | R-1 | Given a saved order'
+        self.assertEqual(page.count(first), 1)
+        for bad in ('| S-1 | R-99 | Not a case |\n', ''):  # before and after the valid row
+            twice = page.replace(first, bad + first, 1) if bad else page.replace(
+                '| S-2 | R-1 |', '| S-1 | R-99 | Not a case |\n| S-2 | R-1 |', 1)
+            self.assertEqual(self.trace(twice)['missing'], ['S-1 names no requirement of this plan',
+                                                            'S-1 is not one Given … when … then … case',
+                                                            'S-1 is written twice'], bad)
+
+    def test_a_cell_outside_the_subset_is_not_also_reported_missing(self):
+        code, report = self.check(self.traced_page().replace('| R-1 | S-2 |', '| R-1 | **S-2** |', 1))
+        plan = report['plan_sections']['plans'][0]
+        self.assertTrue(plan['problems'])  # the plan reader reports the emphasis
+        self.assertEqual(plan['trace']['missing'], [])
+        code, report = self.check(self.traced_page().replace('| in source | e4f5a6b |', '| **in source** | e4f5a6b |', 1))
+        plan = report['plan_sections']['plans'][0]
+        self.assertTrue(plan['problems'])
+        self.assertEqual(plan['trace']['missing'], [])  # an unread state is not taken for "not started"
+
+    def test_a_plan_without_the_columns_lists_its_tasks_as_untraced(self):
+        self.assertEqual(self.trace(GOOD), {'traced': 0, 'untraced': ['T-1', 'T-2'], 'missing': []})
+
+    def test_each_part_of_a_trace_is_read(self):
+        page = self.traced_page()
+        cases = [
+            ('| R-1 | S-1 | `test_total', '| R-1 | S-9 | `test_total', 'T-1 names a scenario this plan lacks: S-9'),
+            ('`test_newer_total_wins`, written first', 'TBD', 'T-2 does not name its first check'),
+            ('| next stage; gate: tests, review', '| soon; gate: tests, review', 'T-2 does not say current or next stage and its gate'),
+            ('`test_newer_total_wins`, written first', '`test_newer_total_wins`: failed at a1b2c3d, passed at e4f5a6b',
+             'T-2 is proposed yet records where its first check passed'),
+            ('| S-2 | R-1 |', '| S-2 | R-7 |', 'S-2 names no requirement of this plan'),
+            ('| S-1 | R-1 | Given', '| S-1 | R-1 | Suppose', 'S-1 is not one Given … when … then … case'),
+            ('`test_total_survives_reload`: failed at a1b2c3d, passed at e4f5a6b', '`test_total_survives_reload`: failed at a1b2c3d',
+             'T-1 is in source without where its first check failed and passed'),
+        ]
+        for old, new, note in cases:
+            self.assertEqual(page.count(old), 1, old)
+            self.assertEqual(self.trace(page.replace(old, new))['missing'], [note], note)
+        # what the guide allows is not reported: a failure recorded before landing, words as values, any named check
+        allowed = [('`test_newer_total_wins`, written first', '`test_newer_total_wins`: failed at a1b2c3d'),
+                   ('| S-1 | R-1 | Given a saved order of three items totalling 42.00 when the page reloads then the total shows 42.00 |',
+                    '| S-1 | R-1 | Given user Alice saved her order when the page reloads then Alice sees her saved total |'),
+                   ('`test_newer_total_wins`, written first', '`pytest`, written first')]
+        for old, new in allowed:
+            self.assertEqual(page.count(old), 1, old)
+            self.assertEqual(self.trace(page.replace(old, new))['missing'], [], new)
+        noted = page.replace('| First check | Stage and gate |', '| First check (written before the code) | Stage and gate |', 1)
+        self.assertNotEqual(noted, page)
+        self.assertEqual(self.trace(noted), {'traced': 2, 'untraced': [], 'missing': []})  # a note in brackets is read past
 
 
 class TracedPlanSample(unittest.TestCase):
     """The guide's traced plan (references/page-status.md, R-21 and T-68): each task names its scenarios, the check
-    written first with where it failed and then passed, and the stage and gate it joins. The check does not read these
-    columns yet (T-69), so the sample must pass it as it stands, as every plan without them still does."""
+    written first with where it failed and then passed, and the stage and gate it joins. `check` reports these (T-69,
+    TraceReport) without failing on them, so the sample passes it, as every plan without them still does."""
 
     def sample(self):
         guide = (ROOT / 'project-wiki/references/page-status.md').read_text(encoding='utf-8')
@@ -911,6 +980,7 @@ class TracedPlanSample(unittest.TestCase):
     def test_every_task_traces_to_scenarios_a_first_check_and_a_stage(self):
         traced, untraced, problems = trace_problems(self.sample(), 'project-wiki/references/page-status.md')
         self.assertEqual(problems, [])
+        self.assertEqual(scenarios_without_numbers(self.sample(), 'project-wiki/references/page-status.md'), [])
         self.assertEqual(untraced, {})
         states = {state for _, state in traced}
         self.assertIn('in source', states)  # one landed task shows the fail and pass revisions
@@ -946,6 +1016,7 @@ class ThisRepositoryPlan(unittest.TestCase):
         page = (ROOT / 'docs/wiki/sdd-roadmap.md').read_text(encoding='utf-8')
         traced, untraced, problems = trace_problems(the_plan(page), 'docs/wiki/sdd-roadmap.md')
         self.assertEqual(problems, [])
+        self.assertEqual(scenarios_without_numbers(the_plan(page), 'docs/wiki/sdd-roadmap.md'), [])
         self.assertLessEqual({'T-69', 'T-70', 'T-71'}, {name for name, _ in traced})
         tables, diagrams, found = wiki.plan_block(the_plan(page), 'docs/wiki/sdd-roadmap.md', ROOT)
         self.assertEqual(len(traced) + len(untraced), wiki.plan_check(tables, diagrams, found)[1])  # every task is read

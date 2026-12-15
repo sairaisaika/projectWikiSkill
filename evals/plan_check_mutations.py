@@ -1,4 +1,4 @@
-"""Mutations of the plan check (wiki.py plan_page, plan_block, plan_cell, plan_check); each must make tests/test_plan_sections.py fail.
+"""Mutations of the plan check (wiki.py plan_page, plan_block, plan_cell, plan_check, plan_trace); each must make tests/test_plan_sections.py fail.
 
 usage: python -B evals/plan_check_mutations.py [--root CHECKOUT] [--workers N]
 
@@ -6,8 +6,8 @@ Each mutation replaces one piece of wiki.py that occurs exactly once. The runner
 once per worker into a temporary folder, applies one mutation at a time to the copy and runs the plan tests there,
 so the checkout itself is never changed. The plan tests first run on each copy without a mutation; if they fail
 there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED") and every one whose
-piece is no longer in wiki.py ("STALE"), and exits 1 if there is any. The list is the one that ended the review of
-#97: all 100 were caught then (docs/wiki/plan-history/reviews-and-retrospectives.md). When the plan reader changes,
+piece is no longer in wiki.py ("STALE"), and exits 1 if there is any. The first 100 are the list that ended the review
+of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the last 25 cover the trace report (T-69). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
 """
 import argparse
@@ -131,6 +131,32 @@ MUTATIONS = [
     ('long fence closes at its length', "str(min(len(run), 255)) + r',}[ \\t]*')", "str(len(run)) + r',}[ \\t]*')"),
     ('heading comments allowed', "            if '<!--' in line:\n                bad(index, 'a comment: only the plan markers may be comments')\n            previous = 'heading'", "            previous = 'heading'"),
     ('indented markers allowed', "                    problems_first = problems_first + [f'line {number}: start the plan marker at the first column']", "                    pass"),
+    # T-69: the trace report (plan_trace)
+    ('trace header aliases dropped', "PLAN_TRACE_COLUMNS = {'scenario': {'scenario', 'scenarios', '场景'}", "PLAN_TRACE_COLUMNS = {'scenario': {'scenario', 'scenarios'}"),
+    ('trace headers keep notes', "            name = re.sub(r'[(（].*?[)）]', '', name).strip().lower()\n            for kind, words in PLAN_TRACE_COLUMNS.items():", "            name = name.strip().lower()\n            for kind, words in PLAN_TRACE_COLUMNS.items():"),
+    ('trace column twice not reported', "            missing.append(f'a table names its {PLAN_TRACE_NAMES.get(kind, kind)} column twice')\n", ""),
+    ('trace column twice still read', "            row = {kind: None if cells[index] is None or kind in twice else cells[index].strip()", "            row = {kind: None if cells[index] is None else cells[index].strip()"),
+    ('a repeated scenario not reported', "    missing.extend(f'{name} is written twice' for name in sorted(set(named), key=named.index) if named.count(name) > 1)\n", ''),
+    ('a later scenario hides an earlier one', "                scenarios.append((found.group(0), row))  # every row, so a repeated ID hides none", "                scenarios[:] = [item for item in scenarios if item[0] != found.group(0)] + [(found.group(0), row)]"),
+    ('scenario requirement not checked', "        if row.get('requirement', '') is not None and row.get('requirement', '') not in requirements:", "        if not row.get('requirement', ''):"),
+    ('scenario form not checked', "            missing.append(f'{name} is not one Given … when … then … case')\n", "            pass\n"),
+    ('Chinese scenarios refused', "|假如.+当.+那么.+')", "|假如.+当.+那么.+x')"),
+    ('a partial trace counts as untraced', "        if not filled:\n            untraced.append(name)", "        if len(filled) < len(PLAN_TRACE_NAMES):\n            untraced.append(name)"),
+    ('missing parts not listed', "        missing.extend(f'{name} has no {PLAN_TRACE_NAMES[kind]}' for kind in PLAN_TRACE_NAMES if kind not in filled)\n", ""),
+    ('unknown scenarios accepted', "            elif lacking:\n                missing.append", "            elif False:\n                missing.append"),
+    ('an unread trace cell taken as empty', "        unread = {kind for kind in PLAN_TRACE_NAMES if kind in row and row[kind] is None}", "        unread = set()"),
+    ('an unread state taken as proposed', "        state = PLAN_STATES[state.group(1)] if state else None\n        if 'first check' in filled", "        state = PLAN_STATES[state.group(1)] if state else 'proposed'\n        if 'first check' in filled"),
+    ('any first check is a name', "PLAN_CHECK_NAME = re.compile(r'(?!(?i:tbd|tba|todo|none|n/a)(?=[:,]|$))(?=(?:[^A-Za-z0-9:,\\s]*[A-Za-z0-9]){2})'\n                             r'[A-Za-z0-9][\\w./()-]*(?=[:,]|$)')", "PLAN_CHECK_NAME = re.compile(r'\\S')"),
+    ('placeholders are names', "PLAN_CHECK_NAME = re.compile(r'(?!(?i:tbd|tba|todo|none|n/a)(?=[:,]|$))", "PLAN_CHECK_NAME = re.compile(r'"),
+    ('one letter is a name', "(?=(?:[^A-Za-z0-9:,\\s]*[A-Za-z0-9]){2})'\n", "'\n"),
+    ('a landed task needs no run', "            elif state in ('in source', 'deployed', 'verified') and not PLAN_RUN.search(check):", "            elif state in ('deployed', 'verified') and not PLAN_RUN.search(check):"),
+    ('a run needs only one revision', "PLAN_RUN = re.compile(r': failed at [0-9a-f]{7,40}, passed at [0-9a-f]{7,40}$')", "PLAN_RUN = re.compile(r'failed at [0-9a-f]{7,40}')"),
+    ('a waiting task may record a pass', "            elif state in ('proposed', 'accepted') and 'passed at' in check:", "            elif state in ('proposed', 'accepted') and 'passed at' in check and False:"),
+    ('a failure before landing refused', "            elif state in ('proposed', 'accepted') and 'passed at' in check:", "            elif state in ('proposed', 'accepted') and ' at ' in check:"),
+    ('any stage text accepted', "                not re.match(r'(current|next) stage; gate: \\S', row['stage and gate']):", "                not re.search(r'gate', row['stage and gate']):"),
+    ('state read from the wrong column', "        state_at = plan_header_columns(names)[0].get('state')", "        state_at = plan_header_columns(names)[0].get('evidence')"),
+    ('trace left out of the report', "'problems': problems_first + counts[2], 'trace': plan_trace(tables)})", "'problems': problems_first + counts[2], 'trace': {'traced': 0, 'untraced': [], 'missing': []}})"),
+    ('trace blocks the check', "    return {'ready': all(not plan['problems'] for plan in plans), 'plans': plans,", "    return {'ready': all(not plan['problems'] and not plan.get('trace', {}).get('missing') for plan in plans), 'plans': plans,"),
 ]
 
 

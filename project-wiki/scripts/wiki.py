@@ -2449,6 +2449,16 @@ PLAN_LIST_ITEM = re.compile(r' *([-+*]|\d{1,9}[.)])(?: {1,4}(?! )|$)')
 PLAN_ITEM_CODE = re.compile(r' *([-+*]|\d{1,9}[.)]) {5,}\S')  # an item whose content starts as indented code
 PLAN_ITEM_PREFIX = re.compile(r' *(?:[-+*]|\d{1,9}[.)])(?: {1,4}(?! ))')  # a list marker and the spaces after it
 PLAN_DELIMITER_LINE = re.compile(r'[ \t]*\|?(?:[ \t]*:?-+:?[ \t]*\|)*[ \t]*:?-+:?[ \t]*\|?[ \t]*')
+PLAN_TRACE_COLUMNS = {'scenario': {'scenario', 'scenarios', '场景'}, 'first check': {'first check', '先写的检查'},
+                      'stage and gate': {'stage and gate', '阶段和门'}, 'requirement': {'requirement', '需求'}}
+PLAN_TRACE_NAMES = {'scenario': 'scenarios', 'first check': 'first check', 'stage and gate': 'stage and gate'}
+# a test, file or command named in one word with two letters or digits; a placeholder is not a name
+PLAN_CHECK_NAME = re.compile(r'(?!(?i:tbd|tba|todo|none|n/a)(?=[:,]|$))(?=(?:[^A-Za-z0-9:,\s]*[A-Za-z0-9]){2})'
+                             r'[A-Za-z0-9][\w./()-]*(?=[:,]|$)')
+PLAN_RUN = re.compile(r': failed at [0-9a-f]{7,40}, passed at [0-9a-f]{7,40}$')
+PLAN_SCENARIO = re.compile(r'(?is)given .+ when .+ then .+|假如.+当.+那么.+')
+PLAN_TRACE_SCOPE = ("Each task's scenarios, first check and stage and gate (R-21), reported only: the exit code and "
+                    "ready do not depend on them. Tasks with none of the three are listed as untraced.")
 PLAN_SCOPE = ('Shape of marked plan sections on pages a route cites: requirement rows with acceptance criteria, '
               'a diagram, task rows traced to those requirements with a known state and evidence once deployed or '
               'verified. Not whether the plan is right.')
@@ -3227,6 +3237,77 @@ def plan_check(tables, diagrams, problems):
     return len(requirements), len(tasks), problems
 
 
+def plan_trace(tables):
+    """Each task's trace as the plan-section guide shows it: scenario rows S-n with one requirement and one
+    Given/when/then case, and task cells for scenarios, the check written first (with where it failed and passed once in
+    source) and the stage and gate. Reported only, as {traced, untraced, missing}. A cell the plan reader leaves unread
+    (outside the subset, reported there) is neither taken as empty nor read; a column named twice is reported and not
+    read."""
+    requirements, scenarios, tasks, missing = set(), [], [], []
+    for names, rows in tables:
+        columns, twice = {}, set()
+        for index, name in enumerate(names):
+            name = re.sub(r'[(（].*?[)）]', '', name).strip().lower()
+            for kind, words in PLAN_TRACE_COLUMNS.items():
+                if name in words:
+                    if kind in columns:
+                        twice.add(kind)
+                    columns.setdefault(kind, index)
+        for kind in sorted(twice):
+            missing.append(f'a table names its {PLAN_TRACE_NAMES.get(kind, kind)} column twice')
+        state_at = plan_header_columns(names)[0].get('state')
+        for cells in rows:
+            found = re.fullmatch(r'([RST])-[0-9]+', (cells[0] or '').strip())
+            if not found:
+                continue
+            row = {kind: None if cells[index] is None or kind in twice else cells[index].strip()
+                   for kind, index in columns.items()}  # a column named twice is not read
+            if found.group(1) == 'R':
+                requirements.add(found.group(0))
+            elif found.group(1) == 'S':
+                scenarios.append((found.group(0), row))  # every row, so a repeated ID hides none
+            else:
+                tasks.append((found.group(0), row, cells[state_at] if state_at is not None else ''))
+    for name, row in scenarios:
+        if row.get('requirement', '') is not None and row.get('requirement', '') not in requirements:
+            missing.append(f'{name} names no requirement of this plan')
+        if row.get('scenario', '') is not None and not PLAN_SCENARIO.fullmatch(row.get('scenario', '')):
+            missing.append(f'{name} is not one Given … when … then … case')
+    named = [name for name, _ in scenarios]
+    missing.extend(f'{name} is written twice' for name in sorted(set(named), key=named.index) if named.count(name) > 1)
+    scenarios = set(named)
+    traced, untraced = 0, []
+    for name, row, state_text in tasks:
+        unread = {kind for kind in PLAN_TRACE_NAMES if kind in row and row[kind] is None}
+        filled = [kind for kind in PLAN_TRACE_NAMES if kind in unread or plan_has_content(row.get(kind) or '')]
+        if not filled:
+            untraced.append(name)
+            continue
+        traced += 1
+        missing.extend(f'{name} has no {PLAN_TRACE_NAMES[kind]}' for kind in PLAN_TRACE_NAMES if kind not in filled)
+        if 'scenario' in filled and 'scenario' not in unread:
+            named = re.findall(r'(?<![\w-])S-[0-9]+(?![\w-])', row['scenario'])
+            lacking = [item for item in named if item not in scenarios]
+            if not named:
+                missing.append(f'{name} names no scenario')
+            elif lacking:
+                missing.append(f'{name} names a scenario this plan lacks: {", ".join(lacking)}')
+        state = PLAN_STATE.match(state_text.strip().lower()) if state_text is not None else None
+        state = PLAN_STATES[state.group(1)] if state else None
+        if 'first check' in filled and 'first check' not in unread:
+            check = row['first check']
+            if not PLAN_CHECK_NAME.match(check):
+                missing.append(f'{name} does not name its first check')
+            elif state in ('in source', 'deployed', 'verified') and not PLAN_RUN.search(check):
+                missing.append(f'{name} is {state} without where its first check failed and passed')
+            elif state in ('proposed', 'accepted') and 'passed at' in check:
+                missing.append(f'{name} is {state} yet records where its first check passed')
+        if 'stage and gate' in filled and 'stage and gate' not in unread and \
+                not re.match(r'(current|next) stage; gate: \S', row['stage and gate']):
+            missing.append(f'{name} does not say current or next stage and its gate')
+    return {'traced': traced, 'untraced': untraced, 'missing': missing}
+
+
 def plan_sections(root, manifest):
     """Marked plan sections on the Markdown pages routes cite, and plan-like headings whose section holds no marker."""
     pages = sorted({doc.split('#', 1)[0] for row in manifest['routes'] for doc in row.get('docs', [])
@@ -3256,7 +3337,7 @@ def plan_sections(root, manifest):
                 problems_first = problems_first + [
                     f'line {start}: leave a blank line before the plan marker, or a heading after one']
             plans.append({'page': page, 'line': start, 'requirements': counts[0], 'tasks': counts[1],
-                          'diagrams': diagrams, 'problems': problems_first + counts[2]})
+                          'diagrams': diagrams, 'problems': problems_first + counts[2], 'trace': plan_trace(tables)})
 
         for number, line, kind in entries:
             if kind == 'marker' and line == PLAN_OPEN:
@@ -3336,7 +3417,7 @@ def plan_sections(root, manifest):
     if not plans and not unmarked:
         return None
     return {'ready': all(not plan['problems'] for plan in plans), 'plans': plans, 'unmarked': unmarked,
-            'scope': PLAN_SCOPE}
+            'scope': PLAN_SCOPE, 'trace_scope': PLAN_TRACE_SCOPE}
 
 
 def record_review(root, manifest, route_id, rule_id, revision, repository_url=None, diagram=None):
