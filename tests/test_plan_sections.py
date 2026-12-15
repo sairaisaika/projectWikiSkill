@@ -1423,13 +1423,18 @@ class DeclaredPlanTrace(NativePlanCase):
                 self.assertEqual([r for _, r, _ in headed], [row])
 
     def test_a_task_row_in_a_table_without_outer_pipes_is_noted(self):
-        outside = ' row without a pipe at each end, which the trace leaves out; a plan table starts and ends each row with |'
+        outside = (' row in a table outside the plan subset, which the trace leaves out; a plan table starts and ends '
+                   'each row, its header and divider included, with |')
         plan = self.declared('wiki/stage.md', '# Stage\n\nID | Outcome\n---|---\nT-1 | Reader\n`S-2` | Writer\nnot | a row\n')
         self.assertEqual((plan['tasks'], plan['notes']), (0, ['line 5: a T-1' + outside, 'line 6: a S-2' + outside]))
+        plan = self.declared('wiki/stage.md', '# Stage\n\n| ID | Outcome |\n|---|---|\n| T-1 | Reader |\n\n'
+                                              'ID | Outcome\n---|---\nT-1 | Again\n')
+        self.assertEqual((plan['tasks'], plan['notes']), (1, ['line 9: a T-1' + outside]))
         plan = self.declared('wiki/stage.md', '# Stage\n\nT-1 | Reader\n')
         self.assertEqual(plan['notes'], [])
         for table in ('| ID | Outcome |\n|---|---|\n| T-1 | Reader\n', 'ID | Outcome |\n---|---|\nT-1 | Reader |\n',
-                      '| ID | Outcome\n|---|---\n| T-1 | Reader\n'):
+                      '| ID | Outcome\n|---|---\n| T-1 | Reader\n', 'ID | Outcome |\n|---|---|\n| T-1 | Reader |\n',
+                      '| ID | Outcome |\n---|---\n| T-1 | Reader |\n'):
             with self.subTest(table=table):
                 plan = self.declared('wiki/stage.md', '# Stage\n\n' + table)
                 self.assertEqual((plan['tasks'], plan['notes']), (0, ['line 5: a T-1' + outside]))
@@ -1451,6 +1456,20 @@ class DeclaredPlanTrace(NativePlanCase):
             '### Task 1\n\n#### Task 2\n\n**First check:** `a`\n\n### Task 3\n\n**First check:** `b`\n\n## Notes\n\n**State:** done\n')
         self.assertEqual([(n, r, s) for n, r, s in headed],
                          [('Task 1', {}, ''), ('Task 2', {'first check': 'a'}, ''), ('Task 3', {'first check': 'b'}, '')])
+
+    def test_a_line_that_continues_a_quote_lazily_is_part_of_it(self):
+        self.assertEqual(wiki.plan_task_sections('> Notes\nTask 1: decision\n----------------\n\n- [ ] Follow up\n'), ([], [], 0))
+        for page, row in (('### Task 1\n\n> Note\n**First check:** `a`\n', {}),
+                          ('### Task 1\n\n> Note\n\n**First check:** `a`\n', {'first check': 'a'}),
+                          ('### Task 1\n\n> Note\ntext\n\n**First check:** `a`\n', {'first check': 'a'}),
+                          ('### Task 1\n\n>\n**First check:** `a`\n', {'first check': 'a'}),
+                          ('### Task 1\n\n> # Note\n**First check:** `a`\n', {'first check': 'a'}),
+                          ('### Task 0\n\n> Note\n#### Detail\n**First check:** `a`\n', {'first check': 'a'})):
+            with self.subTest(page=page):
+                headed, _, _ = wiki.plan_task_sections(page)
+                self.assertEqual([r for _, r, _ in headed], [row])
+        headed, _, _ = wiki.plan_task_sections('> Note\n- ### Task 1\n')
+        self.assertEqual([n for n, _, _ in headed], ['Task 1'])
 
     def test_a_page_that_also_marks_a_plan_is_noted(self):
         plan = self.declared('wiki/stage.md', STAGE_PLAN + '\n## Plan\n\n<!-- pws:plan -->\n<!-- /pws:plan -->\n')

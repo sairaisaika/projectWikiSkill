@@ -265,8 +265,8 @@ written as in the columns above:
 
 The labels may also be written 场景, 先写的检查, 阶段和门 and 状态. The label is bold only as GitHub shows it: no space just
 inside either `**`, and after `:**` a space, the end of the line or punctuation. A label without its
-colon is not read, nor one in a paragraph that an underline makes a heading, in a table row, or inside
-a code span that runs across lines. Requirement
+colon is not read, nor one in a paragraph that an underline makes a heading, in a table row, inside
+a code span that runs across lines, or on a line that continues a quote without its `>`. Requirement
 and scenario rows are read from the page's tables, which follow the plan subset: each row starts
 and ends with `|`.
 
@@ -274,7 +274,7 @@ and ends with `|`.
 `trace` as above, and `notes` on what it could not read: a label's value, or a cell of a
 row whose first cell shows a requirement, scenario or task ID, outside the plan subset;
 a heading or a task label on a line it reads as a comment, HTML, a quote or indented code;
-a table row that starts with an ID but has no pipe at one end or both;
+a row that starts with an ID in a table that does not follow the plan subset;
 or a page that no longer exists. The reader may see less than GitHub shows, never more:
 where it leaves out a line GitHub may show, such as a heading indented four spaces inside a
 list item or one after a comment opener inside a code span, the note names that line

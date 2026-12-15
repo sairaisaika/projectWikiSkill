@@ -7,7 +7,7 @@ once per worker into a temporary folder, applies one mutation at a time to the c
 so the checkout itself is never changed. The plan tests first run on each copy without a mutation; if they fail
 there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED") and every one whose
 piece is no longer in wiki.py ("STALE"), and exits 1 if there is any. The first 100 are the list that ended the review
-of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 69 the plans a manifest names (T-70). When the plan reader changes,
+of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 76 the plans a manifest names (T-70). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
 """
 import argparse
@@ -189,7 +189,7 @@ MUTATIONS = [
     ('underline levels swapped', "(1 if underline.group(1)[0] == '=' else 2,", "(2 if underline.group(1)[0] == '=' else 1,"),
     ('underlined title lines read as text', '        titles.update(lines)', '        pass'),
     ('list item underline taken lazily', '        if underline and (item is None or inside):', '        if underline:'),
-    ('code keeps a paragraph open', '            paragraph, table, item = [], False, None\n            continue\n        expanded', '            continue\n        expanded'),
+    ('code keeps a paragraph open', '            paragraph, table, item = [], False, None\n            continue\n        opens', '            continue\n        opens'),
     ('row ID read raw', '    shown = plan_cell(cells[0])[0] if cells else None', '    shown = cells[0] if cells else None'),
     ('thematic break kept in a paragraph', '        if PLAN_BREAK.match(text) or underline:', '        if underline:'),
     ('break of dashes only', "PLAN_BREAK = re.compile(r' {0,3}([-*_])", "PLAN_BREAK = re.compile(r' {0,3}([-])"),
@@ -199,8 +199,8 @@ MUTATIONS = [
     ('heading opening an item not read', '            atx = PLAN_ATX.match(rest)  # a heading may open the item', '            atx = None  # a heading may open the item'),
     ('item opening another item not unwrapped', '            while PLAN_ITEM_PREFIX.match(rest):  # an item', '            while False:  # an item'),
     ('list item kept in a table', '        if table and line.strip() and not PLAN_LIST_ITEM.match(text):', '        if table and line.strip():'),
-    ('table rows read as labels', '    return headings, rows | plan_code_lines(paragraphs)', '    return headings, plan_code_lines(paragraphs)'),
-    ('code spans across lines ignored', '    return headings, rows | plan_code_lines(paragraphs)', '    return headings, rows'),
+    ('table rows read as labels', '    return headings, rows | lazy | plan_code_lines(paragraphs), rows', '    return headings, lazy | plan_code_lines(paragraphs), rows'),
+    ('code spans across lines ignored', '    return headings, rows | lazy | plan_code_lines(paragraphs), rows', '    return headings, rows | lazy, rows'),
     ('header and delimiter rows read as labels', '            rows.update((paragraph[-1][0], number))', '            pass'),
     ('escaped backtick opens a code span', '                index += 2  # an escaped', '                index += 1  # an escaped'),
     ('item paragraph not searched for code', '            paragraph = [] if atx else [(number, rest)]\n            paragraphs.append(paragraph)\n', '            paragraph = [] if atx else [(number, rest)]\n'),
@@ -222,10 +222,17 @@ MUTATIONS = [
     ('space before closing bold read', "    r' {0,3}\\*\\*(?=[^\\s*])([^*:：]*?[^*:：\\s])(?:[ \\t]*([:：])\\*\\*(?![^\\W_])|\\*\\*[ \\t]*([:：]))[ \\t]*(.*)$')", "    r' {0,3}\\*\\*(?=[^\\s*])([^*:：]*?[^*:：])(?:[ \\t]*([:：])\\*\\*(?![^\\W_])|\\*\\*[ \\t]*([:：]))[ \\t]*(.*)$')"),
     ('space between colon and closing bold read', "    r' {0,3}\\*\\*(?=[^\\s*])([^*:：]*?[^*:：\\s])(?:[ \\t]*([:：])\\*\\*(?![^\\W_])|\\*\\*[ \\t]*([:：]))[ \\t]*(.*)$')", "    r' {0,3}\\*\\*(?=[^\\s*])([^*:：]*?[^*:：\\s])(?:[ \\t]*([:：])[ \\t]*\\*\\*(?![^\\W_])|\\*\\*[ \\t]*([:：]))[ \\t]*(.*)$')"),
     ('closing bold before a letter read', "    r' {0,3}\\*\\*(?=[^\\s*])([^*:：]*?[^*:：\\s])(?:[ \\t]*([:：])\\*\\*(?![^\\W_])|\\*\\*[ \\t]*([:：]))[ \\t]*(.*)$')", "    r' {0,3}\\*\\*(?=[^\\s*])([^*:：]*?[^*:：\\s])(?:[ \\t]*([:：])\\*\\*|\\*\\*[ \\t]*([:：]))[ \\t]*(.*)$')"),
-    ('rows outside the subset not named', "            notes.append(f'line {number}: a {shown.strip()} {PLAN_OUTSIDE_ROW}')", '            pass'),
-    ('subset rows named too', "            if '|' in line and not (PLAN_ROW.match(line) and re.search(r'(?<!\\\\)\\|[ \\t]*$', line)) else None", "            if '|' in line else None"),
-    ('row without a trailing pipe taken as read', "            if '|' in line and not (PLAN_ROW.match(line) and re.search(r'(?<!\\\\)\\|[ \\t]*$', line)) else None", "            if '|' in line and not (PLAN_ROW.match(line)) else None"),
+    ('rows outside the subset not named', '            outside.append(number)', '            pass'),
+    ('subset rows named too', "        if re.fullmatch(r'[RST]-[0-9]+', shown) and read.get(shown):", '        if False:'),
     ('outer task not resumed', '            current = open_[-1] if open_ else None', '            current = open_[-1] if open_ and task else None'),
+    ('quoted paragraph not continued', '                quoted = bool(inner.strip()) and not', '                quoted = False and not'),
+    ('blank quote line continued', '                quoted = bool(inner.strip()) and not', '                quoted = True and not'),
+    ('quoted heading continued', '                quoted = bool(inner.strip()) and not (PLAN_ATX.match(inner) or', '                quoted = bool(inner.strip()) and not ('),
+    ('lazy line holds a label', '            lazy.add(number)  # it continues', '            pass  # it continues'),
+    ('heading continues a quote', '        if quoted and line.strip() and not PLAN_ATX.match(line) and', '        if quoted and line.strip() and'),
+    ('list item continues a quote', '        if quoted and line.strip() and not PLAN_ATX.match(line) and not PLAN_BREAK.match(line) and not (', '        if quoted and line.strip() and not PLAN_ATX.match(line) and not PLAN_BREAK.match(line) and not False and ('),
+    ('row read once counted twice', '            read[shown] -= 1\n', '            pass\n'),
+    ('subset notes kept on rows outside it', "    notes = [note for note in notes if not any(note.startswith(f'line {number}: ') for number in outside)] + [", '    notes = notes + ['),
 ]
 
 
