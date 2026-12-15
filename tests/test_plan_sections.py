@@ -890,6 +890,57 @@ def trace_problems(plan, page):
     return traced, untraced, problems
 
 
+class TraceReport(PlanCase):
+    """R-21 and T-69: `check` reads each task's scenarios, first check and stage and gate, and lists what is missing
+    without changing its exit code (S-1 to S-3 in docs/wiki/sdd-roadmap.md)."""
+
+    def traced_page(self):
+        guide = (ROOT / 'project-wiki/references/page-status.md').read_text(encoding='utf-8')
+        found = re.search(r'\n(`{3,})markdown\n(<!-- pws:plan -->\n[\s\S]*?\n<!-- /pws:plan -->)\n\1\n', guide)
+        return '# Orders\n\n## Plan\n' + found.group(2) + '\n'
+
+    def trace(self, page):
+        code, report = self.check(page)
+        self.assertEqual(code, 0, report)  # reported only: the exit code does not change
+        self.assertTrue(report['plan_sections']['ready'])
+        plan = report['plan_sections']['plans'][0]
+        self.assertEqual(plan['problems'], [])
+        return plan['trace']
+
+    def test_check_lists_missing_trace_items(self):
+        page = self.traced_page()
+        self.assertEqual(self.trace(page), {'traced': 2, 'untraced': [], 'missing': []})
+        # S-1: of 2 tasks, 1 has an empty scenario cell
+        trace = self.trace(page.replace('| R-1 | S-2 | `test_newer_total_wins`', '| R-1 | | `test_newer_total_wins`'))
+        self.assertEqual(trace['missing'], ['T-2 has no scenarios'])
+        # S-2: a task in source names its first check but not where it failed and passed
+        trace = self.trace(page.replace('`test_total_survives_reload`: failed at a1b2c3d, passed at e4f5a6b',
+                                        '`test_total_survives_reload`'))
+        self.assertEqual(trace['missing'], ['T-1 is in source without where its first check failed and passed'])
+        # S-3: a task without its stage and gate
+        trace = self.trace(page.replace('| next stage; gate: tests, review and a two-tab trial |', '| |'))
+        self.assertEqual(trace['missing'], ['T-2 has no stage and gate'])
+
+    def test_a_plan_without_the_columns_lists_its_tasks_as_untraced(self):
+        self.assertEqual(self.trace(GOOD), {'traced': 0, 'untraced': ['T-1', 'T-2'], 'missing': []})
+
+    def test_each_part_of_a_trace_is_read(self):
+        page = self.traced_page()
+        cases = [
+            ('| R-1 | S-1 | `test_total', '| R-1 | S-9 | `test_total', 'T-1 names a scenario this plan lacks: S-9'),
+            ('`test_newer_total_wins`, written first', 'TBD', 'T-2 does not name its first check'),
+            ('| next stage; gate: tests, review', '| soon; gate: tests, review', 'T-2 does not say current or next stage and its gate'),
+            ('`test_newer_total_wins`, written first', '`test_newer_total_wins`: passed at e4f5a6b',
+             'T-2 is proposed yet records a run of its first check'),
+            ('| S-2 | R-1 |', '| S-2 | R-7 |', 'S-2 names no requirement of this plan'),
+            ('| S-1 | R-1 | Given', '| S-1 | R-1 | Suppose', 'S-1 is not one Given … when … then … case'),
+            ('then the total shows 50.00', 'then the total shows the newer amount', 'S-2 has no values on both sides of then'),
+        ]
+        for old, new, note in cases:
+            self.assertEqual(page.count(old), 1, old)
+            self.assertEqual(self.trace(page.replace(old, new))['missing'], [note], note)
+
+
 class TracedPlanSample(unittest.TestCase):
     """The guide's traced plan (references/page-status.md, R-21 and T-68): each task names its scenarios, the check
     written first with where it failed and then passed, and the stage and gate it joins. The check does not read these
