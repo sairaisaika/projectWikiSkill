@@ -56,6 +56,13 @@ class MutationListTest(unittest.TestCase):
         self.assertIn('broken', found['baseline_failure'])
         self.assertEqual(mutations.verdict(found), 1)
 
+    def test_a_baseline_that_fails_without_output_still_stops_the_run(self):
+        with unittest.mock.patch.object(mutations, '_plan_tests', return_value=(1, '')):
+            found = mutations.run(ROOT, [('comment', 'def plan_check(', '# a comment\ndef plan_check(')], workers=1)
+        self.assertEqual(found['caught'], [])
+        self.assertIsNotNone(found['baseline_failure'])
+        self.assertEqual(mutations.verdict(found), 1)
+
     def test_a_mutation_that_no_longer_applies_is_reported(self):
         found = mutations.run(ROOT, [('gone', 'text that is not in wiki.py', 'x')], workers=1)
         self.assertEqual(found['stale'], ['gone'])
@@ -103,6 +110,16 @@ class RenderComparisonTest(unittest.TestCase):
         self.assertEqual((len(calls), sleep.call_count), (1, 0))
         self.assertIn('SKIPPED', out.getvalue())
         self.assertIn('0 of 5 plans compared', out.getvalue())
+        self.assertNotIn('record', out.getvalue())
+
+    def test_a_failure_without_output_still_stops_the_run(self):
+        def runner(command):
+            if command[:3] == ['gh', 'api', 'rate_limit']:
+                return 0, json.dumps({'resources': {'core': {'remaining': 5000, 'limit': 5000, 'reset': 0}}})
+            return 1, '  '
+        out = io.StringIO()
+        self.assertEqual(comparison.main(['--count', '1500', '--seed', '1213'], run=runner, out=out), 0)
+        self.assertIn('SKIPPED', out.getvalue())
         self.assertNotIn('record', out.getvalue())
 
     def test_a_rate_limit_answer_is_retried(self):

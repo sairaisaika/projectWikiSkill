@@ -219,7 +219,7 @@ def render(text, run, cache):
                 if code == 0:
                     break
                 if 'rate limit' not in output.lower():
-                    raise Unreachable(output.strip()[:300])
+                    raise Unreachable(output.strip()[:300] or f'gh exited with {code} and printed nothing')
                 time.sleep(30 * (attempt + 1))  # only a rate limit is worth waiting for
             else:
                 raise Unreachable('still rate limited after six tries: ' + output.strip()[:300])
@@ -280,14 +280,14 @@ def main(argv=None, run=run_command, out=sys.stdout):
     for text, mine, theirs, problems in different:
         print('DIFFERENT ours', mine, 'github', theirs, repr(text), problems, file=out)
     compared = same + len(different) + reported
-    if stopped:
+    if stopped is not None:
         print(f'SKIPPED: GitHub stopped rendering ({stopped}); {compared} of {len(texts)} plans compared', file=out)
     print(f'{compared} plans (seed {args.seed}): {same} read and same as GitHub, {len(different)} read and different, '
           f'{reported} reported outside the subset ({reported_clean} of them break no rule on GitHub)', file=out)
     counts = {'read_same': same, 'read_different': len(different), 'reported': reported,
               'reported_without_github_problem': reported_clean}
     moved = False
-    if not stopped and (args.seed, args.count) == (record['seed'], record['count']):
+    if stopped is None and (args.seed, args.count) == (record['seed'], record['count']):
         moved = any(record[key] != value for key, value in counts.items())
         print('differs from the record: ' + json.dumps({key: record[key] for key in counts}) if moved
               else 'same as the record', file=out)

@@ -154,9 +154,9 @@ def _plan_tests(copy):
 def run(root, mutations=None, workers=None):
     """Apply each mutation to a copy of ROOT and run the plan tests.
 
-    Returns {'caught': [...], 'survived': [...], 'stale': [...], 'baseline_failure': ''}. The plan tests first run
+    Returns {'caught': [...], 'survived': [...], 'stale': [...], 'baseline_failure': None}. The plan tests first run
     on every copy without a mutation; if they fail there, no mutation is run, nothing counts as caught and
-    'baseline_failure' holds the end of their output, because a failure would then say nothing about a mutation."""
+    'baseline_failure' holds their exit code and the end of their output, because a failure would then say nothing about a mutation."""
     root = Path(root)
     mutations = MUTATIONS if mutations is None else mutations
     original = (root / TARGET).read_text(encoding='utf-8')
@@ -169,7 +169,7 @@ def run(root, mutations=None, workers=None):
         copies = [_copy(root, Path(scratch) / f'copy-{index}') for index in range(workers)]
         with concurrent.futures.ThreadPoolExecutor(workers) as pool:
             baseline = list(pool.map(_plan_tests, copies))
-        failed = next((output for code, output in baseline if code != 0), None)
+        failed = next((f'exit code {code}\n{output}' for code, output in baseline if code != 0), None)
         if failed is not None:
             return {'caught': [], 'survived': [], 'stale': [name for name in names if name in gone],
                     'baseline_failure': failed}
@@ -184,11 +184,11 @@ def run(root, mutations=None, workers=None):
             list(pool.map(work, range(workers)))
     return {'caught': [name for name in names if outcome.get(name) is True],
             'survived': [name for name in names if outcome.get(name) is False],
-            'stale': [name for name in names if name in gone], 'baseline_failure': ''}
+            'stale': [name for name in names if name in gone], 'baseline_failure': None}
 
 
 def verdict(found):
-    return 1 if found['survived'] or found['stale'] or found['baseline_failure'] else 0
+    return 1 if found['survived'] or found['stale'] or found['baseline_failure'] is not None else 0
 
 
 def main(argv=None):
@@ -197,7 +197,7 @@ def main(argv=None):
     parser.add_argument('--workers', type=int)
     args = parser.parse_args(argv)
     found = run(args.root, workers=args.workers)
-    if found['baseline_failure']:
+    if found['baseline_failure'] is not None:
         print('BASELINE the plan tests fail without any mutation, so no mutation was run:')
         print(found['baseline_failure'])
     for name in found['stale']:
