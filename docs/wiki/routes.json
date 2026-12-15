@@ -4354,7 +4354,7 @@
           "role": "implementation",
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "plan_shown_text",
-          "reason": "Gives roughly the text GitHub shows for a heading or cell, so a task heading or ID written with formatting is named"
+          "reason": "Gives roughly the text GitHub shows for a heading or cell, so a task heading or ID written with formatting or a character reference is named"
         },
         {
           "id": "unread-kind",
@@ -4382,14 +4382,14 @@
           "role": "implementation",
           "path": "evals/plan_check_mutations.py",
           "symbol": "run",
-          "reason": "Runs the 227 recorded mutations of the plan reader, each on a copy of the checkout, and names every one the plan tests miss or that no longer applies"
+          "reason": "Runs the 241 recorded mutations of the plan reader, each on a copy of the checkout, and names every one the plan tests miss or that no longer applies"
         },
         {
           "id": "native-renderings",
           "role": "implementation",
           "path": "evals/native_plan_renderings.py",
           "symbol": "main",
-          "reason": "Records how GitHub renders 400 generated plan pages, which the whole-page reader is tested against"
+          "reason": "Records how GitHub renders 500 generated plan pages, which the whole-page reader is tested against"
         },
         {
           "id": "render-comparison",
@@ -4561,7 +4561,7 @@
         },
         {
           "id": "named-plan-reported-only",
-          "statement": "check reads each page the manifest names under plans whole and never writes it, at its top level only: its tasks are the T-n rows of its plan tables and the top-level headings, written with # or underlined, that start with Task N or 任务 N, each running to the next heading of its level or above, and a top-level paragraph line written **Label:** value or **Label**: value in a task gives its scenarios, first check, stage and gate or state; nothing inside a quote, list item, HTML, comment, fence or indented code is read, nor a line inside a code span, comment or tag a paragraph runs across lines, and after a heading inside a quote or list item no label or step is read up to the next heading read; plan_sections.declared lists each page with its number of tasks, its trace and notes naming each line left unread that may show a heading, task label or task row, each label written in another form or given twice, each task heading written with formatting, and each ID row outside a plan table, and never changes ready or the exit code.",
+          "statement": "check reads each page the manifest names under plans whole and never writes it, at its top level only: its tasks are the T-n rows of its plan tables and the top-level headings, written with # or underlined, that start with Task N or 任务 N, each running to the next heading of its level or above, and a top-level paragraph line written **Label:** value or **Label**: value in a task gives its scenarios, first check, stage and gate or state; nothing inside a quote, list item, HTML, comment, fence or indented code is read, nor a line inside a code span, comment or tag a paragraph runs across lines, and after a heading inside a quote or list item or written in HTML, or a task heading written with formatting, no label or step is read up to the next heading read; plan_sections.declared lists each page with its number of tasks, its trace and notes naming each line left unread that may show a heading, task label or task row, each label written in another form or given twice, each task heading written with formatting, and each ID row outside a plan table, and never changes ready or the exit code.",
           "source_ids": [
             "sections",
             "task-sections",
@@ -4701,7 +4701,7 @@
         },
         {
           "command": "python -m unittest discover -s tests -p test_plan_sections.py",
-          "scope": "Includes GitHub's recorded rendering of 400 generated pages in tests/data/native_plan_github_renderings.json: the whole-page reader reads no task or label GitHub does not show at the top level, and names each task heading and task row GitHub shows that it leaves out"
+          "scope": "Includes GitHub's recorded rendering of 500 generated pages in tests/data/native_plan_github_renderings.json: the whole-page reader reads no task or label GitHub does not show at the top level, and names each task heading and task row GitHub shows that it leaves out"
         }
       ],
       "reviewed_at": "2026-12-11",
