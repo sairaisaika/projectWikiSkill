@@ -703,7 +703,7 @@ class NativePlanAgainstGitHub(unittest.TestCase):
             text, lines = case['text'], case['text'].split('\n')
             with tempfile.TemporaryDirectory() as temp:
                 (Path(temp) / 'p.md').write_text(text, encoding='utf-8', newline='\n')
-                plan = wiki.declared_plan(Path(temp), 'p.md')
+                plan = wiki.declared_plan(Path(temp).resolve(), 'p.md')
             headed, _, _ = wiki.plan_task_sections(text)
             noted = {int(note.split(':')[0][5:]): note for note in plan['notes'] if note.startswith('line ')}
             stops = sorted(number for number, note in noted.items() if 'no label or step after it' in note)
