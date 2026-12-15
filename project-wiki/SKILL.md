@@ -372,6 +372,9 @@ exit evidence, and unresolved decisions. Mark proposed APIs as proposed. A plan
 section on a page follows requirements → design → tasks, with acceptance criteria
 on each requirement, at least one diagram, and each task traced to a requirement;
 mark it so `check` reads it ([plan section](references/page-status.md#plan-section-requirements-design-and-tasks-on-the-owning-page)).
+A plan the project keeps in its own wiki, such as a file per stage with a heading per
+task, is named under `plans` in the manifest instead, and `adopt --write` names those it
+finds; `check` reports what each task's trace lacks and never changes the page.
 
 Use one shared source of truth across tightly related repositories, with short
 entry links in each repository. Record responsibility and runtime boundaries;

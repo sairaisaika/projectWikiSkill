@@ -235,6 +235,50 @@ fail the check. Plan headings may be written with `#` or underlined with `=` or 
 underlined heading inside a list item is not listed. The check reads shape only; whether
 the plan is right stays a review.
 
+### A plan kept in the project's own wiki
+
+A project that already keeps its stage plans in its own wiki, for example one file per
+stage with a heading per task as the Superpowers writing-plans skill writes them, need
+not move them or add a marker. Name each page in the manifest instead:
+
+```json
+"plans": [{"page": "specs/007-export/plan.md"}]
+```
+
+A page is named once, by a project-relative path ending in `.md`. `check` then reads the
+whole page and never changes it. Its tasks are the `T-n` rows of its tables and every
+heading that starts with `Task N` or `任务 N`; such a task runs to the next heading of
+its level or above, so a deeper heading stays inside it. In a task, a line that starts
+with a bold label and a colon gives one item of its trace, its value on the same line,
+written as in the columns above:
+
+```markdown
+### Task 2: The newer total wins
+
+**Scenarios:** S-2
+**First check:** `test_newer_total_wins`, written first
+**Stage and gate:** next stage; gate: tests, review and a two-tab trial
+**State:** proposed
+```
+
+The labels may also be written 场景, 先写的检查, 阶段和门 and 状态. A label in code, a
+comment or HTML is not read, nor one without its colon. Requirement and scenario rows are
+read from the page's tables.
+
+`check` lists each such page under `plan_sections.declared`: its number of tasks, its
+`trace` as above, and `notes` on what it could not read: a value or a requirement,
+scenario or task row cell outside the plan subset, or a page that no longer exists. It
+only reports: `ready` and the exit code do not depend on it, and the shape a marker asks
+for (acceptance criteria, a diagram) is not checked there. To have the shape checked, mark
+the plan on a page a route cites.
+
+`wiki.py adopt` lists, under its item `plans`, the pages in the documentation directories
+it reads (`--docs DIR` names others, such as `specs`) that hold a plan the manifest does
+not name and carry no plan marker: a page with `T-n` rows, or with task headings of which
+at least one holds a step to check off (`- [ ]` or `- [x]`). A record kept per task, such
+as rulings under `Task N` headings, holds no step and is not listed. `adopt --write`
+names the pages it lists under `plans`, and changes none of them.
+
 ### Milestone dependency graph
 
 Every plan carries a milestone diagram beside its task rows before implementation:
