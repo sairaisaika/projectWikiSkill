@@ -7,7 +7,7 @@ once per worker into a temporary folder, applies one mutation at a time to the c
 so the checkout itself is never changed. The plan tests first run on each copy without a mutation; if they fail
 there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED") and every one whose
 piece is no longer in wiki.py ("STALE"), and exits 1 if there is any. The first 100 are the list that ended the review
-of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 138 the plans a manifest names (T-70). When the plan reader changes,
+of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 143 the plans a manifest names (T-70). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
 """
 import argparse
@@ -205,7 +205,7 @@ MUTATIONS = [
     ('a quote not continued lazily', "            if region[1] is True and not blank and not plan_opener(line):\n                unread(number, 'a quote'", "            if False:\n                unread(number, 'a quote'"),
     ('an opener continues a quote', "            if region[1] is True and not blank and not plan_opener(line):\n                unread(number, 'a quote'", "            if region[1] is True and not blank:\n                unread(number, 'a quote'"),
     ('a quote opens closed', "            region = ('quote', not fence and plan_open_after(quoted, False), fence)", "            region = ('quote', False, fence)"),
-    ('a blank line keeps an item open', "            if blank:\n                region = ('list', column, False, fence)", "            if blank:\n                region = ('list', column, open_, fence)"),
+    ('a blank line keeps an item open', "            if blank:  # HTML with an end of its own, such as a comment, runs over it\n                region = ('list', column, open_ if isinstance(open_, tuple) and open_[1] else False, fence)", "            if blank:  # HTML with an end of its own, such as a comment, runs over it\n                region = ('list', column, open_, fence)"),
     ('an item not continued lazily', "            if open_ is True and not plan_opener(line):\n                unread(number, 'a list item'", "            if False:\n                unread(number, 'a list item'"),
     ('an opener continues an item', "            if open_ is True and not plan_opener(line):\n                unread(number, 'a list item'", "            if open_ is True:\n                unread(number, 'a list item'"),
     ('an item reaches only its marker', '    return marker + 1 if not expanded[marker:].strip() or after >= 5 else marker + after', '    return marker + 1'),
@@ -260,7 +260,7 @@ MUTATIONS = [
     ('a fence opening an item read', '            fence = plan_fence_open(expanded[column:])\n', '            fence = None\n'),
     ('a fence never closes', '        return None if closes else fence', '        return fence'),
     ('a nested quote not looked into for a fence', "        if re.match(r' {0,3}>', inner):\n            inner = re.sub(r'^ {0,3}>[ \\t]?', '', inner, count=1)\n            nest.append(None)", "        if False:\n            inner = re.sub(r'^ {0,3}>[ \\t]?', '', inner, count=1)\n            nest.append(None)"),
-    ('a nested item not looked into for a fence', '        if column is None or column >= len(expanded) or open_ and not nest and not plan_opener(inner):\n            break', '        if True:\n            break'),
+    ('a nested item not looked into for a fence', '        if column is None or column >= len(expanded) or open_ and \\\n                all(level is None for level in nest) and not plan_opener(inner):\n            break', '        if True:\n            break'),
     ('a fence outlives its nested quote', "            if not re.match(r' {0,3}>', inner):\n                return None, False", "            if not re.match(r' {0,3}>', inner):\n                return state, True"),
     ('a fence outlives its nested item', '        if plan_indent(expanded) < column:\n            return None, False', '        if False:\n            return None, False'),
     ('a fence in a quote line read', "                fence = plan_fence_open(quoted, region[1])\n                if fence:\n                    region = ('quote', False, fence)\n                    continue", "                fence = None\n                if fence:\n                    region = ('quote', False, fence)\n                    continue"),
@@ -279,23 +279,28 @@ MUTATIONS = [
     ('an HTML cell named on its row line', "            found.append((cell.start(1) + len(cell.group(1)) - len(cell.group(1).lstrip()), f'a {shown} row'))", "            found.append((cell.start(), f'a {shown} row'))"),
     ('an HTML block keeps its first line only', "                if region[2] == 'HTML':\n                    html_blocks[-1][1] = number", '                if False:\n                    html_blocks[-1][1] = number'),
     ('an HTML heading over lines does not stop', "            heads |= {number} if what in PLAN_HEADING_KINDS and where == 'HTML' else set()\n", ''),
-    ('an item interrupts an open paragraph', 'or open_ and not nest and not plan_opener(inner):\n            break', ':\n            break'),
+    ('an item interrupts an open paragraph', '                all(level is None for level in nest) and not plan_opener(inner):\n            break', '                False:\n            break'),
     ('a long fence needs its full length', 'len(found.group(1)) >= min(len(fence), 255) and', 'len(found.group(1)) >= len(fence) and'),
     ('a heading tag must close', "(?:</h\\1\\s*>|(?=<h[1-6](?=[\\s/>]|$))|\\Z)', block,", "(?:</h\\1\\s*>|(?=<h[1-6](?=[\\s/>]|$)))', block,"),
     ('HTML in blocks not looked over', '    blocks += plan_contained_html(contained)\n', ''),
     ('HTML in blocks keeps quote markers', "                rest = re.sub(r'^ {0,3}>[ \\t]?', '', rest, count=1)\n            rest = rest.lstrip(' \\t')", "                pass\n            rest = rest.lstrip(' \\t')"),
     ('HTML in blocks reads its own > as a marker', "        if current:  # a later line loses only the quote markers and indent of the block's first line\n            rest = text\n", "        if current:  # a later line loses only the quote markers and indent of the block's first line\n            rest = plan_unwrapped(text)\n"),
-    ('HTML in blocks runs past a blank line', '            if where != current[2] or number != current[0][-1] + 1 or not rest.strip():', '            if where != current[2] or number != current[0][-1] + 1:'),
+    ('HTML in blocks runs past a blank line', '            if where != current[2] or not end and (number != current[0][-1] + 1 or not rest.strip()):', '            if where != current[2] or not end and number != current[0][-1] + 1:'),
     ('a comment in a block looked over', "            if not re.match(r' {0,3}<!--', rest):  # a comment", '            if True:  # a comment'),
     ('a quoted line not kept for HTML', "                contained.append((number, quoted, 'a quote'))\n                was_open, region", '                was_open, region'),
     ('an item line not kept for HTML', "                contained.append((number, inner, 'a list item'))\n", ''),
     ('a heading runs over the next heading tag', "(?:</h\\1\\s*>|(?=<h[1-6](?=[\\s/>]|$))|\\Z)', block,", "(?:</h\\1\\s*>|\\Z)', block,"),
-    ('HTML in a block continues lazily', '    if isinstance(was_open, tuple):  # HTML runs to a blank line, or to the line holding its end\n        return False if not rest.strip() or was_open[1] and re.search(was_open[1], rest) else was_open\n', ''),
+    ('HTML in a block continues lazily', '    if isinstance(was_open, tuple):  # HTML runs to a blank line, or to the line holding its end\n        return False if was_open[1] and re.search(was_open[1], rest) or not was_open[1] and not rest.strip() \\\n            else was_open\n', ''),
     ('HTML in a block is a paragraph', "    end = plan_html_start(rest, was_open)\n    if end is not None:\n        return False if end and re.search(end, rest[rest.index('<') + 2:]) else ('html', end)\n", ''),
-    ('HTML in a block never ends', '        return False if not rest.strip() or was_open[1] and re.search(was_open[1], rest) else was_open', '        return was_open'),
+    ('HTML in a block never ends', '        return False if was_open[1] and re.search(was_open[1], rest) or not was_open[1] and not rest.strip() \\\n            else was_open', '        return was_open'),
     ('a fence opens inside HTML in a block', '    if isinstance(open_, tuple):  # inside HTML, a fence is HTML\n        return None\n', ''),
     ('a lazy quote line continues HTML', '            if region[1] is True and not blank', '            if region[1] and not blank'),
     ('a lazy item line continues HTML', '            if open_ is True and not plan_opener(line):', '            if open_ and not plan_opener(line):'),
+    ('the guard drops after a nested quote', '                all(level is None for level in nest) and not plan_opener(inner):', '                not nest and not plan_opener(inner):'),
+    ('a comment in a block ends at a blank line', '        return False if was_open[1] and re.search(was_open[1], rest) or not was_open[1] and not rest.strip() \\\n            else was_open', '        return False if not rest.strip() or was_open[1] and re.search(was_open[1], rest) else was_open'),
+    ('a blank line in an item ends its comment', "                region = ('list', column, open_ if isinstance(open_, tuple) and open_[1] else False, fence)", "                region = ('list', column, False, fence)"),
+    ('a contained comment ends at a blank line', '            if where != current[2] or not end and (number != current[0][-1] + 1 or not rest.strip()):', '            if where != current[2] or number != current[0][-1] + 1 or not rest.strip():'),
+    ('a comment before a cell hides the row', '<tr(?=[\\s/>])[^>]*>(?:\\s|<!--.*?-->)*<t[dh]', '<tr(?=[\\s/>])[^>]*>\\s*<t[dh]'),
 ]
 
 

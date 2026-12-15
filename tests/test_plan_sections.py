@@ -697,7 +697,7 @@ class NativePlanAgainstGitHub(unittest.TestCase):
         return next(n for n, line in enumerate(lines, 1) if re.search(re.escape(token) + r'(?![0-9])', line))
 
     def test_the_reader_reads_what_github_shows_and_names_what_it_leaves_out(self):
-        self.assertEqual(len(self.data['pages']), 700)
+        self.assertEqual(len(self.data['pages']), 800)
         counts = {'tasks': 0, 'labels read': 0, 'labels named': 0, 'tasks named': 0, 'rows named': 0}
         for case in self.data['pages']:
             text, lines = case['text'], case['text'].split('\n')
@@ -731,8 +731,8 @@ class NativePlanAgainstGitHub(unittest.TestCase):
                     if row not in read_rows:
                         self.assertIn(self.line_of(lines, row), noted, row)
                         counts['rows named'] += 1
-        self.assertEqual(counts, {'tasks': 488, 'labels read': 49, 'labels named': 113, 'tasks named': 748,
-                                  'rows named': 449})
+        self.assertEqual(counts, {'tasks': 552, 'labels read': 39, 'labels named': 113, 'tasks named': 935,
+                                  'rows named': 542})
 
 
 class RecordedGitHubRenderings(unittest.TestCase):
@@ -1602,6 +1602,26 @@ class DeclaredPlanTrace(NativePlanCase):
         self.assertEqual([n for n, _, _ in headed], ['Task 2'])
         headed, _, _ = wiki.plan_task_sections('### Task 1\n\n- <div>\n  ```\n  ### Task 2\n')
         self.assertEqual(wiki.plan_native('- <div>\n  ```\n  ### Task 2\n')['unread'][-1][:2], (3, 'a task heading'))
+
+    def test_review_round_15_cases_are_read_or_named(self):
+        """As GitHub renders them: an item that cannot interrupt a paragraph in a nested quote opens no fence; a comment
+        in a quote or list item runs over blank lines to -->; a comment may stand between a row tag and its cell."""
+        label = '\n\n**First check:** `a`\n'
+        for page, noted in (
+                ('### Task 1\n\n> > note\n> > 2. ```\n> >    ### Task 2' + label, 'line 5: a task heading inside a quote'),
+                ('### Task 1\n\n> <!--\n>\n> ```\n> -->\n> ### Task 2' + label, 'line 7: a task heading inside a quote'),
+                ('### Task 1\n\n- <!--\n\n  ```\n  -->\n  ### Task 2' + label, 'line 7: a task heading inside a list item'),
+                ('<table>\n<tr><!-- note --><td>\nT-1\n</td><td>r</td></tr>\n</table>\n', 'line 3: a T-1 row inside HTML')):
+            with self.subTest(page=page):
+                notes = self.declared('wiki/stage.md', page)['notes']
+                self.assertTrue(any(n.startswith(noted) for n in notes), notes)
+                if 'Task 1' in page:
+                    headed, _, _ = wiki.plan_task_sections(page)
+                    self.assertEqual([r for _, r, _ in headed], [{}])
+        # a heading in indented code is not shown, so it stops nothing; HTML in a comment over a blank line is not shown
+        headed, _, _ = wiki.plan_task_sections('### Task 1\n\n    ### Task 2\n\n**First check:** `a`\n')
+        self.assertEqual([r for _, r, _ in headed], [{'first check': 'a'}])
+        self.assertEqual(self.declared('wiki/stage.md', '> <!--\n>\n> <h3>Task 1</h3>\n> -->\n')['notes'], [])
 
     def test_fences_nested_in_blocks_end_with_their_block(self):
         # a fence ends where the quote or list item nested around it ends, and what follows is named as before

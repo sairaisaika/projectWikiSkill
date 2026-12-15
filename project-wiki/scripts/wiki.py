@@ -3478,8 +3478,8 @@ def plan_native(text):
             region = None
         if region and region[0] == 'list':
             _, column, open_, fence = region
-            if blank:
-                region = ('list', column, False, fence)
+            if blank:  # HTML with an end of its own, such as a comment, runs over it
+                region = ('list', column, open_ if isinstance(open_, tuple) and open_[1] else False, fence)
                 continue
             if plan_indent(line) >= column:
                 inner = line.expandtabs(4)[column:]
@@ -3630,7 +3630,8 @@ def plan_fence_open(inner, open_=False):
             nest.append(None)
             continue
         expanded, column = inner.expandtabs(4), plan_item_column(inner)
-        if column is None or column >= len(expanded) or open_ and not nest and not plan_opener(inner):
+        if column is None or column >= len(expanded) or open_ and \
+                all(level is None for level in nest) and not plan_opener(inner):
             break
         inner = expanded[column:]
         nest.append(column)
@@ -3764,7 +3765,8 @@ def plan_open_after(inner, was_open):
     HTML ends, as plan_html_start gives it): HTML is no paragraph, so no line continues it lazily."""
     rest = plan_unwrapped(inner)
     if isinstance(was_open, tuple):  # HTML runs to a blank line, or to the line holding its end
-        return False if not rest.strip() or was_open[1] and re.search(was_open[1], rest) else was_open
+        return False if was_open[1] and re.search(was_open[1], rest) or not was_open[1] and not rest.strip() \
+            else was_open
     if not rest.strip() or PLAN_ATX.match(rest) or PLAN_BREAK.match(rest) or plan_fence_after(rest, None):
         return False
     if was_open and PLAN_SETEXT.match(rest):
@@ -3865,8 +3867,8 @@ def plan_contained_html(contained):
             for _ in range(quotes):
                 rest = re.sub(r'^ {0,3}>[ \t]?', '', rest, count=1)
             rest = rest.lstrip(' \t')
-            if where != current[2] or number != current[0][-1] + 1 or not rest.strip():
-                current = None
+            if where != current[2] or not end and (number != current[0][-1] + 1 or not rest.strip()):
+                current = None  # HTML with an end of its own, such as a comment, runs over blank lines
         if current:
             current[0].append(number)
             current[1].append(rest)
@@ -3893,7 +3895,7 @@ def plan_html_shown(block):
         title = ' '.join(plan_shown_text(heading.group(2)).split())
         found.append((heading.start(2) + len(heading.group(2)) - len(heading.group(2).lstrip()),
                       'a task heading' if PLAN_TASK_HEADING.match(title) else 'a heading'))
-    for cell in re.finditer(r'<tr(?=[\s/>])[^>]*>\s*<t[dh](?=[\s/>])[^>]*>(.*?)(?=</t[dh]\s*>|<t[dh][\s/>]|</tr\s*>)',
+    for cell in re.finditer(r'<tr(?=[\s/>])[^>]*>(?:\s|<!--.*?-->)*<t[dh](?=[\s/>])[^>]*>(.*?)(?=</t[dh]\s*>|<t[dh][\s/>]|</tr\s*>)',
                             block, re.I | re.S):
         shown = ' '.join(plan_shown_text(cell.group(1)).split())
         if re.fullmatch(r'[RST]-[0-9]+', shown):
