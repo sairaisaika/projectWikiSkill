@@ -694,10 +694,13 @@ class NativePlanAgainstGitHub(unittest.TestCase):
 
     @staticmethod
     def line_of(lines, token):
-        return next(n for n, line in enumerate(lines, 1) if re.search(re.escape(token) + r'(?![0-9])', line))
+        """The line that writes the token, also with a tag or character reference inside it, as T-<em>1</em>."""
+        found = [n for n, line in enumerate(lines, 1) if re.search(re.escape(token) + r'(?![0-9])', line)]
+        return (found or [n for n, line in enumerate(lines, 1)
+                          if re.search(re.escape(token) + r'(?![0-9])', html.unescape(re.sub(r'<[^>]*>', '', line)))])[0]
 
     def test_the_reader_reads_what_github_shows_and_names_what_it_leaves_out(self):
-        self.assertEqual(len(self.data['pages']), 900)
+        self.assertEqual(len(self.data['pages']), 1000)
         counts = {'tasks': 0, 'labels read': 0, 'labels named': 0, 'tasks named': 0, 'rows named': 0}
         for case in self.data['pages']:
             text, lines = case['text'], case['text'].split('\n')
@@ -731,8 +734,8 @@ class NativePlanAgainstGitHub(unittest.TestCase):
                     if row not in read_rows:
                         self.assertIn(self.line_of(lines, row), noted, row)
                         counts['rows named'] += 1
-        self.assertEqual(counts, {'tasks': 559, 'labels read': 52, 'labels named': 88, 'tasks named': 1025,
-                                  'rows named': 621})
+        self.assertEqual(counts, {'tasks': 668, 'labels read': 62, 'labels named': 113, 'tasks named': 1098,
+                                  'rows named': 824})
 
 
 class RecordedGitHubRenderings(unittest.TestCase):
@@ -1652,6 +1655,23 @@ class DeclaredPlanTrace(NativePlanCase):
         # a heading tag in a code span is code
         headed, _, _ = wiki.plan_task_sections('### Task 1\n\nText `<h3>` here\n**First check:** `a`\n')
         self.assertEqual([r for _, r, _ in headed], [{'first check': 'a'}])
+
+    def test_review_round_17_cases_are_read_or_named(self):
+        """As GitHub renders them: an ID in HTML written with a character reference or a tag inside it is named; a stop
+        on a heading's own line stops reading after it; a checkbox in indented code inside an item is no step."""
+        for page in ('<table>\n<tr><td>T&#45;1</td><td>r</td></tr>\n</table>\n',
+                     '<table>\n<tr><td>T-<em>1</em></td><td>r</td></tr>\n</table>\n',
+                     '<table>\n<tr><td>a</td><td>T-1</td></tr>\n</table>\n'):
+            with self.subTest(page=page):
+                self.assertEqual(self.declared('wiki/stage.md', page)['notes'],
+                                 ['line 2: a T-1 row inside HTML, which the reader does not read'])
+        for page in ('Task 1 <span title="<h3>Task 2</h3>">x</span>\n======\n\n**First check:** `a`\n',
+                     '### Task 1 <span title="<h3>Task 2</h3>">x</span>\n\n**First check:** `a`\n'):
+            with self.subTest(page=page):
+                headed, _, _ = wiki.plan_task_sections(page)
+                self.assertEqual([r for _, r, _ in headed], [{}])
+        self.assertEqual(wiki.plan_task_sections('### Task 1\n\n- first\n\n      - [ ] code example\n')[2], 0)
+        self.assertEqual(wiki.plan_task_sections('### Task 1\n\n- first\n\n  - [ ] a step\n')[2], 1)
 
     def test_fences_nested_in_blocks_end_with_their_block(self):
         # a fence ends where the quote or list item nested around it ends, and what follows is named as before

@@ -287,9 +287,9 @@ may show something:
 
 - a heading, task heading, task label or `T-n` row inside a quote, list item, HTML,
   comment or indented code, or a label inside a comment or tag a paragraph runs across lines;
-  in HTML, a block or a tag in a paragraph, table row, quote or list item, each heading tag `<h1>` to `<h6>`, also
+  in HTML, a block or a tag in a heading, paragraph, table row, quote or list item, each heading tag `<h1>` to `<h6>`, also
   written over lines or left unclosed, and in an HTML block each line whose text shows an
-  ID. HTML is not parsed further, so a heading tag inside an attribute or comment is named
+  ID, also written with a character reference or a tag inside it. HTML is not parsed further, so a heading tag inside an attribute or comment is named
   too, and stops reading as below;
 - a task heading written with formatting;
 - a label written in another form, such as `__First check:__` or `**First check:**x`;
@@ -302,7 +302,7 @@ After a heading inside a quote or list item, a heading written in HTML, or a tas
 written with formatting, no label or step is read up to the next heading the reader reads,
 since the task it belongs to is unknown; the note says so. Code in a fence, also one inside
 a quote or list item or one nested in them, is an example: it is not named, and a step in it
-is not counted. The reader may see less than GitHub shows. A test holds it against 900
+is not counted, nor one indented four columns or more past a list item's content. The reader may see less than GitHub shows. A test holds it against 1000
 generated pages as GitHub renders them, built from the forms this section names and from
 each form a review found: on those pages it reads nothing GitHub does not show under that
 task, and names every task heading and `T-n` row GitHub shows that it leaves out. Markdown

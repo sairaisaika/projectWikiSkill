@@ -7,7 +7,7 @@ once per worker into a temporary folder, applies one mutation at a time to the c
 so the checkout itself is never changed. The plan tests first run on each copy without a mutation; if they fail
 there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED") and every one whose
 piece is no longer in wiki.py ("STALE"), and exits 1 if there is any. The first 100 are the list that ended the review
-of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 149 the plans a manifest names (T-70). When the plan reader changes,
+of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 155 the plans a manifest names (T-70). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
 """
 import argparse
@@ -210,7 +210,7 @@ MUTATIONS = [
     ('an opener continues an item', "            if open_ is True and not plan_opener(line):\n                unread(number, 'a list item'", "            if open_ is True:\n                unread(number, 'a list item'"),
     ('an item reaches only its marker', "    return marker + 1 if not expanded[marker:].strip(' \\t') or after >= 5 else marker + after", '    return marker + 1'),
     ('an item step not counted', "            if PLAN_STEP_ANY.match(expanded):\n                out['steps'].add(number)\n            unread(number, 'a list item', column)", "            unread(number, 'a list item', column)"),
-    ('a step inside an item not counted', "                if PLAN_STEP_ANY.match(inner) and not isinstance(open_, tuple):  # in HTML it is no step\n                    out['steps'].add(number)\n", ''),
+    ('a step inside an item not counted', "                if PLAN_STEP_ANY.match(inner) and not isinstance(open_, tuple) and plan_indent(inner) < 4:\n                    # in HTML, or indented as code, it is no step\n                    out['steps'].add(number)\n", ''),
     ('a table runs past an opener', '            if not blank and not plan_opener(line) and plan_indent(line) < 4:  # indented code', '            if not blank and plan_indent(line) < 4:  # indented code'),
     ('an underline ignored', '            if underline and titled:', '            if False:'),
     ('title lines kept as text', "                for at in paragraph:\n                    out['text'].pop(at, None)\n", ''),
@@ -298,15 +298,21 @@ MUTATIONS = [
     ('a blank line in an item ends its comment', "                region = ('list', column, open_ if isinstance(open_, tuple) and open_[1] else False, fence)", "                region = ('list', column, False, fence)"),
     ('a contained comment ends at a blank line', "            if where != current[2] or not end and (number != current[0][-1] + 1 or not rest.strip(' \\t')):", "            if where != current[2] or number != current[0][-1] + 1 or not rest.strip(' \\t'):"),
     ('an ID in HTML not named', "        if shown:\n            found.append((start, f'a {shown.group(0)} row'))", "        if False:\n            found.append((start, f'a {shown.group(0)} row'))"),
-    ('an ID inside a tag is named', "re.sub(r'<[^>]*>?', ' ', text))", 'text)'),
+    ('an ID inside a tag is named', "html.unescape(re.sub(r'<[^>]*>?', '', apart))", 'html.unescape(apart)'),
     ('a heading tag in a paragraph not named', "            out['unread'].append((numbers[block.count('\\n', 0, offset)], what, 'HTML'))\n", ''),
     ('a heading tag in a paragraph does not stop', "            heads.add(numbers[block.count('\\n', 0, offset)])\n", ''),
     ('a heading tag in a code span is named', "        block = plan_without_code('\\n'.join(text for _, text in paragraph))", "        block = '\\n'.join(text for _, text in paragraph)"),
-    ('a checkbox in HTML is a step', 'if PLAN_STEP_ANY.match(inner) and not isinstance(open_, tuple):', 'if PLAN_STEP_ANY.match(inner):'),
+    ('a checkbox in HTML is a step', 'if PLAN_STEP_ANY.match(inner) and not isinstance(open_, tuple) and plan_indent(inner) < 4:', 'if PLAN_STEP_ANY.match(inner) and plan_indent(inner) < 4:'),
     ('a no-break space makes a line blank', "    for number, line in enumerate(lines, 1):\n        blank = not line.strip(' \\t')", '    for number, line in enumerate(lines, 1):\n        blank = not line.strip()'),
     ('a heading tag in a table row not named', "    rows = [(at, lines[at - 1]) for _, _, held, _ in out['tables'] for at in held]", '    rows = []'),
     ('a heading tag in a lazy line not named', 'contained if n not in covered] + lazies:', 'contained if n not in covered]:'),
     ('a heading tag in a contained comment named', 'contained if n not in covered] + lazies:', 'contained] + lazies:'),
+    ('a checkbox in indented code is a step', 'and not isinstance(open_, tuple) and plan_indent(inner) < 4:', 'and not isinstance(open_, tuple):'),
+    ('a character reference in an ID not decoded', "html.unescape(re.sub(r'<[^>]*>?', '', apart))", "re.sub(r'<[^>]*>?', '', apart)"),
+    ('formatting in an ID splits it', "html.unescape(re.sub(r'<[^>]*>?', '', apart))", "html.unescape(re.sub(r'<[^>]*>?', ' ', apart))"),
+    ('cells joined before an ID', "                       r'[^>]*>?', ' ', text, flags=re.I)", "                       r'[^>]*>?', '', text, flags=re.I)"),
+    ('a heading line not scanned for tags', "        [(at, lines[at - 1]) for at in out['headings']]  # and a heading's own line", "        []  # and a heading's own line"),
+    ('a stop on a heading line ignored', "            frozen = frozen or number in stops  # a heading tag on the heading's own line\n", ''),
 ]
 
 

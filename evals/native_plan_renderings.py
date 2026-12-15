@@ -94,6 +94,10 @@ def fragments(k):
         ('html-heading', f'<div>\n\u00a0\n### Task {k}: t{k}\n</div>'), ('html-heading', f'Text p{k} <h3>Task {k}: t{k}</h3>'),
         ('html-heading', f'<table>\n<tr><td>\nT-{k}\n</table>'), ('html-heading', f'<div title="<h3>Task {k}</h3>">\n</div>'),
         ('html-in-block', f'- <!--\n  - [ ] Step s{k}\n  -->'),
+        ('html-heading', f'<table>\n<tr><td>T&#45;{k}</td><td>r{k}</td></tr>\n</table>'),
+        ('html-heading', f'<table>\n<tr><td>T-<em>{k}</em></td><td>r{k}</td></tr>\n</table>'),
+        ('html-heading', f'Task {k} <span title="<h3>Task {k}</h3>">x</span>\n======'),
+        ('html-heading', f'### Task {k} <span title="<h3>x</h3>">t{k}</span>'), ('html-in-block', f'- item i{k}\n\n      - [ ] Step s{k}'),
     ]
 
 
@@ -201,7 +205,7 @@ def render(text):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--pages', type=int, default=900)
+    parser.add_argument('--pages', type=int, default=1000)
     parser.add_argument('--seed', type=int, default=70)
     parser.add_argument('--reparse', action='store_true', help='derive the lists again from the HTML kept')
     args = parser.parse_args()

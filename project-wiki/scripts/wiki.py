@@ -3359,6 +3359,7 @@ def plan_task_sections(text):
             if frozen:  # GitHub shows a task heading, written with code, emphasis or a link
                 notes.append(f'line {number}: a task heading written with formatting, which the reader does not read; '
                              'no label or step after it is read up to the next heading the reader reads')
+            frozen = frozen or number in stops  # a heading tag on the heading's own line
             continue
         if number in stops:
             frozen = True
@@ -3496,7 +3497,8 @@ def plan_native(text):
                     continue
                 contained.append((number, inner, 'a list item'))
                 region = ('list', column, plan_open_after(inner, open_), None)
-                if PLAN_STEP_ANY.match(inner) and not isinstance(open_, tuple):  # in HTML it is no step
+                if PLAN_STEP_ANY.match(inner) and not isinstance(open_, tuple) and plan_indent(inner) < 4:
+                    # in HTML, or indented as code, it is no step
                     out['steps'].add(number)
                 unread(number, 'a list item', column, continuing=open_ is True and not plan_opener(inner))
                 continue
@@ -3600,7 +3602,8 @@ def plan_native(text):
         for offset, what in plan_html_shown(block, rows=False):
             heads.add(numbers[block.count('\n', 0, offset)])
             out['unread'].append((numbers[block.count('\n', 0, offset)], what, 'HTML'))
-    rows = [(at, lines[at - 1]) for _, _, held, _ in out['tables'] for at in held]
+    rows = [(at, lines[at - 1]) for _, _, held, _ in out['tables'] for at in held] + \
+        [(at, lines[at - 1]) for at in out['headings']]  # and a heading's own line
     for number, text in rows + [(n, content) for n, content, _ in contained if n not in covered] + lazies:  # also in a row,
         # in a quote or list item, or continuing one lazily
         for _, what in plan_html_shown(plan_without_code(text), rows=False):
@@ -3933,7 +3936,9 @@ def plan_html_shown(block, rows=True):
                       'a task heading' if PLAN_TASK_HEADING.match(title) else 'a heading'))
     start = 0
     for text in block.split('\n') if rows else []:
-        shown = re.search(r'(?<![\w-])[RST]-[0-9]+(?![\w-])', re.sub(r'<[^>]*>?', ' ', text))
+        apart = re.sub(r'</?(?:t[dhr]|th(?:ead)?|tbody|tfoot|table|caption|br|p|div|li|[uod]l|d[td]|h[1-6])(?=[\s/>]|$)'
+                       r'[^>]*>?', ' ', text, flags=re.I)  # a block or cell ends the text, formatting joins it
+        shown = re.search(r'(?<![\w-])[RST]-[0-9]+(?![\w-])', html.unescape(re.sub(r'<[^>]*>?', '', apart)))
         if shown:
             found.append((start, f'a {shown.group(0)} row'))
         start += len(text) + 1
