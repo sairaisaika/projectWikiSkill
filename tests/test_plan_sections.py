@@ -1348,6 +1348,15 @@ class DeclaredPlanTrace(NativePlanCase):
                 headed, _, _ = wiki.plan_task_sections(page)
                 self.assertEqual([name for name, _, _ in headed], tasks)
 
+    def test_a_heading_that_opens_a_list_item_counts(self):
+        page = ('# Stage\n\n### Task 1: Reader\n\n**Scenarios:** S-1\n\n- ### Review\n\n  **First check:** `test_review`\n\n'
+                '- ### Task 2: Writer\n\n  - [ ] **Step 1: Write the failing test**\n\n'
+                '- - ### Task 3: Report\n')
+        headed, _, stepped = wiki.plan_task_sections(page)
+        self.assertEqual([(name, row) for name, row, _ in headed],
+                         [('Task 1', {'scenario': 'S-1'}), ('Task 2', {}), ('Task 3', {})])
+        self.assertEqual(stepped, 1)
+
     def test_a_page_that_also_marks_a_plan_is_noted(self):
         plan = self.declared('wiki/stage.md', STAGE_PLAN + '\n## Plan\n\n<!-- pws:plan -->\n<!-- /pws:plan -->\n')
         self.assertEqual(plan['notes'], ['the page also marks a plan section, which check reads as a marked plan '

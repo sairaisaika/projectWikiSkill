@@ -3372,7 +3372,8 @@ def plan_headings(entries):
     """The headings among plan_page entries, by the line that makes each one: {line: (level, title, text lines)}.
     A heading is written with # or underlined with = or -; an underlined heading's text lines are listed so that
     they are not read again as text. Only Markdown lines count. A thematic break ends a paragraph. Inside a list item,
-    the item's first line starts the paragraph and an underline belongs to the item only when indented to its content;
+    a heading written with # may open the item; otherwise the item's first line starts the paragraph, and an
+    underline belongs to the item only when indented to its content;
     a line of dashes that is not is a thematic break, since an underline cannot continue an item lazily."""
     headings, paragraph, table, item = {}, [], False, None  # item: the content column of the list item, if in one
     for number, line, kind in entries:
@@ -3404,8 +3405,13 @@ def plan_headings(entries):
         table = bool(paragraph and '|' in paragraph[-1][1] and plan_delimiter(line, len(plan_cells(paragraph[-1][1]))))
         marker = PLAN_ITEM_PREFIX.match(text) if not table else None
         if marker:
-            item = (item if inside else 0) + len(marker.group(0).expandtabs(4))
-            paragraph = [(number, text[marker.end():])]
+            item, rest = (item if inside else 0) + len(marker.group(0).expandtabs(4)), text[marker.end():]
+            while PLAN_ITEM_PREFIX.match(rest):  # an item that opens with another item
+                item, rest = item + len(PLAN_ITEM_PREFIX.match(rest).group(0)), rest[PLAN_ITEM_PREFIX.match(rest).end():]
+            atx = PLAN_ATX.match(rest)  # a heading may open the item
+            if atx:
+                headings[number] = (len(atx.group(1)), (atx.group(2) or '').strip(), [])
+            paragraph = [] if atx else [(number, rest)]
         elif PLAN_LIST_ITEM.match(text) and not table:
             item, paragraph = None, []  # an empty item
         elif table or not line.strip():

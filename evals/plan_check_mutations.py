@@ -7,7 +7,7 @@ once per worker into a temporary folder, applies one mutation at a time to the c
 so the checkout itself is never changed. The plan tests first run on each copy without a mutation; if they fail
 there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED") and every one whose
 piece is no longer in wiki.py ("STALE"), and exits 1 if there is any. The first 100 are the list that ended the review
-of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 39 the plans a manifest names (T-70). When the plan reader changes,
+of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 41 the plans a manifest names (T-70). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
 """
 import argparse
@@ -193,9 +193,11 @@ MUTATIONS = [
     ('row ID read raw', '    shown = plan_cell(cells[0])[0] if cells else None', '    shown = cells[0] if cells else None'),
     ('thematic break kept in a paragraph', '        if PLAN_BREAK.match(text) or underline:', '        if underline:'),
     ('break of dashes only', "PLAN_BREAK = re.compile(r' {0,3}([-*_])", "PLAN_BREAK = re.compile(r' {0,3}([-])"),
-    ('item first line left out of the title', '            paragraph = [(number, text[marker.end():])]', '            paragraph = []'),
+    ('item first line left out of the title', '            paragraph = [] if atx else [(number, rest)]', '            paragraph = []'),
     ('item continuation not read as the item', '        inside = item is not None and depth >= item and line.strip()', '        inside = False'),
     ('item not ended by an unindented line', '            item = None  # after a blank line', '            pass  # after a blank line'),
+    ('heading opening an item not read', '            atx = PLAN_ATX.match(rest)  # a heading may open the item', '            atx = None  # a heading may open the item'),
+    ('item opening another item not unwrapped', '            while PLAN_ITEM_PREFIX.match(rest):  # an item', '            while False:  # an item'),
 ]
 
 
