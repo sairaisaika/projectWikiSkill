@@ -1,0 +1,212 @@
+"""Mutations of the plan check (wiki.py plan_page, plan_block, plan_cell, plan_check); each must make tests/test_plan_sections.py fail.
+
+usage: python -B evals/plan_check_mutations.py [--root CHECKOUT] [--workers N]
+
+Each mutation replaces one piece of wiki.py that occurs exactly once. The runner copies the checkout (without .git)
+once per worker into a temporary folder, applies one mutation at a time to the copy and runs the plan tests there,
+so the checkout itself is never changed. The plan tests first run on each copy without a mutation; if they fail
+there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED") and every one whose
+piece is no longer in wiki.py ("STALE"), and exits 1 if there is any. The list is the one that ended the review of
+#97: all 100 were caught then (docs/wiki/plan-history/reviews-and-retrospectives.md). When the plan reader changes,
+tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
+"""
+import argparse
+import concurrent.futures
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+TARGET = 'project-wiki/scripts/wiki.py'
+
+MUTATIONS = [
+    # code spans
+    ('code run of any length closes', "    close = re.compile(r'(?<!`)' + run + r'(?!`)').search(text, at + len(run))\n    if not close:\n        return None\n    content", "    close = re.compile(r'`+').search(text, at + len(run))\n    if not close:\n        return None\n    content"),
+    ('unclosed code accepted in cells', "            code = plan_code_span(cell, index)\n            if code is None:\n                return None, 'an unclosed code span, or a run of more than 80 backticks'", "            code = plan_code_span(cell, index)\n            if code is None:\n                code = ('`', index + 1)"),
+    ('long backtick runs accepted', "    if len(run) > 80:  # GitHub shows a longer run as text", "    if len(run) > 81:  # GitHub shows a longer run as text"),
+    ('dot names dropped', "        if name == '.':  # a browser drops it, so a later .. would climb past a different folder\n            return \"an image path with the name '.'\"", "        if name == '.':\n            continue"),
+    # links
+    ('nested links accepted', "        if char == '[':\n            return None, 'a link inside a link'", "        if char == '[' and False:\n            return None, 'a link inside a link'"),
+    ('link text not checked', "        problem = plan_plain_problem(text, index)\n        if problem:\n            return None, problem\n        shown.append(char)\n        index += 1\n    else:", "        shown.append(char)\n        index += 1\n    else:"),
+    ('link target allows parentheses', r"""target = re.compile(r'\]\(([^\s()<>\\]+)\)').match(text, index)""", r"""target = re.compile(r'\]\(([^\s<>\\]+)\)').match(text, index)"""),
+    ('link target allows titles', r"""target = re.compile(r'\]\(([^\s()<>\\]+)\)').match(text, index)""", r"""target = re.compile(r'\]\(([^\s()<>\\]+)(?: "[^"]*")?\)').match(text, index)"""),
+    ('link shows its target', "    return ''.join(shown), target.end()", "    return ''.join(shown) + target.group(1), target.end()"),
+    ('code in link text kept with backticks', "            shown.append(code[0])\n            index = code[1]\n            continue\n        if char == ']':", "            shown.append('`' + code[0] + '`')\n            index = code[1]\n            continue\n        if char == ']':"),
+    # plain characters
+    ('emphasis allowed', "'*': 'an * (emphasis)',", ""),
+    ('underscore allowed', "'_': 'an _ (emphasis)', '~': 'a ~ (strikethrough)',", "'~': 'a ~ (strikethrough)',"),
+    ('tilde allowed', "'~': 'a ~ (strikethrough)', '$': 'a $ (math)'", "'$': 'a $ (math)'"),
+    ('angle allowed', "'<': 'a < (HTML or an autolink)', ", ""),
+    ('dollar allowed', ", '$': 'a $ (math)'}", "}"),
+    ('backslash allowed', "'\\\\': 'a backslash other than \\\\|', ", ""),
+    ('images allowed in cells', "    if char == '!' and text[index + 1:index + 2] == '[':\n        return 'an image in a cell'", "    if False:\n        return 'an image in a cell'"),
+    ('entities allowed', "    if char == '&' and PLAN_ENTITY.match(text, index):", "    if False:"),
+    ('any ampersand rejected', "    if char == '&' and PLAN_ENTITY.match(text, index):", "    if char == '&':"),
+    # rows
+    ('trailing pipe optional', "    if not (body.startswith('|') and body.endswith('|') and len(body) > 1) or body.endswith('\\\\|'):", "    if not body.startswith('|'):"),
+    ('escaped pipe splits', r"re.split(r'(?<!\\)\|', body[1:-1])", r"re.split(r'\|', body[1:-1])"),
+    ('cells keep spaces', "[cell.replace('\\\\|', '|').strip(' ') for cell", "[cell.replace('\\\\|', '|') for cell"),
+    # content
+    ('controls count as content', "unicodedata.category(char) in ('Cc', 'Zs', 'Zl', 'Zp')", "unicodedata.category(char) in ('Zs', 'Zl', 'Zp')"),
+    # images
+    ('images need no repository', "    if root is None or page is None:\n        return 'an image the check cannot look up outside a repository'", "    if root is None or page is None:\n        return None"),
+    ('any image path', "    if not PLAN_IMAGE_PATH.fullmatch(path_text):", "    if False:"),
+    ('leaving the repository allowed', "            if not names:\n                return 'an image path that leaves the repository'\n            names.pop()", "            if names:\n                names.pop()"),
+    ('device names allowed', "        if name == '.' or name.endswith('.') or PLAN_DEVICE_NAMES.fullmatch(name):", "        if name == '.':"),
+    ('case-insensitive names', "            if name not in present:", "            if name.lower() not in {entry.lower() for entry in present}:"),
+    ('links followed', "        if current.is_symlink() or getattr(current.lstat(), 'st_file_attributes', 0) & 0x400:", "        if False:"),
+    ('junctions followed', "        if current.is_symlink() or getattr(current.lstat(), 'st_file_attributes', 0) & 0x400:", "        if current.is_symlink():"),
+    ('page folders not walked', "    for parts in (folder, names):", "    for parts in (names,):"),
+    ('form feed opener ignored', "<(pre|script|style|textarea)(?:[ \\t\\v\\f>]|$)|", "<(pre|script|style|textarea)(?:[ \\t>]|$)|"),
+    ('mermaid word split on spaces only', "re.split(r'[ \\t]+', info.strip(' \\t'))[0] == 'mermaid'", "info.strip(' ').split(' ')[0] == 'mermaid'"),
+    ('form feeds allowed', "        if '\\f' in line or '\\v' in line:  # GitHub", "        if False:  # GitHub"),
+    ('form feeds in rows allowed', "                if '\\f' in lines[end] or '\\v' in lines[end]:", "                if False:"),
+    ('code padding kept', "    if content.startswith(' ') and content.endswith(' ') and content.strip(' '):\n        content = content[1:-1]", "    if False:\n        content = content[1:-1]"),
+    ('html block ends at its own tag', "re.compile('</(?:pre|script|style|textarea)>', re.I | re.A)", "re.compile('</' + opened.group(1) + '>', re.I | re.A)"),
+    ('ignorable characters shown', "                    or PLAN_IGNORABLE.match(char)) for char in text)", "                    ) for char in text)"),
+    ('tabs in rows allowed', "                if '\\t' in lines[end]:\n                    bad(end, 'a tab: use spaces')", "                if False:\n                    bad(end, 'a tab: use spaces')"),
+    ('folders count as files', "    if not current.is_file():", "    if not current.exists():"),
+    ('lfs pointers count', "    if head == PLAN_LFS_POINTER:", "    if False:"),
+    ('image counted with a problem', "            if problem:\n                bad(index, problem)\n            else:\n                diagrams += 1", "            if problem:\n                bad(index, problem)\n            diagrams += 1"),
+    ('image needs no blank before', "            gap(index, 'image')", "            pass"),
+    # block grammar
+    ('tabs allowed', "        if '\\t' in line and not fence:", "        if False:"),
+    ('indented lines allowed', "        elif line[0] == ' ':\n            bad(index, 'an indented line: start it at the first column')", "        elif False:\n            bad(index, 'an indented line: start it at the first column')"),
+    ('unclosed fence allowed', "            if end is None:\n                bad(index, 'a code block that is not closed')\n                break", "            if end is None:\n                break"),
+    ('mermaid need not be first word', "            if re.split(r'[ \\t]+', info.strip(' \\t'))[0] == 'mermaid' and", "            if 'mermaid' in info and"),
+    ('empty mermaid counts', "== 'mermaid' and any(row.strip() for row in body):", "== 'mermaid':"),
+    ('short closing fence', "closing = re.compile(r' {0,3}`{' + str(min(len(run), 255)) + r',}[ \\t]*')", "closing = re.compile(r' {0,3}`{3,}[ \\t]*')"),
+    ('tilde fences allowed', "        elif line.startswith('~~~'):\n            bad(index, 'a ~~~ code block: use backticks')", "        elif False:\n            bad(index, 'a ~~~ code block: use backticks')"),
+    ('headings need no blank', "            gap(index, 'heading')", "            pass"),
+    ('thematic breaks allowed', "        elif PLAN_SUBSET_BREAK.fullmatch(line):\n            bad(index, 'a thematic break')", "        elif PLAN_SUBSET_BREAK.fullmatch(line):\n            pass"),
+    ('tables need no blank', "            gap(index, 'table')", "            pass"),
+    ('delimiter row not required', "            if header is None or not PLAN_SUBSET_DELIMITER.fullmatch(delimiter) or \\", "            if header is None or \\"),
+    ('delimiter width not checked', "                    len(plan_row(delimiter) or []) != len(header):", "                    False:"),
+    ('row width not checked', "                if cells is None or len(cells) != len(header):", "                if cells is None:"),
+    ('header cells not checked', "                if problem:\n                    bad(index, f'{problem} in the header')", "                if False:\n                    bad(index, f'{problem} in the header')"),
+    ('row cells not checked', "                        if problem:\n                            bad(end, problem)", "                        if False:\n                            bad(end, problem)"),
+    ('list needs no blank', "            else:\n                gap(index, 'list')", "            else:\n                pass"),
+    ('list markers may change', "                if item.group(1)[-1] != marker:", "                if False:"),
+    ('list items hold blocks', "            if PLAN_SUBSET_STARTS.match(item.group(2)) or PLAN_SUBSET_BREAK.fullmatch(item.group(2)):", "            if False:"),
+    ('comments in items allowed', "            elif '<!--' in line:\n                bad(index, 'a comment: only the plan markers may be comments')\n            previous = 'list'", "            previous = 'list'"),
+    ('quotes and html allowed', "        elif line[0] in '><' or", "        elif"),
+    ('definitions allowed', "            if line.startswith('[') and plan_link(line, 0)[0] is None:", "            if False:"),
+    ('comments in text allowed', "            elif '<!--' in line:\n                bad(index, 'a comment: only the plan markers may be comments')\n            elif PLAN_SUBSET_UNDERLINE", "            elif PLAN_SUBSET_UNDERLINE"),
+    ('underlines allowed', "            elif PLAN_SUBSET_UNDERLINE.fullmatch(line) or PLAN_ANY_DELIMITER.fullmatch(line):", "            elif False:"),
+    ('lazy lines allowed', "            elif previous not in ('blank', 'paragraph'):", "            elif False:"),
+    # shape
+    ('duplicate columns allowed', "                if kind in columns:\n                    twice.add(kind)", "                if False:\n                    twice.add(kind)"),
+    ('ids from any column', "            named = set(re.findall(r'(?<![\\w-])R-[0-9]+(?![\\w-])', cells[columns['requirements']] or ''))", "            named = set(re.findall(r'(?<![\\w-])R-[0-9]+(?![\\w-])', ' '.join(cell or '' for cell in cells)))"),
+    ('ids joined to words', "re.findall(r'(?<![\\w-])R-[0-9]+(?![\\w-])', cells[columns['requirements']]", "re.findall(r'R-[0-9]+', cells[columns['requirements']]"),
+    ('requirements column optional', "        if 'requirements' not in columns:\n            problems.append(f'{name} has no requirements column')", "        if 'requirements' not in columns:\n            pass"),
+    ('unicode digits in ids', "re.fullmatch(r'([RT])-([0-9]+)', (cells[0] or '').strip())", "re.fullmatch(r'([RT])-(\\d+)', (cells[0] or '').strip())"),
+    ('evidence not needed', "            if evidence is not None and not plan_has_content(evidence):", "            if False:"),
+    ('acceptance not needed', "                elif cells[columns['acceptance']] is not None and not plan_has_content(cells[columns['acceptance']]):", "                elif False:"),
+    # markers
+    ('raw end folds unicode', "re.compile('</(?:pre|script|style|textarea)>', re.I | re.A)", "re.compile('</(?:pre|script|style|textarea)>', re.I)"),
+    ('raw start folds unicode', "|(<![A-Za-z]))', re.I | re.A)", "|(<![A-Za-z]))', re.I)"),
+    ('html block folds unicode', "|track|ul)(?:[ \\t\\v\\f>]|/>|$)', re.I | re.A)", "|track|ul)(?:[ \\t\\v\\f>]|/>|$)', re.I)"),
+    ('items may not start with code', "re.compile(r'#{1,6}(?:[ ]|$)|[>|<]|`{3,}|~{3,}|", "re.compile(r'#{1,6}(?:[ ]|$)|[>|<`~]|`{3,}|~{3,}|"),
+    ('items may start with a heading', "re.compile(r'#{1,6}(?:[ ]|$)|[>|<]|`{3,}|", "re.compile(r'[>|<]|`{3,}|"),
+    ('unread markers ignored', "                plans.append({'page': page, 'line': number, 'requirements': 0, 'tasks': 0, 'diagrams': 0,\n                              'problems': [f'line {number}: a plan marker the check cannot read", "                pass\n                ({'page': page, 'line': number, 'requirements': 0, 'tasks': 0, 'diagrams': 0,\n                              'problems': [f'line {number}: a plan marker the check cannot read"),
+    ('fences not tracked for unread markers', "            elif fence is None and run:\n                fence, shown_as_code", "            elif False:\n                fence, shown_as_code"),
+    ('fence after text hides markers', "fence, shown_as_code = run.group(1), after_blank  # HTML", "fence, shown_as_code = run.group(1), True  # HTML"),
+    ('indented after text hides markers', "indented = depth >= 4 and (after_blank or indented)", "indented = depth >= 4"),
+    ('indented code not exempt', "and not (fence is None and indented):", ":"),
+    ('page start not blank', "shown_as_code, after_blank, indented = False, True, False", "shown_as_code, after_blank, indented = False, False, False"),
+    ('unread-marker fence closes at any run', "            if fence is not None and run and run.group(1)[0] == fence[0] and \\", "            if fence is not None and run and \\"),
+    ('plain fence alone exempts', "not (fence is not None and shown_as_code and number in code)", "not (fence is not None and shown_as_code)"),
+    ('wide tables allowed', "            if len(header) > 100:", "            if len(header) > 101:"),
+    ('page folder not normalized', "    for name in Path(page).parent.parts:  # the page's folder by name", "    for name in []:  # the page's folder by name"),
+    ('page above the root allowed', "            if not folder:\n                return 'an image on a page outside the repository'\n            folder.pop()", "            if folder:\n                folder.pop()"),
+    ('reader code lines not recorded', "                    entries.append((number, '', 'code'))  # a line inside the code block", "                    pass"),
+    ('upper-case extensions skipped', "doc.split('#', 1)[0].lower().endswith('.md')", "doc.split('#', 1)[0].endswith('.md')"),
+    ('bracket items allowed', "            elif item.group(2).startswith('[') and plan_link(item.group(2), 0)[0] is None:", "            elif False:"),
+    ('no blank line before the marker', "            if before.strip(' \\t') and not (PLAN_SUBSET_HEADING", "            if False and not (PLAN_SUBSET_HEADING"),
+    ('any heading before the marker', "                                             (start == 2 or not raw[start - 3].strip(' \\t'))):", "                                             True):"),
+    ('page fence uncapped', "len(closing.group(1)) >= min(len(marker), 255):", "len(closing.group(1)) >= len(marker):"),
+    ('long fence allowed', "            if len(run) > 255:  # GitHub", "            if False:  # GitHub"),
+    ('long fence closes at its length', "str(min(len(run), 255)) + r',}[ \\t]*')", "str(len(run)) + r',}[ \\t]*')"),
+    ('heading comments allowed', "            if '<!--' in line:\n                bad(index, 'a comment: only the plan markers may be comments')\n            previous = 'heading'", "            previous = 'heading'"),
+    ('indented markers allowed', "                    problems_first = problems_first + [f'line {number}: start the plan marker at the first column']", "                    pass"),
+]
+
+
+def stale(source, mutations=None):
+    """Names of the mutations whose piece does not occur exactly once in this wiki.py source."""
+    return [name for name, old, _ in (MUTATIONS if mutations is None else mutations) if source.count(old) != 1]
+
+
+def _copy(root, into):
+    shutil.copytree(root, into, ignore=shutil.ignore_patterns('.git', '__pycache__', '.pytest_cache'))
+    return into
+
+
+def _plan_tests(copy):
+    """The exit code of the plan tests in COPY and the end of what they printed."""
+    done = subprocess.run([sys.executable, '-B', '-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_plan_sections.py'],
+                          cwd=copy, capture_output=True, text=True)
+    return done.returncode, (done.stdout + done.stderr)[-2000:]
+
+
+def run(root, mutations=None, workers=None):
+    """Apply each mutation to a copy of ROOT and run the plan tests.
+
+    Returns {'caught': [...], 'survived': [...], 'stale': [...], 'baseline_failure': None}. The plan tests first run
+    on every copy without a mutation; if they fail there, no mutation is run, nothing counts as caught and
+    'baseline_failure' holds their exit code and the end of their output, because a failure would then say nothing about a mutation."""
+    root = Path(root)
+    mutations = MUTATIONS if mutations is None else mutations
+    original = (root / TARGET).read_text(encoding='utf-8')
+    gone = set(stale(original, mutations))
+    todo = [(name, old, new) for name, old, new in mutations if name not in gone]
+    workers = max(1, min(workers or max(1, (os.cpu_count() or 2) // 2), len(todo) or 1))
+    outcome = {}
+    names = [name for name, _, _ in mutations]
+    with tempfile.TemporaryDirectory(prefix='pws-mutations-') as scratch:
+        copies = [_copy(root, Path(scratch) / f'copy-{index}') for index in range(workers)]
+        with concurrent.futures.ThreadPoolExecutor(workers) as pool:
+            baseline = list(pool.map(_plan_tests, copies))
+        failed = next((f'exit code {code}\n{output}' for code, output in baseline if code != 0), None)
+        if failed is not None:
+            return {'caught': [], 'survived': [], 'stale': [name for name in names if name in gone],
+                    'baseline_failure': failed}
+
+        def work(index):
+            copy = copies[index]
+            for name, old, new in todo[index::workers]:
+                (copy / TARGET).write_text(original.replace(old, new), encoding='utf-8', newline='\n')
+                outcome[name] = _plan_tests(copy)[0] != 0
+            (copy / TARGET).write_text(original, encoding='utf-8', newline='\n')
+        with concurrent.futures.ThreadPoolExecutor(workers) as pool:
+            list(pool.map(work, range(workers)))
+    return {'caught': [name for name in names if outcome.get(name) is True],
+            'survived': [name for name in names if outcome.get(name) is False],
+            'stale': [name for name in names if name in gone], 'baseline_failure': None}
+
+
+def verdict(found):
+    return 1 if found['survived'] or found['stale'] or found['baseline_failure'] is not None else 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parents[1])
+    parser.add_argument('--workers', type=int)
+    args = parser.parse_args(argv)
+    found = run(args.root, workers=args.workers)
+    if found['baseline_failure'] is not None:
+        print('BASELINE the plan tests fail without any mutation, so no mutation was run:')
+        print(found['baseline_failure'])
+    for name in found['stale']:
+        print('STALE', name)
+    for name in found['survived']:
+        print('SURVIVED', name)
+    print(f"{len(found['caught'])}/{len(MUTATIONS)} caught, {len(found['survived'])} survived, {len(found['stale'])} stale")
+    return verdict(found)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

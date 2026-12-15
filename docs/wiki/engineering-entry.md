@@ -113,6 +113,18 @@ review rounds each time it was written by reading the format's rules. Before the
    random inputs against the tool, and change the code under test one mutation at a time until every
    change makes a test fail.
 
+The plan check keeps both in the repository. After changing the plan reader in `wiki.py`, run
+`python -B evals/plan_check_mutations.py`: it applies each of 100 recorded mutations to a copy of
+the checkout and fails if the plan tests miss one, one no longer applies, or the plan tests already
+fail on the copy without any mutation (84 seconds here). Then run
+`python -B evals/plan_render_comparison.py`: it renders 1,500 random plans through GitHub, fails on any
+plan the check reads differently from GitHub's rendering, and compares its counts with
+[`evals/plan-render-comparison.json`](../../evals/plan-render-comparison.json). It needs 1,500 API
+calls, reads the hourly limit first and skips with the reason when `gh` cannot reach GitHub, before or
+during the run, or too few calls remain; it retries only answers that say "rate limit"; `--cache FILE` keeps the renderings for the next run.
+[`tests/test_plan_check_tools.py`](../../tests/test_plan_check_tools.py) fails when a mutation
+no longer applies or the generator makes different plans.
+
 After merging a base branch into a pull request, list every conflicted file with
 `git diff --name-only --diff-filter=U` and read the merge output whole.
 [`tests/test_tracked_text.py`](../../tests/test_tracked_text.py) fails on a committed conflict
