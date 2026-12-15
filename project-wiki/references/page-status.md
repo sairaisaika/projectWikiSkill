@@ -80,6 +80,52 @@ names what it chose, what it ruled out and why.
   description of the system. Long working records (trial logs, review rounds) go to a
   history page the row links to, not into the plan.
 
+**Trace each task.** For every task you add or change, write down before its code is
+written how it will be shown to work and where it joins the work: the scenarios it must
+make true, the check written first, and the stage and gate. Rows written before a plan
+used this form may lack it until they change. Add a scenario table:
+
+| Column | Content |
+|---|---|
+| ID | `S-1`, `S-2`, … stable within the page |
+| Requirement | the one `R-` row the scenario illustrates |
+| Scenario | one concrete case: `Given … when … then …` (假如…当…那么…) |
+
+and three columns to the task table:
+
+| Column | Content |
+|---|---|
+| Scenarios | the `S-` rows the task must make true |
+| First check | the test or check written before the change, by name; once the task is in source, followed by where it failed first and where it passed: `` `name`: failed at <revision>, passed at <revision> `` |
+| Stage and gate | `current stage` or `next stage`, then `; gate:` and what must pass before it merges |
+
+The headers may also be written 场景, 先写的检查 and 阶段和门. A scenario is narrower than
+acceptance: acceptance states the rule, a scenario one case of it with real values.
+`check` does not read these columns yet, so a plan without them passes as before.
+
+````markdown
+<!-- pws:plan -->
+| ID | Requirement | Acceptance |
+|---|---|---|
+| R-1 | An order total survives a page reload | WHEN the page reloads THEN the total shown equals the saved total |
+
+| ID | Requirement | Scenario |
+|---|---|---|
+| S-1 | R-1 | Given a saved order of three items totalling 42.00 when the page reloads then the total shows 42.00 |
+| S-2 | R-1 | Given the order was saved here at 42.00 and then in another tab at 50.00 when this page reloads then the total shows 50.00 |
+
+```mermaid
+flowchart LR
+  T1[T-1 read totals back] --> T2[T-2 newer total wins]
+```
+
+| ID | Outcome | Requirements | Scenarios | First check | Stage and gate | State | Evidence |
+|---|---|---|---|---|---|---|---|
+| T-1 | Totals are read back from storage | R-1 | S-1 | `test_total_survives_reload`: failed at a1b2c3d, passed at e4f5a6b | current stage; gate: tests and review | in source | e4f5a6b |
+| T-2 | A newer total from another tab wins | R-1 | S-2 | `test_newer_total_wins`, written first | next stage; gate: tests, review and a two-tab trial | proposed | |
+<!-- /pws:plan -->
+````
+
 ### Mark the plan so `check` reads it
 
 Put `<!-- pws:plan -->` before the plan and `<!-- /pws:plan -->` after it, on a page a

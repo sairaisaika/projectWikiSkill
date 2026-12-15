@@ -822,6 +822,69 @@ def missing_and_extra(depends, edges):
     return missing, extra
 
 
+class TracedPlanSample(unittest.TestCase):
+    """The guide's traced plan (references/page-status.md, R-21 and T-68): each task names its scenarios, the check
+    written first with where it failed and then passed, and the stage and gate it joins. The check does not read these
+    columns yet (T-69), so the sample must pass it as it stands, as every plan without them still does."""
+
+    def sample(self):
+        guide = (ROOT / 'project-wiki/references/page-status.md').read_text(encoding='utf-8')
+        found = re.search(r'\n(`{3,})markdown\n(<!-- pws:plan -->\n[\s\S]*?\n<!-- /pws:plan -->)\n\1\n', guide)
+        self.assertIsNotNone(found, 'the guide shows a traced plan in a markdown block')
+        return found.group(2).split('\n', 1)[1].rsplit('\n', 1)[0] + '\n'
+
+    def test_the_guide_shows_a_traced_plan_that_check_reads(self):
+        tables, diagrams, problems = wiki.plan_block(self.sample(), 'project-wiki/references/page-status.md', ROOT)
+        self.assertEqual(problems, [])
+        requirements, tasks, problems = wiki.plan_check(tables, diagrams, [])
+        self.assertEqual(problems, [])
+        self.assertGreaterEqual((requirements, tasks), (1, 2))
+
+    def test_every_task_traces_to_scenarios_a_first_check_and_a_stage(self):
+        tables, _, _ = wiki.plan_block(self.sample(), 'project-wiki/references/page-status.md', ROOT)
+        scenarios, requirements, tasks = {}, set(), []
+        for header, rows in tables:
+            names = [re.sub(r'[(（].*?[)）]', '', name).strip().lower() for name in header]
+            for cells in rows:
+                row = dict(zip(names, cells))
+                kind = re.fullmatch(r'([RST])-[0-9]+', cells[0].strip())
+                if kind and kind.group(1) == 'R':
+                    requirements.add(cells[0].strip())
+                elif kind and kind.group(1) == 'S':
+                    scenarios[cells[0].strip()] = row
+                elif kind:
+                    tasks.append(row)
+        self.assertTrue(scenarios and tasks)
+        for name, row in scenarios.items():
+            self.assertIn(row['requirement'].strip(), requirements, name)
+            self.assertRegex(row['scenario'], r'(?i)^given .+ when .+ then ', name)
+        for name, row in scenarios.items():  # one case with real values: digits on both sides of "then"
+            given, _, then = row['scenario'].rpartition(' then ')  # the outcome's then, after any 'and then'
+            self.assertRegex(given, r'[0-9]', name)
+            self.assertRegex(then, r'[0-9]', name)
+        for row in tasks:
+            named = set(re.findall(r'S-[0-9]+', row['scenarios']))
+            self.assertTrue(named and named <= set(scenarios), row['id'])
+            # the form the guide defines: the check by name, then the stage, then what must pass before merge
+            self.assertRegex(row['first check'], r'^[^ ]', row['id'])
+            self.assertTrue(row['first check'].split(':')[0].split(',')[0].strip().startswith('test_'), row['id'])
+            self.assertRegex(row['stage and gate'], r'^(current|next) stage; gate: \S', row['id'])
+        done = [row for row in tasks if row['state'].startswith(('in source', 'deployed', 'verified'))]
+        waiting = [row for row in tasks if row not in done]
+        self.assertTrue(done and waiting)
+        for row in done:  # work that landed says where its first check failed and where it passed
+            self.assertRegex(row['first check'], r': failed at [0-9a-f]{7,40}, passed at [0-9a-f]{7,40}$', row['id'])
+        for row in waiting:
+            self.assertNotIn('failed at', row['first check'], row['id'])
+            self.assertNotIn('passed at', row['first check'], row['id'])
+
+    def test_the_guide_asks_it_of_every_new_or_changed_task(self):
+        guide = (ROOT / 'project-wiki/references/page-status.md').read_text(encoding='utf-8')
+        section = guide.split('**Trace each task.**', 1)[1].split('````markdown', 1)[0]
+        self.assertIn('every task you add or change', section)
+        self.assertNotIn('optional', section)
+
+
 class ThisRepositoryPlan(unittest.TestCase):
     """The repository's own plan: its milestone graph shows every dependency its task table names.
 
