@@ -4331,7 +4331,10 @@
           ],
           "tests": [
             "tests/test_plan_sections.py"
-          ]
+          ],
+          "review": {
+            "section": "project-wiki/references/page-status.md#mark-the-plan-so-check-reads-it"
+          }
         }
       ],
       "impact": [
