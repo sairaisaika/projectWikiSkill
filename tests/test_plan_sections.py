@@ -1357,6 +1357,29 @@ class DeclaredPlanTrace(NativePlanCase):
                          [('Task 1', {'scenario': 'S-1'}), ('Task 2', {}), ('Task 3', {})])
         self.assertEqual(stepped, 1)
 
+    def test_a_table_ends_where_a_list_starts_and_its_rows_are_not_labels(self):
+        table = '| A | B |\n|---|---|\n| a | b |\n'
+        for page, tasks in (
+                ('### Task 0: A\n\n**Scenarios:** S-1\n\n' + table + '- ### Task 1: Reader\n\n  - [ ] step\n',
+                 [('Task 0', {'scenario': 'S-1'}), ('Task 1', {})]),
+                ('### Task 1: A\n\n' + table + '- ### Review\n\n**First check:** `test_review`\n', [('Task 1', {})]),
+                ('### Task 1: A\n\n' + table + '**First check:** `test_in_a_cell`\n', [('Task 1', {})]),
+                ('### Task 1: A\n\n**First check:** `test_header` | b\n|---|---|\n', [('Task 1', {})])):
+            with self.subTest(page=page):
+                headed, _, stepped = wiki.plan_task_sections(page)
+                self.assertEqual([(name, row) for name, row, _ in headed], tasks)
+        self.assertEqual(wiki.plan_task_sections('### Task 0: A\n\n' + table + '- ### Task 1: Reader\n\n  - [ ] step\n')[2], 1)
+
+    def test_a_label_inside_a_code_span_across_lines_is_not_read(self):
+        for page, row in (('### Task 1\n\n`example\n**First check:** check\nend`\n', {}),
+                          ('### Task 1\n\n``a ` b\n**First check:** check\n``\n', {}),
+                          ('### Task 1\n\n`a` b \\`c\n**First check:** `check`\n', {'first check': 'check'}),
+                          ('### Task 1\n\n`a` b\n**First check:** `check`\n', {'first check': 'check'}),
+                          ('### Task 1\n\n- `example\n**First check:** check\nend`\n', {})):
+            with self.subTest(page=page):
+                headed, _, _ = wiki.plan_task_sections(page)
+                self.assertEqual([r for _, r, _ in headed], [row])
+
     def test_a_page_that_also_marks_a_plan_is_noted(self):
         plan = self.declared('wiki/stage.md', STAGE_PLAN + '\n## Plan\n\n<!-- pws:plan -->\n<!-- /pws:plan -->\n')
         self.assertEqual(plan['notes'], ['the page also marks a plan section, which check reads as a marked plan '

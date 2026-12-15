@@ -263,7 +263,8 @@ written as in the columns above:
 ```
 
 The labels may also be written 场景, 先写的检查, 阶段和门 and 状态. A label without its
-colon is not read, nor one in a paragraph that an underline makes a heading. Requirement
+colon is not read, nor one in a paragraph that an underline makes a heading, in a table row, or inside
+a code span that runs across lines. Requirement
 and scenario rows are read from the page's tables.
 
 `check` lists each such page under `plan_sections.declared`: its number of tasks, its

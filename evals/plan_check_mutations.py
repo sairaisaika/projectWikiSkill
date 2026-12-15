@@ -7,7 +7,7 @@ once per worker into a temporary folder, applies one mutation at a time to the c
 so the checkout itself is never changed. The plan tests first run on each copy without a mutation; if they fail
 there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED") and every one whose
 piece is no longer in wiki.py ("STALE"), and exits 1 if there is any. The first 100 are the list that ended the review
-of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 41 the plans a manifest names (T-70). When the plan reader changes,
+of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 47 the plans a manifest names (T-70). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
 """
 import argparse
@@ -198,6 +198,12 @@ MUTATIONS = [
     ('item not ended by an unindented line', '            item = None  # after a blank line', '            pass  # after a blank line'),
     ('heading opening an item not read', '            atx = PLAN_ATX.match(rest)  # a heading may open the item', '            atx = None  # a heading may open the item'),
     ('item opening another item not unwrapped', '            while PLAN_ITEM_PREFIX.match(rest):  # an item', '            while False:  # an item'),
+    ('list item kept in a table', '        if table and line.strip() and not PLAN_LIST_ITEM.match(text):', '        if table and line.strip():'),
+    ('table rows read as labels', '    return headings, rows | plan_code_lines(paragraphs)', '    return headings, plan_code_lines(paragraphs)'),
+    ('code spans across lines ignored', '    return headings, rows | plan_code_lines(paragraphs)', '    return headings, rows'),
+    ('header and delimiter rows read as labels', '            rows.update((paragraph[-1][0], number))', '            pass'),
+    ('escaped backtick opens a code span', '                index += 2  # an escaped', '                index += 1  # an escaped'),
+    ('item paragraph not searched for code', '            paragraph = [] if atx else [(number, rest)]\n            paragraphs.append(paragraph)\n', '            paragraph = [] if atx else [(number, rest)]\n'),
 ]
 
 

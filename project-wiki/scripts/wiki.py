@@ -3332,7 +3332,7 @@ def plan_task_sections(text):
     or state. Code, comments and HTML are not read. Returns ([(name, row, state text)] for plan_trace, notes on the
     values left unread, the number of tasks that hold a step to check off)."""
     entries = plan_page(text)[0]
-    headings, titles = plan_headings(entries), set()
+    headings, titles = plan_headings(entries)
     for number, (_, _, lines) in headings.items():
         titles.update(lines)  # the text lines of an underlined heading
     tasks, current, notes = [], None, []
@@ -3369,13 +3369,16 @@ def plan_task_sections(text):
 
 
 def plan_headings(entries):
-    """The headings among plan_page entries, by the line that makes each one: {line: (level, title, text lines)}.
+    """The headings among plan_page entries, by the line that makes each one, {line: (level, title, text lines)},
+    and the lines that hold no label: table rows, and lines that start inside a code span opened on a line above.
     A heading is written with # or underlined with = or -; an underlined heading's text lines are listed so that
     they are not read again as text. Only Markdown lines count. A thematic break ends a paragraph. Inside a list item,
     a heading written with # may open the item; otherwise the item's first line starts the paragraph, and an
     underline belongs to the item only when indented to its content;
-    a line of dashes that is not is a thematic break, since an underline cannot continue an item lazily."""
+    a line of dashes that is not is a thematic break, since an underline cannot continue an item lazily. A table runs
+    to a blank line or a line that opens another block, such as a heading or a list item."""
     headings, paragraph, table, item = {}, [], False, None  # item: the content column of the list item, if in one
+    rows, paragraphs = set(), []
     for number, line, kind in entries:
         if kind != 'md':
             paragraph, table, item = [], False, None
@@ -3400,9 +3403,12 @@ def plan_headings(entries):
             headings[number] = (len(atx.group(1)), (atx.group(2) or '').strip(), [])
             paragraph, table = [], False
             continue
-        if table and line.strip():
+        if table and line.strip() and not PLAN_LIST_ITEM.match(text):
+            rows.add(number)
             continue  # a row of the table above
         table = bool(paragraph and '|' in paragraph[-1][1] and plan_delimiter(line, len(plan_cells(paragraph[-1][1]))))
+        if table:
+            rows.update((paragraph[-1][0], number))  # the header row and the delimiter row
         marker = PLAN_ITEM_PREFIX.match(text) if not table else None
         if marker:
             item, rest = (item if inside else 0) + len(marker.group(0).expandtabs(4)), text[marker.end():]
@@ -3412,13 +3418,42 @@ def plan_headings(entries):
             if atx:
                 headings[number] = (len(atx.group(1)), (atx.group(2) or '').strip(), [])
             paragraph = [] if atx else [(number, rest)]
+            paragraphs.append(paragraph)
         elif PLAN_LIST_ITEM.match(text) and not table:
             item, paragraph = None, []  # an empty item
         elif table or not line.strip():
             paragraph = []
         else:
+            if not paragraph:
+                paragraphs.append(paragraph)
             paragraph.append((number, text))
-    return headings
+    return headings, rows | plan_code_lines(paragraphs)
+
+
+def plan_code_lines(paragraphs):
+    """The lines of the paragraphs, given as [(line, text)], that start inside a code span opened on a line above."""
+    inside = set()
+    for paragraph in paragraphs:
+        joined, starts = '', []
+        for number, text in paragraph:
+            starts.append((len(joined) + (1 if joined else 0), number))
+            joined = joined + '\n' + text if joined else text
+        index = 0
+        while index < len(joined):
+            if joined[index] == '\\':
+                index += 2  # an escaped character, which may be a backtick
+                continue
+            if joined[index] != '`':
+                index += 1
+                continue
+            span = plan_code_span(joined, index)
+            run = len(re.match('`+', joined[index:]).group(0))
+            if span is None:
+                index += run
+                continue
+            inside.update(number for start, number in starts if index < start < span[1])
+            index = span[1]
+    return inside
 
 
 def plan_row_id(line):
