@@ -3936,7 +3936,7 @@
           "review": {
             "section": "docs/wiki/engineering-entry.md#per-change-surface-convention",
             "baseline": {
-              "revision": "967466f5b0adfc23c54160bfb9dbd0961875aef1",
+              "revision": "fe42eb9f433adf88c0a76136b2c90a9881155188",
               "statement_sha256": "8a66ba6418848725d66b486b4643f5106b7bf865842612845029909d311070a6",
               "targets": [
                 {
@@ -3953,7 +3953,7 @@
                   "kind": "file",
                   "path": "project-wiki/SKILL.md",
                   "selector": "",
-                  "sha256": "3a320c4ca8d2e81ff14a797c115a1d6adbf5344e9aa0b8db0967f1c124606b99",
+                  "sha256": "c826e8f707b315fcfcdb46aa311389596210da98d512715cf25187baad9a9a4c",
                   "line": 1,
                   "git_path": "project-wiki/SKILL.md"
                 },
