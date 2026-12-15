@@ -73,6 +73,16 @@ class RarityTest(unittest.TestCase):
         self.assertEqual(wiki.leading_tie([{'id': 'a', 'match_score': 3.51}, {'id': 'b', 'match_score': 3.0}]), [])
         self.assertEqual(wiki.leading_tie([{'id': 'a', 'match_score': 3.0}]), [])
 
+    def test_a_hyphenated_question_word_meets_an_alias_written_as_one_word(self):
+        routes = [route('joined', 'Joined', 'prepush'), route('parts', 'Parts', 'pre-edit gate'),
+                  route('status', 'Status', 'ci status')]
+        self.assertEqual(leader('where is the pre-push command that CI runs', routes), 'joined')
+
+    def test_joining_adds_no_separate_word(self):
+        routes = [route('joined', 'Joined', 'prepush'), route('notify', 'Notify', 'push notification')]
+        self.assertEqual(leader('pre-push', routes), 'joined')
+        self.assertEqual(leader('push notification sound', routes), 'notify')
+
     def test_a_longer_whole_alias_still_wins_by_its_length(self):
         routes = [route('pair', 'Pair', 'import from'), route('single', 'Single', 'import')]
         self.assertEqual(leader('import from', routes), 'pair')

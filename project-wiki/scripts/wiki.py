@@ -1282,6 +1282,7 @@ def word_forms(word):
     return {word} | {stem for stem in stems if len(stem) >= 4}
 
 
+HYPHEN_BETWEEN = re.compile(r'(?<=[a-z0-9])-(?=[a-z0-9])')
 DERIVED_FROM = re.compile(r'[^\s:]+\.md:[1-9]\d*')
 HAN_RUN = re.compile(r'[\u4e00-\u9fff]+')
 REUSE_SHOWN = 3
@@ -1305,6 +1306,9 @@ def rank(query, routes):
     tokens = words(value) - COMMON_WORDS
     ascii_value = HAN_ASCII_BOUNDARY.sub(' ', value)
     new_tokens = words(ascii_value) - words(value) - COMMON_WORDS if ascii_value != value else set()
+    # "pre-push" also reads as "prepush", so an alias written as one word meets it. The joined form only meets whole
+    # aliases: it adds no word of its own, and a word between hyphens still counts as it did.
+    joined_value = HYPHEN_BETWEEN.sub('', ascii_value)
     named = [words(' '.join([row['id'], row['title'], *row.get('aliases', [])])) - COMMON_WORDS for row in routes]
     # A question word meets a route word as written or without one ending; route words are taken as written, so
     # "builds" meets "build" but "book" never meets "booking". Common words count for nothing. A word weighs 1 when
@@ -1324,7 +1328,8 @@ def rank(query, routes):
         for alias in aliases:
             alias = alias.casefold().strip()
             ascii_alias = alias.isascii()
-            matched = (re.search(r'(?<!\w)' + re.escape(alias) + r'(?!\w)', ascii_value) is not None
+            matched = (any(re.search(r'(?<!\w)' + re.escape(alias) + r'(?!\w)', form) is not None
+                           for form in {ascii_value, joined_value})
                        if ascii_alias else alias in value)
             if matched:
                 points += 10 + min(len(alias), 30) / 10
