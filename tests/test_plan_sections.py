@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import tempfile
 import unittest
+import unittest.mock
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('plan_wiki', ROOT / 'project-wiki/scripts/wiki.py')
@@ -593,6 +594,28 @@ class SubsetForms(PlanCase):
         self.put('outside/p.png', 'png')
         self.link('outside', 'docs/wiki/linked')
         self.reported(GOOD.replace(MERMAID, '![milestones](linked/p.png)\n'), 'through a link')
+
+    def test_a_folder_windows_marks_as_a_junction_is_reported_on_any_system(self):
+        # Windows marks a junction with the reparse attribute 0x400 and is_symlink() is false for it; elsewhere a
+        # real junction cannot be made, so the attribute is given to an ordinary folder here.
+        self.put('docs/wiki/joined/p.png', 'png')
+        real_lstat = Path.lstat
+
+        class Marked:
+            st_file_attributes = 0x400
+
+            def __init__(self, real):
+                self.real = real
+
+            def __getattr__(self, name):
+                return getattr(self.real, name)
+
+        def lstat(path, *args, **kwargs):
+            found = real_lstat(path, *args, **kwargs)
+            return Marked(found) if path.name == 'joined' else found
+        with unittest.mock.patch.object(Path, 'lstat', lstat):
+            self.assertIn('through a link', wiki.plan_image_problem('joined/p.png', 'docs/wiki/orders.md', self.root))
+        self.assertIsNone(wiki.plan_image_problem('joined/p.png', 'docs/wiki/orders.md', self.root))
 
     def test_a_page_cited_through_dot_names_resolves_images_from_its_folder(self):
         self.put('docs/assets/plan.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>')

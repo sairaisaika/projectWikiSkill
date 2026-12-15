@@ -4,7 +4,8 @@ usage: python -B evals/plan_check_mutations.py [--root CHECKOUT] [--workers N]
 
 Each mutation replaces one piece of wiki.py that occurs exactly once. The runner copies the checkout (without .git)
 once per worker into a temporary folder, applies one mutation at a time to the copy and runs the plan tests there,
-so the checkout itself is never changed. It prints every mutation the tests missed ("SURVIVED") and every one whose
+so the checkout itself is never changed. The plan tests first run on each copy without a mutation; if they fail
+there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED") and every one whose
 piece is no longer in wiki.py ("STALE"), and exits 1 if there is any. The list is the one that ended the review of
 #97: all 100 were caught then (docs/wiki/plan-history/reviews-and-retrospectives.md). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
@@ -143,14 +144,19 @@ def _copy(root, into):
     return into
 
 
-def _tests_fail(copy):
+def _plan_tests(copy):
+    """The exit code of the plan tests in COPY and the end of what they printed."""
     done = subprocess.run([sys.executable, '-B', '-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_plan_sections.py'],
                           cwd=copy, capture_output=True, text=True)
-    return done.returncode != 0
+    return done.returncode, (done.stdout + done.stderr)[-2000:]
 
 
 def run(root, mutations=None, workers=None):
-    """Apply each mutation to a copy of ROOT and run the plan tests: {'caught': [...], 'survived': [...], 'stale': [...]}."""
+    """Apply each mutation to a copy of ROOT and run the plan tests.
+
+    Returns {'caught': [...], 'survived': [...], 'stale': [...], 'baseline_failure': ''}. The plan tests first run
+    on every copy without a mutation; if they fail there, no mutation is run, nothing counts as caught and
+    'baseline_failure' holds the end of their output, because a failure would then say nothing about a mutation."""
     root = Path(root)
     mutations = MUTATIONS if mutations is None else mutations
     original = (root / TARGET).read_text(encoding='utf-8')
@@ -158,25 +164,31 @@ def run(root, mutations=None, workers=None):
     todo = [(name, old, new) for name, old, new in mutations if name not in gone]
     workers = max(1, min(workers or max(1, (os.cpu_count() or 2) // 2), len(todo) or 1))
     outcome = {}
+    names = [name for name, _, _ in mutations]
     with tempfile.TemporaryDirectory(prefix='pws-mutations-') as scratch:
         copies = [_copy(root, Path(scratch) / f'copy-{index}') for index in range(workers)]
+        with concurrent.futures.ThreadPoolExecutor(workers) as pool:
+            baseline = list(pool.map(_plan_tests, copies))
+        failed = next((output for code, output in baseline if code != 0), None)
+        if failed is not None:
+            return {'caught': [], 'survived': [], 'stale': [name for name in names if name in gone],
+                    'baseline_failure': failed}
 
         def work(index):
             copy = copies[index]
             for name, old, new in todo[index::workers]:
                 (copy / TARGET).write_text(original.replace(old, new), encoding='utf-8', newline='\n')
-                outcome[name] = _tests_fail(copy)
+                outcome[name] = _plan_tests(copy)[0] != 0
             (copy / TARGET).write_text(original, encoding='utf-8', newline='\n')
         with concurrent.futures.ThreadPoolExecutor(workers) as pool:
             list(pool.map(work, range(workers)))
-    names = [name for name, _, _ in mutations]
     return {'caught': [name for name in names if outcome.get(name) is True],
             'survived': [name for name in names if outcome.get(name) is False],
-            'stale': [name for name in names if name in gone]}
+            'stale': [name for name in names if name in gone], 'baseline_failure': ''}
 
 
 def verdict(found):
-    return 1 if found['survived'] or found['stale'] else 0
+    return 1 if found['survived'] or found['stale'] or found['baseline_failure'] else 0
 
 
 def main(argv=None):
@@ -185,6 +197,9 @@ def main(argv=None):
     parser.add_argument('--workers', type=int)
     args = parser.parse_args(argv)
     found = run(args.root, workers=args.workers)
+    if found['baseline_failure']:
+        print('BASELINE the plan tests fail without any mutation, so no mutation was run:')
+        print(found['baseline_failure'])
     for name in found['stale']:
         print('STALE', name)
     for name in found['survived']:

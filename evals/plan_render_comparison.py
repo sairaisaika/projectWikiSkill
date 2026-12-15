@@ -10,7 +10,10 @@ uses the recorded seed and count (evals/plan-render-comparison.json) and its cou
 
 Every plan is one call to GitHub's REST API (`gh api -X POST markdown`), which counts against the hourly limit of
 5,000 that every tool of the account shares. The script reads `gh api rate_limit` first and skips, saying why, when
-`gh` is missing, cannot reach GitHub, or the plans not in --cache need more calls than remain. --cache keeps the
+`gh` is missing, cannot reach GitHub, or the plans not in --cache need more calls than remain. An answer that says
+"rate limit" is retried up to six times with growing waits; any other failure during the run stops it at once with
+"SKIPPED" and how many plans were compared, and a plan read differently among those still makes it exit 1. A run
+that stopped is not compared with the record. --cache keeps the
 renderings in a JSON file outside the repository so a second run needs no calls. --add-to appends the plans whose
 rendering breaks a rule to a verdict fixture such as tests/data/plan_github_verdicts.json.
 """
@@ -197,6 +200,10 @@ def remaining_calls(run):
         return None, 'gh api rate_limit gave no remaining count'
 
 
+class Unreachable(Exception):
+    """GitHub did not render a plan: no connection, an error other than a rate limit, or a rate limit that lasted."""
+
+
 def render(text, run, cache):
     key = hashlib.sha256(text.encode('utf-8')).hexdigest()
     if key not in cache:
@@ -204,13 +211,18 @@ def render(text, run, cache):
             handle.write(text)
         try:
             for attempt in range(6):
-                code, output = run(['gh', 'api', '-X', 'POST', 'markdown', '-f', 'mode=gfm', '-f', 'context=' + CONTEXT,
-                                    '-F', f'text=@{handle.name}'])
+                try:
+                    code, output = run(['gh', 'api', '-X', 'POST', 'markdown', '-f', 'mode=gfm',
+                                        '-f', 'context=' + CONTEXT, '-F', f'text=@{handle.name}'])
+                except OSError as error:
+                    raise Unreachable(f'gh is not available ({error})')
                 if code == 0:
                     break
-                time.sleep(30 * (attempt + 1))  # GitHub's secondary rate limit
+                if 'rate limit' not in output.lower():
+                    raise Unreachable(output.strip()[:300])
+                time.sleep(30 * (attempt + 1))  # only a rate limit is worth waiting for
             else:
-                raise SystemExit('GitHub refused to render: ' + output[:300])
+                raise Unreachable('still rate limited after six tries: ' + output.strip()[:300])
         finally:
             Path(handle.name).unlink()
         cache[key] = output
@@ -244,11 +256,15 @@ def main(argv=None, run=run_command, out=sys.stdout):
         repo = Path(repo)
         (repo / 'docs').mkdir()
         (repo / 'docs/plan.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg"/>', encoding='utf-8')
-        same, different, reported, reported_clean, failing = 0, [], 0, 0, []
+        same, different, reported, reported_clean, failing, stopped = 0, [], 0, 0, [], None
         try:
             for text in texts:
                 mine, problems = ours(text, repo)
-                theirs = truth(render(text, run, cache))
+                try:
+                    theirs = truth(render(text, run, cache))
+                except Unreachable as error:
+                    stopped = str(error)
+                    break
                 if theirs:
                     failing.append({'text': text, 'github_problems': sorted(theirs)})
                 if mine is None:
@@ -263,12 +279,15 @@ def main(argv=None, run=run_command, out=sys.stdout):
                 args.cache.write_text(json.dumps(cache), encoding='utf-8')
     for text, mine, theirs, problems in different:
         print('DIFFERENT ours', mine, 'github', theirs, repr(text), problems, file=out)
-    print(f'{len(texts)} plans (seed {args.seed}): {same} read and same as GitHub, {len(different)} read and different, '
+    compared = same + len(different) + reported
+    if stopped:
+        print(f'SKIPPED: GitHub stopped rendering ({stopped}); {compared} of {len(texts)} plans compared', file=out)
+    print(f'{compared} plans (seed {args.seed}): {same} read and same as GitHub, {len(different)} read and different, '
           f'{reported} reported outside the subset ({reported_clean} of them break no rule on GitHub)', file=out)
     counts = {'read_same': same, 'read_different': len(different), 'reported': reported,
               'reported_without_github_problem': reported_clean}
     moved = False
-    if (args.seed, args.count) == (record['seed'], record['count']):
+    if not stopped and (args.seed, args.count) == (record['seed'], record['count']):
         moved = any(record[key] != value for key, value in counts.items())
         print('differs from the record: ' + json.dumps({key: record[key] for key in counts}) if moved
               else 'same as the record', file=out)

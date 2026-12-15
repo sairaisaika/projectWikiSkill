@@ -5,7 +5,10 @@ import io
 import json
 from pathlib import Path
 import random
+import shutil
+import tempfile
 import unittest
+import unittest.mock
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -41,6 +44,18 @@ class MutationListTest(unittest.TestCase):
         self.assertEqual((found['caught'], found['survived'], found['stale']), (['caught'], ['missed'], []))
         self.assertEqual(mutations.verdict(found), 1)
 
+    def test_plan_tests_that_fail_without_any_mutation_stop_the_run(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            broken = Path(scratch) / 'checkout'
+            shutil.copytree(ROOT, broken, ignore=shutil.ignore_patterns('.git', '__pycache__', '.pytest_cache'))
+            (broken / 'tests/test_plan_sections.py').write_text(
+                'import unittest\n\n\nclass Broken(unittest.TestCase):\n    def test_it(self):\n        self.fail("broken")\n',
+                encoding='utf-8')
+            found = mutations.run(broken, [('comment', 'def plan_check(', '# a comment\ndef plan_check(')], workers=1)
+        self.assertEqual((found['caught'], found['survived']), ([], []))
+        self.assertIn('broken', found['baseline_failure'])
+        self.assertEqual(mutations.verdict(found), 1)
+
     def test_a_mutation_that_no_longer_applies_is_reported(self):
         found = mutations.run(ROOT, [('gone', 'text that is not in wiki.py', 'x')], workers=1)
         self.assertEqual(found['stale'], ['gone'])
@@ -73,6 +88,35 @@ class RenderComparisonTest(unittest.TestCase):
         self.assertEqual(comparison.main(['--count', '3'], run=runner, out=out), 0)
         self.assertIn('SKIPPED', out.getvalue())
         self.assertEqual(rendered, [])
+
+    def test_losing_github_during_the_run_skips_at_once_and_says_what_was_compared(self):
+        calls = []
+
+        def runner(command):
+            if command[:3] == ['gh', 'api', 'rate_limit']:
+                return 0, json.dumps({'resources': {'core': {'remaining': 5000, 'limit': 5000, 'reset': 0}}})
+            calls.append(command)
+            return 1, 'error connecting to api.github.com'
+        out = io.StringIO()
+        with unittest.mock.patch.object(comparison.time, 'sleep') as sleep:
+            self.assertEqual(comparison.main(['--count', '5', '--seed', '1213'], run=runner, out=out), 0)
+        self.assertEqual((len(calls), sleep.call_count), (1, 0))
+        self.assertIn('SKIPPED', out.getvalue())
+        self.assertIn('0 of 5 plans compared', out.getvalue())
+        self.assertNotIn('record', out.getvalue())
+
+    def test_a_rate_limit_answer_is_retried(self):
+        answers = [(1, 'gh: API rate limit exceeded (HTTP 403)'), (0, '<p>x</p>')]
+
+        def runner(command):
+            if command[:3] == ['gh', 'api', 'rate_limit']:
+                return 0, json.dumps({'resources': {'core': {'remaining': 5000, 'limit': 5000, 'reset': 0}}})
+            return answers.pop(0) if answers else (0, '<p>x</p>')
+        out = io.StringIO()
+        with unittest.mock.patch.object(comparison.time, 'sleep') as sleep:
+            comparison.main(['--count', '2', '--seed', '1213'], run=runner, out=out)
+        self.assertEqual(sleep.call_count, 1)
+        self.assertNotIn('SKIPPED', out.getvalue())
 
     def test_a_plan_read_differently_from_github_fails(self):
         def runner(command):
