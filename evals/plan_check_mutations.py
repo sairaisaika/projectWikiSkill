@@ -7,7 +7,7 @@ once per worker into a temporary folder, applies one mutation at a time to the c
 so the checkout itself is never changed. The plan tests first run on each copy without a mutation; if they fail
 there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED") and every one whose
 piece is no longer in wiki.py ("STALE"), and exits 1 if there is any. The first 100 are the list that ended the review
-of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 34 the plans a manifest names (T-70). When the plan reader changes,
+of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 39 the plans a manifest names (T-70). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
 """
 import argparse
@@ -185,12 +185,17 @@ MUTATIONS = [
     ('declared notes block the check', "    return {'ready': all(not plan['problems'] for plan in plans), 'plans': plans, 'unmarked': unmarked,\n            **({'declared'", "    return {'ready': all(not plan['problems'] for plan in plans) and not any(plan['notes'] for plan in declared), 'plans': plans, 'unmarked': unmarked,\n            **({'declared'"),
     ('task count leaves out untraced', "    return {'page': page, 'tasks': trace['traced'] + len(trace['untraced']),", "    return {'page': page, 'tasks': trace['traced'],"),
     ('tables read from the raw page', "        if kind == 'md':\n            visible[number] = lines[number - 1]", '        visible[number] = lines[number - 1]'),
-    ('underlined headings ignored', '        if underline:\n            headings[number]', '        if underline and False:\n            headings[number]'),
+    ('underlined headings ignored', '        if underline and (item is None or inside):\n            headings[number]', '        if False:\n            headings[number]'),
     ('underline levels swapped', "(1 if underline.group(1)[0] == '=' else 2,", "(2 if underline.group(1)[0] == '=' else 1,"),
     ('underlined title lines read as text', '        titles.update(lines)', '        pass'),
-    ('list item starts an underlined heading', ' or PLAN_LIST_ITEM.match(line):\n            paragraph = []', ':\n            paragraph = []'),
-    ('code keeps a paragraph open', "        if kind != 'md':\n            paragraph, table = [], False\n            continue\n        underline", "        if kind != 'md':\n            continue\n        underline"),
+    ('list item underline taken lazily', '        if underline and (item is None or inside):', '        if underline:'),
+    ('code keeps a paragraph open', '            paragraph, table, item = [], False, None\n            continue\n        expanded', '            continue\n        expanded'),
     ('row ID read raw', '    shown = plan_cell(cells[0])[0] if cells else None', '    shown = cells[0] if cells else None'),
+    ('thematic break kept in a paragraph', '        if PLAN_BREAK.match(text) or underline:', '        if underline:'),
+    ('break of dashes only', "PLAN_BREAK = re.compile(r' {0,3}([-*_])", "PLAN_BREAK = re.compile(r' {0,3}([-])"),
+    ('item first line left out of the title', '            paragraph = [(number, text[marker.end():])]', '            paragraph = []'),
+    ('item continuation not read as the item', '        inside = item is not None and depth >= item and line.strip()', '        inside = False'),
+    ('item not ended by an unindented line', '            item = None  # after a blank line', '            pass  # after a blank line'),
 ]
 
 

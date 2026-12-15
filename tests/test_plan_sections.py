@@ -1267,6 +1267,7 @@ class AdoptedStagePlan(NativePlanCase):
         self.put('wiki/table.md', '# Stage\n\n| ID | Outcome | State |\n|---|---|---|\n| T-1 | Reader | proposed |\n')
         self.put('wiki/done.md', '# Done\n\n### Task 1: Reader\n\n* [x] **Step 1: Write the failing test**\n')
         self.put('wiki/example.md', '# Example\n\n<!--\n| ID | Outcome |\n|---|---|\n| T-1 | Example |\n-->\n')
+        self.put('wiki/notes.md', '# Rulings\n\n- Notes\n  Task 1: decision\n  ----------------\n\n- [ ] Follow up\n')
         code, report = self.call('adopt')
         self.assertEqual(code, 0, report)
         found = next(row for row in report['checklist'] if row['id'] == 'plans')
@@ -1335,6 +1336,17 @@ class DeclaredPlanTrace(NativePlanCase):
             'Task 1 has no first check', 'Task 1 has no stage and gate', 'Task 1 names a scenario this plan lacks: S-1',
             'Task 2 has no scenarios',
             'Task 3 has no first check', 'Task 3 has no stage and gate', 'Task 3 names a scenario this plan lacks: S-1'])
+
+    def test_a_break_or_a_list_item_is_not_part_of_a_heading_title(self):
+        for page, tasks in (('---\nTask 1: Reader\n==============\n\n**Scenarios:** S-1\n', ['Task 1']),
+                            ('* * *\nTask 1: Reader\n--------------\n\n**Scenarios:** S-1\n', ['Task 1']),
+                            ('# Rulings\n\n- Notes\n  Task 1: decision\n  ----------------\n\n- [ ] Follow up\n', []),
+                            ('# Rulings\n\n- Notes\n\n  Task 1: decision\n  ----------------\n', ['Task 1']),
+                            ('# Plan\n\n- Notes\n\nTask 1: decision\n----------------\n', ['Task 1']),
+                            ('# Plan\n\n- Task 1: Reader\n  --------------\n', ['Task 1'])):
+            with self.subTest(page=page):
+                headed, _, _ = wiki.plan_task_sections(page)
+                self.assertEqual([name for name, _, _ in headed], tasks)
 
     def test_a_page_that_also_marks_a_plan_is_noted(self):
         plan = self.declared('wiki/stage.md', STAGE_PLAN + '\n## Plan\n\n<!-- pws:plan -->\n<!-- /pws:plan -->\n')

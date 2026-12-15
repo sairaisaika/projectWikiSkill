@@ -2469,6 +2469,7 @@ PLAN_SCENARIO = re.compile(r'(?is)given .+ when .+ then .+|假如.+当.+那么.+
 PLAN_TASK_HEADING = re.compile(r'(?i)(task|任务)[ \t]*([0-9]+)(?=$|[\s:：.。,，)）(（-])')
 PLAN_TASK_LABEL = re.compile(r' {0,3}\*\*([^*:：]+?)[ \t]*([:：])?[ \t]*\*\*[ \t]*([:：])?[ \t]*(.*)$')
 PLAN_TASK_STEP = re.compile(r' {0,3}[-*+][ \t]+\[[ xX]\][ \t]')  # a step to check off, as - [ ] or - [x]
+PLAN_BREAK = re.compile(r' {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$')  # a thematic break
 PLAN_TASK_LABELS = dict(PLAN_TRACE_COLUMNS, state=PLAN_COLUMNS['state'])
 PLAN_TRACE_SCOPE = ("Each task's scenarios, first check and stage and gate (R-21), reported only: the exit code and "
                     "ready do not depend on them. Tasks with none of the three are listed as untraced.")
@@ -3370,20 +3371,30 @@ def plan_task_sections(text):
 def plan_headings(entries):
     """The headings among plan_page entries, by the line that makes each one: {line: (level, title, text lines)}.
     A heading is written with # or underlined with = or -; an underlined heading's text lines are listed so that
-    they are not read again as text. Only Markdown lines count; a table row or a list item does not start the text of
-    an underlined heading, so a line of dashes after one is a thematic break."""
-    headings, paragraph, table = {}, [], False
+    they are not read again as text. Only Markdown lines count. A thematic break ends a paragraph. Inside a list item,
+    the item's first line starts the paragraph and an underline belongs to the item only when indented to its content;
+    a line of dashes that is not is a thematic break, since an underline cannot continue an item lazily."""
+    headings, paragraph, table, item = {}, [], False, None  # item: the content column of the list item, if in one
     for number, line, kind in entries:
         if kind != 'md':
-            paragraph, table = [], False
+            paragraph, table, item = [], False, None
             continue
-        underline = PLAN_SETEXT.match(line) if paragraph and not table else None
-        atx = PLAN_ATX.match(line)
-        if underline:
+        expanded = line.expandtabs(4)
+        depth = len(expanded) - len(expanded.lstrip(' '))
+        inside = item is not None and depth >= item and line.strip()
+        if item is not None and not paragraph and line.strip() and not inside:
+            item = None  # after a blank line, a line not indented to the item's content ends it
+        text = expanded[item:] if inside else line
+        underline = PLAN_SETEXT.match(text) if paragraph and not table else None
+        if underline and (item is None or inside):
             headings[number] = (1 if underline.group(1)[0] == '=' else 2,
                                 ' '.join(text.strip() for _, text in paragraph), [n for n, _ in paragraph])
             paragraph = []
             continue
+        if PLAN_BREAK.match(text) or underline:
+            paragraph, table, item = [], False, item if inside else None
+            continue
+        atx = PLAN_ATX.match(text)
         if atx:
             headings[number] = (len(atx.group(1)), (atx.group(2) or '').strip(), [])
             paragraph, table = [], False
@@ -3391,10 +3402,16 @@ def plan_headings(entries):
         if table and line.strip():
             continue  # a row of the table above
         table = bool(paragraph and '|' in paragraph[-1][1] and plan_delimiter(line, len(plan_cells(paragraph[-1][1]))))
-        if table or not line.strip() or PLAN_LIST_ITEM.match(line):
+        marker = PLAN_ITEM_PREFIX.match(text) if not table else None
+        if marker:
+            item = (item if inside else 0) + len(marker.group(0).expandtabs(4))
+            paragraph = [(number, text[marker.end():])]
+        elif PLAN_LIST_ITEM.match(text) and not table:
+            item, paragraph = None, []  # an empty item
+        elif table or not line.strip():
             paragraph = []
         else:
-            paragraph.append((number, line))
+            paragraph.append((number, text))
     return headings
 
 
