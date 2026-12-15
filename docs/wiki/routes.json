@@ -3430,7 +3430,7 @@
           "review": {
             "section": "project-wiki/references/route-contract.md#routes-derived-by-adopt",
             "baseline": {
-              "revision": "34b14f4191bc6607bd50304c64235b2084508dc2",
+              "revision": "7a28075cd2735dfa425a931f3183e431c1ff8c26",
               "statement_sha256": "b14af3ed8bc199d22d897d2d80380cc49f65d2594966515233a0591c9a59c08a",
               "targets": [
                 {
@@ -3474,7 +3474,7 @@
                   "kind": "file",
                   "path": "tests/test_plan_sections.py",
                   "selector": "",
-                  "sha256": "a7b1b1d77baa2ca97ada2c902f65b222962b91d96d29f8635766a410def34910",
+                  "sha256": "6af1c50b5cfa5b2644e729ebd965ac67798c852e5eeed4a9b705d412308b794a",
                   "line": 1,
                   "git_path": "tests/test_plan_sections.py"
                 }
@@ -4439,7 +4439,7 @@
           "review": {
             "section": "project-wiki/references/page-status.md#mark-the-plan-so-check-reads-it",
             "baseline": {
-              "revision": "34b14f4191bc6607bd50304c64235b2084508dc2",
+              "revision": "7a28075cd2735dfa425a931f3183e431c1ff8c26",
               "statement_sha256": "dd6031f9050789ae3fe90e76ef62207561903fc784a8e1c64da246079cc73c14",
               "targets": [
                 {
@@ -4457,7 +4457,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "plan_sections",
                   "sha256": "3ceb93da2a410ec53b629ac0fe3c41209bdf583541be48f22f47a8087d89806f",
-                  "line": 3554,
+                  "line": 3556,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -4511,7 +4511,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "run_check",
                   "sha256": "d27164fcd73bcf64545da28ebce37aba73dcbe4110190ab2fa86b5cae562fcd4",
-                  "line": 4200,
+                  "line": 4202,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -4528,7 +4528,7 @@
                   "kind": "file",
                   "path": "tests/test_plan_sections.py",
                   "selector": "",
-                  "sha256": "a7b1b1d77baa2ca97ada2c902f65b222962b91d96d29f8635766a410def34910",
+                  "sha256": "6af1c50b5cfa5b2644e729ebd965ac67798c852e5eeed4a9b705d412308b794a",
                   "line": 1,
                   "git_path": "tests/test_plan_sections.py"
                 }
@@ -4555,7 +4555,7 @@
           "review": {
             "section": "project-wiki/references/page-status.md#a-plan-kept-in-the-projects-own-wiki",
             "baseline": {
-              "revision": "34b14f4191bc6607bd50304c64235b2084508dc2",
+              "revision": "7a28075cd2735dfa425a931f3183e431c1ff8c26",
               "statement_sha256": "fb66117988a0b6951f24dfefd25a83c8ef82ec46cadead846240876d57692cca",
               "targets": [
                 {
@@ -4563,7 +4563,7 @@
                   "kind": "section",
                   "path": "project-wiki/references/page-status.md",
                   "selector": "a-plan-kept-in-the-projects-own-wiki",
-                  "sha256": "4345662e49b273db348135bf3b402576096a62a5ea36293913094e47e2b679dc",
+                  "sha256": "c2f4cb8167e4ca033c3255ff46b59252ff563ba53490e6d17fa46b618c0c0bcc",
                   "line": 238,
                   "git_path": "project-wiki/references/page-status.md"
                 },
@@ -4573,7 +4573,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "plan_sections",
                   "sha256": "3ceb93da2a410ec53b629ac0fe3c41209bdf583541be48f22f47a8087d89806f",
-                  "line": 3554,
+                  "line": 3556,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -4581,7 +4581,7 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "plan_task_sections",
-                  "sha256": "eb220e1a0150f541206b72243f9038d2a4bf727dc372291d8a3e66a9b1706c94",
+                  "sha256": "da9c928efb38c28f9f37dfdbc70f7ef06d1617af31e4792ab1f5120eed1a5922",
                   "line": 3330,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
@@ -4591,7 +4591,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "plan_headings",
                   "sha256": "c43dd459450fccca2da203eae6dff8edb788c2b93807e2e000416853b95a6379",
-                  "line": 3373,
+                  "line": 3374,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -4600,7 +4600,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "plan_row_id",
                   "sha256": "aa7a38153840f06fad88097697199d720df868bf501a77cc1c364e5b62283def",
-                  "line": 3503,
+                  "line": 3504,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -4608,8 +4608,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "declared_plan",
-                  "sha256": "ba52fb209609d185646ffff9055e8ec8bce680bbef3799d92696afcc49e8b144",
-                  "line": 3510,
+                  "sha256": "f454b0521dd61ddfd518010592b15d86d1b5f6f3b1442edc2bc5b9efdfb99aad",
+                  "line": 3511,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -4627,7 +4627,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "plan_unread_kind",
                   "sha256": "b08771d9b5720e592dba6a80bf10b54c9d3647b09d28badc8155215c502a3bd9",
-                  "line": 3487,
+                  "line": 3488,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -4635,7 +4635,7 @@
                   "kind": "file",
                   "path": "tests/test_plan_sections.py",
                   "selector": "",
-                  "sha256": "a7b1b1d77baa2ca97ada2c902f65b222962b91d96d29f8635766a410def34910",
+                  "sha256": "6af1c50b5cfa5b2644e729ebd965ac67798c852e5eeed4a9b705d412308b794a",
                   "line": 1,
                   "git_path": "tests/test_plan_sections.py"
                 }
