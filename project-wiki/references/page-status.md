@@ -247,8 +247,9 @@ not move them or add a marker. Name each page in the manifest instead:
 
 A page is named once, by a project-relative path ending in `.md`. `check` then reads the
 whole page and never changes it. Its tasks are the `T-n` rows of its tables and every
-heading that starts with `Task N` or `任务 N`; such a task runs to the next heading of
-its level or above, so a deeper heading stays inside it. In a task, a line that starts
+heading that starts with `Task N` or `任务 N`, written with `#` or underlined with `=` or
+`-`; such a task runs to the next heading of its level or above, so a deeper heading stays
+inside it. Tables, headings and labels in code, comments or HTML are not read. In a task, a line that starts
 with a bold label and a colon gives one item of its trace, its value on the same line,
 written as in the columns above:
 
@@ -261,13 +262,14 @@ written as in the columns above:
 **State:** proposed
 ```
 
-The labels may also be written 场景, 先写的检查, 阶段和门 and 状态. A label in code, a
-comment or HTML is not read, nor one without its colon. Requirement and scenario rows are
-read from the page's tables.
+The labels may also be written 场景, 先写的检查, 阶段和门 and 状态. A label without its
+colon is not read, nor one in a paragraph that an underline makes a heading. Requirement
+and scenario rows are read from the page's tables.
 
 `check` lists each such page under `plan_sections.declared`: its number of tasks, its
-`trace` as above, and `notes` on what it could not read: a value or a requirement,
-scenario or task row cell outside the plan subset, or a page that no longer exists. It
+`trace` as above, and `notes` on what it could not read: a label's value, or a cell of a
+row whose first cell shows a requirement, scenario or task ID, outside the plan subset;
+or a page that no longer exists. It
 only reports: `ready` and the exit code do not depend on it, and the shape a marker asks
 for (acceptance criteria, a diagram) is not checked there. To have the shape checked, mark
 the plan on a page a route cites.

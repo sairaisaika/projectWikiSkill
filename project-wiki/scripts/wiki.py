@@ -2469,7 +2469,6 @@ PLAN_SCENARIO = re.compile(r'(?is)given .+ when .+ then .+|假如.+当.+那么.+
 PLAN_TASK_HEADING = re.compile(r'(?i)(task|任务)[ \t]*([0-9]+)(?=$|[\s:：.。,，)）(（-])')
 PLAN_TASK_LABEL = re.compile(r' {0,3}\*\*([^*:：]+?)[ \t]*([:：])?[ \t]*\*\*[ \t]*([:：])?[ \t]*(.*)$')
 PLAN_TASK_STEP = re.compile(r' {0,3}[-*+][ \t]+\[[ xX]\][ \t]')  # a step to check off, as - [ ] or - [x]
-PLAN_ID_ROW = re.compile(r' {0,3}\|[ \t]*[RST]-[0-9]+[ \t]*\|')
 PLAN_TASK_LABELS = dict(PLAN_TRACE_COLUMNS, state=PLAN_COLUMNS['state'])
 PLAN_TRACE_SCOPE = ("Each task's scenarios, first check and stage and gate (R-21), reported only: the exit code and "
                     "ready do not depend on them. Tasks with none of the three are listed as untraced.")
@@ -3331,16 +3330,19 @@ def plan_task_sections(text):
     with a bold label and a colon, such as **Scenarios:** S-1, gives the task's scenarios, first check, stage and gate
     or state. Code, comments and HTML are not read. Returns ([(name, row, state text)] for plan_trace, notes on the
     values left unread, the number of tasks that hold a step to check off)."""
+    entries = plan_page(text)[0]
+    headings, titles = plan_headings(entries), set()
+    for number, (_, _, lines) in headings.items():
+        titles.update(lines)  # the text lines of an underlined heading
     tasks, current, notes = [], None, []
-    for number, line, kind in plan_page(text)[0]:
-        if kind != 'md':
+    for number, line, kind in entries:
+        if kind != 'md' or number in titles:
             continue
-        heading = PLAN_ATX.match(line)
-        if heading:
-            level = len(heading.group(1))
+        if number in headings:
+            level, title, _ = headings[number]
             if current is not None and level <= current[3]:
                 current = None
-            task = PLAN_TASK_HEADING.match((heading.group(2) or '').strip())
+            task = PLAN_TASK_HEADING.match(title)
             if task:
                 name = ('Task ' if task.group(1).lower() == 'task' else '任务 ') + task.group(2)
                 current = [name, {}, '', level, False]
@@ -3365,6 +3367,44 @@ def plan_task_sections(text):
     return [(name, row, state) for name, row, state, _, _ in tasks], notes, sum(task[4] for task in tasks)
 
 
+def plan_headings(entries):
+    """The headings among plan_page entries, by the line that makes each one: {line: (level, title, text lines)}.
+    A heading is written with # or underlined with = or -; an underlined heading's text lines are listed so that
+    they are not read again as text. Only Markdown lines count; a table row or a list item does not start the text of
+    an underlined heading, so a line of dashes after one is a thematic break."""
+    headings, paragraph, table = {}, [], False
+    for number, line, kind in entries:
+        if kind != 'md':
+            paragraph, table = [], False
+            continue
+        underline = PLAN_SETEXT.match(line) if paragraph and not table else None
+        atx = PLAN_ATX.match(line)
+        if underline:
+            headings[number] = (1 if underline.group(1)[0] == '=' else 2,
+                                ' '.join(text.strip() for _, text in paragraph), [n for n, _ in paragraph])
+            paragraph = []
+            continue
+        if atx:
+            headings[number] = (len(atx.group(1)), (atx.group(2) or '').strip(), [])
+            paragraph, table = [], False
+            continue
+        if table and line.strip():
+            continue  # a row of the table above
+        table = bool(paragraph and '|' in paragraph[-1][1] and plan_delimiter(line, len(plan_cells(paragraph[-1][1]))))
+        if table or not line.strip() or PLAN_LIST_ITEM.match(line):
+            paragraph = []
+        else:
+            paragraph.append((number, line))
+    return headings
+
+
+def plan_row_id(line):
+    """The ID a table row shows in its first cell, as the plan reader reads it, or None."""
+    cells = plan_row(line.lstrip(' ')) if PLAN_ROW.match(line) else None
+    shown = plan_cell(cells[0])[0] if cells else None
+    return shown.strip() if shown and re.fullmatch(r'\s*[RST]-[0-9]+\s*', shown) else None
+
+
 def declared_plan(root, page):
     """A page the manifest names under plans, read whole: its task headings and the T-n rows of its tables, with their
     trace. Reported only; the plan section shape that a marker asks for is not checked."""
@@ -3373,12 +3413,17 @@ def declared_plan(root, page):
         return {'page': page, 'tasks': 0, 'notes': ['the page does not exist'],
                 'trace': {'traced': 0, 'untraced': [], 'missing': []}}
     text = path.read_text(encoding='utf-8-sig', errors='replace')
-    tables, _, found = plan_block(text, page, root)
-    lines = plan_lines(text)
+    lines, visible = plan_lines(text), {}
+    for number, _, kind in plan_page(text)[0]:
+        if kind == 'md':
+            visible[number] = lines[number - 1]
+    # tables are read from what the page shows as Markdown: code, comments and HTML are blanked, lines kept in place
+    shown = [visible.get(number, '') for number in range(1, len(lines) + 1)]
+    tables, _, found = plan_block('\n'.join(shown) + '\n', page, root)
     # only what bears on what was read: a requirement, scenario or task row with a cell left unread; the shape a
     # marker asks for is not checked on a page that did not opt in
     notes = [note for note in found for at in [re.match('line ([0-9]+)', note)]
-             if at and int(at.group(1)) <= len(lines) and PLAN_ID_ROW.match(lines[int(at.group(1)) - 1])]
+             if at and int(at.group(1)) <= len(shown) and plan_row_id(shown[int(at.group(1)) - 1])]
     headed, unread, _ = plan_task_sections(text)
     notes += unread
     trace = plan_trace(tables, headed)

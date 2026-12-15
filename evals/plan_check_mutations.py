@@ -7,7 +7,7 @@ once per worker into a temporary folder, applies one mutation at a time to the c
 so the checkout itself is never changed. The plan tests first run on each copy without a mutation; if they fail
 there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED") and every one whose
 piece is no longer in wiki.py ("STALE"), and exits 1 if there is any. The first 100 are the list that ended the review
-of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 27 the plans a manifest names (T-70). When the plan reader changes,
+of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 34 the plans a manifest names (T-70). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
 """
 import argparse
@@ -167,7 +167,7 @@ MUTATIONS = [
     ('task runs past a heading of its level', '            if current is not None and level <= current[3]:', '            if current is not None and level < current[3]:'),
     ('task runs past any heading', '            if current is not None and level <= current[3]:\n                current = None\n', ''),
     ('task ended by a deeper heading', '            if current is not None and level <= current[3]:', '            if current is not None:'),
-    ('labels read in comments and HTML', "    for number, line, kind in plan_page(text)[0]:\n        if kind != 'md':\n            continue\n        heading = PLAN_ATX", '    for number, line, kind in plan_page(text)[0]:\n        heading = PLAN_ATX'),
+    ('labels read in comments and HTML', "        if kind != 'md' or number in titles:", '        if number in titles:'),
     ('label without a colon read', '        if not label or not (label.group(2) or label.group(3)):', '        if not label:'),
     ('label value unread taken as empty', '            current[1][kind] = value  # None', "            current[1][kind] = value or ''  # None"),
     ('label left unread not noted', "        if reason:\n            notes.append(f'line {number}: {current[0]}", "        if False:\n            notes.append(f'line {number}: {current[0]}"),
@@ -177,13 +177,20 @@ MUTATIONS = [
     ('checked steps not counted', "[-*+][ \\t]+\\[[ xX]\\][ \\t]')", "[-*+][ \\t]+\\[ \\][ \\t]')"),
     ('star steps not counted', "PLAN_TASK_STEP = re.compile(r' {0,3}[-*+]", "PLAN_TASK_STEP = re.compile(r' {0,3}[-+]"),
     ('every heading task counted as stepped', 'notes, sum(task[4] for task in tasks)', 'notes, len(tasks)'),
-    ('notes on every table row', 'PLAN_ID_ROW.match(lines[int(at.group(1)) - 1])]', 'PLAN_ROW.match(lines[int(at.group(1)) - 1])]'),
+    ('notes on every table row', 'and plan_row_id(shown[int(at.group(1)) - 1])]', "and shown[int(at.group(1)) - 1].lstrip(' ').startswith('|')]"),
     ('notes on the whole page', '    notes = [note for note in found for at in', '    notes = found or [note for note in found for at in'),
     ('marker on the page not noted', "    if any(kind == 'marker' for _, _, kind in plan_page(text)[0]):\n        notes = notes + [", '    if False:\n        notes = notes + ['),
     ('missing page not noted', "        return {'page': page, 'tasks': 0, 'notes': ['the page does not exist'],", "        return {'page': page, 'tasks': 0, 'notes': [],"),
     ('declared plans alone give no report', '    if not plans and not unmarked and not declared:', '    if not plans and not unmarked:'),
     ('declared notes block the check', "    return {'ready': all(not plan['problems'] for plan in plans), 'plans': plans, 'unmarked': unmarked,\n            **({'declared'", "    return {'ready': all(not plan['problems'] for plan in plans) and not any(plan['notes'] for plan in declared), 'plans': plans, 'unmarked': unmarked,\n            **({'declared'"),
     ('task count leaves out untraced', "    return {'page': page, 'tasks': trace['traced'] + len(trace['untraced']),", "    return {'page': page, 'tasks': trace['traced'],"),
+    ('tables read from the raw page', "        if kind == 'md':\n            visible[number] = lines[number - 1]", '        visible[number] = lines[number - 1]'),
+    ('underlined headings ignored', '        if underline:\n            headings[number]', '        if underline and False:\n            headings[number]'),
+    ('underline levels swapped', "(1 if underline.group(1)[0] == '=' else 2,", "(2 if underline.group(1)[0] == '=' else 1,"),
+    ('underlined title lines read as text', '        titles.update(lines)', '        pass'),
+    ('list item starts an underlined heading', ' or PLAN_LIST_ITEM.match(line):\n            paragraph = []', ':\n            paragraph = []'),
+    ('code keeps a paragraph open', "        if kind != 'md':\n            paragraph, table = [], False\n            continue\n        underline", "        if kind != 'md':\n            continue\n        underline"),
+    ('row ID read raw', '    shown = plan_cell(cells[0])[0] if cells else None', '    shown = cells[0] if cells else None'),
 ]
 
 

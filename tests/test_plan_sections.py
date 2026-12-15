@@ -1266,6 +1266,7 @@ class AdoptedStagePlan(NativePlanCase):
                                    '| T-1 | Reader |\n<!-- /pws:plan -->\n')
         self.put('wiki/table.md', '# Stage\n\n| ID | Outcome | State |\n|---|---|---|\n| T-1 | Reader | proposed |\n')
         self.put('wiki/done.md', '# Done\n\n### Task 1: Reader\n\n* [x] **Step 1: Write the failing test**\n')
+        self.put('wiki/example.md', '# Example\n\n<!--\n| ID | Outcome |\n|---|---|\n| T-1 | Example |\n-->\n')
         code, report = self.call('adopt')
         self.assertEqual(code, 0, report)
         found = next(row for row in report['checklist'] if row['id'] == 'plans')
@@ -1301,6 +1302,39 @@ class DeclaredPlanTrace(NativePlanCase):
             'Task 2 has no first check', 'Task 2 names a scenario this plan lacks: S-9',
             '任务 3 is in source without where its first check failed and passed']})
         self.assertEqual(plan['notes'], [])
+
+    def test_tables_in_comments_html_and_code_are_not_read(self):
+        table = '| ID | Outcome | State |\n|---|---|---|\n| T-1 | Example | proposed |\n'
+        for hidden in ('<!--\n' + table + '-->\n', '<div>\n' + table + '</div>\n', '~~~\n' + table + '~~~\n',
+                       '```\n' + table + '```\n'):
+            with self.subTest(hidden=hidden):
+                plan = self.declared('wiki/stage.md', '# Stage\n\n' + hidden)
+                self.assertEqual((plan['tasks'], plan['notes']), (0, []))
+
+    def test_notes_follow_the_row_id_however_it_is_written(self):
+        for written in ('`T-1`', '[T-1](#t-1)'):
+            with self.subTest(written=written):
+                page = ('# Stage\n\n| ID | Outcome | Scenarios | First check | Stage and gate |\n|---|---|---|---|---|\n'
+                        f'| {written} | Reader | *S-1* | *test_reads* | *next stage; gate: tests* |\n')
+                plan = self.declared('wiki/stage.md', page)
+                self.assertEqual(plan['notes'], ['line 5: an * (emphasis)'] * 3)  # one per unread cell
+                self.assertEqual(plan['trace'], {'traced': 1, 'untraced': [], 'missing': []})
+
+    def test_an_underlined_heading_ends_or_opens_a_task(self):
+        page = ('# Stage\n\n### Task 1: Reader\n\n**Scenarios:** S-1\n\nReview notes\n------------\n\n'
+                '**First check:** `test_after_the_heading`\n\nTask 2: Writer\n============\n\n'
+                '**Stage and gate:** next stage; gate: tests\n\n**Scenarios:** S-1\n------------------\n\n**First check:** `test_writes`\n\n'
+                '### Task 3: Report\n\n- [ ] **Step 1: Write the failing test**\n---\n\nText before code\n```\nx\n```\n---\n\n'
+                '**Scenarios:** S-1\n')
+        plan = self.declared('wiki/stage.md', page)
+        # Task 1 ends at the underlined level 2 heading; Task 2 is itself underlined (level 1, so a level 2 heading
+        # stays inside it); a label underlined is a heading,
+        # and so is every line of the paragraph above the underline; dashes after a list item or code are a break
+        self.assertEqual(plan['tasks'], 3)
+        self.assertEqual(plan['trace']['missing'], [
+            'Task 1 has no first check', 'Task 1 has no stage and gate', 'Task 1 names a scenario this plan lacks: S-1',
+            'Task 2 has no scenarios',
+            'Task 3 has no first check', 'Task 3 has no stage and gate', 'Task 3 names a scenario this plan lacks: S-1'])
 
     def test_a_page_that_also_marks_a_plan_is_noted(self):
         plan = self.declared('wiki/stage.md', STAGE_PLAN + '\n## Plan\n\n<!-- pws:plan -->\n<!-- /pws:plan -->\n')
