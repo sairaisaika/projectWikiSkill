@@ -4189,7 +4189,12 @@
         "规格驱动计划",
         "需求 设计 任务",
         "验收标准",
-        "里程碑图"
+        "里程碑图",
+        "mutation",
+        "mutations",
+        "rendering comparison",
+        "计划检查的变异",
+        "渲染对照"
       ],
       "sources": [
         {
@@ -4247,6 +4252,27 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "run_check",
           "reason": "Reports plan_sections and makes ready false while a marked plan has a problem"
+        },
+        {
+          "id": "mutations",
+          "role": "implementation",
+          "path": "evals/plan_check_mutations.py",
+          "symbol": "run",
+          "reason": "Runs the 100 recorded mutations of the plan reader, each on a copy of the checkout, and names every one the plan tests miss or that no longer applies"
+        },
+        {
+          "id": "render-comparison",
+          "role": "implementation",
+          "path": "evals/plan_render_comparison.py",
+          "symbol": "main",
+          "reason": "Compares the check's verdict on random plans with the verdict of what GitHub renders; checks the API limit first and skips with the reason when GitHub cannot be asked"
+        },
+        {
+          "id": "render-record",
+          "role": "declaration",
+          "path": "evals/plan-render-comparison.json",
+          "whole_file": true,
+          "reason": "The recorded seed, count, plan digest and counts of the 1,500-plan comparison that ended the review of #97"
         }
       ],
       "docs": [
@@ -4255,7 +4281,8 @@
       "tests": [
         "tests/test_plan_sections.py",
         "tests/data/plan_github_renderings.json",
-        "tests/data/plan_github_verdicts.json"
+        "tests/data/plan_github_verdicts.json",
+        "tests/test_plan_check_tools.py"
       ],
       "interface": {
         "inputs": [
