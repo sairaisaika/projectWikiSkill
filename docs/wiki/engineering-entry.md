@@ -144,6 +144,16 @@ Write each proposed task's acceptance as a condition someone can decide, with a 
 observed result. Write steps that differ per machine as one row per machine and action, filled
 from the commands actually run.
 
+Trace each task you add to [the plan](sdd-roadmap.md) or change there as the plan-section guide shows:
+the scenarios it must make true, the check written first, and the stage and gate. Name the check before
+writing code, and once the task is in source record where that check failed and where it passed.
+`tests/test_plan_sections.py` fails on a row with only some of the three, on a scenario without values,
+and on a landed row without both revisions. Before the first review, write for each new assertion one
+edit to the code or text under test that should break it, apply each to a copy, and list the edits
+and their results in the pull request: all seven edits the reviewer wrote against the first T-68 test
+passed it. In the pull request, also put each new sentence that says the helper or a machine does
+something beside the test or command output that shows it.
+
 ### Verify the exact merge preview after a base change
 
 A stacked PR can keep the same head and file tree while its GitHub merge

@@ -822,6 +822,68 @@ def missing_and_extra(depends, edges):
     return missing, extra
 
 
+TRACE_NAMES = {'id': 'id', 'requirement': 'requirement', 'requirements': 'requirement', '需求': 'requirement',
+               'scenario': 'scenario', 'scenarios': 'scenario', '场景': 'scenario', 'first check': 'first check',
+               '先写的检查': 'first check', 'stage and gate': 'stage and gate', '阶段和门': 'stage and gate',
+               'state': 'state', 'status': 'state', '状态': 'state'}
+TRACE_CELLS = ('scenario', 'first check', 'stage and gate')
+
+
+def trace_problems(plan, page):
+    """A plan's task traces as the guide defines them (references/page-status.md, "Trace each task"), read with the
+    plan check's own table reader: ([(task, state)] traced, [task] untraced, [problem]). A task with all three cells
+    empty is untraced, which rows written before the form may be; one with only some of them is a problem."""
+    tables, _, found = wiki.plan_block(plan, page, ROOT)
+    problems, requirements, scenarios, tasks = list(found), set(), {}, []
+    for header, rows in tables:
+        names = [TRACE_NAMES.get(re.sub(r'[(（].*?[)）]', '', name).strip().lower()) for name in header]
+        for cells in rows:
+            row = {name: (cell or '').strip() for name, cell in zip(names, cells) if name}
+            kind = re.fullmatch(r'([RST])-[0-9]+', (cells[0] or '').strip())
+            if not kind:
+                continue
+            name = kind.group(0)
+            {'R': lambda: requirements.add(name), 'S': lambda: scenarios.__setitem__(name, row),
+             'T': lambda: tasks.append((name, row))}[kind.group(1)]()
+    for name, row in scenarios.items():
+        if row.get('requirement') not in requirements:
+            problems.append(f'{name} names no requirement of this plan')
+        text = row.get('scenario', '')
+        found = re.fullmatch(r'(?is)given (.+) when .+ then (.+)|假如(.+)当.+那么(.+)', text)
+        if not found:
+            problems.append(f'{name} is not one Given … when … then … case')
+            continue
+        given, then = (found.group(1), found.group(2)) if found.group(1) else (found.group(3), found.group(4))
+        if not (re.search(r'[0-9]', given) and re.search(r'[0-9]', then)):  # greedy: the outcome after the last then
+            problems.append(f'{name} has no real values on both sides of then')
+    traced, untraced = [], []
+    for name, row in tasks:
+        filled = [cell for cell in TRACE_CELLS if row.get(cell)]
+        if not filled:
+            untraced.append(name)
+            continue
+        if len(filled) < len(TRACE_CELLS):
+            problems.append(f'{name} lacks {", ".join(c for c in TRACE_CELLS if c not in filled)}')
+            continue
+        found = wiki.PLAN_STATE.match(row.get('state', '').lower())
+        state = wiki.PLAN_STATES[found.group(1)] if found else None
+        traced.append((name, state))
+        named = set(re.findall(r'(?<![\w-])S-[0-9]+(?![\w-])', row['scenario']))
+        if not named or not named <= set(scenarios):
+            problems.append(f'{name} names no scenario of this plan or one it lacks')
+        check = row['first check']
+        if not re.match(r'[^\s:,]*[_/.][^\s:,]*(?=[:,]|$)', check):  # a test, file or command; code spans are unwrapped
+            problems.append(f'{name} does not name its first check')
+        if not re.match(r'(current|next) stage; gate: \S', row['stage and gate']):
+            problems.append(f'{name} does not say its stage and gate')
+        if state in ('in source', 'deployed', 'verified'):
+            if not re.search(r': failed at [0-9a-f]{7,40}, passed at [0-9a-f]{7,40}$', check):
+                problems.append(f'{name} is {state} without where its first check failed and passed')
+        elif 'failed at' in check or 'passed at' in check:
+            problems.append(f'{name} is {state} yet records a run of its first check')
+    return traced, untraced, problems
+
+
 class TracedPlanSample(unittest.TestCase):
     """The guide's traced plan (references/page-status.md, R-21 and T-68): each task names its scenarios, the check
     written first with where it failed and then passed, and the stage and gate it joins. The check does not read these
@@ -841,42 +903,12 @@ class TracedPlanSample(unittest.TestCase):
         self.assertGreaterEqual((requirements, tasks), (1, 2))
 
     def test_every_task_traces_to_scenarios_a_first_check_and_a_stage(self):
-        tables, _, _ = wiki.plan_block(self.sample(), 'project-wiki/references/page-status.md', ROOT)
-        scenarios, requirements, tasks = {}, set(), []
-        for header, rows in tables:
-            names = [re.sub(r'[(（].*?[)）]', '', name).strip().lower() for name in header]
-            for cells in rows:
-                row = dict(zip(names, cells))
-                kind = re.fullmatch(r'([RST])-[0-9]+', cells[0].strip())
-                if kind and kind.group(1) == 'R':
-                    requirements.add(cells[0].strip())
-                elif kind and kind.group(1) == 'S':
-                    scenarios[cells[0].strip()] = row
-                elif kind:
-                    tasks.append(row)
-        self.assertTrue(scenarios and tasks)
-        for name, row in scenarios.items():
-            self.assertIn(row['requirement'].strip(), requirements, name)
-            self.assertRegex(row['scenario'], r'(?i)^given .+ when .+ then ', name)
-        for name, row in scenarios.items():  # one case with real values: digits on both sides of "then"
-            given, _, then = row['scenario'].rpartition(' then ')  # the outcome's then, after any 'and then'
-            self.assertRegex(given, r'[0-9]', name)
-            self.assertRegex(then, r'[0-9]', name)
-        for row in tasks:
-            named = set(re.findall(r'S-[0-9]+', row['scenarios']))
-            self.assertTrue(named and named <= set(scenarios), row['id'])
-            # the form the guide defines: the check by name, then the stage, then what must pass before merge
-            self.assertRegex(row['first check'], r'^[^ ]', row['id'])
-            self.assertTrue(row['first check'].split(':')[0].split(',')[0].strip().startswith('test_'), row['id'])
-            self.assertRegex(row['stage and gate'], r'^(current|next) stage; gate: \S', row['id'])
-        done = [row for row in tasks if row['state'].startswith(('in source', 'deployed', 'verified'))]
-        waiting = [row for row in tasks if row not in done]
-        self.assertTrue(done and waiting)
-        for row in done:  # work that landed says where its first check failed and where it passed
-            self.assertRegex(row['first check'], r': failed at [0-9a-f]{7,40}, passed at [0-9a-f]{7,40}$', row['id'])
-        for row in waiting:
-            self.assertNotIn('failed at', row['first check'], row['id'])
-            self.assertNotIn('passed at', row['first check'], row['id'])
+        traced, untraced, problems = trace_problems(self.sample(), 'project-wiki/references/page-status.md')
+        self.assertEqual(problems, [])
+        self.assertEqual(untraced, [])
+        states = {state for _, state in traced}
+        self.assertIn('in source', states)  # one landed task shows the fail and pass revisions
+        self.assertIn('proposed', states)  # one waiting task shows a check named but not yet run
 
     def test_the_guide_asks_it_of_every_new_or_changed_task(self):
         guide = (ROOT / 'project-wiki/references/page-status.md').read_text(encoding='utf-8')
@@ -901,6 +933,15 @@ class ThisRepositoryPlan(unittest.TestCase):
         missing, extra = missing_and_extra(depends, milestone_edges(block))
         self.assertEqual(missing, [], 'draw these dependencies in the milestone graph')
         self.assertEqual(extra, [], 'these graph edges are not in the task table')
+
+    def test_this_repository_traces_the_tasks_it_adds_or_changes(self):
+        """The tenth three-step retrospective: this plan uses the form it ships. Rows older than the form may stay
+        untraced; every traced row must be whole, and the open tasks of R-21 are traced."""
+        page = (ROOT / 'docs/wiki/sdd-roadmap.md').read_text(encoding='utf-8')
+        traced, untraced, problems = trace_problems(the_plan(page), 'docs/wiki/sdd-roadmap.md')
+        self.assertEqual(problems, [])
+        self.assertLessEqual({'T-69', 'T-70', 'T-71'}, {name for name, _ in traced})
+        self.assertGreater(len(untraced), 60)  # the older rows are read too, not skipped
 
     def test_dependencies_are_read_as_the_plan_check_shows_cells(self):
         plan = GOOD.split('<!-- pws:plan -->\n', 1)[1].split('<!-- /pws:plan -->', 1)[0]
