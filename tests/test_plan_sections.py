@@ -1423,11 +1423,16 @@ class DeclaredPlanTrace(NativePlanCase):
                 self.assertEqual([r for _, r, _ in headed], [row])
 
     def test_a_task_row_in_a_table_without_outer_pipes_is_noted(self):
-        outside = ' row in a table without outer pipes, which the trace leaves out; a plan table starts and ends each row with |'
+        outside = ' row without a pipe at each end, which the trace leaves out; a plan table starts and ends each row with |'
         plan = self.declared('wiki/stage.md', '# Stage\n\nID | Outcome\n---|---\nT-1 | Reader\n`S-2` | Writer\nnot | a row\n')
         self.assertEqual((plan['tasks'], plan['notes']), (0, ['line 5: a T-1' + outside, 'line 6: a S-2' + outside]))
         plan = self.declared('wiki/stage.md', '# Stage\n\nT-1 | Reader\n')
         self.assertEqual(plan['notes'], [])
+        for table in ('| ID | Outcome |\n|---|---|\n| T-1 | Reader\n', 'ID | Outcome |\n---|---|\nT-1 | Reader |\n',
+                      '| ID | Outcome\n|---|---\n| T-1 | Reader\n'):
+            with self.subTest(table=table):
+                plan = self.declared('wiki/stage.md', '# Stage\n\n' + table)
+                self.assertEqual((plan['tasks'], plan['notes']), (0, ['line 5: a T-1' + outside]))
 
     def test_a_label_is_read_only_where_github_shows_it_bold(self):
         for line, row in (('** First check:** `a`', {}), ('**First check: ** `a`', {}), ('**First check **: `a`', {}),
@@ -1437,6 +1442,15 @@ class DeclaredPlanTrace(NativePlanCase):
             with self.subTest(line=line):
                 headed, _, _ = wiki.plan_task_sections('### Task 1\n\n' + line + '\n')
                 self.assertEqual([r for _, r, _ in headed], [row])
+
+    def test_a_task_resumes_after_a_task_nested_in_it_ends(self):
+        headed, _, stepped = wiki.plan_task_sections(
+            '### Task 1\n\n#### Task 2\n\n#### Details\n\n**First check:** `test_outer`\n\n- [ ] implement\n')
+        self.assertEqual(([(n, r) for n, r, _ in headed], stepped), ([('Task 1', {'first check': 'test_outer'}), ('Task 2', {})], 1))
+        headed, _, _ = wiki.plan_task_sections(
+            '### Task 1\n\n#### Task 2\n\n**First check:** `a`\n\n### Task 3\n\n**First check:** `b`\n\n## Notes\n\n**State:** done\n')
+        self.assertEqual([(n, r, s) for n, r, s in headed],
+                         [('Task 1', {}, ''), ('Task 2', {'first check': 'a'}, ''), ('Task 3', {'first check': 'b'}, '')])
 
     def test_a_page_that_also_marks_a_plan_is_noted(self):
         plan = self.declared('wiki/stage.md', STAGE_PLAN + '\n## Plan\n\n<!-- pws:plan -->\n<!-- /pws:plan -->\n')

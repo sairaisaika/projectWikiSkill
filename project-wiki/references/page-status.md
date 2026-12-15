@@ -249,7 +249,8 @@ A page is named once, by a project-relative path ending in `.md`. `check` then r
 whole page and never changes it. Its tasks are the `T-n` rows of its tables and every
 heading that starts with `Task N` or `任务 N`, written with `#` or underlined with `=` or
 `-`; such a task runs to the next heading of its level or above, so a deeper heading stays
-inside it. Tables, headings and labels in code, comments or HTML are not read. In a task, a line that starts
+inside it; a task
+opened under a deeper heading ends there too, and the task around it goes on after it. Tables, headings and labels in code, comments or HTML are not read. In a task, a line that starts
 with a bold label and a colon gives one item of its trace, its value on the same line,
 written as in the columns above:
 
@@ -273,7 +274,7 @@ and ends with `|`.
 `trace` as above, and `notes` on what it could not read: a label's value, or a cell of a
 row whose first cell shows a requirement, scenario or task ID, outside the plan subset;
 a heading or a task label on a line it reads as a comment, HTML, a quote or indented code;
-a row that starts with an ID in a table written without outer pipes;
+a table row that starts with an ID but has no pipe at one end or both;
 or a page that no longer exists. The reader may see less than GitHub shows, never more:
 where it leaves out a line GitHub may show, such as a heading indented four spaces inside a
 list item or one after a comment opener inside a code span, the note names that line

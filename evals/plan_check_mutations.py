@@ -7,7 +7,7 @@ once per worker into a temporary folder, applies one mutation at a time to the c
 so the checkout itself is never changed. The plan tests first run on each copy without a mutation; if they fail
 there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED") and every one whose
 piece is no longer in wiki.py ("STALE"), and exits 1 if there is any. The first 100 are the list that ended the review
-of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 67 the plans a manifest names (T-70). When the plan reader changes,
+of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 69 the plans a manifest names (T-70). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
 """
 import argparse
@@ -164,9 +164,9 @@ MUTATIONS = [
     ('task heading in English only', "PLAN_TASK_HEADING = re.compile(r'(?i)(task|任务)", "PLAN_TASK_HEADING = re.compile(r'(?i)(task)"),
     ('task heading without a word end', "[ \\t]*([0-9]+)(?=$|[\\s:：.。,，)）(（-])')", "[ \\t]*([0-9]+)')"),
     ('task heading case kept', "PLAN_TASK_HEADING = re.compile(r'(?i)(", "PLAN_TASK_HEADING = re.compile(r'("),
-    ('task runs past a heading of its level', '            if current is not None and level <= current[3]:', '            if current is not None and level < current[3]:'),
-    ('task runs past any heading', '            if current is not None and level <= current[3]:\n                current = None\n', ''),
-    ('task ended by a deeper heading', '            if current is not None and level <= current[3]:', '            if current is not None:'),
+    ('task runs past a heading of its level', '            open_ = [task for task in open_ if task[3] < level]', '            open_ = [task for task in open_ if task[3] <= level]'),
+    ('task runs past any heading', '            open_ = [task for task in open_ if task[3] < level]', '            pass'),
+    ('task ended by a deeper heading', '            open_ = [task for task in open_ if task[3] < level]', '            open_ = []'),
     ('labels read in comments and HTML', "        if kind != 'md' or number in titles:", '        if number in titles:'),
     ('label without a colon read', "    r' {0,3}\\*\\*(?=[^\\s*])([^*:：]*?[^*:：\\s])(?:[ \\t]*([:：])\\*\\*(?![^\\W_])|\\*\\*[ \\t]*([:：]))[ \\t]*(.*)$')", "    r' {0,3}\\*\\*(?=[^\\s*])([^*:：]*?[^*:：\\s])(?:[ \\t]*([:：])\\*\\*(?![^\\W_])|\\*\\*[ \\t]*([:：])?)[ \\t]*(.*)$')"),
     ('label value unread taken as empty', '            current[1][kind] = value  # None', "            current[1][kind] = value or ''  # None"),
@@ -223,7 +223,9 @@ MUTATIONS = [
     ('space between colon and closing bold read', "    r' {0,3}\\*\\*(?=[^\\s*])([^*:：]*?[^*:：\\s])(?:[ \\t]*([:：])\\*\\*(?![^\\W_])|\\*\\*[ \\t]*([:：]))[ \\t]*(.*)$')", "    r' {0,3}\\*\\*(?=[^\\s*])([^*:：]*?[^*:：\\s])(?:[ \\t]*([:：])[ \\t]*\\*\\*(?![^\\W_])|\\*\\*[ \\t]*([:：]))[ \\t]*(.*)$')"),
     ('closing bold before a letter read', "    r' {0,3}\\*\\*(?=[^\\s*])([^*:：]*?[^*:：\\s])(?:[ \\t]*([:：])\\*\\*(?![^\\W_])|\\*\\*[ \\t]*([:：]))[ \\t]*(.*)$')", "    r' {0,3}\\*\\*(?=[^\\s*])([^*:：]*?[^*:：\\s])(?:[ \\t]*([:：])\\*\\*|\\*\\*[ \\t]*([:：]))[ \\t]*(.*)$')"),
     ('rows outside the subset not named', "            notes.append(f'line {number}: a {shown.strip()} {PLAN_OUTSIDE_ROW}')", '            pass'),
-    ('subset rows named too', "            if '|' in line and not PLAN_ROW.match(line) else None", "            if '|' in line else None"),
+    ('subset rows named too', "            if '|' in line and not (PLAN_ROW.match(line) and re.search(r'(?<!\\\\)\\|[ \\t]*$', line)) else None", "            if '|' in line else None"),
+    ('row without a trailing pipe taken as read', "            if '|' in line and not (PLAN_ROW.match(line) and re.search(r'(?<!\\\\)\\|[ \\t]*$', line)) else None", "            if '|' in line and not (PLAN_ROW.match(line)) else None"),
+    ('outer task not resumed', '            current = open_[-1] if open_ else None', '            current = open_[-1] if open_ and task else None'),
 ]
 
 

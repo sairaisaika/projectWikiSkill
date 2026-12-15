@@ -2469,7 +2469,7 @@ PLAN_SCENARIO = re.compile(r'(?is)given .+ when .+ then .+|假如.+当.+那么.+
 PLAN_TASK_HEADING = re.compile(r'(?i)(task|任务)[ \t]*([0-9]+)(?=$|[\s:：.。,，)）(（-])')
 PLAN_TASK_LABEL = re.compile(  # bold as GitHub shows it: no white space just inside either **
     r' {0,3}\*\*(?=[^\s*])([^*:：]*?[^*:：\s])(?:[ \t]*([:：])\*\*(?![^\W_])|\*\*[ \t]*([:：]))[ \t]*(.*)$')
-PLAN_OUTSIDE_ROW = 'row in a table without outer pipes, which the trace leaves out; a plan table starts and ends each row with |'
+PLAN_OUTSIDE_ROW = 'row without a pipe at each end, which the trace leaves out; a plan table starts and ends each row with |'
 PLAN_TASK_STEP = re.compile(r' {0,3}[-*+][ \t]+\[[ xX]\][ \t]')  # a step to check off, as - [ ] or - [x]
 PLAN_BREAK = re.compile(r' {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$')  # a thematic break
 PLAN_TASK_LABELS = dict(PLAN_TRACE_COLUMNS, state=PLAN_COLUMNS['state'])
@@ -3329,7 +3329,8 @@ def plan_trace(tables, headed=()):
 
 def plan_task_sections(text):
     """The tasks a page writes as headings, as the Superpowers writing-plans skill does: a heading that starts with
-    Task N (or 任务 N) opens a task, which runs to the next heading of its level or above. Inside it, a line that starts
+    Task N (or 任务 N) opens a task, which runs to the next heading of its level or above; a task opened inside it
+    ends there too, and it goes on after the nested one ends. Inside it, a line that starts
     with a bold label and a colon, such as **Scenarios:** S-1, gives the task's scenarios, first check, stage and gate
     or state. Code, comments and HTML are not read. Returns ([(name, row, state text)] for plan_trace, notes on the
     values left unread, the number of tasks that hold a step to check off)."""
@@ -3337,19 +3338,19 @@ def plan_task_sections(text):
     headings, titles = plan_headings(entries)
     for number, (_, _, lines) in headings.items():
         titles.update(lines)  # the text lines of an underlined heading
-    tasks, current, notes = [], None, []
+    tasks, current, notes, open_ = [], None, [], []  # open_: the tasks whose sections hold this line, outermost first
     for number, line, kind in entries:
         if kind != 'md' or number in titles:
             continue
         if number in headings:
             level, title, _ = headings[number]
-            if current is not None and level <= current[3]:
-                current = None
+            open_ = [task for task in open_ if task[3] < level]
             task = PLAN_TASK_HEADING.match(title)
             if task:
                 name = ('Task ' if task.group(1).lower() == 'task' else '任务 ') + task.group(2)
-                current = [name, {}, '', level, False]
-                tasks.append(current)
+                open_.append([name, {}, '', level, False])
+                tasks.append(open_[-1])
+            current = open_[-1] if open_ else None
             continue
         if current is not None and PLAN_TASK_STEP.match(line):
             current[4] = True
@@ -3528,12 +3529,13 @@ def declared_plan(root, page):
              if at and int(at.group(1)) <= len(shown) and plan_row_id(shown[int(at.group(1)) - 1])]
     headed, unread, _ = plan_task_sections(text)
     notes += unread
-    # a table GitHub shows without outer pipes is outside the plan subset: its rows that start with an ID are named
+    # a table row GitHub shows without a pipe at each end is outside the plan subset: one that starts with an ID is
+    # named
     _, rows = plan_headings(plan_page(text)[0])
     for number in sorted(rows):
         line = lines[number - 1]
         shown = plan_cell(re.split(r'(?<!\\)\|', line.strip().removeprefix('|'))[0].strip())[0] \
-            if '|' in line and not PLAN_ROW.match(line) else None
+            if '|' in line and not (PLAN_ROW.match(line) and re.search(r'(?<!\\)\|[ \t]*$', line)) else None
         if shown and re.fullmatch(r'[RST]-[0-9]+', shown.strip()):
             notes.append(f'line {number}: a {shown.strip()} {PLAN_OUTSIDE_ROW}')
     # the reader may see less than GitHub shows, never more: a heading or a label it leaves out is named, so that a
