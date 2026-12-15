@@ -1302,7 +1302,9 @@ class DeclaredPlanTrace(NativePlanCase):
         self.assertEqual(plan['trace'], {'traced': 3, 'untraced': ['Task 4'], 'missing': [
             'Task 2 has no first check', 'Task 2 names a scenario this plan lacks: S-9',
             '任务 3 is in source without where its first check failed and passed']})
-        self.assertEqual(plan['notes'], [])
+        self.assertEqual(plan['notes'], [
+            'line 42: a task label on a line read as a comment, HTML, a quote or indented code, which the trace leaves out',
+            'line 46: a task label on a line read as a comment, HTML, a quote or indented code, which the trace leaves out'])
 
     def test_tables_in_comments_html_and_code_are_not_read(self):
         table = '| ID | Outcome | State |\n|---|---|---|\n| T-1 | Example | proposed |\n'
@@ -1379,6 +1381,22 @@ class DeclaredPlanTrace(NativePlanCase):
             with self.subTest(page=page):
                 headed, _, _ = wiki.plan_task_sections(page)
                 self.assertEqual([r for _, r, _ in headed], [row])
+
+    def test_a_heading_or_label_the_reader_may_have_missed_is_noted(self):
+        """The reader may see less than GitHub shows, never more; where a line it leaves out looks like a heading or a
+        task label, it says so instead of losing a task silently."""
+        tail = 'on a line read as a comment, HTML, a quote or indented code, which the trace leaves out'
+        for page, tasks, notes in (
+                ('### Task 1\n\n`example\ntext <!-- example\nend`\n\n### Task 2\n\n- [ ] Write the test\n', 1,
+                 ['line 7: a heading ' + tail]),
+                ('# Stage\n\n- Work\n\n    ### Task 1: Reader\n\n    - [ ] Write the test\n', 0,
+                 ['line 5: a heading ' + tail]),
+                ('### Task 1\n\n> **First check:** `test_quoted`\n', 1, ['line 3: a task label ' + tail]),
+                ('### Task 1\n\n```markdown\n### Task 9\n**First check:** `x`\n```\n', 1, []),
+                ('### Task 1\n\n<!--\n**Files:** `a.py`\n-->\n', 1, [])):
+            with self.subTest(page=page):
+                plan = self.declared('wiki/stage.md', page)
+                self.assertEqual((plan['tasks'], plan['notes']), (tasks, notes))
 
     def test_a_page_that_also_marks_a_plan_is_noted(self):
         plan = self.declared('wiki/stage.md', STAGE_PLAN + '\n## Plan\n\n<!-- pws:plan -->\n<!-- /pws:plan -->\n')

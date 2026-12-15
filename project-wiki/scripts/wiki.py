@@ -3456,6 +3456,24 @@ def plan_code_lines(paragraphs):
     return inside
 
 
+def plan_unread_kind(line):
+    """'a heading' or 'a task label' when a line looks like one under any indent, list markers and quote markers,
+    else None. Used on the lines the reader leaves out, where GitHub may still show one."""
+    rest = line.expandtabs(4).lstrip(' ')
+    while True:
+        prefix = PLAN_ITEM_PREFIX.match(rest) or re.match(r'>[ \t]?', rest)
+        if not prefix or not prefix.end():
+            break
+        rest = rest[prefix.end():].lstrip(' ')
+    if re.match(r'#{1,6}(?:[ \t]|$)', rest):
+        return 'a heading'
+    label = PLAN_TASK_LABEL.match(rest)
+    if label and (label.group(2) or label.group(3)) and \
+            any(label.group(1).strip().lower() in words for words in PLAN_TASK_LABELS.values()):
+        return 'a task label'
+    return None
+
+
 def plan_row_id(line):
     """The ID a table row shows in its first cell, as the plan reader reads it, or None."""
     cells = plan_row(line.lstrip(' ')) if PLAN_ROW.match(line) else None
@@ -3484,6 +3502,13 @@ def declared_plan(root, page):
              if at and int(at.group(1)) <= len(shown) and plan_row_id(shown[int(at.group(1)) - 1])]
     headed, unread, _ = plan_task_sections(text)
     notes += unread
+    # the reader may see less than GitHub shows, never more: a heading or a label it leaves out is named, so that a
+    # task is not lost silently (fenced code is shown as code by GitHub too, so it is not named)
+    for number, _, kind in plan_page(text)[0]:
+        what = plan_unread_kind(lines[number - 1]) if kind in ('gap', 'html', 'quote') else None
+        if what:
+            notes.append(f'line {number}: {what} on a line read as a comment, HTML, a quote or indented code, '
+                         'which the trace leaves out')
     trace = plan_trace(tables, headed)
     if any(kind == 'marker' for _, _, kind in plan_page(text)[0]):
         notes = notes + ['the page also marks a plan section, which check reads as a marked plan where a route cites '

@@ -270,7 +270,11 @@ and scenario rows are read from the page's tables.
 `check` lists each such page under `plan_sections.declared`: its number of tasks, its
 `trace` as above, and `notes` on what it could not read: a label's value, or a cell of a
 row whose first cell shows a requirement, scenario or task ID, outside the plan subset;
-or a page that no longer exists. It
+a heading or a task label on a line it reads as a comment, HTML, a quote or indented code;
+or a page that no longer exists. The reader may see less than GitHub shows, never more:
+where it leaves out a line GitHub may show, such as a heading indented four spaces inside a
+list item or one after a comment opener inside a code span, the note names that line
+instead of a task going missing. It
 only reports: `ready` and the exit code do not depend on it, and the shape a marker asks
 for (acceptance criteria, a diagram) is not checked there. To have the shape checked, mark
 the plan on a page a route cites.

@@ -4350,6 +4350,13 @@
           "reason": "Reads the ID a table row shows, so a note on an unread cell is kept however the ID is written"
         },
         {
+          "id": "unread-kind",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "plan_unread_kind",
+          "reason": "Names a heading or task label on a line the reader leaves out, so a task is not lost silently"
+        },
+        {
           "id": "check",
           "role": "caller",
           "path": "project-wiki/scripts/wiki.py",
@@ -4361,7 +4368,7 @@
           "role": "implementation",
           "path": "evals/plan_check_mutations.py",
           "symbol": "run",
-          "reason": "Runs the 172 recorded mutations of the plan reader, each on a copy of the checkout, and names every one the plan tests miss or that no longer applies"
+          "reason": "Runs the 178 recorded mutations of the plan reader, each on a copy of the checkout, and names every one the plan tests miss or that no longer applies"
         },
         {
           "id": "render-comparison",
@@ -4532,14 +4539,15 @@
         },
         {
           "id": "named-plan-reported-only",
-          "statement": "check reads each page the manifest names under plans whole and never writes it: its tasks are the T-n rows of its tables and the headings, written with # or underlined, that start with Task N or 任务 N, outside code, comments and HTML, each running to the next heading of its level or above, and a bold label with a colon in a task gives its scenarios, first check, stage and gate or state; plan_sections.declared lists each page with its number of tasks, its trace and notes on what could not be read, and never changes ready or the exit code.",
+          "statement": "check reads each page the manifest names under plans whole and never writes it: its tasks are the T-n rows of its tables and the headings, written with # or underlined, that start with Task N or 任务 N, outside code, comments and HTML, each running to the next heading of its level or above, and a bold label with a colon in a task gives its scenarios, first check, stage and gate or state; plan_sections.declared lists each page with its number of tasks, its trace and notes on what could not be read, including each heading or task label on a line it reads as a comment, HTML, a quote or indented code, and never changes ready or the exit code.",
           "source_ids": [
             "sections",
             "task-sections",
             "headings",
             "row-id",
             "declared",
-            "trace"
+            "trace",
+            "unread-kind"
           ],
           "tests": [
             "tests/test_plan_sections.py"
