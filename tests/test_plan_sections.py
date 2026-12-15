@@ -895,16 +895,24 @@ class TraceReport(PlanCase):
             ('| S-2 | R-1 |', '| S-2 | R-7 |', 'S-2 names no requirement of this plan'),
             ('| S-1 | R-1 | Given', '| S-1 | R-1 | Suppose', 'S-1 is not one Given … when … then … case'),
             ('then the total shows 50.00', 'then the total shows the newer amount', 'S-2 has no values on both sides of then'),
+            ('when this page reloads then the total shows 50.00',  # the outcome is what follows the last then
+             'when this page reloads then waits 5 seconds then the total shows the newer amount',
+             'S-2 has no values on both sides of then'),
+            ('`test_total_survives_reload`: failed at a1b2c3d, passed at e4f5a6b', '`test_total_survives_reload`: failed at a1b2c3d',
+             'T-1 is in source without where its first check failed and passed'),
         ]
         for old, new, note in cases:
             self.assertEqual(page.count(old), 1, old)
             self.assertEqual(self.trace(page.replace(old, new))['missing'], [note], note)
+        noted = page.replace('| First check | Stage and gate |', '| First check (written before the code) | Stage and gate |', 1)
+        self.assertNotEqual(noted, page)
+        self.assertEqual(self.trace(noted), {'traced': 2, 'untraced': [], 'missing': []})  # a note in brackets is read past
 
 
 class TracedPlanSample(unittest.TestCase):
     """The guide's traced plan (references/page-status.md, R-21 and T-68): each task names its scenarios, the check
-    written first with where it failed and then passed, and the stage and gate it joins. The check does not read these
-    columns yet (T-69), so the sample must pass it as it stands, as every plan without them still does."""
+    written first with where it failed and then passed, and the stage and gate it joins. `check` reports these (T-69,
+    TraceReport) without failing on them, so the sample passes it, as every plan without them still does."""
 
     def sample(self):
         guide = (ROOT / 'project-wiki/references/page-status.md').read_text(encoding='utf-8')

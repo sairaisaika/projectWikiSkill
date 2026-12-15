@@ -4247,6 +4247,13 @@
           "reason": "Reads the requirement and task rows and diagrams of one block and names what is missing"
         },
         {
+          "id": "trace",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "plan_trace",
+          "reason": "Reads each task's scenarios, first check and stage and gate and lists what is missing, reported only"
+        },
+        {
           "id": "check",
           "role": "caller",
           "path": "project-wiki/scripts/wiki.py",
@@ -4258,7 +4265,7 @@
           "role": "implementation",
           "path": "evals/plan_check_mutations.py",
           "symbol": "run",
-          "reason": "Runs the 100 recorded mutations of the plan reader, each on a copy of the checkout, and names every one the plan tests miss or that no longer applies"
+          "reason": "Runs the 118 recorded mutations of the plan reader, each on a copy of the checkout, and names every one the plan tests miss or that no longer applies"
         },
         {
           "id": "render-comparison",

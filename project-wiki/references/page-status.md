@@ -101,7 +101,11 @@ and three columns to the task table:
 
 The headers may also be written 场景, 先写的检查 and 阶段和门. A scenario is narrower than
 acceptance: acceptance states the rule, a scenario one case of it with real values.
-`check` does not read these columns yet, so a plan without them passes as before.
+`check` reads them and lists, under each plan's `trace`, the tasks traced, the tasks with none of the
+three (`untraced`) and what is `missing`: a task with only some of them, a scenario that names no
+requirement of the plan or has no values, a check without a name, a landed task without where its
+check failed and passed, a stage without its gate. It only reports: `ready` and the exit code do not
+depend on it, so a plan without these columns passes as before.
 
 ````markdown
 <!-- pws:plan -->
