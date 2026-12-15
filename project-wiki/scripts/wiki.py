@@ -148,6 +148,15 @@ def load(root):
                 or any(part in ('', '.', '..') for part in path.removesuffix('/').split('/'))):
             raise Invalid('Each left_out entry needs a project-relative path, written once, and a reason')
         written.add(path)
+    plans, named = manifest.get('plans', []), set()
+    if not isinstance(plans, list):
+        raise Invalid('plans must be an array')
+    for entry in plans:
+        page = entry.get('page') if isinstance(entry, dict) else None
+        if (not text(page) or page in named or '\\' in page or ':' in page or not page.lower().endswith('.md')
+                or any(part in ('', '.', '..') for part in page.split('/'))):
+            raise Invalid('Each plans entry needs a project-relative Markdown page, named once')
+        named.add(page)
     policy = manifest.get('diagram_policy')
     if policy is not None:
         if not isinstance(policy, dict) or not text(policy.get('scope')):
@@ -2457,8 +2466,15 @@ PLAN_CHECK_NAME = re.compile(r'(?!(?i:tbd|tba|todo|none|n/a)(?=[:,]|$))(?=(?:[^A
                              r'[A-Za-z0-9][\w./()-]*(?=[:,]|$)')
 PLAN_RUN = re.compile(r': failed at [0-9a-f]{7,40}, passed at [0-9a-f]{7,40}$')
 PLAN_SCENARIO = re.compile(r'(?is)given .+ when .+ then .+|假如.+当.+那么.+')
+PLAN_TASK_HEADING = re.compile(r'(?i)(task|任务)[ \t]*([0-9]+)(?=$|[\s:：.。,，)）(（-])')
+PLAN_TASK_LABEL = re.compile(r' {0,3}\*\*([^*:：]+?)[ \t]*([:：])?[ \t]*\*\*[ \t]*([:：])?[ \t]*(.*)$')
+PLAN_TASK_STEP = re.compile(r' {0,3}[-*+][ \t]+\[[ xX]\][ \t]')  # a step to check off, as - [ ] or - [x]
+PLAN_ID_ROW = re.compile(r' {0,3}\|[ \t]*[RST]-[0-9]+[ \t]*\|')
+PLAN_TASK_LABELS = dict(PLAN_TRACE_COLUMNS, state=PLAN_COLUMNS['state'])
 PLAN_TRACE_SCOPE = ("Each task's scenarios, first check and stage and gate (R-21), reported only: the exit code and "
                     "ready do not depend on them. Tasks with none of the three are listed as untraced.")
+PLAN_DECLARED_SCOPE = ('Pages the manifest names under plans, read whole without a marker and never changed: tasks '
+                       'written as Task N headings or as T-n rows, and their trace. Reported only.')
 PLAN_SCOPE = ('Shape of marked plan sections on pages a route cites: requirement rows with acceptance criteria, '
               'a diagram, task rows traced to those requirements with a known state and evidence once deployed or '
               'verified. Not whether the plan is right.')
@@ -3237,12 +3253,12 @@ def plan_check(tables, diagrams, problems):
     return len(requirements), len(tasks), problems
 
 
-def plan_trace(tables):
+def plan_trace(tables, headed=()):
     """Each task's trace as the plan-section guide shows it: scenario rows S-n with one requirement and one
     Given/when/then case, and task cells for scenarios, the check written first (with where it failed and passed once in
     source) and the stage and gate. Reported only, as {traced, untraced, missing}. A cell the plan reader leaves unread
     (outside the subset, reported there) is neither taken as empty nor read; a column named twice is reported and not
-    read."""
+    read. headed holds the tasks written as headings, as (name, row, state text), from plan_task_sections."""
     requirements, scenarios, tasks, missing = set(), [], [], []
     for names, rows in tables:
         columns, twice = {}, set()
@@ -3268,6 +3284,7 @@ def plan_trace(tables):
                 scenarios.append((found.group(0), row))  # every row, so a repeated ID hides none
             else:
                 tasks.append((found.group(0), row, cells[state_at] if state_at is not None else ''))
+    tasks.extend(headed)
     for name, row in scenarios:
         if row.get('requirement', '') is not None and row.get('requirement', '') not in requirements:
             missing.append(f'{name} names no requirement of this plan')
@@ -3306,6 +3323,69 @@ def plan_trace(tables):
                 not re.match(r'(current|next) stage; gate: \S', row['stage and gate']):
             missing.append(f'{name} does not say current or next stage and its gate')
     return {'traced': traced, 'untraced': untraced, 'missing': missing}
+
+
+def plan_task_sections(text):
+    """The tasks a page writes as headings, as the Superpowers writing-plans skill does: a heading that starts with
+    Task N (or 任务 N) opens a task, which runs to the next heading of its level or above. Inside it, a line that starts
+    with a bold label and a colon, such as **Scenarios:** S-1, gives the task's scenarios, first check, stage and gate
+    or state. Code, comments and HTML are not read. Returns ([(name, row, state text)] for plan_trace, notes on the
+    values left unread, the number of tasks that hold a step to check off)."""
+    tasks, current, notes = [], None, []
+    for number, line, kind in plan_page(text)[0]:
+        if kind != 'md':
+            continue
+        heading = PLAN_ATX.match(line)
+        if heading:
+            level = len(heading.group(1))
+            if current is not None and level <= current[3]:
+                current = None
+            task = PLAN_TASK_HEADING.match((heading.group(2) or '').strip())
+            if task:
+                name = ('Task ' if task.group(1).lower() == 'task' else '任务 ') + task.group(2)
+                current = [name, {}, '', level, False]
+                tasks.append(current)
+            continue
+        if current is not None and PLAN_TASK_STEP.match(line):
+            current[4] = True
+        label = PLAN_TASK_LABEL.match(line) if current is not None else None
+        if not label or not (label.group(2) or label.group(3)):
+            continue
+        word = label.group(1).strip().lower()
+        kind = next((kind for kind, words in PLAN_TASK_LABELS.items() if word in words), None)
+        if kind is None or kind == 'requirement':
+            continue
+        value, reason = plan_cell(label.group(4).strip())
+        if reason:
+            notes.append(f'line {number}: {current[0]} {label.group(1).strip()} is not read: {reason}')
+        if kind == 'state':
+            current[2] = value
+        else:
+            current[1][kind] = value  # None when it is outside what the reader reads, as for a table cell
+    return [(name, row, state) for name, row, state, _, _ in tasks], notes, sum(task[4] for task in tasks)
+
+
+def declared_plan(root, page):
+    """A page the manifest names under plans, read whole: its task headings and the T-n rows of its tables, with their
+    trace. Reported only; the plan section shape that a marker asks for is not checked."""
+    path = local(root, page)
+    if not path.is_file():
+        return {'page': page, 'tasks': 0, 'notes': ['the page does not exist'],
+                'trace': {'traced': 0, 'untraced': [], 'missing': []}}
+    text = path.read_text(encoding='utf-8-sig', errors='replace')
+    tables, _, found = plan_block(text, page, root)
+    lines = plan_lines(text)
+    # only what bears on what was read: a requirement, scenario or task row with a cell left unread; the shape a
+    # marker asks for is not checked on a page that did not opt in
+    notes = [note for note in found for at in [re.match('line ([0-9]+)', note)]
+             if at and int(at.group(1)) <= len(lines) and PLAN_ID_ROW.match(lines[int(at.group(1)) - 1])]
+    headed, unread, _ = plan_task_sections(text)
+    notes += unread
+    trace = plan_trace(tables, headed)
+    if any(kind == 'marker' for _, _, kind in plan_page(text)[0]):
+        notes = notes + ['the page also marks a plan section, which check reads as a marked plan where a route cites '
+                         'the page']
+    return {'page': page, 'tasks': trace['traced'] + len(trace['untraced']), 'notes': notes, 'trace': trace}
 
 
 def plan_sections(root, manifest):
@@ -3414,9 +3494,11 @@ def plan_sections(root, manifest):
                 after_blank = blank
         plans.sort(key=lambda plan: (plan['page'], plan['line']))
     unmarked.sort(key=lambda entry: (entry['page'], entry['line']))
-    if not plans and not unmarked:
+    declared = [declared_plan(root, entry['page']) for entry in manifest.get('plans', [])]
+    if not plans and not unmarked and not declared:
         return None
     return {'ready': all(not plan['problems'] for plan in plans), 'plans': plans, 'unmarked': unmarked,
+            **({'declared': declared, 'declared_scope': PLAN_DECLARED_SCOPE} if declared else {}),
             'scope': PLAN_SCOPE, 'trace_scope': PLAN_TRACE_SCOPE}
 
 

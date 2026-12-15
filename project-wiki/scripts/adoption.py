@@ -1160,6 +1160,25 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
          'Pages with a draft are added by adopt --write. For the others, name a file together with one declaration '
          f'the page explains, or add the route by hand. A page that binds more than {INDEX_LIMIT} declarations is '
          'an index and gets no route.', unrouted)
+    unplanned = []
+    if not scoped:
+        named = {entry['page'] for entry in (manifest.get('plans', []) if manifest else [])}
+        for page in pages:
+            if page['path'] in named:
+                continue
+            read = wiki.declared_plan(root, page['path'])
+            text_ = (root / page['path']).read_text(encoding='utf-8-sig', errors='replace')
+            headed, _, stepped = wiki.plan_task_sections(text_)
+            # task headings count as a plan once a task holds a step to check off; a record kept per task, such as
+            # rulings, has none. T-n rows are a plan's own form.
+            if (stepped or read['tasks'] > len(headed)) and \
+                    not any(kind == 'marker' for _, _, kind in wiki.plan_page(text_)[0]):
+                unplanned.append({'page': page['path'], 'tasks': read['tasks']})
+        item('plans', not unplanned,
+             f'{len(unplanned)} pages hold a stage plan that the manifest does not name: Task N headings with steps '
+             'to check off, or T-n rows',
+             'Run adopt --write to name them under plans in the manifest; check then reports what each task lacks '
+             '(scenarios, first check, stage and gate) and never changes the page.', unplanned)
     lagging = [{'route': name, 'page': page['path'], 'path': path, 'line': row['line'], **dict(selector)}
                for page in selected for name in derived_pages.get(page['path'], [])
                for (path, selector), row in follow_of(page, name)[0]]
@@ -1339,15 +1358,17 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
         report['draft_routes'] = [{'id': route['id'], 'title': route['title'], 'docs': route.get('docs', []),
                                    'sources': len(route['sources'])} for route in drafts]
     report['scope'] = SCOPE
-    return report, drafts, manifest, {'sources': follow, 'routes': followed, 'not_followed': not_followed}
+    return report, drafts, manifest, {'sources': follow, 'routes': followed, 'not_followed': not_followed}, unplanned
 
 
-def write(wiki, root, drafts, manifest, follow=None):
-    """Create the manifest, or add routes for pages and files that had none. An existing route is altered only when
-    `follow` is given, and then only by adding sources to routes adopt derived and nobody has reviewed."""
+def write(wiki, root, drafts, manifest, follow=None, plans=()):
+    """Create the manifest, or add routes for pages and files that had none, and name the stage plan pages it found
+    under plans. An existing route is altered only when `follow` is given, and then only by adding sources to routes
+    adopt derived and nobody has reviewed."""
     added, followed = (follow['sources'], follow['routes']) if follow else ({}, {})
     skipped = {'not_followed': follow['not_followed']} if follow and follow['not_followed'] else {}
-    if not drafts and not added:
+    plans = [{'page': row['page']} for row in plans]
+    if not drafts and not added and not plans:
         return 1, {'valid': False, 'error_code': 'nothing_to_write', **skipped,
                    'error': 'Nothing new to write: no unrouted page cites a bindable declaration, or, with '
                             '--single-sources, no stated single implementation lacks a reuse rule'
@@ -1368,7 +1389,7 @@ def write(wiki, root, drafts, manifest, follow=None):
     lowest = min(scores, default=100)
     if manifest is None:
         result = {'schema_version': 2, 'project': root.name, 'quality': {'min_structural_score': DERIVED_FLOOR},
-                  'routes': drafts}
+                  **({'plans': plans} if plans else {}), 'routes': drafts}
     else:
         floor = manifest.get('quality', {}).get('min_structural_score', DEFAULT_FLOOR)
         if lowest < floor:
@@ -1377,6 +1398,8 @@ def write(wiki, root, drafts, manifest, follow=None):
                        'error': 'This manifest requires more than a derived route provides. Complete the draft '
                                 'routes (rules, tests, impact, review date) and add them by hand.'}
         result = dict(manifest, routes=[*(followed.get(row['id'], row) for row in manifest['routes']), *drafts])
+        if plans:
+            result['plans'] = [*manifest.get('plans', []), *plans]
     target = wiki.local(root, MANIFEST)
     previous = target.read_bytes() if target.is_file() else None
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -1392,6 +1415,7 @@ def write(wiki, root, drafts, manifest, follow=None):
         return 1, {'valid': False, 'error_code': 'write_rejected',
                    'error': f'{error}; the manifest was put back as it was.'}
     return 0, {'written': MANIFEST, 'routes_added': [row['id'] for row in drafts],
+               **({'plans_added': [row['page'] for row in plans]} if plans else {}),
                **({'routes_followed': [{'route': name, 'sources_added': [source['id'] for source in rows]}
                                        for name, rows in added.items()], **skipped} if follow is not None else {}),
                'min_structural_score': result.get('quality', {}).get('min_structural_score', DEFAULT_FLOOR),
@@ -1411,7 +1435,7 @@ def run(wiki, root, args):
         if single and args.write and not accept:
             return 1, {'valid': False, 'error_code': 'accept_required',
                        'error': 'Name each candidate to record with --accept NAME; nothing was written.'}
-        report, drafts, manifest, follow = survey(wiki, root, docs=args.docs, exclude=args.exclude, files=args.file,
+        report, drafts, manifest, follow, plans = survey(wiki, root, docs=args.docs, exclude=args.exclude, files=args.file,
                                           detail=args.detail, single_sources=single, accept=set(accept))
     except ManifestUnreadable as error:
         return 1, {'valid': False, 'error_code': 'invalid_manifest', 'error': str(error)}
@@ -1419,4 +1443,4 @@ def run(wiki, root, args):
         return 1, {'valid': False, 'error_code': 'invalid_input', 'error': str(error)}
     if not args.write:
         return 0, report
-    return write(wiki, root, drafts, manifest, follow if following else None)
+    return write(wiki, root, drafts, manifest, follow if following else None, () if single else plans)
