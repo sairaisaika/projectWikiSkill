@@ -338,7 +338,9 @@ which old implementation is waiting to go, use
 derived from the page's own completion record, debt ledger, plan rows and retirement
 rows, with counts beside any percentage; nobody types a score, and "not assessed" is a
 valid value. Planned work lives on the owning page; a plan row that replaces something
-names the retirement row it releases, so removal follows delivery. The task entrance
+names the retirement row it releases, so removal follows delivery. A task that changes
+behaviour can also name the scenarios it must make true, the check written first with
+where it failed and then passed, and the stage and gate it joins. The task entrance
 should surface these rows before an edit. A satisfied condition makes a row removable,
 never removed: removal stays an ordinary reviewed change.
 
