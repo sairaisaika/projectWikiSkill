@@ -2472,7 +2472,11 @@ PLAN_TASK_LABEL = re.compile(  # **Label:** value or **Label**: value, the value
     r' {0,3}\*\*([^\s*:：](?:[^*:：]*[^\s*:：])?)(?:([:：])\*\*|\*\*([:：]))(?:[ \t]+(.*?))?[ \t]*$')
 PLAN_TASK_NEAR = re.compile(r' {0,3}(?:\*\*|__|\*|_)[ \t]*([^*_:：]{1,40}?)[ \t]*(?:\*\*|__|\*|_)?[ \t]*[:：]')  # a label written otherwise
 PLAN_NATIVE_ITEM = re.compile(r' {0,3}([-+*]|[0-9]{1,9}[.)])(?=[ \t]|$)')  # a list item's marker
-PLAN_STEP_ANY = re.compile(r'[ \t]*[-*+][ \t]+\[[ xX]\](?:[ \t]|$)')  # a step to check off, at any indent
+PLAN_STEP_ANY = re.compile(r'[ \t]*(?:(?:[-*+]|[0-9]{1,9}[.)])[ \t]+)*[-*+][ \t]+\[[ xX]\](?:[ \t]|$)')
+# a step to check off, at any indent, also in an item opened on the same line
+PLAN_TAG_TEXT = r'<(?:[^>"\']|"[^"]*"|\'[^\']*\')*>'  # a tag, a > in a quoted attribute value not ending it
+PLAN_LINK_TITLE = re.compile(r'\]\([ \t\n]*(?:<[^<>\n]*>|[^\s()<]+)[ \t\n]+("[^"]*"|\'[^\']*\'|\([^()]*\))[ \t\n]*\)')
+# a link's destination and title, the title in group 1
 PLAN_HEADING_KINDS = ('a heading', 'a task heading')
 PLAN_INLINE_TAG = re.compile(  # an HTML tag inside a paragraph, which may run across lines
     r'</?[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z_:][A-Za-z0-9_.:-]*(?:\s*=\s*(?:[^\s"\'=<>`]+|\'[^\']*\'|"[^"]*"))?)*\s*/?>')
@@ -3746,7 +3750,7 @@ def plan_shown_text(text):
     marks of code, emphasis and strikethrough are left out, and escapes and character references are undone."""
     text = re.sub(r'<!--.*?-->', '', text, flags=re.S)
     text = re.sub(r'!?\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])?', r'\1', text)
-    text = re.sub(r'<[^>]*>', '', text)
+    text = re.sub(PLAN_TAG_TEXT, '', text)
     text = re.sub(r'(?<!\\)[*_`~]', '', text)
     text = re.sub(r'(?<!\\)' + PLAN_ENTITY.pattern, lambda found: html.unescape(found.group(0)), text)
     return re.sub(r'\\(.)', r'\1', text)
@@ -3801,8 +3805,8 @@ def plan_open_after(inner, was_open):
 
 
 def plan_hidden_lines(paragraphs):
-    """The lines of the paragraphs, given as [(line, text)], that start inside a code span, a comment or an HTML tag
-    opened on a line above: {line: 'a code span', 'a comment' or 'HTML'}."""
+    """The lines of the paragraphs, given as [(line, text)], that start inside a code span, a comment, an HTML tag
+    or a link title opened on a line above: {line: 'a code span', 'a comment', 'HTML' or 'a link title'}."""
     inside = {}
     for paragraph in paragraphs:
         joined, starts = '', []
@@ -3824,6 +3828,12 @@ def plan_hidden_lines(paragraphs):
                 inside.update({number: 'a comment' if close >= 0 else 'HTML' for start, number in starts
                                if index < start < end})
                 index = end
+                continue
+            title = PLAN_LINK_TITLE.match(joined, index) if joined[index] == ']' else None
+            if title:  # a link's title, which GitHub shows only as an attribute
+                inside.update({number: 'a link title' for start, number in starts
+                               if title.start(1) < start < title.end(1)})
+                index = title.end()
                 continue
             if joined[index] != '`':
                 index += 1
@@ -3934,13 +3944,16 @@ def plan_html_shown(block, rows=True):
     tags, shows a requirement, scenario or task ID, at the line's start. HTML is not parsed further, so a heading tag in an
     attribute or a comment is named too: the reader may name more than GitHub shows, never less."""
     found = []
-    for heading in re.finditer(r'<h([1-6])(?=[\s/>])[^>]*>(.*?)(?:</h\1\s*>|(?=<h[1-6](?=[\s/>]|$))|\Z)', block,
+    heading_tag = r'<h([1-6])(?=[\s/>])' + PLAN_TAG_TEXT[1:]  # its attributes, a > in a quoted value ending none
+    for heading in re.finditer(heading_tag + r'(.*?)(?:</h\1\s*>|(?=<h[1-6](?=[\s/>]|$))|\Z)', block,
                                re.I | re.S):  # a heading left unclosed ends where the next one starts
         title = ' '.join(plan_shown_text(heading.group(2)).split())
         found.append((heading.start(2) + len(heading.group(2)) - len(heading.group(2).lstrip()),
                       'a task heading' if PLAN_TASK_HEADING.match(title) else 'a heading'))
     text, at = [], []  # the block's text as shown, and the offset in the block each character comes from
-    for piece in re.finditer(r'<[^>]*>?|&#?\w+;|[^<&]+|&', block) if rows else []:
+    # a > in a comment or a quoted value ends no tag
+    pieces = r'<!--.*?-->|' + PLAN_TAG_TEXT + r'|<[^>]*>?|&#?\w+;|[^<&]+|&'
+    for piece in re.finditer(pieces, block, re.S) if rows else []:
         if piece.group(0).startswith('<'):  # a block or cell ends the text, formatting joins it, also over lines
             if re.match(r'</?(?:t[dhr]|th(?:ead)?|tbody|tfoot|table|caption|br|p|div|li|[uod]l|d[td]|h[1-6])(?=[\s/>]|$)',
                         piece.group(0), re.I):

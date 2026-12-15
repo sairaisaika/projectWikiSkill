@@ -7,7 +7,7 @@ once per worker into a temporary folder, applies one mutation at a time to the c
 so the checkout itself is never changed. The plan tests first run on each copy without a mutation; if they fail
 there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED") and every one whose
 piece is no longer in wiki.py ("STALE"), and exits 1 if there is any. The first 100 are the list that ended the review
-of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 159 the plans a manifest names (T-70). When the plan reader changes,
+of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 164 the plans a manifest names (T-70). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
 """
 import argparse
@@ -242,7 +242,7 @@ MUTATIONS = [
     ('a label with no space before its value read', "(?:[ \\t]+(.*?))?[ \\t]*$')", "[ \\t]*(.*?)[ \\t]*$')"),
     ('a label with space inside its bold read', '\\*\\*([^\\s*:：](?:[^*:：]*[^\\s*:：])?)(?:([:：])\\*\\*', '\\*\\*([^*:：]+)(?:([:：])\\*\\*'),
     ('a colon after the bold not read', '(?:([:：])\\*\\*|\\*\\*([:：]))', '(?:([:：])\\*\\*|\\*\\*(\\b))'),
-    ('a step written with x not counted', "PLAN_STEP_ANY = re.compile(r'[ \\t]*[-*+][ \\t]+\\[[ xX]\\]", "PLAN_STEP_ANY = re.compile(r'[ \\t]*[-*+][ \\t]+\\[[ ]\\]"),
+    ('a step written with x not counted', "[-*+][ \\t]+\\[[ xX]\\](?:[ \\t]|$)')\n# a step to check off", "[-*+][ \\t]+\\[[ ]\\](?:[ \\t]|$)')\n# a step to check off"),
     ('items numbered with ) not read', "PLAN_NATIVE_ITEM = re.compile(r' {0,3}([-+*]|[0-9]{1,9}[.)])", "PLAN_NATIVE_ITEM = re.compile(r' {0,3}([-+*]|[0-9]{1,9}[.])"),
     ('a formatted task heading not named', '            if frozen:  # GitHub shows a task heading', '            if False:  # GitHub shows a task heading'),
     ('a formatted task heading read on', '            frozen = not task and bool(', '            frozen = False and bool('),
@@ -273,7 +273,7 @@ MUTATIONS = [
     ('a fence-shaped line ends a paragraph', '    return bool(PLAN_ATX.match(line) or PLAN_BREAK.match(line) or plan_fence_after(line, None)', "    return bool(PLAN_ATX.match(line) or PLAN_BREAK.match(line) or PLAN_FENCE.match(line.lstrip(' '))"),
     ('a comment ends at its first >', "    text = re.sub(r'<!--.*?-->', '', text, flags=re.S)\n", ''),
     ('HTML blocks not looked over', '        for offset, what in plan_html_shown(block):', '        for offset, what in []:'),
-    ('an HTML heading over lines not named', "    for heading in re.finditer(r'<h([1-6])(?=[\\s/>])[^>]*>(.*?)(?:</h\\1\\s*>|(?=<h[1-6](?=[\\s/>]|$))|\\Z)', block,\n                               re.I | re.S):", "    for heading in re.finditer(r'<h([1-6])(?=[\\s/>])[^>]*>(.*?)(?:</h\\1\\s*>|(?=<h[1-6](?=[\\s/>]|$))|\\Z)', block,\n                               re.I):"),
+    ('an HTML heading over lines not named', "    for heading in re.finditer(heading_tag + r'(.*?)(?:</h\\1\\s*>|(?=<h[1-6](?=[\\s/>]|$))|\\Z)', block,\n                               re.I | re.S):", "    for heading in re.finditer(heading_tag + r'(.*?)(?:</h\\1\\s*>|(?=<h[1-6](?=[\\s/>]|$))|\\Z)', block,\n                               re.I):"),
     ('an HTML block keeps its first line only', "                if region[2] == 'HTML':\n                    html_blocks[-1][1] = number", '                if False:\n                    html_blocks[-1][1] = number'),
     ('an HTML heading over lines does not stop', "            heads |= {number} if what in PLAN_HEADING_KINDS and where == 'HTML' else set()\n", ''),
     ('an item interrupts an open paragraph', '                all(level is None for level in nest) and not plan_opener(inner):\n            break', '                False:\n            break'),
@@ -317,6 +317,11 @@ MUTATIONS = [
     ('nested items not followed for code', '                    nests.append(plan_item_column(inner))\n', ''),
     ('a closed nested item still counts', '                nests[:] = [nested for nested in nests if nested <= plan_indent(inner)]\n', ''),
     ('a form feed after pre is not raw', "(?:script|pre|style|textarea)(?:[ \\t\\v\\f>]|$)', r'(?i)", "(?:script|pre|style|textarea)(?:[ \\t>]|$)', r'(?i)"),
+    ('a nested checkbox on one line is no step', "PLAN_STEP_ANY = re.compile(r'[ \\t]*(?:(?:[-*+]|[0-9]{1,9}[.)])[ \\t]+)*[-*+]", "PLAN_STEP_ANY = re.compile(r'[ \\t]*[-*+]"),
+    ('a > in a quoted value ends a tag', 'PLAN_TAG_TEXT = r\'<(?:[^>"\\\']|"[^"]*"|\\\'[^\\\']*\\\')*>\'', "PLAN_TAG_TEXT = r'<[^>]*>'"),
+    ('a comment in HTML text not skipped whole', "    pieces = r'<!--.*?-->|' + PLAN_TAG_TEXT", '    pieces = PLAN_TAG_TEXT'),
+    ('a link title over lines read', "            title = PLAN_LINK_TITLE.match(joined, index) if joined[index] == ']' else None", '            title = None'),
+    ('a link title ends early', '                               if title.start(1) < start < title.end(1)})', '                               if title.start(1) < start < title.start(1) + 1})'),
 ]
 
 
