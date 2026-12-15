@@ -947,7 +947,8 @@ class ThisRepositoryPlan(unittest.TestCase):
         traced, untraced, problems = trace_problems(the_plan(page), 'docs/wiki/sdd-roadmap.md')
         self.assertEqual(problems, [])
         self.assertLessEqual({'T-69', 'T-70', 'T-71'}, {name for name, _ in traced})
-        self.assertGreater(len(untraced), 60)  # the older rows are read too, not skipped
+        tables, diagrams, found = wiki.plan_block(the_plan(page), 'docs/wiki/sdd-roadmap.md', ROOT)
+        self.assertEqual(len(traced) + len(untraced), wiki.plan_check(tables, diagrams, found)[1])  # every task is read
         recorded = json.loads(UNTRACED_RECORD.read_text(encoding='utf-8'))
         self.assertEqual({name: digest for name, digest in untraced.items() if recorded.get(name) != digest}, {},
                          'a task added or changed (outcome or requirements) needs its scenarios, first check and stage')
