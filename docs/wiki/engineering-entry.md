@@ -148,7 +148,10 @@ Trace each task you add to [the plan](sdd-roadmap.md) or change there as the pla
 the scenarios it must make true, the check written first, and the stage and gate. Name the check before
 writing code, and once the task is in source record where that check failed and where it passed.
 `tests/test_plan_sections.py` fails on a row with only some of the three, on a scenario without values,
-and on a landed row without both revisions. Before the first review, write for each new assertion one
+on a check without a name, on a landed row without both revisions, and on an untraced row that is not in
+[`tests/data/untraced-plan-rows.json`](../../tests/data/untraced-plan-rows.json). That file holds the rows written
+before the form, each with a digest of its outcome and requirements, so a new task or a changed one has to be
+traced; record it again only to drop a row that became traced. Before the first review, write for each new assertion one
 edit to the code or text under test that should break it, apply each to a copy, and list the edits
 and their results in the pull request: all seven edits the reviewer wrote against the first T-68 test
 passed it. In the pull request, also put each new sentence that says the helper or a machine does
