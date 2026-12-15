@@ -7,7 +7,7 @@ once per worker into a temporary folder, applies one mutation at a time to the c
 so the checkout itself is never changed. The plan tests first run on each copy without a mutation; if they fail
 there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED") and every one whose
 piece is no longer in wiki.py ("STALE"), and exits 1 if there is any. The first 100 are the list that ended the review
-of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 116 the plans a manifest names (T-70). When the plan reader changes,
+of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 123 the plans a manifest names (T-70). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
 """
 import argparse
@@ -188,7 +188,7 @@ MUTATIONS = [
     ('escaped pipe parts cells', "return len(re.split(r'(?<!\\\\)\\|', row))", "return len(re.split(r'\\|', row))"),
     ('leading pipe counted as a cell', "    row = row[1:] if row.startswith('|') else row\n", ''),
     ('trailing pipe counted as a cell', "    row = row[:-1] if row.endswith('|') and not row.endswith('\\\\|') else row\n", ''),
-    ('stops in any block', "    return what in PLAN_HEADING_KINDS and (where in PLAN_HEADED_BLOCKS or where == 'HTML' and", "    return what in PLAN_HEADING_KINDS and (True or where == 'HTML' and"),
+    ('stops in any block', '                    if what in PLAN_HEADING_KINDS and (where in PLAN_HEADED_BLOCKS or number in heads)}', '                    if what in PLAN_HEADING_KINDS}'),
     ('a stop freezes nothing', '        if number in stops:\n            frozen = True\n', '        if number in stops:\n            pass\n'),
     ('reading not resumed at a heading', '            frozen = not task and bool(PLAN_TASK_HEADING.match(plan_shown_text(title).strip()))', '            frozen = frozen or not task and bool(PLAN_TASK_HEADING.match(plan_shown_text(title).strip()))'),
     ('steps read after a stop', '        current = open_[-1] if open_ and not frozen else None', '        current = open_[-1] if open_ else None'),
@@ -222,12 +222,11 @@ MUTATIONS = [
     ('code-span lines kept as text', "        out['text'].pop(number, None)\n        what = plan_unread_kind(", '        what = plan_unread_kind('),
     ('an underline reaches across blocks', "        inside = lazy or where == 'a quote'", "        inside = True or where == 'a quote'"),
     ('a continued title named a task', '        if continuing and what in PLAN_HEADING_KINDS and', '        if False and'),
-    ('an indented line opens a block', '    if plan_indent(line) >= 4:\n        return False\n    item = PLAN_NATIVE_ITEM.match(line)', '    item = PLAN_NATIVE_ITEM.match(line)'),
     ('an empty item interrupts a paragraph', '                or item and line[item.end():].strip()\n', '                or item\n'),
     ('any number interrupts a paragraph', '(not item.group(1)[0].isdigit() or int(item.group(1)[:-1]) == 1))', 'True)'),
     ('a lone tag interrupts a paragraph', '    if PLAN_HTML_BLOCK.match(line) or not interrupting and PLAN_HTML_LINE.match(line):', '    if PLAN_HTML_BLOCK.match(line) or PLAN_HTML_LINE.match(line):'),
     ('an underline keeps a paragraph open', '    if was_open and PLAN_SETEXT.match(rest):\n        return False', '    if False:\n        return False'),
-    ('a heading keeps a paragraph open', '    if not rest.strip() or PLAN_ATX.match(rest) or PLAN_BREAK.match(rest) or PLAN_FENCE.match(rest):\n        return False', '    if not rest.strip():\n        return False'),
+    ('a heading keeps a paragraph open', '    if not rest.strip() or PLAN_ATX.match(rest) or PLAN_BREAK.match(rest) or plan_fence_after(rest, None):\n        return False', '    if not rest.strip():\n        return False'),
     ('indented text opens a paragraph', '    return was_open or plan_indent(inner) < 4', '    return True'),
     ('underlined unread text not named', '            PLAN_SETEXT.match(plan_unwrapped(below)):', '            False:'),
     ('unread headings not named', "    if atx:\n        return 'a task heading' if", "    if False:\n        return 'a task heading' if"),
@@ -260,10 +259,10 @@ MUTATIONS = [
     ('a fence in a quote named', "                    region = ('quote', False, fence)\n                    if held:", "                    region = ('quote', False, fence)\n                    if False:"),
     ('a fence opening an item read', '            fence = plan_fence_open(expanded[column:])\n', '            fence = None\n'),
     ('a fence never closes', '        return None if closes else fence', '        return fence'),
-    ('a nested quote not looked into for a fence', "    while re.match(r' {0,3}>', inner):\n        inner, depth =", '    while False:\n        inner, depth ='),
-    ('a nested item not looked into for a fence', '        if nested is None or nested == len(expanded[column:]):', '        if True:'),
-    ('a fence outlives its nested quote', "        if not re.match(r' {0,3}>', inner):\n            return None, False", "        if not re.match(r' {0,3}>', inner):\n            return state, True"),
-    ('a fence outlives its nested item', '    if plan_indent(expanded) < column:\n        return None, False', '    if False:\n        return None, False'),
+    ('a nested quote not looked into for a fence', "        if re.match(r' {0,3}>', inner):\n            inner = re.sub(r'^ {0,3}>[ \\t]?', '', inner, count=1)\n            nest.append(None)", "        if False:\n            inner = re.sub(r'^ {0,3}>[ \\t]?', '', inner, count=1)\n            nest.append(None)"),
+    ('a nested item not looked into for a fence', '        if column is None or column >= len(expanded):\n            break', '        if True:\n            break'),
+    ('a fence outlives its nested quote', "            if not re.match(r' {0,3}>', inner):\n                return None, False", "            if not re.match(r' {0,3}>', inner):\n                return state, True"),
+    ('a fence outlives its nested item', '        if plan_indent(expanded) < column:\n            return None, False', '        if False:\n            return None, False'),
     ('a fence in a quote line read', "                fence = plan_fence_open(quoted)\n                if fence:\n                    region = ('quote', False, fence)\n                    continue", "                fence = None\n                if fence:\n                    region = ('quote', False, fence)\n                    continue"),
     ('definition lines kept as text', '        for number, _ in paragraph[:plan_definition_lines([text for _, text in paragraph])]:', '        for number, _ in paragraph[:0]:'),
     ('a definition over lines not seen', "    start = re.compile(r'[ \\t]*\\n?[ \\t]*').match(text, label.end()).end()", "    start = re.compile(r'[ \\t]*').match(text, label.end()).end()"),
@@ -272,8 +271,16 @@ MUTATIONS = [
     ('character references kept', "    text = re.sub(r'(?<!\\\\)' + PLAN_ENTITY.pattern, lambda found: html.unescape(found.group(0)), text)\n", ''),
     ('an HTML heading not named', '    heading = PLAN_HTML_HEADING.search(line)\n    if heading:', '    heading = None\n    if heading:'),
     ('an HTML cell not named', '    cell = PLAN_HTML_CELL.search(line)\n', '    cell = None\n'),
-    ('an HTML heading does not stop', 'bool(PLAN_HTML_HEADING.search(line)))', 'False)'),
+    ('an HTML heading does not stop', "    heads = {number for number, what, where in out['unread']  # headings written in HTML, which stop reading too\n             if where == 'HTML' and PLAN_HTML_HEADING.search(lines[number - 1])}", '    heads = set()'),
     ('indented code continues a table', '            if not blank and not plan_opener(line) and plan_indent(line) < 4:', '            if not blank and not plan_opener(line):'),
+    ('a fence-shaped line ends a paragraph', '    return bool(PLAN_ATX.match(line) or PLAN_BREAK.match(line) or plan_fence_after(line, None)', "    return bool(PLAN_ATX.match(line) or PLAN_BREAK.match(line) or PLAN_FENCE.match(line.lstrip(' '))"),
+    ('a comment ends at its first >', "    text = re.sub(r'<!--.*?-->', '', text, flags=re.S)\n", ''),
+    ('HTML blocks not looked over', '        for offset, what in plan_html_shown(block):', '        for offset, what in []:'),
+    ('an HTML heading over lines not named', "    for heading in re.finditer(r'<h([1-6])(?=[\\s/>])[^>]*>(.*?)</h\\1\\s*>', block, re.I | re.S):", "    for heading in re.finditer(r'<h([1-6])(?=[\\s/>])[^>]*>(.*?)</h\\1\\s*>', block, re.I):"),
+    ('an HTML cell over lines not named', "                            block, re.I | re.S):\n        shown = ' '.join(plan_shown_text(cell.group(1)).split())", "                            block, re.I):\n        shown = ' '.join(plan_shown_text(cell.group(1)).split())"),
+    ('an HTML cell named on its row line', "            found.append((cell.start(1) + len(cell.group(1)) - len(cell.group(1).lstrip()), f'a {shown} row'))", "            found.append((cell.start(), f'a {shown} row'))"),
+    ('an HTML block keeps its first line only', "                if region[2] == 'HTML':\n                    html_blocks[-1][1] = number", '                if False:\n                    html_blocks[-1][1] = number'),
+    ('an HTML heading over lines does not stop', '            heads |= {number} if what in PLAN_HEADING_KINDS else set()\n', ''),
 ]
 
 

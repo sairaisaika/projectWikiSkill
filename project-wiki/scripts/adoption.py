@@ -1172,9 +1172,11 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
             # task headings count as a plan once a task holds a step to check off; a record kept per task, such as
             # rulings, has none. T-n rows are a plan's own form, also in a table the trace leaves out. Task headings
             # inside a quote or list item, which the reader names but does not read, count when the page holds a step.
-            bare = any(re.search(r': a T-[0-9]+ ' + re.escape(wiki.PLAN_OUTSIDE_ROW), note) for note in read['notes'])
+            lines_, native = wiki.plan_lines(text_), wiki.plan_native(text_)
+            bare = any((wiki.plan_first_id(lines_[at - 1]) or '').startswith('T-')  # also an ID the trace cannot read
+                       for _, _, rows, _ in native['tables'] for at in rows)
             held = any(re.match(r'line [0-9]+: a task heading inside ', note) for note in read['notes']) and \
-                bool(wiki.plan_native(text_)['steps'])
+                bool(native['steps'])
             if (stepped or bare or held or read['tasks'] > len(headed)) and \
                     not any(kind == 'marker' for _, _, kind in wiki.plan_page(text_)[0]):
                 unplanned.append({'page': page['path'], 'tasks': read['tasks']})

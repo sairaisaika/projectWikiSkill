@@ -288,7 +288,7 @@ may show something:
 - a heading, task heading, task label or `T-n` row inside a quote, list item, HTML,
   comment or indented code, or a label inside a comment or tag a paragraph runs across lines;
   in HTML, also a heading written `<h1>` to `<h6>` and a row whose first cell, `<td>` or
-  `<th>`, shows an ID;
+  `<th>`, shows an ID, each also when written over lines;
 - a task heading written with formatting;
 - a label written in another form, such as `__First check:__` or `**First check:**x`;
 - a label given twice;
@@ -300,9 +300,12 @@ After a heading inside a quote or list item, a heading written in HTML, or a tas
 written with formatting, no label or step is read up to the next heading the reader reads,
 since the task it belongs to is unknown; the note says so. Code in a fence, also one inside
 a quote or list item or one nested in them, is an example: it is not named, and a step in it
-is not counted. The reader may see less than GitHub shows,
-never more, and never leaves out a task heading or `T-n` row GitHub shows without
-naming it: a test holds the reader against 500 generated pages as GitHub renders them.
+is not counted. The reader may see less than GitHub shows. A test holds it against 600
+generated pages as GitHub renders them, built from the forms this section names and from
+each form a review found: on those pages it reads nothing GitHub does not show under that
+task, and names every task heading and `T-n` row GitHub shows that it leaves out. Markdown
+has forms those pages do not hold; one the reader neither reads nor names is a bug in the
+reader, to be fixed with the page that shows it added to the test.
 It only reports: `ready` and the exit code do not depend on it, and the shape a marker
 asks for (acceptance criteria, a diagram) is not checked there. To have the shape
 checked, mark the plan on a page a route cites.

@@ -79,6 +79,11 @@ def fragments(k):
         ('html-heading', f'<table>\n<tr><td>T-{k}</td><td>r{k}</td></tr>\n</table>'),
         ('fence-in-block', f'> > ```\n> > ### Task {k}: t{k}\n> > ```'),
         ('fence-in-block', f'- a{k}\n  - ```\n    ### Task {k}: t{k}\n    ```'),
+        ('html-heading', f'<h3\n>Task {k}: t{k}</h3>'),
+        ('html-heading', f'<table>\n<tr><td>\nT-{k}\n</td><td>r{k}</td></tr>\n</table>'),
+        ('formatted', f'### <!-- a > b -->Task {k}: t{k}'), ('formatted-id', f'| ID | Outcome |\n|---|---|\n| <!-- a > b -->T-{k} | r{k} |'),
+        ('not-a-fence', f'Task {k}: t{k}\n``` a`b`\n====='),
+        ('fence-in-block', f'> - > ```\n>   > ### Task {k}: t{k}\n>   > ```'),
     ]
 
 
@@ -186,7 +191,7 @@ def render(text):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--pages', type=int, default=500)
+    parser.add_argument('--pages', type=int, default=600)
     parser.add_argument('--seed', type=int, default=70)
     parser.add_argument('--reparse', action='store_true', help='derive the lists again from the HTML kept')
     args = parser.parse_args()
