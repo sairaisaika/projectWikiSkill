@@ -906,6 +906,17 @@ class TraceReport(PlanCase):
         page = page.replace('| R-1 | S-1 |', '| R-1 | S-99 | S-1 |', 1).replace('| R-1 | S-2 |', '| R-1 | S-2 | S-2 |', 1)
         self.assertEqual(self.trace(page)['missing'], ['a table names its scenarios column twice'])  # and nothing read from it
 
+    def test_every_scenario_row_is_read_and_a_repeated_id_is_reported(self):
+        page = self.traced_page()
+        first = '| S-1 | R-1 | Given a saved order'
+        self.assertEqual(page.count(first), 1)
+        for bad in ('| S-1 | R-99 | Not a case |\n', ''):  # before and after the valid row
+            twice = page.replace(first, bad + first, 1) if bad else page.replace(
+                '| S-2 | R-1 |', '| S-1 | R-99 | Not a case |\n| S-2 | R-1 |', 1)
+            self.assertEqual(self.trace(twice)['missing'], ['S-1 names no requirement of this plan',
+                                                            'S-1 is not one Given … when … then … case',
+                                                            'S-1 is written twice'], bad)
+
     def test_a_cell_outside_the_subset_is_not_also_reported_missing(self):
         code, report = self.check(self.traced_page().replace('| R-1 | S-2 |', '| R-1 | **S-2** |', 1))
         plan = report['plan_sections']['plans'][0]

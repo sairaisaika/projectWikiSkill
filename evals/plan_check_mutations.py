@@ -7,7 +7,7 @@ once per worker into a temporary folder, applies one mutation at a time to the c
 so the checkout itself is never changed. The plan tests first run on each copy without a mutation; if they fail
 there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED") and every one whose
 piece is no longer in wiki.py ("STALE"), and exits 1 if there is any. The first 100 are the list that ended the review
-of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the last 23 cover the trace report (T-69). When the plan reader changes,
+of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the last 25 cover the trace report (T-69). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
 """
 import argparse
@@ -136,6 +136,8 @@ MUTATIONS = [
     ('trace headers keep notes', "            name = re.sub(r'[(（].*?[)）]', '', name).strip().lower()\n            for kind, words in PLAN_TRACE_COLUMNS.items():", "            name = name.strip().lower()\n            for kind, words in PLAN_TRACE_COLUMNS.items():"),
     ('trace column twice not reported', "            missing.append(f'a table names its {PLAN_TRACE_NAMES.get(kind, kind)} column twice')\n", ""),
     ('trace column twice still read', "            row = {kind: None if cells[index] is None or kind in twice else cells[index].strip()", "            row = {kind: None if cells[index] is None else cells[index].strip()"),
+    ('a repeated scenario not reported', "    missing.extend(f'{name} is written twice' for name in sorted(set(named), key=named.index) if named.count(name) > 1)\n", ''),
+    ('a later scenario hides an earlier one', "                scenarios.append((found.group(0), row))  # every row, so a repeated ID hides none", "                scenarios[:] = [item for item in scenarios if item[0] != found.group(0)] + [(found.group(0), row)]"),
     ('scenario requirement not checked', "        if row.get('requirement', '') is not None and row.get('requirement', '') not in requirements:", "        if not row.get('requirement', ''):"),
     ('scenario form not checked', "            missing.append(f'{name} is not one Given … when … then … case')\n", "            pass\n"),
     ('Chinese scenarios refused', "|假如.+当.+那么.+')", "|假如.+当.+那么.+x')"),

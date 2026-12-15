@@ -106,7 +106,7 @@ three (`untraced`) and what is `missing`: a task with only some of them or namin
 lacks, a scenario that names no requirement of the plan or is not one `Given … when … then …` case,
 a check without a name (a placeholder such as TBD is not one), a landed task without where its check
 failed and passed, a task not yet landed that records where its check passed, a stage not written
-`current stage` or `next stage` with its gate, and a trace column named twice. A cell outside the plan
+`current stage` or `next stage` with its gate, a trace column named twice, and a scenario ID written twice. A cell outside the plan
 subset is reported once, among the plan's problems. Whether a scenario's values are real is left to the
 reader. It only reports: `ready` and the exit code do not depend on it, so a plan without these columns
 passes as before.

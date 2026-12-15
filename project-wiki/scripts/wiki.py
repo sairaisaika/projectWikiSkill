@@ -3243,7 +3243,7 @@ def plan_trace(tables):
     source) and the stage and gate. Reported only, as {traced, untraced, missing}. A cell the plan reader leaves unread
     (outside the subset, reported there) is neither taken as empty nor read; a column named twice is reported and not
     read."""
-    requirements, scenarios, tasks, missing = set(), {}, [], []
+    requirements, scenarios, tasks, missing = set(), [], [], []
     for names, rows in tables:
         columns, twice = {}, set()
         for index, name in enumerate(names):
@@ -3265,14 +3265,17 @@ def plan_trace(tables):
             if found.group(1) == 'R':
                 requirements.add(found.group(0))
             elif found.group(1) == 'S':
-                scenarios[found.group(0)] = row
+                scenarios.append((found.group(0), row))  # every row, so a repeated ID hides none
             else:
                 tasks.append((found.group(0), row, cells[state_at] if state_at is not None else ''))
-    for name, row in scenarios.items():
+    for name, row in scenarios:
         if row.get('requirement', '') is not None and row.get('requirement', '') not in requirements:
             missing.append(f'{name} names no requirement of this plan')
         if row.get('scenario', '') is not None and not PLAN_SCENARIO.fullmatch(row.get('scenario', '')):
             missing.append(f'{name} is not one Given … when … then … case')
+    named = [name for name, _ in scenarios]
+    missing.extend(f'{name} is written twice' for name in sorted(set(named), key=named.index) if named.count(name) > 1)
+    scenarios = set(named)
     traced, untraced = 0, []
     for name, row, state_text in tasks:
         unread = {kind for kind in PLAN_TRACE_NAMES if kind in row and row[kind] is None}
