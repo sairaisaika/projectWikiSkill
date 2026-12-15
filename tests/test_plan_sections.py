@@ -697,7 +697,7 @@ class NativePlanAgainstGitHub(unittest.TestCase):
         return next(n for n, line in enumerate(lines, 1) if re.search(re.escape(token) + r'(?![0-9])', line))
 
     def test_the_reader_reads_what_github_shows_and_names_what_it_leaves_out(self):
-        self.assertEqual(len(self.data['pages']), 600)
+        self.assertEqual(len(self.data['pages']), 700)
         counts = {'tasks': 0, 'labels read': 0, 'labels named': 0, 'tasks named': 0, 'rows named': 0}
         for case in self.data['pages']:
             text, lines = case['text'], case['text'].split('\n')
@@ -731,8 +731,8 @@ class NativePlanAgainstGitHub(unittest.TestCase):
                     if row not in read_rows:
                         self.assertIn(self.line_of(lines, row), noted, row)
                         counts['rows named'] += 1
-        self.assertEqual(counts, {'tasks': 435, 'labels read': 43, 'labels named': 95, 'tasks named': 534,
-                                  'rows named': 364})
+        self.assertEqual(counts, {'tasks': 488, 'labels read': 49, 'labels named': 113, 'tasks named': 748,
+                                  'rows named': 449})
 
 
 class RecordedGitHubRenderings(unittest.TestCase):
@@ -1565,6 +1565,43 @@ class DeclaredPlanTrace(NativePlanCase):
         headed, _, _ = wiki.plan_task_sections('### Task 1\n\n> - > ```\n>   > ### Task 2\n>   > ```\n\n'
                                               '**First check:** `a`\n')
         self.assertEqual([r for _, r, _ in headed], [{'first check': 'a'}])
+
+    def test_review_round_14_cases_are_read_or_named(self):
+        """As GitHub renders them: an item that cannot interrupt a quoted paragraph opens no fence; HTML over lines in
+        a quote or list item; a heading tag split and left unclosed; an opening fence of more than 255 backticks."""
+        for page, tasks, noted in (
+                ('### Task 1\n\n> note\n> 2. ```\n>    ### Task 2\n', ['Task 1'], 'line 5: a task heading inside a quote'),
+                ('> <table><tr><td>\n> T-1\n> </td></tr></table>\n', [], 'line 2: a T-1 row inside a quote'),
+                ('- <h3\n  >Task 2</h3>\n', [], 'line 2: a task heading inside a list item'),
+                ('### Task 1\n\n<h3\n>Task 2\n\n**First check:** `w`\n', ['Task 1'], 'line 4: a task heading inside HTML'),
+                ('`' * 256 + '\nx\n' + '`' * 255 + '\n\n### Task 1\n', ['Task 1'], None)):
+            with self.subTest(page=page[:40]):
+                headed, _, _ = wiki.plan_task_sections(page)
+                notes = self.declared('wiki/stage.md', page)['notes']
+                self.assertEqual([n for n, _, _ in headed], tasks)
+                self.assertTrue(any(n.startswith(noted) for n in notes) if noted else not notes, notes)
+        headed, _, _ = wiki.plan_task_sections('### Task 1\n\n<h3\n>Task 2\n\n**First check:** `w`\n')
+        self.assertEqual([r for _, r, _ in headed], [{}])
+        # as GitHub renders them: a cell with no row tag; HTML in a quote ends at a blank line or its end, a fence
+        # after it is a fence, a comment shows nothing, and quotes nested around HTML lose their markers
+        for page, noted in (
+                ('<table><td>T-1</td><td>r</td></table>\n', ['line 1: a T-1 row inside HTML']),
+                ('> <h3>\n>\n> Task 1: x\n', ['line 1: a heading inside a quote']),
+                ('- <!--\n  x -->\n  ```\n  ### Task 2\n  ```\n', []),
+                ('> <div>\n>\n> ```\n> ### Task 2\n> ```\n', []),
+                ('> <!--\n> <h3>Task 1</h3>\n> -->\n', []),
+                ('> > <table><tr><td>\n> > T-1\n> > </td></tr></table>\n', ['line 2: a T-1 row inside a quote'])):
+            with self.subTest(page=page):
+                notes = self.declared('wiki/stage.md', page)['notes']
+                self.assertEqual([n.split(',')[0] for n in notes], noted)
+        # as GitHub renders them: a second heading tag in one HTML block, and an item holding HTML continues nothing
+        page = '<h3\n>Task 1: a\n<h3\n>Task 2: b</h3>\n'
+        self.assertEqual([n for n in self.declared('wiki/stage.md', page)['notes'] if n.startswith('line 4')],
+                         ['line 4: a task heading inside HTML, which the reader does not read' + STOP])
+        headed, _, _ = wiki.plan_task_sections('- <h3\n  >Task 1: a</h3>\nTask 2: b\n=====\n')
+        self.assertEqual([n for n, _, _ in headed], ['Task 2'])
+        headed, _, _ = wiki.plan_task_sections('### Task 1\n\n- <div>\n  ```\n  ### Task 2\n')
+        self.assertEqual(wiki.plan_native('- <div>\n  ```\n  ### Task 2\n')['unread'][-1][:2], (3, 'a task heading'))
 
     def test_fences_nested_in_blocks_end_with_their_block(self):
         # a fence ends where the quote or list item nested around it ends, and what follows is named as before

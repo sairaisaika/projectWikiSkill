@@ -300,7 +300,7 @@ After a heading inside a quote or list item, a heading written in HTML, or a tas
 written with formatting, no label or step is read up to the next heading the reader reads,
 since the task it belongs to is unknown; the note says so. Code in a fence, also one inside
 a quote or list item or one nested in them, is an example: it is not named, and a step in it
-is not counted. The reader may see less than GitHub shows. A test holds it against 600
+is not counted. The reader may see less than GitHub shows. A test holds it against 700
 generated pages as GitHub renders them, built from the forms this section names and from
 each form a review found: on those pages it reads nothing GitHub does not show under that
 task, and names every task heading and `T-n` row GitHub shows that it leaves out. Markdown

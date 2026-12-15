@@ -2474,7 +2474,6 @@ PLAN_TASK_NEAR = re.compile(r' {0,3}(?:\*\*|__|\*|_)[ \t]*([^*_:：]{1,40}?)[ \t
 PLAN_NATIVE_ITEM = re.compile(r' {0,3}([-+*]|[0-9]{1,9}[.)])(?=[ \t]|$)')  # a list item's marker
 PLAN_STEP_ANY = re.compile(r'[ \t]*[-*+][ \t]+\[[ xX]\](?:[ \t]|$)')  # a step to check off, at any indent
 PLAN_HEADING_KINDS = ('a heading', 'a task heading')
-PLAN_HTML_HEADING = re.compile(r'<h([1-6])(?=[\s/>])[^>]*>(.*?)(?:</h\1\s*>|$)', re.I)  # a heading written in HTML
 PLAN_HTML_CELL = re.compile(r'<t[dh](?=[\s/>])[^>]*>(.*?)(?:</t[dh]\s*>|<t[dh][\s/>]|$)', re.I)  # a table cell in HTML
 PLAN_INLINE_TAG = re.compile(  # an HTML tag inside a paragraph, which may run across lines
     r'</?[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z_:][A-Za-z0-9_.:-]*(?:\s*=\s*(?:[^\s"\'=<>`]+|\'[^\']*\'|"[^"]*"))?)*\s*/?>')
@@ -3420,6 +3419,7 @@ def plan_native(text):
     lines = plan_lines(text)
     out = {'headings': {}, 'text': {}, 'steps': set(), 'tables': [], 'unread': []}
     paragraph, paragraphs, region, html_blocks = [], [], None, []  # html_blocks: [first line, last line]
+    contained = []  # (line, its text inside the quote or list item, where) for HTML there written over lines
 
     def unread(number, where, column=None, lazy=False, continuing=False):
         # the line below underlines this one only if it stays in the same quote or list item, since an underline
@@ -3464,14 +3464,15 @@ def plan_native(text):
                     region = ('quote', False, fence)
                     if held:  # code in a fence is an example and is not named
                         continue
-                fence = plan_fence_open(quoted)
+                fence = plan_fence_open(quoted, region[1])
                 if fence:
                     region = ('quote', False, fence)
                     continue
+                contained.append((number, quoted, 'a quote'))
                 was_open, region = region[1], ('quote', plan_open_after(quoted, region[1]), None)
-                unread(number, 'a quote', continuing=was_open and not plan_opener(quoted))
+                unread(number, 'a quote', continuing=was_open is True and not plan_opener(quoted))
                 continue
-            if region[1] and not blank and not plan_opener(line):
+            if region[1] is True and not blank and not plan_opener(line):
                 unread(number, 'a quote', lazy=True, continuing=True)  # it continues the quoted paragraph lazily
                 continue
             region = None
@@ -3488,16 +3489,17 @@ def plan_native(text):
                         region = ('list', column, False, fence)
                         continue
                     open_ = False
-                fence = plan_fence_open(inner)
+                fence = plan_fence_open(inner, open_)
                 if fence:
                     region = ('list', column, False, fence)
                     continue
+                contained.append((number, inner, 'a list item'))
                 region = ('list', column, plan_open_after(inner, open_), None)
                 if PLAN_STEP_ANY.match(inner):
                     out['steps'].add(number)
-                unread(number, 'a list item', column, continuing=open_ and not plan_opener(inner))
+                unread(number, 'a list item', column, continuing=open_ is True and not plan_opener(inner))
                 continue
-            if open_ and not plan_opener(line):
+            if open_ is True and not plan_opener(line):
                 unread(number, 'a list item', column, lazy=True, continuing=True)  # it continues the item's paragraph
                 continue
             region = None
@@ -3562,6 +3564,7 @@ def plan_native(text):
             fence = plan_fence_open(quoted)
             region = ('quote', not fence and plan_open_after(quoted, False), fence)
             if not fence:
+                contained.append((number, quoted, 'a quote'))
                 unread(number, 'a quote')
             continue
         column = plan_item_column(line)
@@ -3569,6 +3572,8 @@ def plan_native(text):
             expanded = line.expandtabs(4)
             fence = plan_fence_open(expanded[column:])
             region = ('list', column, not fence and plan_open_after(expanded[column:], False), fence)
+            if not fence:
+                contained.append((number, expanded[column:], 'a list item'))
             if PLAN_STEP_ANY.match(expanded):
                 out['steps'].add(number)
             unread(number, 'a list item', column)
@@ -3576,15 +3581,16 @@ def plan_native(text):
         paragraph = [number]
         paragraphs.append([(number, line)])
         out['text'][number] = line
-    heads = {number for number, what, where in out['unread']  # headings written in HTML, which stop reading too
-             if where == 'HTML' and PLAN_HTML_HEADING.search(lines[number - 1])}
-    for first, last in html_blocks:  # a heading or a first cell written over lines, named where its text starts
-        block, noted = '\n'.join(lines[first - 1:last]), set(out['unread'])
+    heads = set()  # headings written in HTML, which stop reading too
+    blocks = [(list(range(first, last + 1)), lines[first - 1:last], 'HTML') for first, last in html_blocks]
+    blocks += plan_contained_html(contained)
+    for numbers, texts, where in blocks:  # a heading or a first cell written over lines, named where its text starts
+        block, noted = '\n'.join(texts), set(out['unread'])
         for offset, what in plan_html_shown(block):
-            number = first + block.count('\n', 0, offset)
-            heads |= {number} if what in PLAN_HEADING_KINDS else set()
-            if (number, what, 'HTML') not in noted:
-                out['unread'].append((number, what, 'HTML'))
+            number = numbers[block.count('\n', 0, offset)]
+            heads |= {number} if what in PLAN_HEADING_KINDS and where == 'HTML' else set()
+            if (number, what, where) not in noted:
+                out['unread'].append((number, what, where))
     out['unread'].sort()
     out['stops'] = {number for number, what, where in out['unread']
                     if what in PLAN_HEADING_KINDS and (where in PLAN_HEADED_BLOCKS or number in heads)}
@@ -3610,10 +3616,13 @@ def plan_item_column(line):
     return marker + 1 if not expanded[marker:].strip() or after >= 5 else marker + after
 
 
-def plan_fence_open(inner):
+def plan_fence_open(inner, open_=False):
     """The fence a line of a quote or list item opens (inner, without that block's own markers), also inside quotes
     and list items nested in it in any order: (its marker, the blocks around it in order, None for a quote and the
-    content column for a list item), or None."""
+    content column for a list item), or None. Where the block's paragraph is still open (open_), a list item that
+    cannot interrupt it, such as one numbered 2, is text and opens nothing."""
+    if isinstance(open_, tuple):  # inside HTML, a fence is HTML
+        return None
     nest = []
     while True:
         if re.match(r' {0,3}>', inner):
@@ -3621,7 +3630,7 @@ def plan_fence_open(inner):
             nest.append(None)
             continue
         expanded, column = inner.expandtabs(4), plan_item_column(inner)
-        if column is None or column >= len(expanded):
+        if column is None or column >= len(expanded) or open_ and not nest and not plan_opener(inner):
             break
         inner = expanded[column:]
         nest.append(column)
@@ -3702,7 +3711,7 @@ def plan_fence_after(inner, fence):
     marker of the fence it opens or stays in, or None once it closes one or when it holds no fence."""
     found = PLAN_FENCE.match(inner.lstrip(' ')) if plan_indent(inner) < 4 else None
     if fence:
-        closes = found and found.group(1)[0] == fence[0] and len(found.group(1)) >= len(fence) and \
+        closes = found and found.group(1)[0] == fence[0] and len(found.group(1)) >= min(len(fence), 255) and \
             not found.group(2).strip()
         return None if closes else fence
     return found.group(1) if found and not (found.group(1)[0] == '`' and '`' in found.group(2)) else None
@@ -3751,12 +3760,18 @@ def plan_html_start(line, interrupting):
 def plan_open_after(inner, was_open):
     """Whether the paragraph a quote or list item ends with is still open after a line of it (inner, without the
     quote marker or the item's indent), so that the next line may continue it lazily. Kept open where unsure, so a
-    line the reader is unsure of is left unread and named rather than read."""
+    line the reader is unsure of is left unread and named rather than read. Inside HTML it gives ('html', how the
+    HTML ends, as plan_html_start gives it): HTML is no paragraph, so no line continues it lazily."""
     rest = plan_unwrapped(inner)
+    if isinstance(was_open, tuple):  # HTML runs to a blank line, or to the line holding its end
+        return False if not rest.strip() or was_open[1] and re.search(was_open[1], rest) else was_open
     if not rest.strip() or PLAN_ATX.match(rest) or PLAN_BREAK.match(rest) or plan_fence_after(rest, None):
         return False
     if was_open and PLAN_SETEXT.match(rest):
         return False  # it underlines the paragraph, which is then a heading
+    end = plan_html_start(rest, was_open)
+    if end is not None:
+        return False if end and re.search(end, rest[rest.index('<') + 2:]) else ('html', end)
     return was_open or plan_indent(inner) < 4
 
 
@@ -3820,7 +3835,7 @@ def plan_unwrapped(line):
 def plan_unread_kind(line, below=''):
     """'a task heading', 'a heading', 'a task label' or 'a T-n row' (for any requirement, scenario or task ID) when
     a line looks like one under any indent, list markers and quote markers, or is text that the line below underlines,
-    else None; also a heading or first table cell written in HTML. Used on the lines the reader does not read, where
+    else None; also a first table cell written in HTML (headings in HTML are found by plan_html_shown). Used on the lines the reader does not read, where
     GitHub may still show one."""
     rest = plan_unwrapped(line)
     if rest.strip() and not PLAN_SETEXT.match(rest) and not PLAN_BREAK.match(rest) and \
@@ -3835,19 +3850,46 @@ def plan_unread_kind(line, below=''):
     shown = plan_first_id(rest) if '|' in rest else None
     if shown:
         return f'a {shown} row'
-    heading = PLAN_HTML_HEADING.search(line)
-    if heading:
-        return 'a task heading' if PLAN_TASK_HEADING.match(plan_shown_text(heading.group(2)).strip()) else 'a heading'
     cell = PLAN_HTML_CELL.search(line)
     shown = plan_shown_text(cell.group(1)).strip() if cell else ''
     return f'a {shown} row' if re.fullmatch(r'[RST]-[0-9]+', shown) else None
 
 
+def plan_contained_html(contained):
+    """The HTML blocks inside quotes and list items, from [(line, text inside the block, where)] in page order, as
+    [(lines, texts without nested markers, where)]. A comment shows nothing and is left out."""
+    blocks, current, end, quotes = [], None, None, 0
+    for number, text, where in contained:
+        if current:  # a later line loses only the quote markers and indent of the block's first line
+            rest = text
+            for _ in range(quotes):
+                rest = re.sub(r'^ {0,3}>[ \t]?', '', rest, count=1)
+            rest = rest.lstrip(' \t')
+            if where != current[2] or number != current[0][-1] + 1 or not rest.strip():
+                current = None
+        if current:
+            current[0].append(number)
+            current[1].append(rest)
+        else:
+            rest = plan_unwrapped(text)
+            quotes = text[:len(text) - len(rest)].count('>')
+            end = plan_html_start(rest, False)
+            if end is None:
+                continue
+            current = ([number], [rest], where)
+            if not re.match(r' {0,3}<!--', rest):  # a comment is followed to its end, and shows nothing
+                blocks.append(current)
+        if end and re.search(end, rest):
+            current = None
+    return blocks
+
+
 def plan_html_shown(block):
-    """The headings and first table cells showing an ID that a block of HTML writes, also over lines:
+    """The headings, also left unclosed, and first table cells showing an ID that a block of HTML writes, also over lines:
     [(offset of the heading's text or the ID, what)], what as plan_unread_kind gives it."""
     found = []
-    for heading in re.finditer(r'<h([1-6])(?=[\s/>])[^>]*>(.*?)</h\1\s*>', block, re.I | re.S):
+    for heading in re.finditer(r'<h([1-6])(?=[\s/>])[^>]*>(.*?)(?:</h\1\s*>|(?=<h[1-6](?=[\s/>]|$))|\Z)', block,
+                               re.I | re.S):  # a heading left unclosed ends where the next one starts
         title = ' '.join(plan_shown_text(heading.group(2)).split())
         found.append((heading.start(2) + len(heading.group(2)) - len(heading.group(2).lstrip()),
                       'a task heading' if PLAN_TASK_HEADING.match(title) else 'a heading'))
