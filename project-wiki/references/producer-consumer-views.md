@@ -121,6 +121,19 @@ an exhaustive relationship inventory.
    impact output with their confirmation state; pilot on one real chain with a
    positive and a negative example before generalising, and do not respond by
    requiring a relation record on every page labelled "mechanism".
+12. Small signals have two ends too. A URL parameter, cookie, header, storage key
+   or flag that one place sets "so that" another place acts is a relation, even when
+   it is too small to be a feature entrance. Record both evidence locators, the write
+   and the read, and walk the actual path between them: where it is set, how it
+   travels (redirect, cookie jar, request header), where it is read and under which
+   condition. A parameter and a cookie that share a name are two transports; a reader
+   of one does not consume the other. When only one end is found, record the relation
+   as a gap that names the end that exists, and do not let a sentence of the form
+   "X tells Y to do Z" stand in for the mechanism. Example: a sign-out handler
+   redirects to `/login?signed_out=1` to stop a redirect loop, and the login page
+   checks a cookie named `signed_out`. Nothing writes that cookie. Both source
+   anchors resolve and a symbol-presence gate passes, yet the loop guard does not
+   exist. This item is manual review: the helper does not pair the two ends.
 
 For state-bearing helpers, follow every caller, including settings and consent pages,
 not only the callers mentioned in comments. Record each consumer's predicate: the
