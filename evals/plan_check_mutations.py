@@ -7,7 +7,7 @@ once per worker into a temporary folder, applies one mutation at a time to the c
 so the checkout itself is never changed. The plan tests first run on each copy without a mutation; if they fail
 there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED") and every one whose
 piece is no longer in wiki.py ("STALE"), and exits 1 if there is any. The first 100 are the list that ended the review
-of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 53 the plans a manifest names (T-70). When the plan reader changes,
+of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 61 the plans a manifest names (T-70). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
 """
 import argparse
@@ -204,12 +204,20 @@ MUTATIONS = [
     ('header and delimiter rows read as labels', '            rows.update((paragraph[-1][0], number))', '            pass'),
     ('escaped backtick opens a code span', '                index += 2  # an escaped', '                index += 1  # an escaped'),
     ('item paragraph not searched for code', '            paragraph = [] if atx else [(number, rest)]\n            paragraphs.append(paragraph)\n', '            paragraph = [] if atx else [(number, rest)]\n'),
-    ('unread headings not named', "        return 'a heading'\n", '        return None\n'),
+    ('unread headings not named', "    if re.match(r'#{1,6}(?:[ \\t]|$)', rest):\n        return 'a heading'\n", "    if re.match(r'#{1,6}(?:[ \\t]|$)', rest):\n        return None\n"),
     ('unread labels not named', "        return 'a task label'\n", '        return None\n'),
     ('quoted lines not checked', "if kind in ('gap', 'html', 'quote') else None", "if kind in ('gap', 'html') else None"),
     ('fenced code named', "if kind in ('gap', 'html', 'quote') else None", "if kind in ('gap', 'html', 'quote', 'code') else None"),
     ('markers left on an unread line', "        rest = rest[prefix.end():].lstrip(' ')", '        break'),
     ('any bold label named', '            any(label.group(1).strip().lower() in words for words in PLAN_TASK_LABELS.values()):', '            True:'),
+    ('list not numbered 1 interrupts a paragraph', 'int(listed.group(1)[:-1]) != 1)):', 'False)):'),
+    ('empty item interrupts a paragraph', '(not text[listed.end():].strip() or (', '(False or ('),
+    ('paragraph inside an item interrupted', 'if listed and paragraph and (item is None or inside) and', 'if listed and paragraph and item is None and'),
+    ('table widths not compared', '\n                     and plan_table_width(paragraph[-1][1]) == plan_table_width(text))', ')'),
+    ('escaped pipe parts cells', "return len(re.split(r'(?<!\\\\)\\|', row))", "return len(re.split(r'\\|', row))"),
+    ('leading pipe counted as a cell', "    row = row[1:] if row.startswith('|') else row\n", ''),
+    ('trailing pipe counted as a cell', "    row = row[:-1] if row.endswith('|') and not row.endswith('\\\\|') else row\n", ''),
+    ('underlined unread text not named', "re.fullmatch(r'(=+|-+)[ \\t]*', plan_unwrapped(below)):", 'False:'),
 ]
 
 

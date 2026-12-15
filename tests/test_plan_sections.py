@@ -1393,10 +1393,32 @@ class DeclaredPlanTrace(NativePlanCase):
                  ['line 5: a heading ' + tail]),
                 ('### Task 1\n\n> **First check:** `test_quoted`\n', 1, ['line 3: a task label ' + tail]),
                 ('### Task 1\n\n```markdown\n### Task 9\n**First check:** `x`\n```\n', 1, []),
-                ('### Task 1\n\n<!--\n**Files:** `a.py`\n-->\n', 1, [])):
+                ('### Task 1\n\n<!--\n**Files:** `a.py`\n-->\n', 1, []),
+                ('- Work\n\n    Task 1: Reader\n    --------------\n\n    - [ ] Write the test\n', 0,
+                 ['line 3: a heading ' + tail])):
             with self.subTest(page=page):
                 plan = self.declared('wiki/stage.md', page)
                 self.assertEqual((plan['tasks'], plan['notes']), (tasks, notes))
+
+    def test_a_list_that_cannot_interrupt_a_paragraph_is_text(self):
+        label = '\n\n**First check:** `test_reader`\n'
+        for page, row in (('### Task 1\n\nParagraph\n2. ### Review' + label, {'first check': 'test_reader'}),
+                          ('### Task 1\n\nParagraph\n1. ### Review' + label, {}),
+                          ('### Task 1\n\n- Work\n  Paragraph\n  2. ### Review' + label, {'first check': 'test_reader'}),
+                          ('### Task 1\n\n1. Work\n2. ### Review' + label, {}),
+                          ('### Task 1\n\nReview\n*\n---' + label, {})):
+            with self.subTest(page=page):
+                headed, _, _ = wiki.plan_task_sections(page)
+                self.assertEqual([r for _, r, _ in headed], [row])
+
+    def test_a_table_may_leave_out_its_outer_pipes(self):
+        for header, delimiter, row in (('**First check:** `test_reader` | note', '---|---', {}),
+                                       ('**First check:** `test_reader` | note', '---|---|---', {'first check': 'test_reader | note'}),
+                                       ('**First check:** `test_reader` | note', '|---|---|', {}),
+                                       ('**First check:** `test_reader` \\| x | note', '---|---', {})):
+            with self.subTest(header=header, delimiter=delimiter):
+                headed, _, _ = wiki.plan_task_sections('### Task 1\n\n' + header + '\n' + delimiter + '\n')
+                self.assertEqual([r for _, r, _ in headed], [row])
 
     def test_a_page_that_also_marks_a_plan_is_noted(self):
         plan = self.declared('wiki/stage.md', STAGE_PLAN + '\n## Plan\n\n<!-- pws:plan -->\n<!-- /pws:plan -->\n')

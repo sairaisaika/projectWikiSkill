@@ -3375,8 +3375,9 @@ def plan_headings(entries):
     they are not read again as text. Only Markdown lines count. A thematic break ends a paragraph. Inside a list item,
     a heading written with # may open the item; otherwise the item's first line starts the paragraph, and an
     underline belongs to the item only when indented to its content;
-    a line of dashes that is not is a thematic break, since an underline cannot continue an item lazily. A table runs
-    to a blank line or a line that opens another block, such as a heading or a list item."""
+    a line of dashes that is not is a thematic break, since an underline cannot continue an item lazily. A list
+    interrupts a paragraph only with an item that has content and, if numbered, is numbered 1. A table may leave out
+    its outer pipes, and runs to a blank line or a line that opens another block, such as a heading or a list item."""
     headings, paragraph, table, item = {}, [], False, None  # item: the content column of the list item, if in one
     rows, paragraphs = set(), []
     for number, line, kind in entries:
@@ -3406,9 +3407,15 @@ def plan_headings(entries):
         if table and line.strip() and not PLAN_LIST_ITEM.match(text):
             rows.add(number)
             continue  # a row of the table above
-        table = bool(paragraph and '|' in paragraph[-1][1] and plan_delimiter(line, len(plan_cells(paragraph[-1][1]))))
+        table = bool(paragraph and PLAN_DELIMITER_LINE.fullmatch(text) and '|' in paragraph[-1][1] + text
+                     and plan_table_width(paragraph[-1][1]) == plan_table_width(text))
         if table:
             rows.update((paragraph[-1][0], number))  # the header row and the delimiter row
+        listed = PLAN_LIST_ITEM.match(text) if not table else None
+        if listed and paragraph and (item is None or inside) and (not text[listed.end():].strip() or (
+                listed.group(1)[0].isdigit() and int(listed.group(1)[:-1]) != 1)):
+            paragraph.append((number, text))  # an empty item, or a list not numbered 1, cannot interrupt a paragraph
+            continue
         marker = PLAN_ITEM_PREFIX.match(text) if not table else None
         if marker:
             item, rest = (item if inside else 0) + len(marker.group(0).expandtabs(4)), text[marker.end():]
@@ -3456,15 +3463,33 @@ def plan_code_lines(paragraphs):
     return inside
 
 
-def plan_unread_kind(line):
-    """'a heading' or 'a task label' when a line looks like one under any indent, list markers and quote markers,
-    else None. Used on the lines the reader leaves out, where GitHub may still show one."""
+def plan_table_width(line):
+    """The number of cells GitHub reads in a table row: the outer pipes may be left out, and an escaped pipe parts
+    no cells."""
+    row = line.strip()
+    row = row[1:] if row.startswith('|') else row
+    row = row[:-1] if row.endswith('|') and not row.endswith('\\|') else row
+    return len(re.split(r'(?<!\\)\|', row))
+
+
+def plan_unwrapped(line):
+    """The line without its indent, list markers and quote markers."""
     rest = line.expandtabs(4).lstrip(' ')
     while True:
         prefix = PLAN_ITEM_PREFIX.match(rest) or re.match(r'>[ \t]?', rest)
         if not prefix or not prefix.end():
-            break
+            return rest
         rest = rest[prefix.end():].lstrip(' ')
+
+
+def plan_unread_kind(line, below=''):
+    """'a heading' or 'a task label' when a line looks like one under any indent, list markers and quote markers,
+    or is text that the line below underlines, else None. Used on the lines the reader leaves out, where GitHub may
+    still show one."""
+    rest = plan_unwrapped(line)
+    if rest.strip() and not PLAN_SETEXT.match(rest) and not PLAN_BREAK.match(rest) and \
+            re.fullmatch(r'(=+|-+)[ \t]*', plan_unwrapped(below)):
+        return 'a heading'
     if re.match(r'#{1,6}(?:[ \t]|$)', rest):
         return 'a heading'
     label = PLAN_TASK_LABEL.match(rest)
@@ -3505,7 +3530,8 @@ def declared_plan(root, page):
     # the reader may see less than GitHub shows, never more: a heading or a label it leaves out is named, so that a
     # task is not lost silently (fenced code is shown as code by GitHub too, so it is not named)
     for number, _, kind in plan_page(text)[0]:
-        what = plan_unread_kind(lines[number - 1]) if kind in ('gap', 'html', 'quote') else None
+        what = plan_unread_kind(lines[number - 1], lines[number] if number < len(lines) else '') \
+            if kind in ('gap', 'html', 'quote') else None
         if what:
             notes.append(f'line {number}: {what} on a line read as a comment, HTML, a quote or indented code, '
                          'which the trace leaves out')
