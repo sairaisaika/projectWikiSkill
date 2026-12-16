@@ -2470,10 +2470,6 @@ PLAN_SCENARIO = re.compile(r'(?is)given .+ when .+ then .+|假如.+当.+那么.+
 PLAN_TASK_HEADING = re.compile(r'(?i)(task|任务)[ \t]*([0-9]+)(?=$|[\s:：.。,，)）(（-])')
 PLAN_TASK_LABEL = re.compile(  # **Label:** value or **Label**: value, the value after white space
     r' {0,3}\*\*([^\s*:：](?:[^*:：]*[^\s*:：])?)(?:([:：])\*\*|\*\*([:：]))(?:[ \t]+(.*?))?[ \t]*$')
-PLAN_LABEL_WORDS = re.compile(  # the words of a task label in order, and a colon after them
-    r'(?is)(?:(?<![a-z])(?:scenarios?|first(?![a-z]).{0,80}?(?<![a-z])check|stage(?![a-z]).{0,80}?(?<![a-z])and(?![a-z])'
-    r'.{0,80}?(?<![a-z])gate|state|status|requirement)(?![a-z])|场景|先写的检查|阶段和门|状态|需求)'
-    r'.{0,80}?(?:[:：]|&#?\w+;)')
 PLAN_LABEL_START = re.compile(r'([^:：]{1,40}?) ?[:：]')  # what a line shows, its white space made single
 PLAN_NATIVE_ITEM = re.compile(r' {0,3}([-+*]|[0-9]{1,9}[.)])(?=[ \t]|$)')  # a list item's marker
 PLAN_TAG_TEXT = r'<(?:[^>"\']|"[^"]*"|\'[^\']*\')*>'  # a tag, a > in a quoted attribute value not ending it
@@ -3416,7 +3412,7 @@ def plan_marked_label(lines, number, broken=False):
     """Whether GitHub may show a task label at the start of this line of a paragraph, or after a <br> in it, written
     with any formatting other than **Label:** value: over the line and the two after it, the text it shows there, as
     plan_shown_text gives it, starts with a label and a colon, and what is written does not. Where a form the reader
-    does not follow is open there, the words of a label and a colon after them are enough. With broken, only labels
+    does not follow is open there, it is enough that the line starts so with all tags, targets and marks left out. With broken, only labels
     after a <br>."""
     if not re.search(r'[:：;]', ''.join(lines[number - 1:number + 2])):  # a ; may end a reference to a colon
         return False
@@ -3430,15 +3426,19 @@ def plan_marked_label(lines, number, broken=False):
         found = PLAN_LABEL_START.match(' '.join(' '.join(held[1:]).split()))
         return bool(not broken and found and plan_label_kind(found.group(1)))  # what is below looks plain there
     text = '\n'.join(held)
-    words, open_ = PLAN_LABEL_WORDS.search(text), plan_settled(text)[0]
-    if not broken and words and '\n' not in text[:words.start()] and open_ is not None and open_ < words.end():
-        return True
+    open_, code = plan_settled(text)
+    for start, end in reversed(code):  # code that goes on after a colon, such as `state: done`, is no label
+        if re.search(r'[:：][`\s]*[^`\s]', text[start:end]):
+            text = text[:start] + 'x' * (end - start) + text[end:]
     breaks = [0] + [found.end() for found in PLAN_LINE_BREAK.finditer(text) if '\n' not in text[:found.start()]]
     for at in breaks[1:] if broken else breaks:
-        written, shown = [bool(found and plan_label_kind(found.group(1))) for found in (
-            PLAN_LABEL_START.match(' '.join(form.split()))
-            for form in (text[at:], plan_shown_text(PLAN_LINE_BREAK.sub(' ', text[at:]))))]
-        if shown and (at or not written):
+        forms = [text[at:], plan_shown_text(PLAN_LINE_BREAK.sub(' ', text[at:]))]
+        if open_ is not None:  # what would show there if every form closed: no tags, link targets or marks
+            rough = re.sub(r'(?s)<!--.*?-->|<[^>]*>|\]\([^\n]*?\)|\]\[[^\]\n]*\]', ' ', html.unescape(text[at:]))
+            forms.append(re.sub(r'[^\w:：]|_', ' ', rough))
+        written, *shown = [bool(found and plan_label_kind(found.group(1))) for found in (
+            PLAN_LABEL_START.match(' '.join(form.split())) for form in forms)]
+        if any(shown) and (at or not written):
             return True
     return False
 

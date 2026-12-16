@@ -7,7 +7,7 @@ once per worker into a temporary folder, applies one mutation at a time to the c
 so the checkout itself is never changed. The plan tests first run on each copy without a mutation; if they fail
 there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED") and every one whose
 piece is no longer in wiki.py ("STALE"), and exits 1 if there is any. The first 100 are the list that ended the review
-of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 210 the plans a manifest names (T-70). When the plan reader changes,
+of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 212 the plans a manifest names (T-70). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
 """
 import argparse
@@ -193,7 +193,7 @@ MUTATIONS = [
     ('steps read after a stop', '        current = open_[-1] if open_ and not frozen else None', '        current = open_[-1] if open_ else None'),
     ('paragraph indent kept on a label', "        line = lines[number - 1].lstrip(' \\t')  # Markdown", '        line = lines[number - 1]  # Markdown'),
     ('labels written otherwise not named', '            if plan_marked_label(lines, number):\n', '            if False:\n'),
-    ('any word written as a label named', 'written, shown = [bool(found and plan_label_kind(found.group(1))) for found', 'written, shown = [bool(found) for found'),
+    ('any word written as a label named', '[bool(found and plan_label_kind(found.group(1))) for found in (', '[bool(found) for found in ('),
     ('a label given twice not named', '        if kind in current[5]:', '        if False:'),
     ('a label given twice keeps the first', "        current[5][kind] = number\n        if kind == 'state':", "        current[5][kind] = number\n        if kind in current[1]:\n            continue\n        if kind == 'state':"),
     ('requirement label read', "        if kind is None or kind == 'requirement':", '        if kind is None:'),
@@ -355,8 +355,8 @@ MUTATIONS = [
     ('a line break in a heading joins words', "plan_shown_text(PLAN_LINE_BREAK.sub(' ', title))", 'plan_shown_text(title)'),
     ('a label over lines not named', '    for line in lines[number - 1:number + 2]:', '    for line in lines[number - 1:number]:'),
     ('a label after a line break not named', '    for at in breaks[1:] if broken else breaks:', '    for at in [] if broken else breaks[:1]:'),
-    ('a plain label named', '        if shown and (at or not written):', '        if shown:'),
-    ('a label in a form not followed not named', "    if not broken and words and '\\n' not in text[:words.start()] and open_ is not None and open_ < words.end():\n        return True\n", ''),
+    ('a plain label named', '        if any(shown) and (at or not written):', '        if any(shown):'),
+    ('a label in a form not followed not named', '        if open_ is not None:  # what would show', '        if False:  # what would show'),
     ('a formatted label in a quote not named', "        what = what or ('a task label' if plan_marked_label(lines, number) else None)\n", ''),
     ('a formatted label after an open form not named', "                what = plan_unread_kind(text) or ('a task label' if plan_marked_label(lines, number) else None)\n", '                what = plan_unread_kind(text)\n'),
     ('a tag alone named with the label below it', '    if len(held) > 1 and not plan_shown_text(held[0]).strip():', '    if False:'),
@@ -368,6 +368,8 @@ MUTATIONS = [
     ('a numbered step counted', '        if bullet and re.match(', '        if re.match('),
     ('a step in a quote not held by a task', "native['stops'], native['steps'] | native['quoted_steps']", "native['stops'], native['steps']"),
     ('indented HTML in a block is HTML', '    if rest and plan_indent(inner) >= 4:\n        return was_open  #', '    if False:\n        return was_open  #'),
+    ('code that goes on after a colon named', "        if re.search(r'[:：][`\\s]*[^`\\s]', text[start:end]):\n", '        if False:\n'),
+    ('a label word further on named', "            forms.append(re.sub(r'[^\\w:：]|_', ' ', rough))", "            forms.append(re.sub(r'(?is)^.*?(?=state|status|first)|[^\\w:：]|_', ' ', rough))"),
 ]
 
 

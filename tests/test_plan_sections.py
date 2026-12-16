@@ -695,7 +695,7 @@ class NativePlanInlineAgainstGitHub(unittest.TestCase):
             'inline row hidden, left out': 55, 'inline row hidden, named': 76, 'inline row shown, named': 31,
             'inline task hidden, left out': 58, 'inline task hidden, named': 45, 'inline task shown, named': 54,
             'label hidden, named': 68, 'label shown, named': 131, 'label shown, read': 289,
-            'marked label hidden, left out': 76, 'marked label hidden, named': 111, 'marked label shown, named': 103,
+            'marked label hidden, left out': 85, 'marked label hidden, named': 102, 'marked label shown, named': 103,
             'row hidden, left out': 110, 'row hidden, named': 51, 'row shown, read': 6,
             'step hidden, left out': 182, 'step shown, read': 148, 'task hidden, left out': 113,
             'task hidden, named': 54, 'task shown, named': 5, 'task shown, read': 2})
@@ -1958,13 +1958,14 @@ class DeclaredPlanTrace(NativePlanCase):
                 self.assertIn(f'line {line}: a T-1 row inside HTML, which the reader does not read',
                               self.declared('wiki/stage.md', page)['notes'])
         for text in ('See T-1 and <b>T-2</b>.', 'Text `<td>T-1</td>` end', 'First check: x', 'The *state* is set: x',
-                     '**First** check, then: x'):
+                     '**First** check, then: x', '`status: approved` on the files', '`a\n b` held; `fit_state` (`done`: no\n x `y',
+                     'the last `status of\na file`: no'):
             with self.subTest(text=text):
                 self.assertEqual(self.declared('wiki/stage.md', f'### Task 1\n\n{text}\n')['notes'], [])
         for label in ('**[First check:](#check)**', '***First check:***', '[**First check:**](#check)', '**First `check`:**',
                       '**First check**\\:', '**First check&#58;**', '<b>First check:</b>', '**<b>First check:</b>**',
                       '**~~First check:~~**', '****First check:****', '**First *check*:**', '**First\ncheck:**',
-                      'w<br>**First check:**', '[[a] **First check:**](/u)', '**First check:<br>**', '**阶段*和门*：**'):
+                      'w<br>**First check:**', '[**First check:**](a_(b))', '<b>**[First](a_(b)) check:**</b>', '`First check:`', '**First check:<br>**', '**阶段*和门*：**'):
             for start, where in (('', None), ('> ', 'a quote')):
                 with self.subTest(label=label, where=where):
                     page = '### Task 1\n\n' + start + label.replace('\n', '\n' + start) + ' test_a\n'

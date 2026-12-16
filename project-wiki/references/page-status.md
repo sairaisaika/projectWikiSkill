@@ -299,8 +299,9 @@ may show something:
   that Markdown by its own blocks;
 - a task heading written with formatting;
 - a label written in another form, such as `__First check:__` or `**First check:**x`, with any
-  other formatting, such as `**[First check:](#check)**`, over up to three lines, or after a
-  `<br>`; text such as `First check: x` without formatting is no label and is not named;
+  other formatting, such as `***First check:***`, over up to three lines, or after a
+  `<br>`; text such as `First check: x` without formatting is no label and is not named,
+  nor is code that goes on after the colon, such as `` `state: done` ``;
 - a label given twice;
 - a label's value, or a cell of a row whose first cell shows an ID, outside the plan subset;
 - a row that shows an ID in a table that is not a plan table;
