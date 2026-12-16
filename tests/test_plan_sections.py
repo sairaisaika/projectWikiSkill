@@ -703,7 +703,7 @@ class NativePlanAgainstGitHub(unittest.TestCase):
                     return n
 
     def test_the_reader_reads_what_github_shows_and_names_what_it_leaves_out(self):
-        self.assertEqual(len(self.data['pages']), 1300)
+        self.assertEqual(len(self.data['pages']), 1400)
         counts = {'tasks': 0, 'labels read': 0, 'labels named': 0, 'tasks named': 0, 'rows named': 0}
         for case in self.data['pages']:
             text, lines = case['text'], case['text'].split('\n')
@@ -729,16 +729,19 @@ class NativePlanAgainstGitHub(unittest.TestCase):
                     counts['labels named'] += 1
                 for title in case['tasks']:
                     name = 'Task ' + wiki.PLAN_TASK_HEADING.match(title).group(2)
-                    if name not in names:
-                        self.assertIn(self.line_of(lines, name), noted, title)
+                    if name not in names:  # a heading over lines is named on its first
+                        at = start = self.line_of(lines, name)
+                        while start > 1 and lines[start - 2].strip() and 'heading' not in noted.get(start, ''):
+                            start -= 1
+                        self.assertTrue(at in noted or 'heading' in noted.get(start, ''), title)
                         counts['tasks named'] += 1
                 read_rows = set(plan['trace']['untraced']) | {gap.split(' ')[0] for gap in plan['trace']['missing']}
                 for row in case['rows']:  # no generated row gives a whole trace, so each row read is listed
                     if row not in read_rows:
                         self.assertIn(self.line_of(lines, row), noted, row)
                         counts['rows named'] += 1
-        self.assertEqual(counts, {'tasks': 804, 'labels read': 83, 'labels named': 139, 'tasks named': 1356,
-                                  'rows named': 1187})
+        self.assertEqual(counts, {'tasks': 821, 'labels read': 81, 'labels named': 132, 'tasks named': 1419,
+                                  'rows named': 1261})
 
 
 class RecordedGitHubRenderings(unittest.TestCase):
@@ -1743,6 +1746,32 @@ class DeclaredPlanTrace(NativePlanCase):
             with self.subTest(page=page):
                 self.assertIn(f'line 3: a T-1 row inside {where}, which the reader does not read',
                               self.declared('wiki/stage.md', page)['notes'])
+
+    def test_review_round_21_cases_are_read_or_named(self):
+        """As GitHub renders them: a ] inside a code span or a tag closes no image description; a list item or quote
+        starting inside a table in a quote ends the table, and the next line continues it lazily; a link written
+        with parentheses in its destination or title shows its text."""
+        for page in ('![a `]`\n**First check:** hidden\nend](p.png)\n', '![a <b title="]">\n**First check:** hidden\nend](p.png)\n'):
+            with self.subTest(page=page):
+                self.assertEqual(wiki.plan_task_sections('### Task 1\n\n' + page)[0], [('Task 1', {}, '')])
+        for page in ('> | ID | Outcome |\n> |---|---|\n> - child\n**First check:** hidden\n',
+                     '> | ID | Outcome |\n> |---|---|\n> > child\n**First check:** hidden\n'):
+            with self.subTest(page=page):
+                self.assertEqual(wiki.plan_task_sections('### Task 1\n\n' + page)[0], [('Task 1', {}, '')])
+        page = '### Task 1\n\n#### [Task 2](/a "a(b)")\n\n**First check:** hidden\n'
+        self.assertEqual(self.declared('wiki/stage.md', page)['notes'],
+                         ['line 3: a task heading written with formatting, which the reader does not read' + STOP])
+        self.assertEqual(wiki.plan_task_sections(page)[0], [('Task 1', {}, '')])
+        page = '| ID | Outcome |\n|---|---|\n| [T-1](/a(b)) | Reader |\n'
+        self.assertEqual(self.declared('wiki/stage.md', page)['notes'],
+                         ['line 3: a bracket that is not part of a link [text](path)'])  # the row's line is named
+        self.assertEqual(wiki.plan_shown_text('[a](/x) and [b][r] and ![c](i.png) and [d] and \\[e](f)'),
+                         'a and b and  and d and [e](f)')
+        # an image's description is no heading text: the setext heading after it shows Task 2
+        page = '![a `]`\n**First check:** hidden\nend](p.png)\nTask 2: t\n--------\n'
+        self.assertEqual(self.declared('wiki/stage.md', page)['notes'],
+                         ['line 1: a task heading written with formatting, which the reader does not read' + STOP,
+                          'line 2: a task label inside a link, which the reader does not read'])
 
     def test_fences_nested_in_blocks_end_with_their_block(self):
         # a fence ends where the quote or list item nested around it ends, and what follows is named as before

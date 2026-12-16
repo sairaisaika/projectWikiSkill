@@ -3747,7 +3747,7 @@ def plan_shown_text(text):
     """Roughly the text GitHub shows for a line of inline Markdown: a link or image gives its text, tags and the
     marks of code, emphasis and strikethrough are left out, and escapes and character references are undone."""
     text = re.sub(r'<!--.*?-->', '', text, flags=re.S)
-    text = re.sub(r'!?\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])?', r'\1', text)
+    text = plan_unlinked(text)
     text = re.sub(PLAN_TAG_TEXT, '', text)
     text = re.sub(r'(?<!\\)[*_`~]', '', text)
     text = re.sub(r'(?<!\\)' + PLAN_ENTITY.pattern, lambda found: html.unescape(found.group(0)), text)
@@ -3797,6 +3797,8 @@ def plan_open_after(inner, was_open, above=''):
     under a one-line paragraph (above) of as many cells makes it a table, and it gives 'table': a table is no
     paragraph either, and runs to a blank line or the start of another block."""
     rest = plan_unwrapped(inner)
+    if was_open == 'table' and rest.strip(' \t') != inner.strip(' \t'):
+        was_open = False  # a list item or quote starting inside ends the table
     if isinstance(was_open, tuple):  # HTML runs to a blank line, or to the line holding its end
         return False if was_open[1] and re.search(was_open[1], rest) or not was_open[1] and not rest.strip(' \t') \
             else was_open
@@ -3859,19 +3861,51 @@ def plan_hidden_lines(paragraphs):
     return inside
 
 
-def plan_link_end(text, at):
-    """Where a link or image whose [ stands at text[at] ends: after the ] that closes it, and after a (destination
-    and title) right after it, its parentheses balanced outside quotes; None when no ] closes it."""
+def plan_bracket_close(text, at):
+    """Where the [ at text[at] is closed: just after its matching ], or None. A bracket inside a code span, a tag or
+    a comment, or escaped, counts for nothing, as on GitHub."""
     depth, index = 0, at
     while index < len(text):
         if text[index] == '\\':
             index += 2
             continue
+        span = plan_code_span(text, index) if text[index] == '`' else None
+        tag = re.compile(r'<!--.*?-->|' + PLAN_TAG_TEXT, re.S).match(text, index) if text[index] == '<' else None
+        if span or tag:
+            index = span[1] if span else tag.end()
+            continue
         depth += {'[': 1, ']': -1}.get(text[index], 0)
         index += 1
         if depth == 0:
-            break
-    else:
+            return index
+    return None
+
+
+def plan_unlinked(text):
+    """The text with each link given as its text, [text](destination "title") and [text][label] both giving text,
+    and each image left out: GitHub shows ![description](source) as a picture, its description no text."""
+    out, index = [], 0
+    while index < len(text):
+        close = plan_bracket_close(text, index) if text[index] == '[' else None
+        if close is None:
+            out.append(text[index:index + 2] if text[index] == '\\' else text[index])
+            index += 2 if text[index] == '\\' else 1
+            continue
+        image = bool(out) and out[-1] == '!'
+        if image:
+            out.pop()
+        out.append('' if image else plan_unlinked(text[index + 1:close - 1]))
+        end = plan_link_end(text, index)
+        label = plan_bracket_close(text, end) if end == close and text.startswith('[', end) else None
+        index = label or end
+    return ''.join(out)
+
+
+def plan_link_end(text, at):
+    """Where a link or image whose [ stands at text[at] ends: after the ] that closes it, and after a (destination
+    and title) right after it, its parentheses balanced outside quotes; None when no ] closes it."""
+    index = plan_bracket_close(text, at)
+    if index is None:
         return None
     if not text.startswith('(', index):
         return index

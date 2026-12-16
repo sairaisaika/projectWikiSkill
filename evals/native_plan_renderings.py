@@ -106,6 +106,9 @@ def fragments(k):
         ('odd-label', f'[x{k}](/a(b) "a\n**First check:** `v{k}`\nb")'), ('odd-label', f'![e{k}\n**First check:** `v{k}`\nend](p.png)'),
         ('odd-label', f'[x{k}](/a "a \\" q\n**First check:** `v{k}`\nb")'), ('quote', f'> | ID | Outcome |\n> |---|---|\n> T-{k}'),
         ('list', f'- | ID | Outcome |\n  |---|---|\n  T-{k}'),
+        ('odd-label', f'![a{k} `]`\n**First check:** `v{k}`\nend](p.png)'),
+        ('quote', f'> | ID | Outcome |\n> |---|---|\n> - child c{k}\n**First check:** `v{k}`'),
+        ('atx-task', f'#### [Task {k}](/a "a(b)"): t{k}'), ('row', f'| ID | Outcome |\n|---|---|\n| [T-{k}](/a(b)) | r{k} |'),
     ]
 
 
@@ -221,7 +224,7 @@ def render(text):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--pages', type=int, default=1300)
+    parser.add_argument('--pages', type=int, default=1400)
     parser.add_argument('--seed', type=int, default=70)
     parser.add_argument('--reparse', action='store_true', help='derive the lists again from the HTML kept')
     args = parser.parse_args()

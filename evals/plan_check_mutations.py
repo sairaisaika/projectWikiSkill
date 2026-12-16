@@ -7,7 +7,7 @@ once per worker into a temporary folder, applies one mutation at a time to the c
 so the checkout itself is never changed. The plan tests first run on each copy without a mutation; if they fail
 there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED") and every one whose
 piece is no longer in wiki.py ("STALE"), and exits 1 if there is any. The first 100 are the list that ended the review
-of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 170 the plans a manifest names (T-70). When the plan reader changes,
+of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 176 the plans a manifest names (T-70). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
 """
 import argparse
@@ -248,7 +248,7 @@ MUTATIONS = [
     ('a formatted task heading read on', '            frozen = not task and bool(', '            frozen = False and bool('),
     ('formatting kept in a heading named', "        return 'a task heading' if PLAN_TASK_HEADING.match(plan_shown_text(atx.group(1) or '').strip())", "        return 'a task heading' if PLAN_TASK_HEADING.match((atx.group(1) or '').strip())"),
     ('a formatted ID not named', '    shown = (plan_shown_text(cell) if shown is None else shown).strip()', "    shown = (shown or '').strip()"),
-    ('link text not shown', "    text = re.sub(r'!?\\[([^\\]]*)\\](?:\\([^)]*\\)|\\[[^\\]]*\\])?', r'\\1', text)\n", ''),
+    ('link text not shown', '    text = plan_unlinked(text)\n', ''),
     ('emphasis marks kept', "    text = re.sub(r'(?<!\\\\)[*_`~]', '', text)\n", ''),
     ('a definition kept in a title', '            titled = paragraph[plan_definition_lines([lines[at - 1] for at in paragraph]):]', '            titled = paragraph[:]'),
     ('a paragraph of definitions underlined', '            if underline and titled:', '            if underline:'),
@@ -323,11 +323,17 @@ MUTATIONS = [
     ('a label in a link read', "                inside.update({number: 'a link' for start, number in starts if index < start < (end or index)})\n", ''),
     ('a link ends at its ]', "    if not text.startswith('(', index):\n        return index\n", '    if True:\n        return index\n'),
     ('a quoted title not followed in a link', '        elif text[index] in \'"\\\'\' and text[index - 1] in \' \\t\\n\':\n            quote = text[index]\n', ''),
-    ('a [ never closed hides what follows', "    else:\n        return None\n    if not text.startswith('(', index):", "    else:\n        return len(text)\n    if not text.startswith('(', index):"),
+    ('a [ never closed hides what follows', '            return index\n    return None\n\n\ndef plan_unlinked(text):', '            return index\n    return len(text)\n\n\ndef plan_unlinked(text):'),
     ('a row without pipes in a block not named', '    shown = plan_first_id(rest)  # also a row without pipes', "    shown = plan_first_id(rest) if '|' in rest else None  # also a row without pipes"),
     ('a table in a block stays a paragraph', "            plan_table_width(header) == plan_table_width(rest):\n        return 'table'\n", '            plan_table_width(header) == plan_table_width(rest):\n        return True\n'),
     ('a table in a block needs no equal width', "    if was_open is True and '|' in header + rest and PLAN_DELIMITER_LINE.fullmatch(rest) and \\\n            plan_table_width(header) == plan_table_width(rest):", "    if was_open is True and '|' in header + rest and PLAN_DELIMITER_LINE.fullmatch(rest) and \\\n            True:"),
     ('the line above in a block not passed', '    return contained[-2][1] if len(contained) > 1 and contained[-2][0] == contained[-1][0] - 1 and \\', "    return '' if len(contained) > 1 and contained[-2][0] == contained[-1][0] - 1 and \\"),
+    ('a ] in a code span closes a link', '        if span or tag:\n            index = span[1] if span else tag.end()\n            continue\n', ''),
+    ('a block in a contained table keeps the table', "    if was_open == 'table' and rest.strip(' \\t') != inner.strip(' \\t'):\n        was_open = False", '    if False:\n        was_open = False'),
+    ('a reference label shown with link text', '        index = label or end\n', '        index = end\n'),
+    ('an image keeps its !', '        if image:\n            out.pop()\n', '        if False:\n            out.pop()\n'),
+    ('a link destination shown', "        out.append('' if image else plan_unlinked(text[index + 1:close - 1]))\n        end = plan_link_end(text, index)\n", "        out.append('' if image else plan_unlinked(text[index + 1:close - 1]))\n        end = close\n"),
+    ('an image shows its description', "        out.append('' if image else plan_unlinked(text[index + 1:close - 1]))\n", '        out.append(plan_unlinked(text[index + 1:close - 1]))\n'),
 ]
 
 
