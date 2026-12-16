@@ -2129,6 +2129,15 @@ class DeclaredPlanTrace(NativePlanCase):
                     found = self.declared('wiki/stage.md', page + '\n')
                     self.assertEqual((found['tasks'], found['notes']), (0, []))
 
+    def test_a_tab_after_a_quote_marker_counts_from_the_line_start(self):
+        """As GitHub renders it: after '> ' a tab reaches column four, which leaves two columns of indent, not code."""
+        for page, line, where in (
+                ('> \t### Task 2\n', 1, 'a quote'), ('> a\n>\n> \t### Task 2\n', 3, 'a quote'),
+                ('> \t\t### Task 2\n', 1, 'indented code'), ('> a\n>\n> \t\t### Task 2\n', 3, 'indented code')):
+            with self.subTest(page=page):
+                self.assertEqual([note.split(',')[0] for note in self.declared('wiki/stage.md', page)['notes']],
+                                 [f'line {line}: a task heading inside {where}'])
+
     def test_review_round_32_footnotes_are_blocks_of_their_own(self):
         """As GitHub renders them: a footnote holds what follows its name, lines indented four columns and lines that
         continue its paragraph, and is shown at the page's end, so nothing in it belongs to the task above it."""
