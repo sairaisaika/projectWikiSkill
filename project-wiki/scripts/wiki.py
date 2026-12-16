@@ -2488,6 +2488,8 @@ PLAN_SETTLED = re.compile(  # an escape, code span, link, comment or autolink th
 PLAN_BARE_ADDRESS = re.compile(r'(?i)(?:https?://|ftp://|www\.)[^\s<`\[\\]*[`\[\\]')  # one GitHub links takes these too
 # what may show an ID when a link or tag the reader does not follow parts it, as [T](a_(b))-1 does
 PLAN_MAYBE_ID = re.compile(r'(?:[RST]|&#?\w+;)(?:[^\w\s|-].*?)?(?:-|&#?\w+;)(?:[^\w\s|].*?)?[0-9]+')
+PLAN_NUL = 'a NUL character, for which GitHub shows the whole page as plain text; the reader reads nothing on it'
+PLAN_NEST = 99  # cmark-gfm opens a list item on a line only while fewer blocks than this were opened on it
 PLAN_HEADED_BLOCKS = ('a quote', 'a list item')  # blocks GitHub shows headings inside
 PLAN_OUTSIDE_ROW = ('row in a table outside the plan subset, which the trace leaves out; a plan table starts and ends '
                     'each row, its header and divider included, with |')
@@ -3464,7 +3466,7 @@ def plan_native(text):
     heading or a task label, where is 'a quote', 'a list item', 'HTML', 'a comment' or 'indented code';
     stops: {line: level} for those that are headings GitHub shows inside a quote or list item or writes in HTML, after
     which the task a label belongs to is unknown."""
-    lines = plan_lines(text)
+    lines = [] if '\x00' in text else plan_lines(text)  # a page with a NUL character is no Markdown to GitHub
     out = {'headings': {}, 'text': {}, 'steps': set(), 'tables': [], 'unread': [], 'quoted_steps': set()}
     paragraph, paragraphs, region, html_blocks = [], [], None, []  # html_blocks: [first line, last line]
     begun = 0  # the line the paragraph open in a quote or list item starts on
@@ -3634,7 +3636,7 @@ def plan_native(text):
             continue
         if re.match(r' {0,3}>', line):
             quoted = re.sub(r'^ {0,3}> ?', '', line.expandtabs(4))
-            stack, rest, what, _ = plan_enter([], quoted, False)
+            stack, rest, what, _ = plan_enter([], quoted, False, 1)
             begun = number
             fence = plan_fence_after(rest, None)
             region = ('quote', not fence and plan_open_after(rest, False), (fence, tuple(stack)) if fence else None)
@@ -3721,12 +3723,13 @@ def plan_stop_level(lines, number):
     return min(levels, default=1)
 
 
-def plan_enter(stack, inner, open_):
+def plan_enter(stack, inner, open_, opened=0):
     """Follow one line of a quote or list item into the quotes and list items nested in it, as Markdown does. stack:
     those open before the line, outermost first, None for a quote and the content column for a list item; inner: the
     line inside the outer block; open_: as plan_open_after gives it. Returns (the stack after the line, the text inside
     them all, 'step' for a step to check off, 'lazy' for a line that continues a paragraph of a block it leaves, else
-    None, and open_ for that text: False where the line leaves or enters a block)."""
+    None, and open_ for that text: False where the line leaves or enters a block). opened: the blocks opened on the line
+    before inner."""
     rest, kept = inner, []
     for column in stack:
         if column is None:
@@ -3746,13 +3749,17 @@ def plan_enter(stack, inner, open_):
     while not isinstance(open_, tuple) and not PLAN_BREAK.match(rest):
         quote = re.match(r' {0,3}>[ \t]?', rest)
         if quote:
-            rest, open_ = rest[quote.end():], False
+            rest, open_, opened = rest[quote.end():], False, opened + 1
             kept.append(None)
             continue
         column = plan_item_column(rest)
         if column is None or open_ is True and not plan_opener(rest):
             break
-        bullet, rest, open_ = rest.lstrip(' ')[0] in '-*+', rest.expandtabs(4)[column:], False
+        bullet, inside = rest.lstrip(' ')[0] in '-*+', rest.expandtabs(4)[column:]
+        if opened >= PLAN_NEST:  # GitHub still gives the item around it a checkbox written here
+            return kept, rest, 'step' if opened == PLAN_NEST and kept and kept[-1] and bullet and plan_step(inside) \
+                else None, False
+        rest, open_, opened = inside, False, opened + 1
         kept.append(column)
         if bullet and plan_step(rest):
             return kept, rest, 'step', open_
@@ -3833,6 +3840,8 @@ def plan_definition_end(text, at):
             if text[end] == ')' and not depth:
                 break
             depth += {'(': 1, ')': -1}.get(text[end], 0)
+            if depth > 32:  # as deep as cmark-gfm goes
+                return None
             end += 1
         if end == start:
             return None
@@ -4109,6 +4118,8 @@ def declared_plan(root, page):
                 'trace': {'traced': 0, 'untraced': [], 'missing': []}}
     text = path.read_text(encoding='utf-8-sig', errors='replace')
     lines, native, tables, notes = plan_lines(text), plan_native(text), [], []
+    if '\x00' in text:
+        notes.append(f'line {len(plan_lines(text.split(chr(0))[0] + chr(0)))}: {PLAN_NUL}')
     for header, delimiter, rows, own in native['tables']:
         shown = plan_first_id(lines[header - 1])
         if shown:

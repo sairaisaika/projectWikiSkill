@@ -7,7 +7,7 @@ once per worker into a temporary folder, applies one mutation at a time to the c
 so the checkout itself is never changed. The plan tests first run on each copy without a mutation; if they fail
 there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED") and every one whose
 piece is no longer in wiki.py ("STALE"), and exits 1 if there is any. The first 100 are the list that ended the review
-of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 250 the plans a manifest names (T-70). When the plan reader changes,
+of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 259 the plans a manifest names (T-70). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
 """
 import argparse
@@ -255,7 +255,7 @@ MUTATIONS = [
     ('a fence in a quote named', "                    region = ('quote', False, fence)\n                    if held:", "                    region = ('quote', False, fence)\n                    if False:"),
     ('a fence opening an item read', '            stack = stack[1:]  # the blocks inside this item\n            fence = plan_fence_after(rest, None)\n', '            stack = stack[1:]  # the blocks inside this item\n            fence = None\n'),
     ('a fence never closes', '        return None if closes else fence', '        return fence'),
-    ('a nested quote not looked into for a fence', '            rest, open_ = rest[quote.end():], False\n            kept.append(None)\n            continue\n', '            break\n'),
+    ('a nested quote not looked into for a fence', '            rest, open_, opened = rest[quote.end():], False, opened + 1\n            kept.append(None)\n            continue\n', '            break\n'),
     ('a nested item not looked into for a fence', '        if column is None or open_ is True and not plan_opener(rest):\n            break', '        if True:\n            break'),
     ('a fence outlives its nested quote', "            if not re.match(r' {0,3}>', inner):\n                return None, False", "            if not re.match(r' {0,3}>', inner):\n                return state, True"),
     ('a fence outlives its nested item', '        if plan_indent(expanded) < column:\n            return None, False', '        if False:\n            return None, False'),
@@ -314,7 +314,7 @@ MUTATIONS = [
     ('a table in a block stays a paragraph', "            plan_table_width(header) == plan_table_width(rest):\n        return 'table'\n", '            plan_table_width(header) == plan_table_width(rest):\n        return True\n'),
     ('a table in a block needs no equal width', "    if was_open is True and '|' in header + rest and PLAN_DELIMITER_LINE.fullmatch(rest) and \\\n            plan_table_width(header) == plan_table_width(rest):", "    if was_open is True and '|' in header + rest and PLAN_DELIMITER_LINE.fullmatch(rest) and \\\n            True:"),
     ('the line above in a block not passed', '    return contained[-2][1] if len(contained) > 1 and contained[-2][0] == contained[-1][0] - 1 and \\', "    return '' if len(contained) > 1 and contained[-2][0] == contained[-1][0] - 1 and \\"),
-    ('a block in a contained table keeps the table', '            rest, open_ = rest[quote.end():], False\n', "            rest, open_ = rest[quote.end():], open_ if open_ == 'table' else False\n"),
+    ('a block in a contained table keeps the table', '            rest, open_, opened = rest[quote.end():], False, opened + 1\n', "            rest, open_, opened = rest[quote.end():], open_ if open_ == 'table' else False, opened + 1\n"),
     ('a heading tag in a lazy line not named', 'contained if n not in covered] + lazies):', 'contained if n not in covered]):'),
     ('a label after a form left open not named', "(paragraph[left:], 'a paragraph after", "([], 'a paragraph after"),
     ('the line that leaves a form open not read', "defined + block.count('\\n', 0, left) + 1", "defined + block.count('\\n', 0, left)"),
@@ -408,6 +408,15 @@ MUTATIONS = [
     ('code starting an item taken for a box', "PLAN_STEP = re.compile(r'(?![ \\t])' + PLAN_SPACE + r'*\\[(?:' + PLAN_SPACE + r'|[xX])\\]' + PLAN_SPACE + r'+\\S')", "PLAN_STEP = re.compile(r'[ \\t]*' + PLAN_SPACE + r'*\\[(?:' + PLAN_SPACE + r'|[xX])\\]' + PLAN_SPACE + r'+\\S')"),
     ('a fence ended by a line with rare white space', "            not found.group(2).strip(' \\t')\n", '            not found.group(2).strip()\n'),
     ('an ID in a header not named', '        shown = plan_first_id(lines[header - 1])\n        if shown:\n', '        shown = plan_first_id(lines[header - 1])\n        if False:\n'),
+    ('parentheses of a target without a limit', '            if depth > 32:', '            if False:'),
+    ('parentheses of a target one short', '            if depth > 32:', '            if depth > 31:'),
+    ('list items opened without a limit', '        if opened >= PLAN_NEST:', '        if False:'),
+    ('a box in the item at the limit not counted', "'step' if opened == PLAN_NEST and kept and kept[-1] and bullet", "'step' if False and kept and kept[-1] and bullet"),
+    ('a box in a quote at the limit counted', "'step' if opened == PLAN_NEST and kept and kept[-1] and bullet", "'step' if opened == PLAN_NEST and kept and bullet"),
+    ('quotes not counted toward the limit', '            rest, open_, opened = rest[quote.end():], False, opened + 1\n', '            rest, open_, opened = rest[quote.end():], False, opened\n'),
+    ('the first quote not counted toward the limit', 'plan_enter([], quoted, False, 1)', 'plan_enter([], quoted, False)'),
+    ('a page with a NUL character read', "    lines = [] if '\\x00' in text else plan_lines(text)", '    lines = plan_lines(text)'),
+    ('a NUL character not named', "    if '\\x00' in text:\n        notes.append", '    if False:\n        notes.append'),
 ]
 
 

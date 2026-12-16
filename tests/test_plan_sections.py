@@ -1434,6 +1434,7 @@ class AdoptedStagePlan(NativePlanCase):
         self.put('wiki/header-quoted.md', '# Stage\n\n> | T-1 | Reader |\n> |---|---|\n')
         self.put('wiki/form-feed.md', '# Stage\n\n| ID | Outcome |\n|\f---|---|\n| T-1 | Reader |\n')
         self.put('wiki/form-feed-step.md', '# Stage\n\n### Task 1\n\n- [ ]\fWrite the test\n')
+        self.put('wiki/nul.md', '# Stage\n\n### Task 1\n\n- [ ] Step\n\n\x00\n')
         self.put('wiki/wrapped-quote.md', '# Stage\n\n> Task 1: Reader\n> continued title\n> ===\n>\n> - [ ] Step\n')
         self.put('wiki/wrapped-item.md', '# Stage\n\n- Task\n  1: Reader\n  ===\n\n  - [ ] Step\n')
         self.put('wiki/wrapped-notes.md', '# Notes\n\n> Reader\n> continued title\n> ===\n>\n> - [ ] Step\n')
@@ -2112,6 +2113,27 @@ class DeclaredPlanTrace(NativePlanCase):
                                      enumerate(['```', 'x', '```' + end, '### Task 1', '- [ ] s', '```']))
                     found = self.declared('wiki/stage.md', page + '\n')
                     self.assertEqual((found['tasks'], found['notes']), (0, []))
+
+    def test_review_round_30_limits_github_sets(self):
+        """As GitHub renders them: a definition's target nests parentheses 32 deep, a line opens list items up to 99
+        blocks deep and a checkbox one item further, and a page with a NUL character is not read as Markdown."""
+        for depth, tasks in ((32, 1), (33, 0)):
+            for target in ('/' + '(' * depth + 'x' + ')' * depth, '/' + '(' * depth + 'x'):
+                with self.subTest(target=target):
+                    found = self.declared('wiki/stage.md', f'[a]: {target}\nTask 1\n=====\n')
+                    self.assertEqual(found['tasks'], tasks)
+        self.assertEqual(self.declared('wiki/stage.md', '[a]: /' + '(x)' * 40 + '\nTask 1\n=====\n')['tasks'], 1)
+        for nest, counted in (('- ' * 100, 1), ('- ' * 101, 0), ('- ' * 110, 0), ('> ' * 98 + '- ', 1), ('> ' * 99 + '- ', 0),
+                              ('> - ' * 49 + '- ', 1), ('> - ' * 50 + '- ', 0), ('> ' * 99 + '- - ', 0)):
+            with self.subTest(blocks=len(nest) // 2, first=nest[:4]):
+                self.assertEqual(wiki.plan_task_sections(f'### Task 1\n\n{nest}[ ] s\n')[2], counted)
+        deep = ''.join('  ' * at + '- a\n' for at in range(104)) + '  ' * 104 + '- [ ] s\n'
+        self.assertEqual(wiki.plan_task_sections('### Task 1\n\n' + deep)[2], 1)  # over lines there is no such limit
+        for page, line in (('### Task 1\n\n- [ ] s\n\nx\x00y\n', 5), ('| ID | O |\n|---|---|\n| T-1 | r\x00 |\n', 3),
+                           ('> ### Task 1\n\x00\n- [ ] s\n', 2)):
+            with self.subTest(page=page):
+                found = self.declared('wiki/stage.md', page)
+                self.assertEqual((found['tasks'], found['notes']), (0, [f'line {line}: {wiki.PLAN_NUL}']))
 
     def test_fences_nested_in_blocks_end_with_their_block(self):
         # a fence ends where the quote or list item nested around it ends, and what follows is named as before

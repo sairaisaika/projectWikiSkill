@@ -308,7 +308,8 @@ may show something:
 - a label given twice;
 - a label's value, or a cell of a row whose first cell shows an ID, outside the plan subset;
 - a row that shows an ID in a table that is not a plan table, or in the header of any table;
-- a page that no longer exists.
+- a page that no longer exists, or one that holds a NUL character, which GitHub shows as plain
+  text and the reader does not read.
 
 After a heading inside a quote or list item, a heading written in HTML, or a task heading
 written with formatting, no label or step is read up to the next heading of its level or above
@@ -325,8 +326,11 @@ test does the same for 2400 labels, task headings and IDs among random backticks
 tags and other inline marks, after text like a link reference definition, or in HTML cells and
 headings, for labels written with such marks inside them, for underlined headings over lines in
 quotes and list items, and for steps in quotes, list items,
-code and HTML nested at random, which it counts where GitHub shows one and nowhere else. Markdown has forms neither holds; one the reader neither reads nor names is a bug in the
-reader, to be fixed with the page that shows it added to the test.
+code and HTML nested at random, which it counts where GitHub shows one and nowhere else. The limits GitHub sets on one
+line or name are followed (nested blocks, parentheses in a target, the length of a label); those
+on a whole table, 65535 columns and 524288 cells filled in for short rows, are not. Markdown has
+forms neither holds; one the reader neither reads nor names is a bug in the reader, to be fixed
+with the page that shows it added to the test.
 It only reports: `ready` and the exit code do not depend on it, and the shape a marker
 asks for (acceptance criteria, a diagram) is not checked there. To have the shape
 checked, mark the plan on a page a route cites.
