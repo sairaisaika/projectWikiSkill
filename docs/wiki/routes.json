@@ -3425,7 +3425,7 @@
         },
         {
           "id": "adopt-names-plan-pages",
-          "statement": "adopt lists under its plans item the pages it reads that hold T-n rows, also in a table inside a quote, list item or HTML, or Task N headings of which one holds a step to check off, or Task N headings with a heading that stops reading and then a step after them, or Task N headings inside a quote, list item or HTML or written with formatting on a page that holds such a step, also in a quote, that carry no plan marker and that the manifest does not name under plans; --write adds those pages to plans and changes none of them. A plans entry is a project-relative Markdown page, named once; any other shape makes the manifest invalid.",
+          "statement": "adopt lists under its plans item the pages it reads that hold T-n rows, also in a table inside a quote, list item or HTML, or Task N headings of which one holds a step to check off, also in a quote, or Task N headings with a heading that stops reading and then a step after them, or Task N headings inside a quote, list item or HTML or written with formatting on a page that holds such a step, also in a quote, that carry no plan marker and that the manifest does not name under plans; --write adds those pages to plans and changes none of them. A plans entry is a project-relative Markdown page, named once; any other shape makes the manifest invalid.",
           "source_ids": [
             "survey",
             "unmarked-plan",
@@ -4399,7 +4399,7 @@
           "role": "implementation",
           "path": "evals/plan_check_mutations.py",
           "symbol": "run",
-          "reason": "Runs the 323 recorded mutations of the plan reader, each on a copy of the checkout, and names every one the plan tests miss or that no longer applies"
+          "reason": "Runs the 335 recorded mutations of the plan reader, each on a copy of the checkout, and names every one the plan tests miss or that no longer applies"
         },
         {
           "id": "native-renderings",
@@ -4413,7 +4413,7 @@
           "role": "implementation",
           "path": "evals/native_plan_inline.py",
           "symbol": "main",
-          "reason": "Records whether GitHub shows a task label, heading or ID among random inline marks, after text like a link reference definition or in HTML cells, 2400 cases the whole-page reader is tested against; --check compares it with other seeds"
+          "reason": "Records whether GitHub shows a task label, heading or ID among random inline marks, after text like a link reference definition, in HTML cells and headings or in labels, and of nested steps, 2400 cases the whole-page reader is tested against; --check compares it with other seeds"
         },
         {
           "id": "render-comparison",
@@ -4585,7 +4585,7 @@
         },
         {
           "id": "named-plan-reported-only",
-          "statement": "check reads each page the manifest names under plans whole and never writes it, at its top level only: its tasks are the T-n rows of its plan tables and the top-level headings, written with # or underlined, that start with Task N or 任务 N, each running to the next heading of its level or above, and a top-level paragraph line written **Label:** value or **Label**: value in a task gives its scenarios, first check, stage and gate or state; nothing inside a quote, list item, HTML, comment, fence or indented code is read, nor a line of a paragraph after a code span, comment, tag, link or bracket that does not close in a plain form on its own line, nor a line of a link reference definition or after a start that looks like one and is none, and after a heading inside a quote or list item, a heading tag in HTML, also one in a paragraph or one GitHub does not show such as a tag inside an attribute, or a task heading written with formatting, no label or step is read up to the next heading read; plan_sections.declared lists each page with its number of tasks, its trace and notes naming each line left unread that may show a heading, task label or task row, each label written in another form or given twice, each task heading written with formatting, and each ID row outside a plan table, and never changes ready or the exit code.",
+          "statement": "check reads each page the manifest names under plans whole and never writes it, at its top level only: its tasks are the T-n rows of its plan tables and the top-level headings, written with # or underlined, that start with Task N or 任务 N, each running to the next heading of its level or above, and a top-level paragraph line written **Label:** value or **Label**: value in a task gives its scenarios, first check, stage and gate or state; nothing inside a quote, list item, HTML, comment, fence or indented code is read, nor a line of a paragraph after a code span, comment, tag, link or bracket that does not close in a plain form on its own line, nor a line of a link reference definition or after a start that looks like one and is none, and after a heading inside a quote or list item, a heading tag in HTML, also one in a paragraph or one GitHub does not show such as a tag inside an attribute, or a task heading written with formatting, no label or step is read up to the next heading read; plan_sections.declared lists each page with its number of tasks, its trace and notes naming each line left unread that may show a heading, task label or task row, also a row in HTML cells inside a paragraph, heading or table row, each label written in another form, with any other formatting, or given twice, each task heading written with formatting, and each ID row outside a plan table, and never changes ready or the exit code.",
           "source_ids": [
             "sections",
             "task-sections",

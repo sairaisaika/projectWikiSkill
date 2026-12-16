@@ -464,12 +464,13 @@ def unmarked_plan(wiki, root, page):
     headed, _, stepped = wiki.plan_task_sections(text)
     bare = any((wiki.plan_first_id(lines[at - 1]) or '').startswith('T-')  # also an ID the trace cannot read
                for _, _, rows, _ in native['tables'] for at in rows)
-    held = bool(native['steps'] | native['quoted_steps']) and any(
+    steps = native['steps'] | native['quoted_steps']
+    held = bool(steps) and any(
         re.match(r'line [0-9]+: a task heading (?:written with|inside (?:a quote|a list item|HTML)\b)', note)
         for note in read['notes'])
     first = min((number for number, (_, title) in native['headings'].items() if wiki.PLAN_TASK_HEADING.match(title)),
                 default=None)
-    stopped = first is not None and any(first < stop < step for stop in native['stops'] for step in native['steps'])
+    stopped = first is not None and any(first < stop <= step for stop in native['stops'] for step in steps)
     rowed = any(what.startswith('a T-') and where in ('a quote', 'a list item', 'HTML') and in_table(wiki, lines, at)
                 for at, what, where in native['unread'])
     return read['tasks'] if stepped or bare or held or stopped or rowed or read['tasks'] > len(headed) else None

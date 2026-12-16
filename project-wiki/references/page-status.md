@@ -291,14 +291,16 @@ may show something:
 - a heading, task heading, task label or `T-n` row inside a quote, list item, HTML, comment
   or indented code, or a label in a definition or after such a form left open in its paragraph; in
   HTML, a block or a tag in a heading, paragraph, table row, quote or list item, each
-  heading tag `<h1>` to `<h6>`, also written over lines or left unclosed, and in an HTML
-  block each line whose text shows an ID, also written with a character reference or a tag
-  inside it. HTML is not parsed further, so a heading tag inside an attribute or comment is
+  heading tag `<h1>` to `<h6>`, also written over lines or left unclosed, and each line
+  whose text shows an ID, also written with a character reference or a tag inside it: any in
+  an HTML block, elsewhere one after a table cell's tag `<td>` or `<th>`. HTML is not parsed further, so a heading tag inside an attribute or comment is
   named too, and stops reading as below. An element or comment HTML leaves open, such as a `<div>` or
   `<pre>` without its end tag, can wrap or hide the Markdown after it on GitHub; the reader reads
   that Markdown by its own blocks;
 - a task heading written with formatting;
-- a label written in another form, such as `__First check:__` or `**First check:**x`;
+- a label written in another form, such as `__First check:__` or `**First check:**x`, with any
+  other formatting, such as `**[First check:](#check)**`, over up to three lines, or after a
+  `<br>`; text such as `First check: x` without formatting is no label and is not named;
 - a label given twice;
 - a label's value, or a cell of a row whose first cell shows an ID, outside the plan subset;
 - a row that shows an ID in a table that is not a plan table;
@@ -314,7 +316,9 @@ generated pages as GitHub renders them, built from the forms this section names 
 each form a review found: on those pages it reads nothing GitHub does not show under that
 task, and names every task heading and `T-n` row GitHub shows that it leaves out. Another
 test does the same for 2400 labels, task headings and IDs among random backticks, brackets,
-tags and other inline marks, after text like a link reference definition, or in HTML cells. Markdown has forms neither holds; one the reader neither reads nor names is a bug in the
+tags and other inline marks, after text like a link reference definition, or in HTML cells and
+headings, for labels written with such marks inside them, and for steps in quotes, list items,
+code and HTML nested at random, which it counts where GitHub shows one and nowhere else. Markdown has forms neither holds; one the reader neither reads nor names is a bug in the
 reader, to be fixed with the page that shows it added to the test.
 It only reports: `ready` and the exit code do not depend on it, and the shape a marker
 asks for (acceptance criteria, a diagram) is not checked there. To have the shape
@@ -324,8 +328,8 @@ checked, mark the plan on a page a route cites.
 it reads (`--docs DIR` names others, such as `specs`) that hold a plan the manifest does
 not name and carry no plan marker: a page with `T-n` rows, also in a table inside a quote,
 list item or HTML, or with task headings of which
-at least one holds a step to check off (`- [ ]` or `- [x]`), also one after a heading that
-stops reading, or with a task heading inside a quote, list item or HTML or written with
+at least one holds a step to check off (`- [ ]` or `- [x]`), also in a quote or after a heading
+that stops reading, or with a task heading inside a quote, list item or HTML or written with
 formatting on a page that holds such a step, also in a quote. A record kept per task, such as
 rulings under `Task N` headings, holds no step and is not listed. `adopt --write`
 names the pages it lists under `plans`, and changes none of them.
