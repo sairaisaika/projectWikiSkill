@@ -667,6 +667,29 @@ class RecordedGitHubVerdicts(unittest.TestCase):
         self.assertEqual(outside, OUTSIDE_VERDICTS)
 
 
+class NativePlanInlineAgainstGitHub(unittest.TestCase):
+    """tests/data/native_plan_inline_renderings.json holds a task label, task heading or task ID among random inline
+    marks, and whether GitHub shows it (evals/native_plan_inline.py records it)."""
+
+    def test_what_github_shows_is_read_or_named_and_what_it_hides_is_not_read(self):
+        spec = importlib.util.spec_from_file_location('native_plan_inline', ROOT / 'evals/native_plan_inline.py')
+        inline = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(inline)
+        data = json.loads((ROOT / 'tests/data/native_plan_inline_renderings.json').read_text(encoding='utf-8'))
+        counts = {}
+        for kind, text, shown in data['cases']:
+            taken, wrong = inline.compare(wiki, kind, text, shown)
+            if wrong:
+                self.fail(f'{kind} {text!r}: the reader {wrong}')
+            key = f'{kind} {"shown" if shown else "hidden"}, {taken}'
+            counts[key] = counts.get(key, 0) + 1
+        self.assertEqual(sum(counts.values()), 2400)
+        self.assertEqual(counts, {
+            'label shown, read': 851, 'label shown, named': 394, 'label hidden, named': 229,
+            'task shown, read': 19, 'task shown, named': 5, 'task hidden, named': 144, 'task hidden, left out': 307,
+            'row shown, read': 3, 'row shown, named': 4, 'row hidden, named': 161, 'row hidden, left out': 283})
+
+
 class NativePlanAgainstGitHub(unittest.TestCase):
     """tests/data/native_plan_github_renderings.json holds generated stage-plan pages and what GitHub's renderer
     showed for them (evals/native_plan_renderings.py records it): headings and labels at the top level, task headings
@@ -1462,11 +1485,12 @@ class DeclaredPlanTrace(NativePlanCase):
     def test_inline_html_across_lines_hides_what_it_holds(self):
         """Review round 11: a comment or tag that a paragraph opens on one line and closes on a later one hides the
         lines in between, as GitHub does; a label there is named, not read."""
+        left_open = 'inside a paragraph after a code span, link or tag left open, which the reader does not read'
         for page, row, notes in (
                 ('### Task 1\n\nparagraph <!--\n**First check:** `test_hidden`\n-->\n', {},
-                 ['line 4: a task label inside a comment, which the reader does not read']),
+                 ['line 4: a task label ' + left_open]),
                 ('### Task 1\n\ntext <span title="a\n**First check:** `x`\n">y</span>\n', {},
-                 ['line 4: a task label inside HTML, which the reader does not read']),
+                 ['line 4: a task label ' + left_open]),
                 ('### Task 1\n\ntext <!-- x -->\n**First check:** `a`\n', {'first check': 'a'}, []),
                 ('### Task 1\n\ntext <!--\n**First check:** `a`\n', {'first check': 'a'}, []),
                 ('### Task 1\n\n`<!--` text\n**First check:** `a`\n-->\n', {'first check': 'a'}, [])):
@@ -1713,7 +1737,7 @@ class DeclaredPlanTrace(NativePlanCase):
                          ['notes'], ['line 2: a T-1 row inside HTML, which the reader does not read'])
         page = '### Task 1\n\n[x](https://example.com "a\n**First check:** hidden\nb")\n'
         self.assertEqual(wiki.plan_task_sections(page)[0], [('Task 1', {}, '')])
-        self.assertIn('line 4: a task label inside a link, which the reader does not read',
+        self.assertIn('line 4: a task label inside a paragraph after a code span, link or tag left open, which the reader does not read',
                       self.declared('wiki/stage.md', page)['notes'])
         self.assertEqual(wiki.plan_task_sections('### Task 1\n\n- - [ ] Step 1\n')[2], 1)
 
@@ -1721,15 +1745,15 @@ class DeclaredPlanTrace(NativePlanCase):
         """As GitHub renders them: a label line inside a link's destination or title, also one with parentheses or
         escaped quotes, or inside an image description, is hidden and named; link text is named too, the reader not
         telling it from an image's; a row written without pipes in a quote or list item is named."""
-        for page, where in (('[x](/a(b) "a\n**First check:** hidden\nb")\n', 'a link'),
-                            ('[x](/a "a \\" q\n**First check:** hidden\nb")\n', 'a link'),
-                            ('[x](/a "a ) q\n**First check:** hidden\nb")\n', 'a link'),
-                            ('![example\n**First check:** hidden\nend](picture.png)\n', 'a link'),
-                            ('[x\n**First check:** shown\n](u)\n', 'a link')):
+        for page in ('[x](/a(b) "a\n**First check:** hidden\nb")\n',
+                     '[x](/a "a \\" q\n**First check:** hidden\nb")\n',
+                     '[x](/a "a ) q\n**First check:** hidden\nb")\n',
+                     '![example\n**First check:** hidden\nend](picture.png)\n',
+                     '[x\n**First check:** shown\n](u)\n'):
             with self.subTest(page=page):
                 page = '### Task 1\n\n' + page
                 self.assertEqual(wiki.plan_task_sections(page)[0], [('Task 1', {}, '')])
-                self.assertIn(f'line 4: a task label inside {where}, which the reader does not read',
+                self.assertIn('line 4: a task label inside a paragraph after a code span, link or tag left open, which the reader does not read',
                               self.declared('wiki/stage.md', page)['notes'])
         # a [ never closed is text, so the label after it is read
         self.assertEqual(wiki.plan_task_sections('### Task 1\n\nsee [draft\n**First check:** a\n')[0],
@@ -1771,7 +1795,51 @@ class DeclaredPlanTrace(NativePlanCase):
         page = '![a `]`\n**First check:** hidden\nend](p.png)\nTask 2: t\n--------\n'
         self.assertEqual(self.declared('wiki/stage.md', page)['notes'],
                          ['line 1: a task heading written with formatting, which the reader does not read' + STOP,
-                          'line 2: a task label inside a link, which the reader does not read'])
+                          'line 2: a task label inside a paragraph after a code span, link or tag left open, which the reader does not read'])
+
+    def test_review_round_22_cases_are_read_or_named(self):
+        """Only a code span, link, bracket, tag or comment in a plain form that closes on its own line is followed.
+        After any other that opens, the later lines of the paragraph are named, not read, whatever GitHub makes of
+        them; a heading or ID written with one is named too."""
+        left_open = 'inside a paragraph after a code span, link or tag left open, which the reader does not read'
+        for page in ('[x](<a)b> "title\n**First check:** hidden\nend")\n', '[x](/a "`title")\n**First check:** visible\n`\n',
+                     '[r]: /a "`title"\n**First check:** visible\n`\n', 'a `b\n**First check:** hidden\nc`\n',
+                     '[a [b](c)](d)\n**First check:** visible\n', 'a <b title="\n**First check:** hidden\n">\n',
+                     'a <!-- b\n**First check:** hidden\n-->\n', 'a ``b`\n**First check:** visible\n',
+                     # a bare address takes the backtick after it, so the next one opens a code span
+                     'https://a.b`c`\n**First check:** hidden\nd`\n', '[www.a.b/`c`](d)\n**First check:** visible\n',
+                     '[x](/a`b)\n**First check:** visible\n`\n',
+                     'a <?>\n**First check:** hidden\n?>\n'):  # <? runs to the next ?>
+            with self.subTest(page=page):
+                page = '### Task 1\n\n' + page
+                self.assertEqual(wiki.plan_task_sections(page)[0], [('Task 1', {}, '')])
+                self.assertIn('line 4: a task label ' + left_open, self.declared('wiki/stage.md', page)['notes'])
+        for above in ('`a`', '``a`b``', '[a](b)', '[`a`](b "c (d)")', '![a](b)', '[a]', '[a][b]', '<b>a</b>', 'a < b',
+                      '<https://example.com>', '<!-- ` [ -->', '\\` \\[ \\<b', '`[`', '`a\\`', '`https://a.b`', 'https://a.b/c `d`'):
+            with self.subTest(above=above):
+                page = f'### Task 1\n\ntext {above} text\n**First check:** shown\n'
+                self.assertEqual(wiki.plan_task_sections(page)[0], [('Task 1', {'first check': 'shown'}, '')])
+                self.assertEqual(self.declared('wiki/stage.md', page)['notes'], [])
+        for title in ('[Task 2](<a)b> "title")', '[Ta](<a)b>)sk 2', '[`a](b)` Task 2'):
+            with self.subTest(title=title):
+                page = f'### Task 1\n\n#### {title}\n\n**First check:** later\n'
+                self.assertEqual(self.declared('wiki/stage.md', page)['notes'],
+                                 ['line 3: a task heading written with formatting, which the reader does not read' + STOP])
+                self.assertEqual(wiki.plan_task_sections(page)[0], [('Task 1', {}, '')])
+        self.assertEqual(self.declared('wiki/stage.md', '### A [b [c]]\n')['notes'], [])  # no digit, so no task
+        for cell, shown in (('[T-1](<a)b>)', 'T-1'), ('[T](<a)b>)-1', 'T-n'), ('[T-](<a)b>)1', 'T-n'), ('[The](<a)b>)-1', None)):
+            with self.subTest(cell=cell):
+                self.assertEqual(wiki.plan_first_id(f'| {cell} | r |'), shown)
+        # the line that leaves the form open is itself read, and says why its value is not
+        notes = self.declared('wiki/stage.md', '### Task 1\n\n**First check:** a `b\nc`\n')['notes']
+        self.assertEqual([note[:40] for note in notes], ['line 3: Task 1 First check is not read: '])
+        # a blank line in a quote ends what was left open, so the code span after it is code
+        self.assertEqual(self.declared('wiki/stage.md', '> `a\n>\n> `<h3>` b\n')['notes'], [])
+        # a heading tag after a backtick left open is not taken for code; also in a quote, over lines
+        for page, line in (('[x](/a "`t")\n<h3>Task 2</h3>\n`\n', 4), ('> `a\n> b` <h3>Task 2</h3> `\n', 4)):
+            with self.subTest(page=page):
+                notes = self.declared('wiki/stage.md', '### Task 1\n\n' + page)['notes']
+                self.assertIn(f'line {line}: a task heading inside HTML, which the reader does not read' + STOP, notes)
 
     def test_fences_nested_in_blocks_end_with_their_block(self):
         # a fence ends where the quote or list item nested around it ends, and what follows is named as before

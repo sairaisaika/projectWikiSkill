@@ -278,15 +278,17 @@ where each block ends as GitHub does:
 
 Nothing inside a quote, a list item, HTML, a comment, a fence or indented code is read,
 including a line that continues a quote or a list item without its marker. A line in a
-table is not a label, nor a line that starts inside a code span, a comment or an HTML tag
-opened on a line above.
+table is not a label. Inside a paragraph the reader follows only code spans, links, brackets,
+tags, comments and autolinks written in a plain form on one line; after any other backtick,
+`[` or `<` that a later one, `]` or `>` may close, it reads no label in the rest of the
+paragraph, since GitHub may hide or show it.
 
 `check` lists each such page under `plan_sections.declared`: its number of tasks, its
 `trace` as above, and `notes`. Each note names a line the reader left unread where GitHub
 may show something:
 
 - a heading, task heading, task label or `T-n` row inside a quote, list item, HTML, comment
-  or indented code, or a label inside a comment, tag, link or image a paragraph runs across lines; in
+  or indented code, or a label on a line after such a form left open in its paragraph; in
   HTML, a block or a tag in a heading, paragraph, table row, quote or list item, each
   heading tag `<h1>` to `<h6>`, also written over lines or left unclosed, and in an HTML
   block each line whose text shows an ID, also written with a character reference or a tag
@@ -309,8 +311,9 @@ is not counted, nor one indented four columns or more past the content of the de
 item open around it. The reader may see less than GitHub shows. A test holds it against 1400
 generated pages as GitHub renders them, built from the forms this section names and from
 each form a review found: on those pages it reads nothing GitHub does not show under that
-task, and names every task heading and `T-n` row GitHub shows that it leaves out. Markdown
-has forms those pages do not hold; one the reader neither reads nor names is a bug in the
+task, and names every task heading and `T-n` row GitHub shows that it leaves out. Another
+test does the same for 2400 labels, task headings and IDs among random backticks, brackets,
+tags and other inline marks. Markdown has forms neither holds; one the reader neither reads nor names is a bug in the
 reader, to be fixed with the page that shows it added to the test.
 It only reports: `ready` and the exit code do not depend on it, and the shape a marker
 asks for (acceptance criteria, a diagram) is not checked there. To have the shape
