@@ -2032,6 +2032,7 @@ class DeclaredPlanTrace(NativePlanCase):
                 found = self.declared('wiki/stage.md', start + '### Task 1\n\n**First check:** aa\n')
                 self.assertEqual(found['tasks'], 0 if start.startswith('<pre') else 1)
         self.assertEqual(self.declared('wiki/stage.md', '### Ta\u017fk 1\n')['tasks'], 0)
+        self.assertEqual(self.declared('wiki/stage.md', '### TASK 1\n\n### task 2\n')['trace']['untraced'], ['Task 1', 'Task 2'])
         for space in ('&nbsp;', '\u00a0', '\u3000', '&#8195;', '\u200b', '&#8203;', '&shy;', ' \u200b'):
             for page in (f'### Task{space}1\n', f'Task{space}1\n===\n', f'> ### Task{space}1\n', f'<h3>Task{space}1</h3>\n',
                          f'> Task{space}1: a\n> b\n> ===\n'):
