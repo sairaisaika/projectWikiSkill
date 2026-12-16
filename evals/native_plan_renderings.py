@@ -103,6 +103,9 @@ def fragments(k):
         ('html-in-block', f'- item i{k}\n  - sub\n    - sub\n      - [ ] Step s{k}'),
         ('atx-task', f'### <span title=">">Task {k}</span>: t{k}'), ('html-heading', f'<table>\n<tr><td>T-<!-- a > b -->{k}</td></tr>\n</table>'),
         ('odd-label', f'[x{k}](https://example.com "a\n**First check:** `v{k}`\nb")'), ('html-in-block', f'- - [ ] Step s{k}'),
+        ('odd-label', f'[x{k}](/a(b) "a\n**First check:** `v{k}`\nb")'), ('odd-label', f'![e{k}\n**First check:** `v{k}`\nend](p.png)'),
+        ('odd-label', f'[x{k}](/a "a \\" q\n**First check:** `v{k}`\nb")'), ('quote', f'> | ID | Outcome |\n> |---|---|\n> T-{k}'),
+        ('list', f'- | ID | Outcome |\n  |---|---|\n  T-{k}'),
     ]
 
 
@@ -218,7 +221,7 @@ def render(text):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--pages', type=int, default=1200)
+    parser.add_argument('--pages', type=int, default=1300)
     parser.add_argument('--seed', type=int, default=70)
     parser.add_argument('--reparse', action='store_true', help='derive the lists again from the HTML kept')
     args = parser.parse_args()

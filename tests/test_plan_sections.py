@@ -703,7 +703,7 @@ class NativePlanAgainstGitHub(unittest.TestCase):
                     return n
 
     def test_the_reader_reads_what_github_shows_and_names_what_it_leaves_out(self):
-        self.assertEqual(len(self.data['pages']), 1200)
+        self.assertEqual(len(self.data['pages']), 1300)
         counts = {'tasks': 0, 'labels read': 0, 'labels named': 0, 'tasks named': 0, 'rows named': 0}
         for case in self.data['pages']:
             text, lines = case['text'], case['text'].split('\n')
@@ -737,8 +737,8 @@ class NativePlanAgainstGitHub(unittest.TestCase):
                     if row not in read_rows:
                         self.assertIn(self.line_of(lines, row), noted, row)
                         counts['rows named'] += 1
-        self.assertEqual(counts, {'tasks': 760, 'labels read': 61, 'labels named': 143, 'tasks named': 1294,
-                                  'rows named': 975})
+        self.assertEqual(counts, {'tasks': 804, 'labels read': 83, 'labels named': 139, 'tasks named': 1356,
+                                  'rows named': 1187})
 
 
 class RecordedGitHubRenderings(unittest.TestCase):
@@ -1703,13 +1703,46 @@ class DeclaredPlanTrace(NativePlanCase):
                          ['line 1: a task heading written with formatting, which the reader does not read' + STOP])
         page = '| ID | Outcome |\n|---|---|\n| T-<span title=">">1</span> | r |\n'
         self.assertTrue(any(n.startswith('line 3: ') for n in self.declared('wiki/stage.md', page)['notes']))
+        # a comment over lines, a > inside it, is skipped whole
+        self.assertEqual(wiki.plan_native('<table><tr><td>T-<!--\n> x\n-->1</td></tr></table>\n')['unread'],
+                         [(1, 'a T-1 row', 'HTML')])
         self.assertEqual(self.declared('wiki/stage.md', '<table>\n<tr><td>T-<!-- a > b -->1</td></tr>\n</table>\n')
                          ['notes'], ['line 2: a T-1 row inside HTML, which the reader does not read'])
         page = '### Task 1\n\n[x](https://example.com "a\n**First check:** hidden\nb")\n'
         self.assertEqual(wiki.plan_task_sections(page)[0], [('Task 1', {}, '')])
-        self.assertIn('line 4: a task label inside a link title, which the reader does not read',
+        self.assertIn('line 4: a task label inside a link, which the reader does not read',
                       self.declared('wiki/stage.md', page)['notes'])
         self.assertEqual(wiki.plan_task_sections('### Task 1\n\n- - [ ] Step 1\n')[2], 1)
+
+    def test_review_round_20_cases_are_read_or_named(self):
+        """As GitHub renders them: a label line inside a link's destination or title, also one with parentheses or
+        escaped quotes, or inside an image description, is hidden and named; link text is named too, the reader not
+        telling it from an image's; a row written without pipes in a quote or list item is named."""
+        for page, where in (('[x](/a(b) "a\n**First check:** hidden\nb")\n', 'a link'),
+                            ('[x](/a "a \\" q\n**First check:** hidden\nb")\n', 'a link'),
+                            ('[x](/a "a ) q\n**First check:** hidden\nb")\n', 'a link'),
+                            ('![example\n**First check:** hidden\nend](picture.png)\n', 'a link'),
+                            ('[x\n**First check:** shown\n](u)\n', 'a link')):
+            with self.subTest(page=page):
+                page = '### Task 1\n\n' + page
+                self.assertEqual(wiki.plan_task_sections(page)[0], [('Task 1', {}, '')])
+                self.assertIn(f'line 4: a task label inside {where}, which the reader does not read',
+                              self.declared('wiki/stage.md', page)['notes'])
+        # a [ never closed is text, so the label after it is read
+        self.assertEqual(wiki.plan_task_sections('### Task 1\n\nsee [draft\n**First check:** a\n')[0],
+                         [('Task 1', {'first check': 'a'}, '')])
+        # a table in a quote or list item is no paragraph: a line without the marker after it is not lazy
+        for page in ('> | ID | Outcome |\n> |---|---|\n> T-1\nTask 2: t\n=====\n',
+                     '- | ID | Outcome |\n  |---|---|\n  T-1\nTask 2: t\n=====\n'):
+            with self.subTest(page=page):
+                self.assertEqual([n for n, _, _ in wiki.plan_task_sections(page)[0]], ['Task 2'])
+        # a delimiter row of another width keeps the paragraph, which the next line continues lazily
+        self.assertEqual(wiki.plan_task_sections('> a | b\n> |---|\nTask 2: t\n=====\n')[0], [])
+        for page, where in (('> | ID | Outcome |\n> |---|---|\n> T-1\n', 'a quote'),
+                            ('- | ID | Outcome |\n  |---|---|\n  T-1\n', 'a list item')):
+            with self.subTest(page=page):
+                self.assertIn(f'line 3: a T-1 row inside {where}, which the reader does not read',
+                              self.declared('wiki/stage.md', page)['notes'])
 
     def test_fences_nested_in_blocks_end_with_their_block(self):
         # a fence ends where the quote or list item nested around it ends, and what follows is named as before

@@ -2475,8 +2475,6 @@ PLAN_NATIVE_ITEM = re.compile(r' {0,3}([-+*]|[0-9]{1,9}[.)])(?=[ \t]|$)')  # a l
 PLAN_STEP_ANY = re.compile(r'[ \t]*(?:(?:[-*+]|[0-9]{1,9}[.)])[ \t]+)*[-*+][ \t]+\[[ xX]\](?:[ \t]|$)')
 # a step to check off, at any indent, also in an item opened on the same line
 PLAN_TAG_TEXT = r'<(?:[^>"\']|"[^"]*"|\'[^\']*\')*>'  # a tag, a > in a quoted attribute value not ending it
-PLAN_LINK_TITLE = re.compile(r'\]\([ \t\n]*(?:<[^<>\n]*>|[^\s()<]+)[ \t\n]+("[^"]*"|\'[^\']*\'|\([^()]*\))[ \t\n]*\)')
-# a link's destination and title, the title in group 1
 PLAN_HEADING_KINDS = ('a heading', 'a task heading')
 PLAN_INLINE_TAG = re.compile(  # an HTML tag inside a paragraph, which may run across lines
     r'</?[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z_:][A-Za-z0-9_.:-]*(?:\s*=\s*(?:[^\s"\'=<>`]+|\'[^\']*\'|"[^"]*"))?)*\s*/?>')
@@ -3474,7 +3472,7 @@ def plan_native(text):
                     region = ('quote', False, fence)
                     continue
                 contained.append((number, quoted, 'a quote'))
-                was_open, region = region[1], ('quote', plan_open_after(quoted, region[1]), None)
+                was_open, region = region[1], ('quote', plan_open_after(quoted, region[1], plan_above(contained)), None)
                 unread(number, 'a quote', continuing=was_open is True and not plan_opener(quoted))
                 continue
             if region[1] is True and not blank and not plan_opener(line):
@@ -3500,7 +3498,7 @@ def plan_native(text):
                     region = ('list', column, False, fence)
                     continue
                 contained.append((number, inner, 'a list item'))
-                region = ('list', column, plan_open_after(inner, open_), None)
+                region = ('list', column, plan_open_after(inner, open_, plan_above(contained)), None)
                 nests[:] = [nested for nested in nests if nested <= plan_indent(inner)]
                 code = plan_indent(inner) >= (nests[-1] if nests else 0) + 4  # past the deepest item's content
                 if not code and plan_item_column(inner) is not None:
@@ -3785,28 +3783,42 @@ def plan_html_start(line, interrupting):
     return None
 
 
-def plan_open_after(inner, was_open):
+def plan_above(contained):
+    """The text of the line above in the same quote or list item, from contained as plan_native keeps it, or ''."""
+    return contained[-2][1] if len(contained) > 1 and contained[-2][0] == contained[-1][0] - 1 and \
+        contained[-2][2] == contained[-1][2] else ''
+
+
+def plan_open_after(inner, was_open, above=''):
     """Whether the paragraph a quote or list item ends with is still open after a line of it (inner, without the
     quote marker or the item's indent), so that the next line may continue it lazily. Kept open where unsure, so a
     line the reader is unsure of is left unread and named rather than read. Inside HTML it gives ('html', how the
-    HTML ends, as plan_html_start gives it): HTML is no paragraph, so no line continues it lazily."""
+    HTML ends, as plan_html_start gives it): HTML is no paragraph, so no line continues it lazily. A delimiter row
+    under a one-line paragraph (above) of as many cells makes it a table, and it gives 'table': a table is no
+    paragraph either, and runs to a blank line or the start of another block."""
     rest = plan_unwrapped(inner)
     if isinstance(was_open, tuple):  # HTML runs to a blank line, or to the line holding its end
         return False if was_open[1] and re.search(was_open[1], rest) or not was_open[1] and not rest.strip(' \t') \
             else was_open
     if not rest.strip(' \t') or PLAN_ATX.match(rest) or PLAN_BREAK.match(rest) or plan_fence_after(rest, None):
         return False
-    if was_open and PLAN_SETEXT.match(rest):
+    header = plan_unwrapped(above)
+    if was_open is True and '|' in header + rest and PLAN_DELIMITER_LINE.fullmatch(rest) and \
+            plan_table_width(header) == plan_table_width(rest):
+        return 'table'
+    if was_open and was_open != 'table' and PLAN_SETEXT.match(rest):
         return False  # it underlines the paragraph, which is then a heading
     end = plan_html_start(rest, was_open)
     if end is not None:
         return False if end and re.search(end, rest[rest.index('<') + 2:]) else ('html', end)
-    return was_open or plan_indent(inner) < 4
+    return was_open or plan_indent(inner) < 4  # a table, too, takes each line until a blank one
 
 
 def plan_hidden_lines(paragraphs):
     """The lines of the paragraphs, given as [(line, text)], that start inside a code span, a comment, an HTML tag
-    or a link title opened on a line above: {line: 'a code span', 'a comment', 'HTML' or 'a link title'}."""
+    or a link opened on a line above: {line: 'a code span', 'a comment', 'HTML' or 'a link'}. A link runs from its [
+    to the ] that closes it, and on through a (destination and title) right after; an image's description is hidden
+    and a link's text is shown, and the reader names both. A [ never closed is text."""
     inside = {}
     for paragraph in paragraphs:
         joined, starts = '', []
@@ -3829,11 +3841,10 @@ def plan_hidden_lines(paragraphs):
                                if index < start < end})
                 index = end
                 continue
-            title = PLAN_LINK_TITLE.match(joined, index) if joined[index] == ']' else None
-            if title:  # a link's title, which GitHub shows only as an attribute
-                inside.update({number: 'a link title' for start, number in starts
-                               if title.start(1) < start < title.end(1)})
-                index = title.end()
+            if joined[index] == '[':
+                end = plan_link_end(joined, index)
+                inside.update({number: 'a link' for start, number in starts if index < start < (end or index)})
+                index += 1  # what the link holds is looked over too
                 continue
             if joined[index] != '`':
                 index += 1
@@ -3846,6 +3857,39 @@ def plan_hidden_lines(paragraphs):
             inside.update({number: 'a code span' for start, number in starts if index < start < span[1]})
             index = span[1]
     return inside
+
+
+def plan_link_end(text, at):
+    """Where a link or image whose [ stands at text[at] ends: after the ] that closes it, and after a (destination
+    and title) right after it, its parentheses balanced outside quotes; None when no ] closes it."""
+    depth, index = 0, at
+    while index < len(text):
+        if text[index] == '\\':
+            index += 2
+            continue
+        depth += {'[': 1, ']': -1}.get(text[index], 0)
+        index += 1
+        if depth == 0:
+            break
+    else:
+        return None
+    if not text.startswith('(', index):
+        return index
+    depth, quote, start = 0, None, index
+    while index < len(text):
+        if text[index] == '\\':
+            index += 2
+            continue
+        if quote:
+            quote = None if text[index] == quote else quote
+        elif text[index] in '"\'' and text[index - 1] in ' \t\n':
+            quote = text[index]
+        else:
+            depth += {'(': 1, ')': -1}.get(text[index], 0)
+        index += 1
+        if depth == 0:
+            return index
+    return start
 
 
 def plan_table_width(line):
@@ -3882,7 +3926,7 @@ def plan_unread_kind(line, below=''):
     label = PLAN_TASK_LABEL.match(rest) or PLAN_TASK_NEAR.match(rest)
     if label and plan_label_kind(label.group(1)):
         return 'a task label'
-    shown = plan_first_id(rest) if '|' in rest else None
+    shown = plan_first_id(rest)  # also a row without pipes, which a table takes after its divider
     return f'a {shown} row' if shown else None
 
 

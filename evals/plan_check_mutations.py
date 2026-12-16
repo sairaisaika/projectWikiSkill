@@ -7,7 +7,7 @@ once per worker into a temporary folder, applies one mutation at a time to the c
 so the checkout itself is never changed. The plan tests first run on each copy without a mutation; if they fail
 there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED") and every one whose
 piece is no longer in wiki.py ("STALE"), and exits 1 if there is any. The first 100 are the list that ended the review
-of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 164 the plans a manifest names (T-70). When the plan reader changes,
+of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 170 the plans a manifest names (T-70). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
 """
 import argparse
@@ -225,7 +225,7 @@ MUTATIONS = [
     ('an empty item interrupts a paragraph', "                or item and line[item.end():].strip(' \\t')\n", '                or item\n'),
     ('any number interrupts a paragraph', '(not item.group(1)[0].isdigit() or int(item.group(1)[:-1]) == 1))', 'True)'),
     ('a lone tag interrupts a paragraph', '    if PLAN_HTML_BLOCK.match(line) or not interrupting and PLAN_HTML_LINE.match(line):', '    if PLAN_HTML_BLOCK.match(line) or PLAN_HTML_LINE.match(line):'),
-    ('an underline keeps a paragraph open', '    if was_open and PLAN_SETEXT.match(rest):\n        return False', '    if False:\n        return False'),
+    ('an underline keeps a paragraph open', "    if was_open and was_open != 'table' and PLAN_SETEXT.match(rest):\n        return False", '    if False:\n        return False'),
     ('a heading keeps a paragraph open', "    if not rest.strip(' \\t') or PLAN_ATX.match(rest) or PLAN_BREAK.match(rest) or plan_fence_after(rest, None):\n        return False", "    if not rest.strip(' \\t'):\n        return False"),
     ('indented text opens a paragraph', '    return was_open or plan_indent(inner) < 4', '    return True'),
     ('underlined unread text not named', '            PLAN_SETEXT.match(plan_unwrapped(below)):', '            False:'),
@@ -320,8 +320,14 @@ MUTATIONS = [
     ('a nested checkbox on one line is no step', "PLAN_STEP_ANY = re.compile(r'[ \\t]*(?:(?:[-*+]|[0-9]{1,9}[.)])[ \\t]+)*[-*+]", "PLAN_STEP_ANY = re.compile(r'[ \\t]*[-*+]"),
     ('a > in a quoted value ends a tag', 'PLAN_TAG_TEXT = r\'<(?:[^>"\\\']|"[^"]*"|\\\'[^\\\']*\\\')*>\'', "PLAN_TAG_TEXT = r'<[^>]*>'"),
     ('a comment in HTML text not skipped whole', "    pieces = r'<!--.*?-->|' + PLAN_TAG_TEXT", '    pieces = PLAN_TAG_TEXT'),
-    ('a link title over lines read', "            title = PLAN_LINK_TITLE.match(joined, index) if joined[index] == ']' else None", '            title = None'),
-    ('a link title ends early', '                               if title.start(1) < start < title.end(1)})', '                               if title.start(1) < start < title.start(1) + 1})'),
+    ('a label in a link read', "                inside.update({number: 'a link' for start, number in starts if index < start < (end or index)})\n", ''),
+    ('a link ends at its ]', "    if not text.startswith('(', index):\n        return index\n", '    if True:\n        return index\n'),
+    ('a quoted title not followed in a link', '        elif text[index] in \'"\\\'\' and text[index - 1] in \' \\t\\n\':\n            quote = text[index]\n', ''),
+    ('a [ never closed hides what follows', "    else:\n        return None\n    if not text.startswith('(', index):", "    else:\n        return len(text)\n    if not text.startswith('(', index):"),
+    ('a row without pipes in a block not named', '    shown = plan_first_id(rest)  # also a row without pipes', "    shown = plan_first_id(rest) if '|' in rest else None  # also a row without pipes"),
+    ('a table in a block stays a paragraph', "            plan_table_width(header) == plan_table_width(rest):\n        return 'table'\n", '            plan_table_width(header) == plan_table_width(rest):\n        return True\n'),
+    ('a table in a block needs no equal width', "    if was_open is True and '|' in header + rest and PLAN_DELIMITER_LINE.fullmatch(rest) and \\\n            plan_table_width(header) == plan_table_width(rest):", "    if was_open is True and '|' in header + rest and PLAN_DELIMITER_LINE.fullmatch(rest) and \\\n            True:"),
+    ('the line above in a block not passed', '    return contained[-2][1] if len(contained) > 1 and contained[-2][0] == contained[-1][0] - 1 and \\', "    return '' if len(contained) > 1 and contained[-2][0] == contained[-1][0] - 1 and \\"),
 ]
 
 
