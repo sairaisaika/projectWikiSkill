@@ -2013,6 +2013,10 @@ class DeclaredPlanTrace(NativePlanCase):
         for page in ('<h3>Task &#49</h3>\n', 'Text <h3>Task &#49</h3>\n', '<h3>Task 1<br>Read</h3>\n'):
             with self.subTest(page=page):
                 self.assertIn('line 1: a task heading inside HTML', self.declared('wiki/stage.md', page)['notes'][0])
+        # a line break ends a word, so Ta<br>sk 1 shows no task heading
+        for page in ('<h3>Ta<br>sk 1</h3>\n', '<h3>任<br>务 1</h3>\n'):
+            with self.subTest(page=page):
+                self.assertIn('line 1: a heading inside HTML', self.declared('wiki/stage.md', page)['notes'][0])
 
     def test_a_formatted_label_after_a_form_left_open_is_named(self):
         self.assertEqual(self.declared('wiki/stage.md', '### Task 1\n\nText [a\n***First check:*** x ]\n')['notes'], [
