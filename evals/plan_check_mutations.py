@@ -7,7 +7,7 @@ once per worker into a temporary folder, applies one mutation at a time to the c
 so the checkout itself is never changed. The plan tests first run on each copy without a mutation; if they fail
 there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED") and every one whose
 piece is no longer in wiki.py ("STALE"), and exits 1 if there is any. The first 100 are the list that ended the review
-of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 191 the plans a manifest names (T-70). When the plan reader changes,
+of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 198 the plans a manifest names (T-70). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
 """
 import argparse
@@ -264,7 +264,7 @@ MUTATIONS = [
     ('definition lines kept as text', "            for number, text in held:\n                out['text'].pop(number, None)\n", "            for number, text in held:\n                out['text'].pop(None if where == 'a link reference definition' else number, None)\n"),
     ('a definition over lines not seen', "    start = re.compile(r'[ \\t]*\\n?[ \\t]*').match(text, label.end()).end()", "    start = re.compile(r'[ \\t]*').match(text, label.end()).end()"),
     ('a title over lines not seen', "    gap = re.compile(r'[ \\t]*\\n?[ \\t]*').match(text, end).end()", "    gap = re.compile(r'[ \\t]*').match(text, end).end()"),
-    ('a footnote taken for a definition', ".strip(' \\t\\n\\r\\f\\v') or label.group(1).startswith('^'):", ".strip(' \\t\\n\\r\\f\\v'):"),
+    ('a footnote taken for a definition', " or label.group(1).startswith('^') or \\\n", ' or \\\n'),
     ('character references kept', "    text = re.sub(r'(?<!\\\\)' + PLAN_ENTITY.pattern, lambda found: html.unescape(found.group(0)), text)\n", ''),
     ('indented code continues a table', '            if not blank and not plan_opener(line) and plan_indent(line) < 4:', '            if not blank and not plan_opener(line):'),
     ('a fence-shaped line ends a paragraph', '    return bool(PLAN_ATX.match(line) or PLAN_BREAK.match(line) or plan_fence_after(line, None)', "    return bool(PLAN_ATX.match(line) or PLAN_BREAK.match(line) or PLAN_FENCE.match(line.lstrip(' '))"),
@@ -345,10 +345,17 @@ MUTATIONS = [
     ('an image shows its description', "lambda link: '' if link.group(0).startswith('!') else link.group(1), text)", 'lambda link: link.group(1), text)'),
     ('white space other than ASCII ends a destination', 'ord(text[end]) > 0x20:  # only', 'not text[end].isspace() and ord(text[end]) > 0x1f:  # only'),
     ('a title ends at a backslash before a line ending', 'r\'"(?:[^"\\\\]|\\\\[\\s\\S])*"|', 'r\'"(?:[^"\\\\]|\\\\.)*"|'),
-    ('a definition label ends at a backslash before a line ending', "r'\\[((?:[^\\[\\]\\\\]|\\\\[\\s\\S]){0,999})\\]:'", "r'\\[((?:[^\\[\\]\\\\]|\\\\.){0,999})\\]:'"),
+    ('a definition label ends at a backslash before a line ending', "r'\\[((?:[^\\[\\]\\\\]|\\\\[\\s\\S]){0,1000})\\]:'", "r'\\[((?:[^\\[\\]\\\\]|\\\\.){0,1000})\\]:'"),
     ('a label of other white space names no definition', "label.group(1).strip(' \\t\\n\\r\\f\\v')", 'label.group(1).strip()'),
     ('a label in a definition not named', "((paragraph[:defined], 'a link reference definition'),", "((paragraph[:0], 'a link reference definition'),"),
     ('a start like a definition settled', '        return 0, []\n    code, index = [], 0', '        pass\n    code, index = [], 0'),
+    ('a definition label of any length', "            len(label.group(1).encode('utf-8', 'replace')) > 1000:", '            False:'),
+    ('a definition label counted in characters', "len(label.group(1).encode('utf-8', 'replace')) > 1000", 'len(label.group(1)) > 1000'),
+    ('a definition label of 1000 refused', "[\\s\\S]){0,1000})\\]:'", "[\\s\\S]){0,999})\\]:'"),
+    ('a number in HTML needs its semicolon', "r'|<[^>]*>?|&#?\\w+;?|[^<&]+|&'", "r'|<[^>]*>?|&#?\\w+;|[^<&]+|&'"),
+    ('a step in a quote not kept', "            out['quoted_steps'].add(number)\n", '            pass\n'),
+    ('a step in a quote nested in a quote not kept', "        inner = re.sub(r'^(?: {0,3}>[ \\t]?)+', '', inner)  # a quote nested", '        pass  # a quote nested'),
+    ('a step in code in a quote kept', "where == 'a quote' and plan_indent(inner) < 4 and PLAN_STEP_ANY", "where == 'a quote' and PLAN_STEP_ANY"),
 ]
 
 

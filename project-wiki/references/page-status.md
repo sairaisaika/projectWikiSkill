@@ -314,7 +314,7 @@ generated pages as GitHub renders them, built from the forms this section names 
 each form a review found: on those pages it reads nothing GitHub does not show under that
 task, and names every task heading and `T-n` row GitHub shows that it leaves out. Another
 test does the same for 2400 labels, task headings and IDs among random backticks, brackets,
-tags and other inline marks, or after text like a link reference definition. Markdown has forms neither holds; one the reader neither reads nor names is a bug in the
+tags and other inline marks, after text like a link reference definition, or in HTML cells. Markdown has forms neither holds; one the reader neither reads nor names is a bug in the
 reader, to be fixed with the page that shows it added to the test.
 It only reports: `ready` and the exit code do not depend on it, and the shape a marker
 asks for (acceptance criteria, a diagram) is not checked there. To have the shape
@@ -324,8 +324,9 @@ checked, mark the plan on a page a route cites.
 it reads (`--docs DIR` names others, such as `specs`) that hold a plan the manifest does
 not name and carry no plan marker: a page with `T-n` rows, also in a table inside a quote,
 list item or HTML, or with task headings of which
-at least one holds a step to check off (`- [ ]` or `- [x]`), or with a task heading inside a
-quote or list item on a page that holds such a step. A record kept per task, such as
+at least one holds a step to check off (`- [ ]` or `- [x]`), also one after a heading that
+stops reading, or with a task heading inside a quote, list item or HTML or written with
+formatting on a page that holds such a step, also in a quote. A record kept per task, such as
 rulings under `Task N` headings, holds no step and is not listed. `adopt --write`
 names the pages it lists under `plans`, and changes none of them.
 

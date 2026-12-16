@@ -2783,6 +2783,13 @@
           "symbol": "survey"
         },
         {
+          "id": "unmarked-plan",
+          "role": "implementation",
+          "path": "project-wiki/scripts/adoption.py",
+          "reason": "Decides whether a page holds a stage plan without a marker, for the plans item",
+          "symbol": "unmarked_plan"
+        },
+        {
           "id": "path",
           "role": "implementation",
           "path": "project-wiki/scripts/adoption.py",
@@ -3418,9 +3425,10 @@
         },
         {
           "id": "adopt-names-plan-pages",
-          "statement": "adopt lists under its plans item the pages it reads that hold T-n rows, also in a table inside a quote, list item or HTML, or Task N headings of which one holds a step to check off, or Task N headings inside a quote or list item on a page that holds such a step, that carry no plan marker and that the manifest does not name under plans; --write adds those pages to plans and changes none of them. A plans entry is a project-relative Markdown page, named once; any other shape makes the manifest invalid.",
+          "statement": "adopt lists under its plans item the pages it reads that hold T-n rows, also in a table inside a quote, list item or HTML, or Task N headings of which one holds a step to check off, or Task N headings with a heading that stops reading and then a step after them, or Task N headings inside a quote, list item or HTML or written with formatting on a page that holds such a step, also in a quote, that carry no plan marker and that the manifest does not name under plans; --write adds those pages to plans and changes none of them. A plans entry is a project-relative Markdown page, named once; any other shape makes the manifest invalid.",
           "source_ids": [
             "survey",
+            "unmarked-plan",
             "write",
             "manifest-load"
           ],
@@ -4382,7 +4390,7 @@
           "role": "implementation",
           "path": "evals/plan_check_mutations.py",
           "symbol": "run",
-          "reason": "Runs the 316 recorded mutations of the plan reader, each on a copy of the checkout, and names every one the plan tests miss or that no longer applies"
+          "reason": "Runs the 323 recorded mutations of the plan reader, each on a copy of the checkout, and names every one the plan tests miss or that no longer applies"
         },
         {
           "id": "native-renderings",
@@ -4396,7 +4404,7 @@
           "role": "implementation",
           "path": "evals/native_plan_inline.py",
           "symbol": "main",
-          "reason": "Records whether GitHub shows a task label, heading or ID among random inline marks or after text like a link reference definition, 2400 cases the whole-page reader is tested against; --check compares it with other seeds"
+          "reason": "Records whether GitHub shows a task label, heading or ID among random inline marks, after text like a link reference definition or in HTML cells, 2400 cases the whole-page reader is tested against; --check compares it with other seeds"
         },
         {
           "id": "render-comparison",

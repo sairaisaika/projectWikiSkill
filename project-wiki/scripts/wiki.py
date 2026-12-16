@@ -3420,13 +3420,14 @@ def plan_native(text):
     text: {line: text} for the lines of top-level paragraphs, where a label may start: not the text of an underlined
     heading, a table row, or a line that starts inside a code span opened on a line above;
     steps: the lines of list items that are steps to check off, written - [ ] or - [x];
+    quoted_steps: such lines inside a quote, which no task holds;
     tables: [(header line, delimiter line, row lines, whether the table starts a block of its own)];
     unread: [(line, what, where)] for each line inside a block the reader does not look inside that looks like a
     heading or a task label, where is 'a quote', 'a list item', 'HTML', 'a comment' or 'indented code';
     stops: the lines of those that are headings GitHub shows inside a quote or list item or writes in HTML, after which
     the task a label belongs to is unknown."""
     lines = plan_lines(text)
-    out = {'headings': {}, 'text': {}, 'steps': set(), 'tables': [], 'unread': []}
+    out = {'headings': {}, 'text': {}, 'steps': set(), 'tables': [], 'unread': [], 'quoted_steps': set()}
     paragraph, paragraphs, region, html_blocks = [], [], None, []  # html_blocks: [first line, last line]
     lazies, nests = [], []  # lazies: (number, line) for each line continuing a quoted or listed paragraph lazily
     contained = []  # (line, its text inside the quote or list item, where) for HTML there written over lines
@@ -3599,6 +3600,10 @@ def plan_native(text):
         paragraph = [number]
         paragraphs.append([(number, line)])
         out['text'][number] = line
+    for number, inner, where in contained:
+        inner = re.sub(r'^(?: {0,3}>[ \t]?)+', '', inner)  # a quote nested in the quote
+        if where == 'a quote' and plan_indent(inner) < 4 and PLAN_STEP_ANY.match(inner):
+            out['quoted_steps'].add(number)
     heads = set()  # headings written in HTML, which stop reading too
     blocks = [(list(range(first, last + 1)), lines[first - 1:last], 'HTML') for first, last in html_blocks]
     covered = set()  # the lines of HTML and comments inside quotes and list items
@@ -3713,8 +3718,9 @@ def plan_definition_lines(texts):
 def plan_definition_end(text, at):
     """Where a link reference definition starting at a line of text ends, after the line ending it ends on, or None
     when none starts there. A footnote, [^name]:, is not one."""
-    label = re.compile(r'\[((?:[^\[\]\\]|\\[\s\S]){0,999})\]:').match(text, at)
-    if not label or not label.group(1).strip(' \t\n\r\f\v') or label.group(1).startswith('^'):
+    label = re.compile(r'\[((?:[^\[\]\\]|\\[\s\S]){0,1000})\]:').match(text, at)
+    if not label or not label.group(1).strip(' \t\n\r\f\v') or label.group(1).startswith('^') or \
+            len(label.group(1).encode('utf-8', 'replace')) > 1000:  # GitHub counts bytes, each backslash too
         return None
     start = re.compile(r'[ \t]*\n?[ \t]*').match(text, label.end()).end()
     if text.startswith('<', start):
@@ -3955,7 +3961,7 @@ def plan_html_shown(block, rows=True):
                       'a task heading' if PLAN_TASK_HEADING.match(title) else 'a heading'))
     text, at = [], []  # the block's text as shown, and the offset in the block each character comes from
     # a > in a comment or a quoted value ends no tag
-    pieces = r'<!--.*?-->|' + PLAN_TAG_TEXT + r'|<[^>]*>?|&#?\w+;|[^<&]+|&'
+    pieces = r'<!--.*?-->|' + PLAN_TAG_TEXT + r'|<[^>]*>?|&#?\w+;?|[^<&]+|&'  # HTML ends a number without ;
     for piece in re.finditer(pieces, block, re.S) if rows else []:
         if piece.group(0).startswith('<'):  # a block or cell ends the text, formatting joins it, also over lines
             if re.match(r'</?(?:t[dhr]|th(?:ead)?|tbody|tfoot|table|caption|br|p|div|li|[uod]l|d[td]|h[1-6])(?=[\s/>]|$)',

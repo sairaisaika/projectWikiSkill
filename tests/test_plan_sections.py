@@ -16,6 +16,9 @@ ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('plan_wiki', ROOT / 'project-wiki/scripts/wiki.py')
 wiki = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(wiki)
+ADOPTION = importlib.util.spec_from_file_location('plan_adoption', ROOT / 'project-wiki/scripts/adoption.py')
+adoption = importlib.util.module_from_spec(ADOPTION)
+ADOPTION.loader.exec_module(adoption)
 
 GOOD = '''# Orders
 
@@ -685,12 +688,13 @@ class NativePlanInlineAgainstGitHub(unittest.TestCase):
             counts[key] = counts.get(key, 0) + 1
         self.assertEqual(sum(counts.values()), 2400)
         self.assertEqual(counts, {
-            'defined label hidden, named': 23, 'defined label shown, named': 125, 'defined label shown, read': 164,
-            'defined task hidden, left out': 80, 'defined task hidden, named': 171, 'defined task shown, named': 4,
-            'defined task shown, read': 118, 'label hidden, named': 157, 'label shown, named': 269,
-            'label shown, read': 603, 'row hidden, left out': 223, 'row hidden, named': 103,
-            'row shown, named': 2, 'row shown, read': 8, 'task hidden, left out': 222,
-            'task hidden, named': 104, 'task shown, named': 12, 'task shown, read': 12})
+            'defined label hidden, named': 30, 'defined label shown, named': 118, 'defined label shown, read': 149,
+            'defined task hidden, left out': 51, 'defined task hidden, named': 123, 'defined task shown, named': 5,
+            'defined task shown, read': 107, 'html row hidden, left out': 136, 'html row hidden, named': 21,
+            'html row shown, named': 148, 'label hidden, named': 140, 'label shown, named': 246,
+            'label shown, read': 528, 'row hidden, left out': 170, 'row hidden, named': 110,
+            'row shown, named': 1, 'row shown, read': 6, 'task hidden, left out': 187,
+            'task hidden, named': 107, 'task shown, named': 3, 'task shown, read': 14})
 
 
 class NativePlanAgainstGitHub(unittest.TestCase):
@@ -727,6 +731,22 @@ class NativePlanAgainstGitHub(unittest.TestCase):
                 text = html.unescape(re.sub(r'<!--.*?-->|<[^>]*>', '', text, flags=re.S)) if span else text
                 if re.search(re.escape(token) + r'(?![0-9])', text):
                     return n
+
+    def test_adopt_lists_each_page_on_which_github_shows_a_plan(self):
+        """A page on which GitHub shows a task row, or a task heading and after it a step to check off, is listed."""
+        shown = {'rows': 0, 'a step after a task': 0}
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            for case in self.data['pages']:
+                after = re.split(r'<h[1-6][^>]*>\s*(?:<[^>]*>\s*)*Task [0-9]+', case['html'], maxsplit=1)[1:]
+                step = bool(case['tasks']) and bool(after) and re.search(r'<li>\s*(?:<p>)?\s*\[[ xX]\]\s', after[0])
+                if not case['rows'] and not step:
+                    continue
+                shown['rows' if case['rows'] else 'a step after a task'] += 1
+                (root / 'p.md').write_text(case['text'], encoding='utf-8', newline='\n')
+                with self.subTest(text=case['text']):
+                    self.assertIsNotNone(adoption.unmarked_plan(wiki, root, 'p.md'))
+        self.assertEqual(shown, {'rows': 891, 'a step after a task': 57})
 
     def test_the_reader_reads_what_github_shows_and_names_what_it_leaves_out(self):
         self.assertEqual(len(self.data['pages']), 1400)
@@ -1377,22 +1397,36 @@ class AdoptedStagePlan(NativePlanCase):
         self.put('wiki/bold.md', '# Stage\n\n| ID | Outcome |\n|---|---|\n| **T-1** | Reader |\n')
         self.put('wiki/entity.md', '# Stage\n\n| ID | Outcome |\n|---|---|\n| T&#45;1 | Reader |\n')
         self.put('wiki/coded.md', '# Example\n\n    ### Task 1\n\n- [ ] unrelated step\n')  # code, not a quote or item
+        self.put('wiki/formatted.md', '# Stage\n\n### **Task 1**\n\n- [ ] Write the test\n')
+        self.put('wiki/html-heads.md', '# Stage\n\n<h3>Task 1</h3>\n\n- [ ] Write the test\n')
+        self.put('wiki/formatted-rulings.md', '# Rulings\n\n### **Task 1**\n\nAgreed.\n')
+        self.put('wiki/commented.md', '# Example\n\n<!--\n### Task 1\n-->\n\n- [ ] unrelated step\n')
+        self.put('wiki/quoted-plan.md', '# Stage\n\n> ### Task 1\n>\n> - [ ] Write the test\n')
+        self.put('wiki/quoted-code.md', '# Rulings\n\n> ### Task 1\n>\n>     - [ ] code\n>\n> ```\n> - [ ] code\n> ```\n')
         self.put('wiki/listed-rows.md', '# Stage\n\n- | ID | Outcome |\n  |---|---|\n  T-1\n')
         self.put('wiki/quoted-rows.md', '# Stage\n\n> | ID | Outcome |\n> |---|---|\n> | R-1 | a |\n> | T-1 | b |\n')
         self.put('wiki/html-rows.md', '# Stage\n\n<table>\n<tr><td>T-1</td><td>Reader</td></tr>\n</table>\n')
         self.put('wiki/mentions.md', '# Index\n\n- T-1\n\n> T-2\n\n<div>\nT-3\n</div>\n')  # no table
         self.put('wiki/requirements.md', '# Index\n\n> | ID | Outcome |\n> |---|---|\n> | R-1 | a |\n')
         self.put('wiki/coded-rows.md', '# Example\n\n    | ID | Outcome |\n    |---|---|\n    | T-1 | a |\n')
-        code, report = self.call('adopt')
+        self.put('wiki/stopped.md', '# Stage\n\n### Task 1\n\n> # Note\n\n- [ ] Write the test\n')
+        self.put('wiki/before.md', '# Rulings\n\n- [ ] Follow up\n\n### Task 1\n\n> # Note\n')  # no task holds the step
+        self.put('wiki/quoted-twice.md', '# Stage\n\n> > ### Task 1\n> >\n> > - [ ] Write the test\n')
+        code, report = self.call('adopt', '--detail')
         self.assertEqual(code, 0, report)
         found = next(row for row in report['checklist'] if row['id'] == 'plans')
         self.assertEqual(found['items'], [{'page': 'wiki/bare.md', 'tasks': 0}, {'page': 'wiki/bold.md', 'tasks': 0},
                                           {'page': 'wiki/done.md', 'tasks': 1}, {'page': 'wiki/entity.md', 'tasks': 0},
+                                          {'page': 'wiki/formatted.md', 'tasks': 0},
+                                          {'page': 'wiki/html-heads.md', 'tasks': 0},
                                           {'page': 'wiki/html-rows.md', 'tasks': 0},
                                           {'page': 'wiki/listed-rows.md', 'tasks': 0},
                                           {'page': 'wiki/listed.md', 'tasks': 0},
+                                          {'page': 'wiki/quoted-plan.md', 'tasks': 0},
                                           {'page': 'wiki/quoted-rows.md', 'tasks': 0},
+                                          {'page': 'wiki/quoted-twice.md', 'tasks': 0},
                                           {'page': 'wiki/stage-2.md', 'tasks': 3},
+                                          {'page': 'wiki/stopped.md', 'tasks': 1},
                                           {'page': 'wiki/table.md', 'tasks': 1}])
 
 
@@ -1872,6 +1906,21 @@ class DeclaredPlanTrace(NativePlanCase):
         self.assertEqual(self.declared('wiki/stage.md', page)['notes'],
                          ['line 4: a task label inside a paragraph after a code span, link or tag left open, which the '
                           'reader does not read'])
+
+    def test_review_round_24_cases_are_read_or_named(self):
+        """As GitHub renders them: a link reference definition's label holds at most 1000 bytes, each backslash
+        counted; a numeric character reference in HTML needs no semicolon."""
+        for label, tasks in (('a' * 1000, ['Task 2']), ('a' * 1001, []), ('\\!' * 500, ['Task 2']), ('\\!' * 501, []),
+                             ('任' * 333, ['Task 2']), ('任' * 334, [])):
+            with self.subTest(label=label[:2], size=len(label)):
+                page = f'[{label}]: /u\nTask 2\n=====\n'
+                self.assertEqual([name for name, _, _ in wiki.plan_task_sections(page)[0]], tasks)
+                self.assertEqual(len(self.declared('wiki/stage.md', page)['notes']), 0 if tasks else 1)
+        for cell in ('T-&#49', 'T-&#x31', '&#84-1'):
+            with self.subTest(cell=cell):
+                page = f'<table>\n<tr><td>{cell}</td><td>Reader</td></tr>\n</table>\n'
+                self.assertEqual(self.declared('wiki/stage.md', page)['notes'],
+                                 ['line 2: a T-1 row inside HTML, which the reader does not read'])
 
     def test_fences_nested_in_blocks_end_with_their_block(self):
         # a fence ends where the quote or list item nested around it ends, and what follows is named as before

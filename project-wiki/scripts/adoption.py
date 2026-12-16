@@ -449,6 +449,32 @@ def in_table(wiki, lines, number):
     return False
 
 
+def unmarked_plan(wiki, root, page):
+    """The number of tasks check would read on a page that holds a stage plan and no plan marker, or None for another
+    page. Task headings count as a plan once the page holds a step to check off, for the headings the reader reads in
+    a task: a record kept per task, such as rulings, has none. Task headings inside a quote, list item or HTML, or
+    written with formatting, which the reader names but does not read, count when the page holds a step, also one in a
+    quote. So does a step after a heading that stops reading under a task, which the reader gives to no task. T-n
+    rows are a plan's own form, also in a table the trace leaves out, and inside a quote, list item or HTML
+    where a table holds them."""
+    text = (root / page).read_text(encoding='utf-8-sig', errors='replace')
+    if any(kind == 'marker' for _, _, kind in wiki.plan_page(text)[0]):
+        return None
+    read, lines, native = wiki.declared_plan(root, page), wiki.plan_lines(text), wiki.plan_native(text)
+    headed, _, stepped = wiki.plan_task_sections(text)
+    bare = any((wiki.plan_first_id(lines[at - 1]) or '').startswith('T-')  # also an ID the trace cannot read
+               for _, _, rows, _ in native['tables'] for at in rows)
+    held = bool(native['steps'] | native['quoted_steps']) and any(
+        re.match(r'line [0-9]+: a task heading (?:written with|inside (?:a quote|a list item|HTML)\b)', note)
+        for note in read['notes'])
+    first = min((number for number, (_, title) in native['headings'].items() if wiki.PLAN_TASK_HEADING.match(title)),
+                default=None)
+    stopped = first is not None and any(first < stop < step for stop in native['stops'] for step in native['steps'])
+    rowed = any(what.startswith('a T-') and where in ('a quote', 'a list item', 'HTML') and in_table(wiki, lines, at)
+                for at, what, where in native['unread'])
+    return read['tasks'] if stepped or bare or held or stopped or rowed or read['tasks'] > len(headed) else None
+
+
 def lacking(page, held, paths, size, apart=None):
     """(missing, omitted) for a route derived from the page that holds the (path, selector) pairs `held`, names the
     files `paths` as sources or tests, and has `size` sources: every declaration the page binds that the route lacks,
@@ -1177,24 +1203,9 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
         for page in pages:
             if page['path'] in named:
                 continue
-            read = wiki.declared_plan(root, page['path'])
-            text_ = (root / page['path']).read_text(encoding='utf-8-sig', errors='replace')
-            headed, _, stepped = wiki.plan_task_sections(text_)
-            # task headings count as a plan once a task holds a step to check off; a record kept per task, such as
-            # rulings, has none. T-n rows are a plan's own form, also in a table the trace leaves out. Task headings
-            # inside a quote or list item, which the reader names but does not read, count when the page holds a step;
-            # T-n rows there or in HTML count where a table holds them.
-            lines_, native = wiki.plan_lines(text_), wiki.plan_native(text_)
-            bare = any((wiki.plan_first_id(lines_[at - 1]) or '').startswith('T-')  # also an ID the trace cannot read
-                       for _, _, rows, _ in native['tables'] for at in rows)
-            held = any(re.match(r'line [0-9]+: a task heading inside an? (?:quote|list item)\b', note)
-                       for note in read['notes']) and \
-                bool(native['steps'])
-            rowed = any(what.startswith('a T-') and where in ('a quote', 'a list item', 'HTML') and in_table(wiki, lines_, at)
-                        for at, what, where in native['unread'])
-            if (stepped or bare or held or rowed or read['tasks'] > len(headed)) and \
-                    not any(kind == 'marker' for _, _, kind in wiki.plan_page(text_)[0]):
-                unplanned.append({'page': page['path'], 'tasks': read['tasks']})
+            tasks = unmarked_plan(wiki, root, page['path'])
+            if tasks is not None:
+                unplanned.append({'page': page['path'], 'tasks': tasks})
         item('plans', not unplanned,
              f'{len(unplanned)} pages hold a stage plan that the manifest does not name: Task N headings with steps '
              'to check off, or T-n rows',
