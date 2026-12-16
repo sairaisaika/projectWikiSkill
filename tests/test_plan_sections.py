@@ -1423,6 +1423,7 @@ class AdoptedStagePlan(NativePlanCase):
         self.put('wiki/broken-line.md', '# Rulings\n\n> ### Task 1\n>\n> - - -\n>       - [ ] code\n')
         self.put('wiki/numbered.md', '# Rulings\n\n> ### Task 1\n>\n> 1. [ ] not written as a step\n')
         self.put('wiki/new-list.md', '# Stage\n\n> ### Task 1\n> text\n2. - [ ] Step\n')
+        self.put('wiki/new-item.md', '# Stage\n\n### Task 1\n\n- text\n2. - [ ] Step\n')
         self.put('wiki/wrapped-quote.md', '# Stage\n\n> Task 1: Reader\n> continued title\n> ===\n>\n> - [ ] Step\n')
         self.put('wiki/wrapped-item.md', '# Stage\n\n- Task\n  1: Reader\n  ===\n\n  - [ ] Step\n')
         self.put('wiki/wrapped-notes.md', '# Notes\n\n> Reader\n> continued title\n> ===\n>\n> - [ ] Step\n')
@@ -1454,6 +1455,7 @@ class AdoptedStagePlan(NativePlanCase):
                                           {'page': 'wiki/listed-quote.md', 'tasks': 0},
                                           {'page': 'wiki/listed-rows.md', 'tasks': 0},
                                           {'page': 'wiki/listed.md', 'tasks': 0},
+                                          {'page': 'wiki/new-item.md', 'tasks': 1},
                                           {'page': 'wiki/new-list.md', 'tasks': 0},
                                           {'page': 'wiki/quoted-nested.md', 'tasks': 0},
                                           {'page': 'wiki/quoted-plan.md', 'tasks': 0},
