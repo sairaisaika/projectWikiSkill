@@ -1427,6 +1427,9 @@ class AdoptedStagePlan(NativePlanCase):
         self.put('wiki/ended.md', '# Stage\n\n### Task 1: Ruling\n\nDecided.\n\n## Appendix\n\n> ### Review\n\n- [ ] Follow up\n')
         self.put('wiki/ended-later.md', '# Stage\n\n### Task 1\n\n> ### Review\n\n## Appendix\n\n- [ ] Follow up\n')
         self.put('wiki/wide-space.md', '# Stage\n\n### Task&nbsp;1\n\n- [ ] Step\n')
+        self.put('wiki/quoted-code.md', '# Stage\n\n>     | ID | Outcome |\n>     |---|---|\n>     | T-1 | Example |\n')
+        self.put('wiki/listed-code.md', '# Stage\n\n- text\n\n      | ID | Outcome |\n      |---|---|\n      | T-1 | Example |\n')
+        self.put('wiki/quoted-code-heads.md', '# Stage\n\n>     ### Task 1\n>     <table><tr><td>T-1</td></tr></table>\n\n- [ ] Step\n')
         self.put('wiki/wrapped-quote.md', '# Stage\n\n> Task 1: Reader\n> continued title\n> ===\n>\n> - [ ] Step\n')
         self.put('wiki/wrapped-item.md', '# Stage\n\n- Task\n  1: Reader\n  ===\n\n  - [ ] Step\n')
         self.put('wiki/wrapped-notes.md', '# Notes\n\n> Reader\n> continued title\n> ===\n>\n> - [ ] Step\n')
@@ -1473,7 +1476,8 @@ class AdoptedStagePlan(NativePlanCase):
                                           {'page': 'wiki/wrapped-quote.md', 'tasks': 0}])
 
 
-STOP = '; no label or step after it is read up to the next heading the reader reads'
+STOP = ('; no label or step after it is read up to the next heading of its level or above, or the next task heading, '
+        'that the reader reads')
 
 
 class DeclaredPlanTrace(NativePlanCase):
@@ -2044,6 +2048,37 @@ class DeclaredPlanTrace(NativePlanCase):
                 with self.subTest(page=page):
                     found = self.declared('wiki/stage.md', page)
                     self.assertEqual((found['tasks'], len(found['notes'])), (0, 1))
+
+    def test_review_round_28_labels_stay_with_their_task(self):
+        """A heading deeper than a task the reader leaves out stays in that task, as GitHub's outline has it; one of
+        its level or above ends it. A heading in code inside a quote or list item is none and stops nothing."""
+        label = '**First check:** `test_inner`\n'
+        for left_out in ('#### **Task 2**', '> #### Review', '- #### Review', '<h4>Review</h4>', 'Text <h4>Review</h4>',
+                         '> Review\n> ---'):
+            for deeper in ('##### Details', '###### Details'):
+                with self.subTest(left_out=left_out, deeper=deeper):
+                    headed, _, _ = wiki.plan_task_sections(f'### Task 1\n\n{left_out}\n\n{deeper}\n\n{label}')
+                    self.assertEqual(headed, [('Task 1', {}, '')])
+        for left_out, after in (('#### **Task 2**', '#### Details'), ('> ##### Review', '#### Details'),
+                                ('<h5>Review</h5>', '##### Details'), ('##### `Task 2`', '#### Details'),
+                                ('> ##### Review\n> ---', '#### Details')):
+            with self.subTest(left_out=left_out, after=after):
+                headed, _, _ = wiki.plan_task_sections(f'### Task 1\n\n{left_out}\n\n{after}\n\n{label}')
+                self.assertEqual(headed, [('Task 1', {'first check': 'test_inner'}, '')])
+        for left_out in ('> #### Review <h2>x</h2>', '<h3\n>Review</h3>'):  # the highest level; not known from the line
+            headed, _, _ = wiki.plan_task_sections(f'### Task 1\n\n{left_out}\n\n#### Details\n\n{label}')
+            self.assertEqual(headed, [('Task 1', {}, '')])
+        headed, _, _ = wiki.plan_task_sections(f'# Task 1\n\n> Review\n> ---\n\n## Details\n\n{label}')
+        self.assertEqual(headed, [('Task 1', {'first check': 'test_inner'}, '')])
+        headed, _, _ = wiki.plan_task_sections(f'### Task 1\n\n#### **Task 2**\n\n##### Task 3\n\n{label}\n##### Details\n\n**State:** done\n')
+        self.assertEqual(headed, [('Task 1', {}, ''), ('Task 3', {'first check': 'test_inner'}, '')])
+        for code in ('>     ### Example', '- text\n\n      ### Example', '>     <h3>Example</h3>', '-     ### Example', '-     <h3>Example</h3>',
+                     '> | a |\n> |---|\n>     ### Example'):
+            with self.subTest(code=code):
+                headed, _, _ = wiki.plan_task_sections(f'### Task 1\n\n{code}\n\nText\n\n{label}')
+                self.assertEqual(headed, [('Task 1', {'first check': 'test_inner'}, '')])
+        headed, _, _ = wiki.plan_task_sections(f'### Task 1\n\n> text\n>     more\n> ===\n\n{label}')
+        self.assertEqual(headed, [('Task 1', {}, '')])  # more text of the quoted paragraph, not code
 
     def test_fences_nested_in_blocks_end_with_their_block(self):
         # a fence ends where the quote or list item nested around it ends, and what follows is named as before

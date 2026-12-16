@@ -2475,6 +2475,8 @@ PLAN_NATIVE_ITEM = re.compile(r' {0,3}([-+*]|[0-9]{1,9}[.)])(?=[ \t]|$)')  # a l
 PLAN_TAG_TEXT = r'<(?:[^>"\']|"[^"]*"|\'[^\']*\')*>'  # a tag, a > in a quoted attribute value not ending it
 PLAN_LINE_BREAK = re.compile(r'(?i)<br(?=[\s/>])' + PLAN_TAG_TEXT[1:])
 PLAN_HEADING_KINDS = ('a heading', 'a task heading')
+PLAN_STOPPED = ('no label or step after it is read up to the next heading of its level or above, or the next task '
+                'heading, that the reader reads')
 PLAN_BRACKETED = r'\[((?:[^\[\]`<\\\n]|`[^`\n]+`)*)\]'  # brackets that hold only text and code
 PLAN_PLAIN_LINK = (r'!?' + PLAN_BRACKETED + r'(?:\([ \t]*[^\s()<>`"\'\\]*(?:[ \t]+"[^"`<\\\n]*")?[ \t]*\)'
                    r'|\[[^\[\]`<\\\n]*\]|(?![\[(]))')  # [text](destination "title"), [text][label] or [text]
@@ -3348,14 +3350,15 @@ def plan_task_sections(text):
     that starts with Task N (or 任务 N) opens a task, which runs to the next heading of its level or above; a task
     opened under a deeper heading ends there too, and the task around it goes on after it. In a task, a line of a
     top-level paragraph written **Label:** value or **Label**: value gives the task's scenarios, first check, stage
-    and gate or state. After a heading inside a quote or a list item, which the reader does not read, no label or step
-    is read up to the next heading it reads. Returns ([(name, row, state text)] for plan_trace, notes on labels left
+    and gate or state. A heading the reader leaves out, inside a quote or list item, in HTML or a task heading written
+    with formatting, may hold what follows, so no label or step is read up to the next heading of its level or above,
+    or the next task heading the reader reads. Returns ([(name, row, state text)] for plan_trace, notes on labels left
     unread, the number of tasks in which a step to check off stands, for adopt: also one after such a heading, which
     may belong to the task or to that heading)."""
     native, lines = plan_native(text), plan_lines(text)
     stops, steps = native['stops'], native['steps'] | native['quoted_steps']
-    tasks, open_, notes, frozen = [], [], [], False  # open_: the tasks holding this line
-    for number in sorted(set(native['headings']) | set(native['text']) | steps | stops):
+    tasks, open_, notes = [], [], []  # open_: the tasks holding this line, and the headings left out that may hold it
+    for number in sorted(set(native['headings']) | set(native['text']) | steps | set(stops)):
         if number in native['headings']:
             level, title = native['headings'][number]
             open_ = [task for task in open_ if task[3] < level]
@@ -3364,17 +3367,18 @@ def plan_task_sections(text):
                 open_.append([('Task ' if task.group(1).lower() == 'task' else '任务 ') + task.group(2), {}, '', level,
                               False, {}])  # the last: the line each label kind was given on
                 tasks.append(open_[-1])
-            frozen = not task and plan_shows_task(title)
-            if frozen:  # GitHub shows a task heading, written with code, emphasis or a link
+            elif plan_shows_task(title):  # GitHub shows a task heading, written with code, emphasis or a link
+                open_.append([None, {}, '', level, False, {}])
                 notes.append(f'line {number}: a task heading written with formatting, which the reader does not read; '
-                             'no label or step after it is read up to the next heading the reader reads')
-            frozen = frozen or number in stops  # a heading tag on the heading's own line
+                             + PLAN_STOPPED)
+        if number in stops:  # also a heading tag on the heading's own line
+            open_.append([None, {}, '', stops[number], False, {}])
+        if number in native['headings']:
             continue
-        if number in stops:
-            frozen = True
-        if number in steps and open_:
-            open_[-1][4] = True
-        current = open_[-1] if open_ and not frozen and number not in steps else None
+        holding = [task for task in open_ if task[0]]
+        if number in steps and holding:
+            holding[-1][4] = True
+        current = open_[-1] if open_ and open_[-1][0] and number not in steps else None
         if current is None:
             continue
         if number not in native['text']:
@@ -3456,8 +3460,8 @@ def plan_native(text):
     tables: [(header line, delimiter line, row lines, whether the table starts a block of its own)];
     unread: [(line, what, where)] for each line inside a block the reader does not look inside that looks like a
     heading or a task label, where is 'a quote', 'a list item', 'HTML', 'a comment' or 'indented code';
-    stops: the lines of those that are headings GitHub shows inside a quote or list item or writes in HTML, after which
-    the task a label belongs to is unknown."""
+    stops: {line: level} for those that are headings GitHub shows inside a quote or list item or writes in HTML, after
+    which the task a label belongs to is unknown."""
     lines = plan_lines(text)
     out = {'headings': {}, 'text': {}, 'steps': set(), 'tables': [], 'unread': [], 'quoted_steps': set()}
     paragraph, paragraphs, region, html_blocks = [], [], None, []  # html_blocks: [first line, last line]
@@ -3517,6 +3521,10 @@ def plan_native(text):
                 if fence:
                     region = ('quote', False, (fence, tuple(stack)))
                     continue
+                if plan_code(rest, open_):
+                    region = ('quote', False, None)
+                    unread(number, 'indented code')
+                    continue
                 contained.append((number, quoted, 'a quote'))
                 region = ('quote', what == 'lazy' or plan_open_after(rest, open_, plan_above(contained)), None)
                 if what == 'step':
@@ -3547,6 +3555,10 @@ def plan_native(text):
                 fence = plan_fence_after(rest, None) if what != 'lazy' and not isinstance(open_, tuple) else None
                 if fence:
                     region = ('list', column, False, (fence, tuple(stack)))
+                    continue
+                if plan_code(rest, open_):
+                    region = ('list', column, False, None)
+                    unread(number, 'indented code')
                     continue
                 contained.append((number, inner, 'a list item'))
                 region = ('list', column, what == 'lazy' or plan_open_after(rest, open_, plan_above(contained)), None)
@@ -3626,7 +3638,9 @@ def plan_native(text):
             region = ('quote', not fence and plan_open_after(rest, False), (fence, tuple(stack)) if fence else None)
             if what == 'step':
                 out['quoted_steps'].add(number)
-            if not fence:
+            if plan_code(rest, False):
+                unread(number, 'indented code')
+            elif not fence:
                 contained.append((number, quoted, 'a quote'))
                 unread(number, 'a quote')
             continue
@@ -3638,10 +3652,13 @@ def plan_native(text):
             stack = stack[1:]  # the blocks inside this item
             fence = plan_fence_after(rest, None)
             region = ('list', column, not fence and plan_open_after(rest, False), (fence, tuple(stack)) if fence else None)
-            if not fence:
-                contained.append((number, expanded[column:], 'a list item'))
             if what == 'step':
                 out['quoted_steps' if None in stack else 'steps'].add(number)
+            if plan_code(rest, False):
+                unread(number, 'indented code')
+                continue
+            if not fence:
+                contained.append((number, expanded[column:], 'a list item'))
             unread(number, 'a list item', column)
             continue
         paragraph = [number]
@@ -3673,7 +3690,7 @@ def plan_native(text):
             heads |= {number} if what in PLAN_HEADING_KINDS else set()
             out['unread'].append((number, what, 'HTML'))
     out['unread'] = sorted(set(out['unread']))
-    out['stops'] = {number for number, what, where in out['unread']
+    out['stops'] = {number: plan_stop_level(lines, number) for number, what, where in out['unread']
                     if what in PLAN_HEADING_KINDS and (where in PLAN_HEADED_BLOCKS or number in heads)}
     for paragraph in paragraphs:
         defined = plan_definition_lines([text for _, text in paragraph])
@@ -3688,6 +3705,18 @@ def plan_native(text):
                 if what:
                     out['unread'].append((number, what, where))
     return out
+
+
+def plan_stop_level(lines, number):
+    """The highest level (1 to 6, 1 the highest) of the headings a line may show inside a quote or list item or in HTML;
+    1 where none is written on the line or under it, as for a tag begun on a line above."""
+    text = plan_unwrapped(lines[number - 1])
+    levels = [int(level) for level in re.findall(r'<[hH]([1-6])(?=[\s/>]|$)', text)]
+    atx = re.match(r'(#{1,6})(?:[ \t]|$)', text)
+    levels += [len(atx.group(1))] if atx else []
+    below = PLAN_SETEXT.match(plan_unwrapped(lines[number])) if number < len(lines) else None
+    levels += [1 if below.group(1)[0] == '=' else 2] if below and not atx else []
+    return min(levels, default=1)
 
 
 def plan_enter(stack, inner, open_):
@@ -3914,7 +3943,7 @@ def plan_open_after(inner, was_open, above=''):
         return False if was_open[1] and re.search(was_open[1], rest) or not was_open[1] and not rest.strip(' \t') \
             else was_open
     if rest and plan_indent(inner) >= 4:
-        return was_open  # code, or more text of the paragraph
+        return was_open  # more text of the paragraph, or code
     if not rest.strip(' \t') or PLAN_ATX.match(rest) or PLAN_BREAK.match(rest) or plan_fence_after(rest, None):
         return False
     header = plan_unwrapped(above)
@@ -3927,6 +3956,11 @@ def plan_open_after(inner, was_open, above=''):
     if end is not None:
         return False if end and re.search(end, rest[rest.index('<') + 2:]) else ('html', end)
     return 'table' if was_open == 'table' else True  # a table, too, takes each line until a blank one
+
+
+def plan_code(rest, open_):
+    """Whether a line of a quote or list item is indented code: rest and open_ as plan_enter gives them."""
+    return open_ in (False, 'table') and bool(rest.strip(' \t')) and plan_indent(rest) >= 4
 
 
 def plan_table_width(line):
@@ -4090,7 +4124,7 @@ def declared_plan(root, page):
     for number, what, where in native['unread']:
         stop = number in native['stops']
         notes.append(f'line {number}: {what} inside {where}, which the reader does not read'
-                     + ('; no label or step after it is read up to the next heading the reader reads' if stop else ''))
+                     + ('; ' + PLAN_STOPPED if stop else ''))
     trace = plan_trace(tables, headed)
     if any(kind == 'marker' for _, _, kind in plan_page(text)[0]):
         notes = notes + ['the page also marks a plan section, which check reads as a marked plan where a route cites '

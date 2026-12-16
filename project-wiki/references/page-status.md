@@ -310,8 +310,10 @@ may show something:
 - a page that no longer exists.
 
 After a heading inside a quote or list item, a heading written in HTML, or a task heading
-written with formatting, no label or step is read up to the next heading the reader reads,
-since the task it belongs to is unknown; the note says so. Code in a fence, also one inside
+written with formatting, no label or step is read up to the next heading of its level or above
+that the reader reads, or the next task heading it reads, since the task a label belongs to is
+unknown; the note says so. A heading in indented code, also inside a quote or list item, is an
+example and stops nothing. Code in a fence, also one inside
 a quote or list item or one nested in them, is an example: it is not named, and a step in it
 is not counted, nor one indented four columns or more past the content of the deepest list
 item open around it. The reader may see less than GitHub shows. A test holds it against 1400
@@ -331,7 +333,7 @@ checked, mark the plan on a page a route cites.
 `wiki.py adopt` lists, under its item `plans`, the pages in the documentation directories
 it reads (`--docs DIR` names others, such as `specs`) that hold a plan the manifest does
 not name and carry no plan marker: a page with `T-n` rows, also in a table inside a quote,
-list item or HTML, or with task headings of which
+list item or HTML but not in code, or with task headings of which
 at least one holds a step to check off (`- [ ]` or `- [x]`), also in a quote or after a heading
 that stops reading, as long as the task has not ended, or with a task heading inside a quote, list item or HTML or written with
 formatting on a page that holds such a step, also in a quote. A record kept per task, such as

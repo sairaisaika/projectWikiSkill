@@ -7,7 +7,7 @@ once per worker into a temporary folder, applies one mutation at a time to the c
 so the checkout itself is never changed. The plan tests first run on each copy without a mutation; if they fail
 there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED") and every one whose
 piece is no longer in wiki.py ("STALE"), and exits 1 if there is any. The first 100 are the list that ended the review
-of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 230 the plans a manifest names (T-70). When the plan reader changes,
+of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 241 the plans a manifest names (T-70). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
 """
 import argparse
@@ -188,9 +188,9 @@ MUTATIONS = [
     ('leading pipe counted as a cell', "    row = row[1:] if row.startswith('|') else row\n", ''),
     ('trailing pipe counted as a cell', "    row = row[:-1] if row.endswith('|') and not row.endswith('\\\\|') else row\n", ''),
     ('stops in any block', '                    if what in PLAN_HEADING_KINDS and (where in PLAN_HEADED_BLOCKS or number in heads)}', '                    if what in PLAN_HEADING_KINDS}'),
-    ('a stop freezes nothing', '        if number in stops:\n            frozen = True\n', '        if number in stops:\n            pass\n'),
-    ('reading not resumed at a heading', '            frozen = not task and plan_shows_task(title)\n', '            frozen = frozen or not task and plan_shows_task(title)\n'),
-    ('steps read after a stop', '        current = open_[-1] if open_ and not frozen and number not in steps else None', '        current = open_[-1] if open_ and number not in steps else None'),
+    ('a stop freezes nothing', "            open_.append([None, {}, '', stops[number], False, {}])\n", '            pass\n'),
+    ('reading not resumed at a heading', 'open_ = [task for task in open_ if task[3] < level]', 'open_ = [task for task in open_ if task[3] < level or not task[0]]'),
+    ('steps read after a stop', '        current = open_[-1] if open_ and open_[-1][0] and number not in steps else None', '        current = holding[-1] if holding and number not in steps else None'),
     ('paragraph indent kept on a label', "        line = lines[number - 1].lstrip(' \\t')  # Markdown", '        line = lines[number - 1]  # Markdown'),
     ('labels written otherwise not named', '            if plan_marked_label(lines, number):\n', '            if False:\n'),
     ('any word written as a label named', '[bool(found and plan_label_kind(found.group(1))) for found in (', '[bool(found) for found in ('),
@@ -208,7 +208,7 @@ MUTATIONS = [
     ('an item not continued lazily', '            if open_ is True and not plan_opener(line) and plan_item_column(line) is None:', '            if False:'),
     ('an opener continues an item', '            if open_ is True and not plan_opener(line) and plan_item_column(line) is None:', '            if open_ is True and plan_item_column(line) is None:'),
     ('an item reaches only its marker', "    return marker + 1 if not expanded[marker:].strip(' \\t') or after >= 5 else marker + after", '    return marker + 1'),
-    ('an item step not counted', "            if what == 'step':\n                out['quoted_steps' if None in stack else 'steps'].add(number)\n            unread", '            unread'),
+    ('an item step not counted', "            if what == 'step':\n                out['quoted_steps' if None in stack else 'steps'].add(number)\n            if plan_code", '            if plan_code'),
     ('a step inside an item not counted', "                if what == 'step':\n                    out['quoted_steps' if None in stack else 'steps'].add(number)\n", ''),
     ('a table runs past an opener', '            if not blank and not plan_opener(line) and plan_item_column(line) is None and \\\n                    plan_indent(line) < 4:', '            if not blank and plan_item_column(line) is None and \\\n                    plan_indent(line) < 4:'),
     ('an underline ignored', '            if underline and titled:', '            if False:'),
@@ -236,15 +236,15 @@ MUTATIONS = [
     ('subset notes on every line', '                          if at and plan_first_id(lines[int(at.group(1)) - 1])]', '                          if at]'),
     ('rows outside the subset not named', "        notes += [f'line {at}: a {plan_first_id(lines[at - 1])} {PLAN_OUTSIDE_ROW}' for at in rows\n                  if plan_first_id(lines[at - 1])]\n", ''),
     ('lines in blocks not named', "        notes.append(f'line {number}: {what} inside {where}", "        notes.append(f'line {number}: {what}"),
-    ('a stop not said', "            + ('; no label or step after it is read up to the next heading the reader reads' if stop else ''))", '            )'),
+    ('a stop not said', "                     + ('; ' + PLAN_STOPPED if stop else ''))", '                     )'),
     ('notes not in line order', "    return {'page': page, 'tasks': trace['traced'] + len(trace['untraced']), 'notes': sorted(", "    return {'page': page, 'tasks': trace['traced'] + len(trace['untraced']), 'notes': list("),
     ('a label with no space before its value read', "(?:[ \\t]+(.*?))?[ \\t]*$')", "[ \\t]*(.*?)[ \\t]*$')"),
     ('a label with space inside its bold read', '\\*\\*([^\\s*:：](?:[^*:：]*[^\\s*:：])?)(?:([:：])\\*\\*', '\\*\\*([^*:：]+)(?:([:：])\\*\\*'),
     ('a colon after the bold not read', '(?:([:：])\\*\\*|\\*\\*([:：]))', '(?:([:：])\\*\\*|\\*\\*(\\b))'),
     ('a step written with x not counted', "re.match(r'\\[[ xX]\\](?: |$)', rest)", "re.match(r'\\[[ ]\\](?: |$)', rest)"),
     ('items numbered with ) not read', "PLAN_NATIVE_ITEM = re.compile(r' {0,3}([-+*]|[0-9]{1,9}[.)])", "PLAN_NATIVE_ITEM = re.compile(r' {0,3}([-+*]|[0-9]{1,9}[.])"),
-    ('a formatted task heading not named', '            if frozen:  # GitHub shows a task heading', '            if False:  # GitHub shows a task heading'),
-    ('a formatted task heading read on', '            frozen = not task and plan_shows_task(title)\n', '            frozen = False\n'),
+    ('a formatted task heading not named', '            elif plan_shows_task(title):', '            elif False:'),
+    ('a formatted task heading read on', "                open_.append([None, {}, '', level, False, {}])\n", ''),
     ('formatting kept in a heading named', 'plan_shown_text(text).strip())\n                or plan_settled(text)', 'text.strip())\n                or plan_settled(text)'),
     ('a formatted ID not named', "    shown = PLAN_IGNORABLE.sub('', plan_shown_text(cell) if shown is None else shown).strip()", "    shown = (shown or '').strip()"),
     ('link text not shown', "link.group(0).startswith('!') else link.group(1), text)", "link.group(0).startswith('!') else '', text)"),
@@ -304,7 +304,7 @@ MUTATIONS = [
     ('formatting in an ID splits it', "                text.append(' '), at.append(piece.start())\n            continue\n", "                pass\n            text.append(' '), at.append(piece.start())\n            continue\n"),
     ('cells joined before an ID', "                text.append(' '), at.append(piece.start())\n            continue\n", '                pass\n            continue\n'),
     ('a heading line not scanned for tags', "        [[(at, lines[at - 1])] for at in out['headings']]  # a row", '        []  # a row'),
-    ('a stop on a heading line ignored', "            frozen = frozen or number in stops  # a heading tag on the heading's own line\n", ''),
+    ('a stop on a heading line ignored', '        if number in stops:  # also', "        if number in stops and number not in native['headings']:  # also"),
     ('an ID over lines named on its last line', 'at[shown.start()]) + 1  # named on the line', 'at[shown.end() - 1]) + 1  # named on the line'),
     ('a closed nested item still counts', '            if plan_indent(rest) < column:\n                break\n            rest = rest.expandtabs(4)[column:]\n        kept', '            rest = rest.expandtabs(4)[min(column, plan_indent(rest)):]\n        kept'),
     ('a form feed after pre is not raw', "r'<(?:script|pre|style|textarea)(?:[ \\t\\v\\f>]|$)', r'(?ai)", "r'<(?:script|pre|style|textarea)(?:[ \\t>]|$)', r'(?ai)"),
@@ -387,7 +387,18 @@ MUTATIONS = [
     ('a character without room kept in an HTML ID', "        shown = PLAN_IGNORABLE.sub('', html.unescape(piece.group(0)) if piece.group(0).startswith('&') else piece.group(0))\n", "        shown = (html.unescape(piece.group(0)) if piece.group(0).startswith('&') else piece.group(0))\n"),
     ('a character without room kept in a row ID', "    shown = PLAN_IGNORABLE.sub('', plan_shown_text(cell) if shown is None else shown).strip()", '    shown = (plan_shown_text(cell) if shown is None else shown).strip()'),
     ('a row ID with a character without room not named', '                    if shown and cells[0] is not None and cells[0].strip() != shown:', '                    if False:'),
-    ('a step after a stop not counted for adopt', '        if number in steps and open_:\n', '        if number in steps and open_ and not frozen:\n'),
+    ('a step after a stop not counted for adopt', '        if number in steps and holding:\n', '        if number in steps and holding and open_[-1][0]:\n'),
+    ('each stop of the highest level', '    return min(levels, default=1)', '    return 1'),
+    ('a stop of the lowest level on its line', '    return min(levels, default=1)', '    return max(levels, default=1)'),
+    ('a stop without a level taken for the lowest', '    return min(levels, default=1)', '    return min(levels, default=6)'),
+    ('an underline gives a stop no level', 'if below and not atx else []', 'if False else []'),
+    ('a break under a heading gives its level', 'if below and not atx else []', 'if below else []'),
+    ('code on a later quote line read as a block', "                if plan_code(rest, open_):\n                    region = ('quote'", "                if False:\n                    region = ('quote'"),
+    ('code on a later item line read as a block', "                if plan_code(rest, open_):\n                    region = ('list'", "                if False:\n                    region = ('list'"),
+    ('code starting a quote read as a block', "            if plan_code(rest, False):\n                unread(number, 'indented code')\n            elif", "            if False:\n                unread(number, 'indented code')\n            elif"),
+    ('code starting an item read as a block', "            if plan_code(rest, False):\n                unread(number, 'indented code')\n                continue", "            if False:\n                unread(number, 'indented code')\n                continue"),
+    ('code after a quoted table read as a block', "    return open_ in (False, 'table') and", '    return open_ is False and'),
+    ('more text of a paragraph taken for code', "    return open_ in (False, 'table') and", '    return'),
 ]
 
 
