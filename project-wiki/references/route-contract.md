@@ -621,7 +621,7 @@ lists all).
 | `rules` | Every route states at least one rule |
 | `single-sources` | Every implementation that the project's own pages call the one to use has a reuse rule |
 | `code-covered` | Every code file is named by a page, a route source or a route test, or is recorded under `left_out` |
-| `plans` | Every page that holds a stage plan without a plan marker (`T-n` rows, or `Task N` headings with a step to check off, either also inside a list item, quote or HTML, and headings also written with formatting) is named under `plans`; see [a plan kept in the project's own wiki](page-status.md#a-plan-kept-in-the-projects-own-wiki) |
+| `plans` | Every page that holds a stage plan without a plan marker (`T-n` rows, or `Task N` headings with a step to check off, either also inside a list item, quote, footnote or HTML, and headings also written with formatting) is named under `plans`; see [a plan kept in the project's own wiki](page-status.md#a-plan-kept-in-the-projects-own-wiki) |
 | `quality-floor` | `quality.min_structural_score` is at the default of 85 |
 | `index-current` | The generated index matches the manifest and sources |
 | `agent-entry` | `AGENTS.md` or `CLAUDE.md` points at the wiki |

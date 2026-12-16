@@ -3,10 +3,10 @@
 The fragments of native_plan_renderings.py are forms someone thought of. Here backticks, brackets, quotes, tags,
 comments, escapes and bare addresses are strung together at random: on the line above a **First check:** label and on
 the line after it, around Task N in a heading, and around T-N in a table row's first cell. Text that may be a link
-reference definition is strung together the same way above a label and above an underlined Task N, and T-N is
+reference definition, or a footnote, is strung together the same way above a label and above an underlined Task N, and T-N is
 written in the first cell of an HTML table with tags, comments and character references in it, as a block and after
 text in a paragraph, heading or table row; so is Task N in an HTML heading. The label itself is written with marks
-between its words. Steps to check off, code and HTML that show none, quotes and list items are nested at random. GitHub's Markdown API (mode markdown) renders 120 cases at a time, each under a heading of its own. The result is written to
+between its words. Steps to check off, code and HTML that show none, quotes, list items and footnotes are nested at random. GitHub's Markdown API (mode markdown) renders 120 cases at a time, each under a heading of its own. The result is written to
 tests/data/native_plan_inline_renderings.json as [kind, text, whether GitHub shows the label, heading, ID or a step].
 
 Run: python evals/native_plan_inline.py [--calls N] [--seed S] [--check]. With --check nothing is written: the plan
@@ -32,8 +32,9 @@ OUT = ROOT / 'tests/data/native_plan_inline_renderings.json'
 MARKS = ['`', '`', '``', '[', '[', ']', ']', '](', '](/a', ')', '(', '<a)b>', '<', '>', '"', "'", ' "t', '<b', '<b>',
          '</b>', '<!--', '-->', '\\', '!', '![', 'x', ' ', ' ', '][r]', '[r]', '<https://a.b', 'https://a.b', 'www.a.b',
          'https://a.b/_(c', '&#91;', '&#45;', '<?', '?>', '<!A', '=', ':']
+NOTE = '[^n]:'  # starts a footnote, which GitHub shows at the page's end; render gives each a name of its own
 DEFINED = ['/u', '/u', '<a>', '<a b>', '<', '>', ' "t"', " 't'", ' (t)', '"', '"', "'", '(', ')', '\\', '\\', '\n', '\n', ' ',
-           '\u00a0', '\u2003', '\x7f', '\t', 'x', '`', '[b]: ', ']', '[', '\\"', ':', '*']
+           '\u00a0', '\u2003', '\x7f', '\t', 'x', '`', '[b]: ', ']', '[', '\\"', ':', '*', f'{NOTE} ', '[^a b]: ']
 CELL = ['<em>', '</em>', '<em\n>', '<b title=">">', '</b>', '<!-- x -->', '<!-- > -->', '<br>', '&nbsp;', '&#8203;', ' ', '\n', 'x', '.',
         '&amp;', '<a href="#T-1">', '</a>', '<!---->', '<!-- <h4> -->', '<b title="<h4>">', "<b title='</h4>'>"]
 LABEL = ['**', '**', '**', '*', '__', '_', '~~', '[', '](/u)', '](#c)', '][r]', '`', '<b>', '</b>', '<em>', '</em>', '<!-- x -->',
@@ -41,7 +42,7 @@ LABEL = ['**', '**', '**', '*', '__', '_', '~~', '[', '](/u)', '](#c)', '][r]', 
 WRAPS = [('**', '**'), ('**', '**'), ('*', '*'), ('__', '__'), ('_', '_'), ('~~', '~~'), ('`', '`'), ('[', '](/u)'), ('[', '][r]'),
          ('[', '](<a b> "t")'), ('<b>', '</b>'), ('<a href="#x">', '</a>'), ('<!-- x -->', ''), ('', '<!-- > -->'), ('<br>', '')]
 NEST = ['', '', '', '- ', '- ', '1. ', '  ', '  ', '   ', '    ', '    ', '     ', '      ', '> ', '> ', '- > ', '> - ', '- - ', '2. ',
-        '\t', '-\t', '        ']
+        '\t', '-\t', '        ', f'{NOTE} ', f'{NOTE} ']
 BLOCKS = ['- [ ] s', '- [ ] s', '- [x] s', '* [ ] s', 'text', '', '', '- a', '#### h', '-     - [ ] s', '***', '<!--\n- [ ] s\n-->\n',
           '<!--\n\n- [ ] s\n-->\n', '<pre>\n- [ ] s\n</pre>\n', '<div>\n- [ ] s\n</div>\n', '```\n- [ ] s\n```',
           '~~~\n\n- [ ] s\n~~~', '<pre>\n</\u017ftyle>\n\n- [ ] s\n</pre>\n', '<\u017ftyle>\n\n- [ ] s\n', '<lin\u212a>\n- [ ] s\n',
@@ -49,7 +50,8 @@ BLOCKS = ['- [ ] s', '- [ ] s', '- [x] s', '* [ ] s', 'text', '', '', '- a', '##
           '- \u00a0[ ] s', '- [ ]&nbsp;s', '- [\u00a0] s', '- [ ]**s**', '- **[ ] s**', '- \\[ ] s', '- [ ](/u) s', '- [ ]\n  s']
 DELIMITERS = ['|---|---|'] * 8 + ['|\f---|---|', '|---\v|---|', '| --- | --- |\f', '\t|:-:|---']
 SPACES = [' '] * 12 + ['&nbsp;', '\u00a0', '\u3000', '&#8195;', '', '&#8203; ', '\u200b', '&shy;']  # between Task and N
-ENDS = ['', '', '', ': t', ';t', '!', '/2', '?', '\u3001t', '\u5b9e\u73b0', '\u2014t', 'a', '_t', '**2**', '&#50;', '\u200b2', '"t']  # what follows N
+ENDS = ['', '', '', ': t', ';t', '!', '/2', '?', '\u3001t', '\u5b9e\u73b0', '\u2014t', 'a', '_t', '**2**', '&#50;', '\u200b2', '"t',
+        '\u1ea1', '\uff41', '\xb2', '\u0301', '\u0431']  # what follows N
 TOKEN = 7  # every case is about Task 7, T-7 or `v7`
 
 
@@ -68,19 +70,21 @@ def cases(rng, count):
         kind = rng.choice(('label', 'label', 'label', 'task', 'row', 'defined label', 'defined task', 'html row',
                            'inline row', 'html task', 'inline task', 'marked label', 'marked label', 'step', 'step', 'nested task'))
         if kind.startswith('defined'):
-            above = rng.choice(('[a]: ', '[a]: /u', '[a]: /u "', '[a]:', '[a')) + marks(1, 6, DEFINED)
+            above = rng.choice(('[a]: ', '[a]: /u', '[a]: /u "', '[a]:', '[a', f'{NOTE} ', '[^a b]: /u "')) + marks(1, 6, DEFINED)
             below = marks(0, 4, DEFINED)
             text = f'{above}\n**First check:** `v{TOKEN}`\n{below}' if kind == 'defined label' else \
                 f'{above}\nTask{rng.choice(SPACES)}{TOKEN}{rng.choice(ENDS)}\n====='
             yield kind, re.sub(r'\n[ \t]*(?=\n)', '', text).rstrip('\n')  # no blank line, which ends the paragraph
         elif kind == 'step':
-            first, rest = rng.choice((('> ', '> '), ('> ', '> '), ('- ', '  '), ('- > ', '  > '), ('> > ', '> > '), ('> - ', '>   '), ('', '')))
+            first, rest = rng.choice((('> ', '> '), ('> ', '> '), ('- ', '  '), ('- > ', '  > '), ('> > ', '> > '), ('> - ', '>   '), ('', ''),
+                                      (f'{NOTE} ', '    '), (f'> {NOTE} ', '>     '), (f'- {NOTE} ', '      ')))
             lines = []
             for _ in range(rng.randint(1, 5)):
                 nest, block = rng.choice(NEST), rng.choice(BLOCKS).split('\n')
-                under = ''.join(mark if mark in '>\t' else ' ' for mark in nest)
+                under = '    ' if nest.startswith(NOTE) else ''.join(mark if mark in '>\t' else ' ' for mark in nest)
                 lines += [(nest if at == 0 else under) + line for at, line in enumerate(block)]
-            yield kind, '\n'.join((first if at == 0 else rest) + line for at, line in enumerate(lines))
+            lines = [(first if at == 0 else rest) + line for at, line in enumerate(lines)]
+            yield kind, '\n'.join(line if line.strip() else rng.choice((line, '', '  ')) for line in lines)
         elif kind == 'marked label':
             colon = rng.choice((':', ':', ':', '&#58;', '\\:', '：'))
             if rng.random() < .3:
@@ -94,9 +98,10 @@ def cases(rng, count):
                     return piece
                 words = wrapped('First', .15) + rng.choice((' ', ' ', ' ', '\n', '&nbsp;', '  ')) + wrapped('check', .15)
                 text = wrapped(wrapped(words, .5) + colon, .5) + rng.choice((' ', ' ', '')) + f'v{TOKEN}'
-            yield kind, 'w\n' + re.sub(r'\n[ \t]*(?=\n)', '', text).strip('\n ')
+            yield kind, rng.choice(('w\n', 'w\n', 'w\n', f'{NOTE} ', f'{NOTE} w\n')) + re.sub(r'\n[ \t]*(?=\n)', '', text).strip('\n ')
         elif kind == 'nested task':  # an underlined heading over lines in a quote or list item
-            first, rest = rng.choice((('> ', '> '), ('> ', '> '), ('- ', '  '), ('- > ', '  > '), ('> > ', '> > '), ('> - ', '>   ')))
+            first, rest = rng.choice((('> ', '> '), ('> ', '> '), ('- ', '  '), ('- > ', '  > '), ('> > ', '> > '), ('> - ', '>   '),
+                                      (f'{NOTE} ', '    '), (f'{NOTE} ', ''), (f'> {NOTE} ', '>     ')))
             title = rng.choice(('', '', '', 'w\n', '# h\n', '\n')) + rng.choice((f'Task {TOKEN}', f'Task\n{TOKEN}', f'`Task` {TOKEN}', f'**Task\n{TOKEN}**', f'[Task {TOKEN}](/u)'))
             title = title.replace('Task 7', f'Task{rng.choice(SPACES)}7')
             lines = (title + rng.choice((rng.choice(ENDS), ': t', ' t\nmore', ': t\nmore\n*text*', '\n\nw')) + '\n' + rng.choice(('===', '---', '  ===', '***'))).split('\n')
@@ -123,7 +128,7 @@ def cases(rng, count):
             yield kind, f'w {cell}' if where == 'text' else f'#### w {cell}'.replace('\n', ' ') if where == 'heading' else \
                 '| w | v |\n|---|---|\n| ' + cell.replace('\n', ' ') + ' | r |'
         elif kind == 'label':
-            yield kind, f'w {marks(1, 6)}\n**First check:** `v{TOKEN}`\nw{marks(0, 5)}'
+            yield kind, f'{rng.choice(("w", "w", "w", "w", f"{NOTE} w"))} {marks(1, 6)}\n**First check:** `v{TOKEN}`\nw{marks(0, 5)}'
         elif kind == 'task':
             word = rng.choice(('Task',) * 7 + ('Ta\u017fk',)) + rng.choice(SPACES)
             few = rng.choice((0, 1))  # fewer marks, so that more of the headings show
@@ -137,15 +142,24 @@ def cases(rng, count):
 
 def render(texts, wait=3):
     """The HTML GitHub gives each text. Where one takes in the texts after it, they are rendered again in halves."""
-    page = '\n\n'.join(f'### Case {at}\n\n{text}' for at, text in enumerate(texts)) + '\n\n### Case end\n\n[r]: /u\n'
+    of, named = [], []  # GitHub moves a footnote to the page's end: each gets a number, the case it is of, and a reference
+    for at, text in enumerate(texts):  # four characters longer than [^n], so that tabs after it reach as far
+        named.append(re.sub(re.escape(NOTE), lambda _: of.append(at) or f'[^n{len(of) - 1:04}]:', text))
+    page = '\n\n'.join(f'### Case {at}\n\n{text}' for at, text in enumerate(named)) + \
+        '\n\n### Case end\n\n[r]: /u\n\n' + ' '.join(f'[^n{number:04}]' for number in range(len(of))) + '\n'
     time.sleep(wait)
     done = subprocess.run(['gh', 'api', 'markdown', '--input', '-'], capture_output=True, check=True,
                           input=json.dumps({'text': page, 'mode': 'markdown'}).encode('utf-8'))
-    parts = re.split(r'<h3 class="heading-element">Case (?:\d+|end)</h3>', done.stdout.decode('utf-8'))[1:-1]
-    if len(parts) == len(texts):
+    shown, _, notes = done.stdout.decode('utf-8').partition('<section data-footnotes')
+    parts = re.split(r'<h3 class="heading-element">Case (?:\d+|end)</h3>', shown)[1:-1]
+    notes = re.split(r'<li id="user-content-fn-', notes)[1:]
+    held = [note for note in notes if note.count('data-footnote-backref') == 1]  # no HTML left open took in the next
+    if len(parts) == len(texts) and len(held) == len(set(re.findall(r'href="#fn-(n[0-9]{4})"', done.stdout.decode('utf-8')))):
+        for note in notes:
+            parts[of[int(note[1:5])]] += '\n' + note.partition('>')[2]
         return parts
     if len(texts) == 1:
-        return [done.stdout.decode('utf-8')]
+        return [shown + ''.join('\n' + note.partition('>')[2] for note in notes)]
     return render(texts[:len(texts) // 2], wait) + render(texts[len(texts) // 2:], wait)
 
 
@@ -161,7 +175,7 @@ def shows(kind, part):
         blank = r'(?:<(?!/?p>)[^>]*>|\s|\u00a0)'
         for found in re.finditer(rf'(?:\n|<br>|<p>)({blank}*First(?=(?:<[^>]*>)*[\s\u00a0]){blank}+check{blank}*[:：])', part):
             coded = found.group(1).count('<code') > found.group(1).count('</code')  # code that goes on is no label
-            if re.search(r'<(?!br>)', found.group(1)) and not (coded and not re.match(r'\s*</code>', part[found.end():])):
+            if re.search(r'<(?!br>|/?(?:li|[uo]l|blockquote)>)', found.group(1)) and not (coded and not re.match(r'\s*</code>', part[found.end():])):
                 return True
         return False
     if kind.endswith('label'):

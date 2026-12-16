@@ -439,8 +439,8 @@ def page_sources(page, apart=None):
 
 
 def in_table(wiki, lines, number):
-    """Whether a line inside a quote, list item or HTML stands in a table: a delimiter row or an HTML cell is written
-    on it or above it, with no blank line between, or a delimiter row under it."""
+    """Whether a line inside a quote, list item, footnote or HTML stands in a table: a delimiter row or an HTML cell is
+    written on it or above it, with no blank line between, or a delimiter row under it."""
     below = wiki.plan_unwrapped(lines[number]) if number < len(lines) else ''
     if '|' in below and wiki.PLAN_DELIMITER_LINE.fullmatch(below):
         return True
@@ -455,11 +455,11 @@ def in_table(wiki, lines, number):
 def unmarked_plan(wiki, root, page):
     """The number of tasks check would read on a page that holds a stage plan and no plan marker, or None for another
     page. Task headings count as a plan once the page holds a step to check off, for the headings the reader reads in
-    a task: a record kept per task, such as rulings, has none. Task headings inside a quote, list item or HTML, or
-    written with formatting, which the reader names but does not read, count when the page holds a step, also one in a
-    quote, and so does a step after a heading that stops reading, while the task it stands in has not ended. T-n
-    rows are a plan's own form, also in a table the trace leaves out, and inside a quote, list item or HTML
-    where a table holds them."""
+    a task: a record kept per task, such as rulings, has none. Task headings inside a quote, list item, footnote or
+    HTML, or written with formatting, which the reader names but does not read, count when the page holds a step, also
+    one in a quote or footnote, and so does a step after a heading that stops reading, while the task it stands in has
+    not ended. T-n rows are a plan's own form, also in a table the trace leaves out, and inside a quote, list item,
+    footnote or HTML where a table holds them."""
     text = (root / page).read_text(encoding='utf-8-sig', errors='replace')
     if any(kind == 'marker' for _, _, kind in wiki.plan_page(text)[0]):
         return None
@@ -469,9 +469,9 @@ def unmarked_plan(wiki, root, page):
                for header, _, rows, _ in native['tables'] for at in [header, *rows])
     steps = native['steps'] | native['quoted_steps']
     held = bool(steps) and any(
-        re.match(r'line [0-9]+: a task heading (?:written with|whose number|inside (?:a quote|a list item|HTML)\b)', note)
+        re.match(r'line [0-9]+: a task heading (?:written with|whose number|inside (?:a quote|a list item|a footnote|HTML)\b)', note)
         for note in read['notes'])
-    rowed = any(what.startswith('a T-') and where in ('a quote', 'a list item', 'HTML') and in_table(wiki, lines, at)
+    rowed = any(what.startswith('a T-') and where in ('a quote', 'a list item', 'a footnote', 'HTML') and in_table(wiki, lines, at)
                 for at, what, where in native['unread'])
     return read['tasks'] if stepped or bare or held or rowed or read['tasks'] > len(headed) else None
 

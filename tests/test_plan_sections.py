@@ -688,19 +688,18 @@ class NativePlanInlineAgainstGitHub(unittest.TestCase):
             counts[key] = counts.get(key, 0) + 1
         self.assertEqual(sum(counts.values()), 2400)
         self.assertEqual(counts, {
-            'defined label hidden, named': 13, 'defined label shown, named': 60, 'defined label shown, read': 86,
-            'defined task hidden, left out': 38, 'defined task hidden, named': 89, 'defined task shown, named': 15,
-            'defined task shown, read': 18, 'html row hidden, left out': 44, 'html row hidden, named': 8,
-            'html row shown, named': 94, 'html task hidden, left out': 46, 'html task hidden, named': 23,
-            'html task shown, named': 97, 'inline row hidden, left out': 37, 'inline row hidden, named': 47,
-            'inline row shown, named': 72, 'inline task hidden, left out': 24, 'inline task hidden, named': 37,
-            'inline task shown, named': 77, 'label hidden, named': 62, 'label shown, named': 111,
-            'label shown, read': 269, 'marked label hidden, left out': 83, 'marked label hidden, named': 105,
-            'marked label shown, left out': 1, 'marked label shown, named': 100, 'nested task hidden, left out': 79,
-            'nested task hidden, named': 15, 'nested task shown, named': 61, 'row hidden, left out': 68,
-            'row hidden, named': 20, 'row shown, named': 47, 'row shown, read': 15,
-            'step hidden, left out': 114, 'step shown, read': 174, 'task hidden, left out': 63,
-            'task hidden, named': 42, 'task shown, named': 20, 'task shown, read': 26})
+            'defined label hidden, named': 13, 'defined label shown, named': 72, 'defined label shown, read': 41,
+            'defined task hidden, left out': 17, 'defined task hidden, named': 106, 'defined task shown, named': 17,
+            'defined task shown, read': 8, 'html row hidden, left out': 48, 'html row hidden, named': 7,
+            'html row shown, named': 99, 'html task hidden, left out': 47, 'html task hidden, named': 12,
+            'html task shown, named': 104, 'inline row hidden, left out': 31, 'inline row hidden, named': 48,
+            'inline row shown, named': 65, 'inline task hidden, left out': 22, 'inline task hidden, named': 39,
+            'inline task shown, named': 85, 'label hidden, named': 66, 'label shown, named': 174,
+            'label shown, read': 212, 'marked label hidden, left out': 100, 'marked label hidden, named': 83,
+            'marked label shown, named': 114, 'nested task hidden, left out': 80, 'nested task hidden, named': 17,
+            'nested task shown, named': 70, 'row hidden, left out': 76, 'row hidden, named': 20,
+            'row shown, named': 33, 'row shown, read': 27, 'step hidden, left out': 115, 'step shown, read': 160,
+            'task hidden, left out': 78, 'task hidden, named': 41, 'task shown, named': 38, 'task shown, read': 15})
 
 
 class NativePlanAgainstGitHub(unittest.TestCase):
@@ -1434,6 +1433,9 @@ class AdoptedStagePlan(NativePlanCase):
         self.put('wiki/header-quoted.md', '# Stage\n\n> | T-1 | Reader |\n> |---|---|\n')
         self.put('wiki/form-feed.md', '# Stage\n\n| ID | Outcome |\n|\f---|---|\n| T-1 | Reader |\n')
         self.put('wiki/form-feed-step.md', '# Stage\n\n### Task 1\n\n- [ ]\fWrite the test\n')
+        self.put('wiki/footnote-heads.md', '# Stage\n\n[^n]: ### Task 1\n\n- [ ] Step\n')
+        self.put('wiki/footnote-rows.md', '# Stage\n\n[^n]: | ID | Outcome |\n    |---|---|\n    | T-1 | Reader |\n')
+        self.put('wiki/footnote-steps.md', '# Stage\n\n### Task 1\n\n[^n]: - [ ] Step\n')
         self.put('wiki/number-cjk.md', '# Stage\n\n### 任务 1实现\n\n- [ ] Step\n')
         self.put('wiki/number-letter.md', '# Stage\n\n### Task 1a\n\n- [ ] Step\n')
         self.put('wiki/nul.md', '# Stage\n\n### Task 1\n\n- [ ] Step\n\n\x00\n')
@@ -1457,6 +1459,9 @@ class AdoptedStagePlan(NativePlanCase):
         self.assertEqual(found['items'], [{'page': 'wiki/bare.md', 'tasks': 0}, {'page': 'wiki/bold.md', 'tasks': 0},
                                           {'page': 'wiki/dashed-step.md', 'tasks': 1},
                                           {'page': 'wiki/done.md', 'tasks': 1}, {'page': 'wiki/entity.md', 'tasks': 0},
+                                          {'page': 'wiki/footnote-heads.md', 'tasks': 0},
+                                          {'page': 'wiki/footnote-rows.md', 'tasks': 0},
+                                          {'page': 'wiki/footnote-steps.md', 'tasks': 1},
                                           {'page': 'wiki/form-feed-step.md', 'tasks': 1},
                                           {'page': 'wiki/form-feed.md', 'tasks': 0},
                                           {'page': 'wiki/formatted.md', 'tasks': 0},
@@ -2123,6 +2128,76 @@ class DeclaredPlanTrace(NativePlanCase):
                                      enumerate(['```', 'x', '```' + end, '### Task 1', '- [ ] s', '```']))
                     found = self.declared('wiki/stage.md', page + '\n')
                     self.assertEqual((found['tasks'], found['notes']), (0, []))
+
+    def test_review_round_32_footnotes_are_blocks_of_their_own(self):
+        """As GitHub renders them: a footnote holds what follows its name, lines indented four columns and lines that
+        continue its paragraph, and is shown at the page's end, so nothing in it belongs to the task above it."""
+        heading, label = 'a task heading inside a footnote', 'a task label inside a footnote'
+        for page, tasks, notes in (
+                ('[^n]: ### Task 2\n', 0, [(1, heading)]), ('   [^n]:### Task 2\n', 0, [(1, heading)]),
+                ('text\n[^n]: ### Task 2\n', 0, [(2, heading)]), ('[^a\xa0b]: ### Task 2\n', 0, [(1, heading)]),
+                ('[^n]: Task 2\n    ===\n', 0, [(1, heading)]), ('[^n]: a\n\n    ### Task 2\n', 0, [(3, heading)]),
+                ('[^n]:\n\n    ### Task 2\n', 0, [(3, heading)]), ('[^n]: [^m]: ### Task 2\n', 0, [(1, heading)]),
+                ('[^n]: > ### Task 2\n', 0, [(1, heading)]), ('[^n]: **Task 2**\n    ===\n', 0, [(1, heading)]),
+                ('[^n]: | ID | O |\n    |---|---|\n    | T-1 | x |\n', 0, [(3, 'a T-1 row inside a footnote')]),
+                ('| ID | O |\n|---|---|\n| T-1 | x |\n[^n]: ### Task 2\n', 1, [(4, heading)]),
+                ('> [^n]: ### Task 2\n', 0, [(1, 'a task heading inside a quote')]),
+                ('- [^n]: ### Task 2\n', 0, [(1, 'a task heading inside a list item')]),
+                ('[^n]: <!--\n    ### Task 2\n    -->\n### Task 3\n', 1, [(2, heading)]),
+                ('[^n]: ```\n    ### Task 2\n    ```\n    ### Task 3\n', 0, [(4, heading)]),
+                ('[^n]: ```\n### Task 2\n', 1, []), ('[^n]:\n  ### Task 2\n', 1, []), ('[^n]: a\n### Task 2\n', 1, []),
+                ('[x]: /u "a\n[^n]: b"\n### Task 2\n', 1, []), ('[^a b]: /u\nTask 2\n===\n', 1, []),
+                ('    [^n]: ### Task 2\n', 0, [(1, 'a task heading inside indented code')])):
+            with self.subTest(page=page):
+                found = self.declared('wiki/stage.md', page)
+                self.assertEqual((found['tasks'], [note.split(',')[0] for note in found['notes']]),
+                                 (tasks, [f'line {line}: {what}' for line, what in notes]))
+        for text, row, line, what in (
+                ('[^n]: a\n**First check:** `aa`\n', {}, 4, label), ('[^n]: **First check:** `aa`\n', {}, 3, label),
+                ('[^n]: a\n\n    **First check:** `aa`\n', {}, 5, label), ('[^n]:\n**First check:** `aa`\n', {'first check': 'aa'}, 0, ''),
+                ('[^n]: > a\n**First check:** `aa`\n', {}, 4, label),
+                ('[^n]: a\n\n**First check:** `aa`\n', {'first check': 'aa'}, 0, ''),
+                ('[^a b]: /u "t\n**First check:** `aa`"\n', {}, 4, 'a task label inside a link reference definition')):
+            with self.subTest(text=text):
+                page = '### Task 1\n\n' + text
+                self.assertEqual(wiki.plan_task_sections(page)[0][0][1], row)
+                self.assertEqual([note.split(',')[0] for note in self.declared('wiki/stage.md', page)['notes']],
+                                 [f'line {line}: {what}'] if line else [])
+        for text, steps in (('[^n]: - [ ] s\n', 1), ('[^n]: a\n\n    - [ ] s\n', 1), ('[^n]: a\n    \n    - [ ] s\n', 1),
+                            ('[^n]: a\n  \n    - [ ] s\n', 0), ('> [^n]: a\n>\n>     - [ ] s\n', 0),
+                            ('> [^n]: a\n>     - [ ] s\n', 1), ('- [^n]: a\n\n      - [ ] s\n', 1),
+                            ('- [^n]: a\n  \n      - [ ] s\n', 0), ('- [^n]: a\n      \n      - [ ] s\n', 1),
+                            ('[^n]: - a\n      - [ ] s\n', 1), ('[^n]: ```\n    - [ ] s\n    ```\n', 0),
+                            ('- [^n]: ```\n      - [ ] s\n      ```\n', 0), ('- [^n]: ```\n  - [ ] s\n', 1),
+                            ('- [^n]: ```\n     - [ ] s\n', 1), ('- [^n]: - ```\n     - [ ] s\n', 1),
+                            ('- [^n]: ### a\n        - [ ] s\n', 1), ('> - a\n>\n>     - [ ] s\n', 1)):
+            with self.subTest(steps=text):
+                self.assertEqual(wiki.plan_task_sections('### Task 1\n\n' + text)[2], steps)
+        page = '### Task 1\n\n[^n]: ### Note\n\n**First check:** `aa`\n'  # GitHub shows the label in Task 1; the note says why it is not read
+        self.assertEqual(wiki.plan_task_sections(page)[0][0][1], {})
+        self.assertEqual(self.declared('wiki/stage.md', page)['notes'], [
+            'line 3: a heading inside a footnote, which the reader does not read; ' + wiki.PLAN_STOPPED])
+
+    def test_a_label_that_may_look_like_an_id_is_named_as_a_label(self):
+        label = '<b>[First&nbsp;<b>check</b>](<a b> "t")&#58;</b> v7'
+        for before, where in (('> ', 'a quote'), ('[^n]: w\n', 'a footnote'), ("[x]: /u 't\n", 'a link reference definition')):
+            with self.subTest(where=where):
+                after = "'" if 'x' in before else ''
+                notes = self.declared('wiki/stage.md', f'### Task 1\n\n{before}{label}{after}\n')['notes']
+                self.assertEqual([note.split(',')[0].split(': ')[1] for note in notes], [f'a task label inside {where}'])
+
+    def test_review_round_32_numbers_that_go_on_as_a_word(self):
+        """Any letter with a capital or small form, any Latin letter, number or mark goes on; Chinese text does not."""
+        for after in '\u1ea1\u1e01\uff41\u0431\u03b1\u01bb\xaa\xba\u02b0\xb2\xbd\u2460\u0301\u24d0':
+            with self.subTest(after=after):
+                found = self.declared('wiki/stage.md', f'### Task 7\n\n#### Task 1{after}\n\n**First check:** `aa`\n')
+                self.assertEqual((found['tasks'], found['trace']['untraced']), (1, ['Task 7']))
+                self.assertEqual(found['notes'], ['line 3: a task heading whose number goes on with a letter, digit or _, which '
+                                                  'the reader does not read; ' + wiki.PLAN_STOPPED])
+        for after in '\u5b9e\u3042\uac00' + '\uff1b\u3001\u2014\U0001f600/;':
+            with self.subTest(after=after):
+                found = self.declared('wiki/stage.md', f'### 任务 1{after}\n')
+                self.assertEqual((found['tasks'], found['notes']), (1, []))
 
     def test_review_round_31_html_lines_dividers_and_task_numbers(self):
         """As GitHub renders them: a form feed may follow a lone tag, a divider indented four columns makes no table.
