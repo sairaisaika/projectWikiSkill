@@ -469,7 +469,7 @@ def unmarked_plan(wiki, root, page):
                for header, _, rows, _ in native['tables'] for at in [header, *rows])
     steps = native['steps'] | native['quoted_steps']
     held = bool(steps) and any(
-        re.match(r'line [0-9]+: a task heading (?:written with|inside (?:a quote|a list item|HTML)\b)', note)
+        re.match(r'line [0-9]+: a task heading (?:written with|whose number|inside (?:a quote|a list item|HTML)\b)', note)
         for note in read['notes'])
     rowed = any(what.startswith('a T-') and where in ('a quote', 'a list item', 'HTML') and in_table(wiki, lines, at)
                 for at, what, where in native['unread'])

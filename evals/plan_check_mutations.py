@@ -7,7 +7,7 @@ once per worker into a temporary folder, applies one mutation at a time to the c
 so the checkout itself is never changed. The plan tests first run on each copy without a mutation; if they fail
 there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED") and every one whose
 piece is no longer in wiki.py ("STALE"), and exits 1 if there is any. The first 100 are the list that ended the review
-of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 259 the plans a manifest names (T-70). When the plan reader changes,
+of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 269 the plans a manifest names (T-70). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
 """
 import argparse
@@ -163,7 +163,7 @@ MUTATIONS = [
     ('plans page climbing out accepted', "                or any(part in ('', '.', '..') for part in page.split('/'))):", "                or any(part in ('',) for part in page.split('/'))):"),
     ('plans entry of any kind accepted', "        page = entry.get('page') if isinstance(entry, dict) else None", "        page = entry.get('page') if isinstance(entry, dict) else entry"),
     ('task heading in English only', "PLAN_TASK_HEADING = re.compile(r'([Tt][Aa][Ss][Kk]|任务)", "PLAN_TASK_HEADING = re.compile(r'([Tt][Aa][Ss][Kk])"),
-    ('task heading without a word end', "[ \\t]*([0-9]+)(?=$|[\\s:：.。,，)）(（-])')", "[ \\t]*([0-9]+)')"),
+    ('only the first digit of a task number read', "PLAN_TASK_HEADING = re.compile(r'([Tt][Aa][Ss][Kk]|任务)[ \\t]*([0-9]+)')", "PLAN_TASK_HEADING = re.compile(r'([Tt][Aa][Ss][Kk]|任务)[ \\t]*([0-9])')"),
     ('task heading case kept', "PLAN_TASK_HEADING = re.compile(r'([Tt][Aa][Ss][Kk]|任务)", "PLAN_TASK_HEADING = re.compile(r'(Task|任务)"),
     ('task runs past a heading of its level', '            open_ = [task for task in open_ if task[3] < level]', '            open_ = [task for task in open_ if task[3] <= level]'),
     ('task runs past any heading', '            open_ = [task for task in open_ if task[3] < level]', '            pass'),
@@ -417,6 +417,16 @@ MUTATIONS = [
     ('the first quote not counted toward the limit', 'plan_enter([], quoted, False, 1)', 'plan_enter([], quoted, False)'),
     ('a page with a NUL character read', "    lines = [] if '\\x00' in text else plan_lines(text)", '    lines = plan_lines(text)'),
     ('a NUL character not named', "    if '\\x00' in text:\n        notes.append", '    if False:\n        notes.append'),
+    ('a form feed after a lone tag not seen', "+ r')[ \\t\\f]*$', re.ASCII)", "+ r')[ \\t]*$', re.ASCII)"),
+    ('any white space after a lone tag', "+ r')[ \\t\\f]*$', re.ASCII)", "+ r')\\s*$', re.ASCII)"),
+    ('an indented divider makes a table', 'PLAN_DELIMITER_LINE.fullmatch(line) and plan_indent(line) < 4 and', 'PLAN_DELIMITER_LINE.fullmatch(line) and'),
+    ('a number that goes on read', 'for form in (PLAN_RUN_ON, PLAN_MAY_HIDE, PLAN_IGNORABLE)', 'for form in (PLAN_MAY_HIDE, PLAN_IGNORABLE)'),
+    ('formatting after a number read over', 'for form in (PLAN_RUN_ON, PLAN_MAY_HIDE, PLAN_IGNORABLE)', 'for form in (PLAN_RUN_ON, PLAN_IGNORABLE)'),
+    ('a character without room after a number read over', 'for form in (PLAN_RUN_ON, PLAN_MAY_HIDE, PLAN_IGNORABLE)', 'for form in (PLAN_RUN_ON, PLAN_MAY_HIDE)'),
+    ('a number going on with an accented letter read', "PLAN_RUN_ON = re.compile(r'[\\dA-Za-z_\\u00c0-\\u024f]')", "PLAN_RUN_ON = re.compile(r'[\\dA-Za-z_]')"),
+    ('a number going on with a wide digit read', "PLAN_RUN_ON = re.compile(r'[\\dA-Za-z_\\u00c0-\\u024f]')", "PLAN_RUN_ON = re.compile(r'[0-9A-Za-z_\\u00c0-\\u024f]')"),
+    ('a number followed by Chinese text not read', "PLAN_RUN_ON = re.compile(r'[\\dA-Za-z_\\u00c0-\\u024f]')", "PLAN_RUN_ON = re.compile(r'\\w')"),
+    ('a number that goes on called formatting', "if PLAN_RUN_ON.match(after) else 'written with formatting'", "if False else 'written with formatting'"),
 ]
 
 

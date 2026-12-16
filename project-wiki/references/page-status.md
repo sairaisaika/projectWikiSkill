@@ -250,12 +250,14 @@ whole page and never changes it. The reader reads the page's top level only, and
 where each block ends as GitHub does:
 
 - **Tasks.** A heading at the top level that starts with `Task N` or `任务 N`, written with
-  `#` or underlined with `=` or `-`, opens a task. The task runs to the next heading of its
-  level or above, so a deeper heading stays inside it. A task opened under a deeper heading
-  ends there too, and the task around it goes on after it. The `T-n` rows of a plan table
-  are tasks as well. A task heading written with code, emphasis, a link or a character
-  reference, such as ``### `Task 1` ``, is named and not read. A link reference definition
-  is not part of an underlined heading's title, also one that runs over lines.
+  `#` or underlined with `=` or `-`, opens a task. Any text may follow the number, as in
+  `任务 1实现`, but a Latin letter or `_` directly after it, as in `Task 1a`, makes it no
+  task. The task runs to the next heading of its level or above, so a deeper heading stays
+  inside it. A task opened under a deeper heading ends there too, and the task around it
+  goes on after it. The `T-n` rows of a plan table are tasks as well. A task heading
+  written with code, emphasis, a link or a character reference, such as ``### `Task 1` ``,
+  is named and not read. A link reference definition is not part of an underlined
+  heading's title, also one that runs over lines.
 - **Labels.** In a task, a line of a top-level paragraph written `**Label:** value` or
   `**Label**: value`, with white space before the value, gives one item of its trace:
 
@@ -300,6 +302,7 @@ may show something:
   that Markdown by its own blocks;
 - a task heading written with formatting, or with a character reference or white space other than a
   space or tab in `Task N`, such as `### Task&nbsp;1`;
+- a heading whose task number goes on as a word, such as `### Task 1a`;
 - a row whose ID holds a character that takes no room, such as a zero-width space;
 - a label written in another form, such as `__First check:__` or `**First check:**x`, with any
   other formatting, such as `***First check:***`, over up to three lines, or after a
@@ -312,38 +315,39 @@ may show something:
   text and the reader does not read.
 
 After a heading inside a quote or list item, a heading written in HTML, or a task heading
-written with formatting, no label or step is read up to the next heading of its level or above
-that the reader reads, or the next task heading it reads, since the task a label belongs to is
-unknown; the note says so. A heading in indented code, also inside a quote or list item, is an
-example and stops nothing. Code in a fence, also one inside
-a quote or list item or one nested in them, is an example: it is not named, and a step in it
-is not counted, nor one indented four columns or more past the content of the deepest list
-item open around it. The reader may see less than GitHub shows. A test holds it against 1400
-generated pages as GitHub renders them, built from the forms this section names and from
-each form a review found: on those pages it reads nothing GitHub does not show under that
-task, and names every task heading and `T-n` row GitHub shows that it leaves out. Another
-test does the same for 2400 labels, task headings and IDs among random backticks, brackets,
-tags and other inline marks, after text like a link reference definition, or in HTML cells and
-headings, for labels written with such marks inside them, for underlined headings over lines in
-quotes and list items, and for steps in quotes, list items,
-code and HTML nested at random, which it counts where GitHub shows one and nowhere else. The limits GitHub sets on one
-line or name are followed (nested blocks, parentheses in a target, the length of a label); those
-on a whole table, 65535 columns and 524288 cells filled in for short rows, are not. Markdown has
-forms neither holds; one the reader neither reads nor names is a bug in the reader, to be fixed
-with the page that shows it added to the test.
-It only reports: `ready` and the exit code do not depend on it, and the shape a marker
-asks for (acceptance criteria, a diagram) is not checked there. To have the shape
-checked, mark the plan on a page a route cites.
+written with formatting or a number that goes on as a word, no label or step is read up to
+the next heading of its level or above that the reader reads, or the next task heading it
+reads, since the task a label belongs to is unknown; the note says so. A heading in
+indented code, also inside a quote or list item, is an example and stops nothing. Code in
+a fence, also one inside a quote or list item or one nested in them, is an example: it is
+not named, and a step in it is not counted, nor one indented four columns or more past the
+content of the deepest list item open around it. The reader may see less than GitHub
+shows. A test holds it against 1400 generated pages as GitHub renders them, built from the
+forms this section names and from each form a review found: on those pages it reads
+nothing GitHub does not show under that task, and names every task heading and `T-n` row
+GitHub shows that it leaves out. Another test does the same for 2400 labels, task headings
+and IDs among random backticks, brackets, tags and other inline marks, after text like a
+link reference definition, or in HTML cells and headings, for labels written with such
+marks inside them, for underlined headings over lines in quotes and list items, and for
+steps in quotes, list items, code and HTML nested at random, which it counts where GitHub
+shows one and nowhere else. The limits GitHub sets on one line or name are followed
+(nested blocks, parentheses in a target, the length of a label); those on a whole table,
+65535 columns and 524288 cells filled in for short rows, are not. Markdown has forms
+neither holds; one the reader neither reads nor names is a bug in the reader, to be fixed
+with the page that shows it added to the test. It only reports: `ready` and the exit code
+do not depend on it, and the shape a marker asks for (acceptance criteria, a diagram) is
+not checked there. To have the shape checked, mark the plan on a page a route cites.
 
 `wiki.py adopt` lists, under its item `plans`, the pages in the documentation directories
 it reads (`--docs DIR` names others, such as `specs`) that hold a plan the manifest does
-not name and carry no plan marker: a page with `T-n` rows, also in a table's header or in a
-table inside a quote, list item or HTML but not in code, or with task headings of which
-at least one holds a step to check off (`- [ ]` or `- [x]`), also in a quote or after a heading
-that stops reading, as long as the task has not ended, or with a task heading inside a quote, list item or HTML or written with
-formatting on a page that holds such a step, also in a quote. A record kept per task, such as
-rulings under `Task N` headings, holds no step and is not listed. `adopt --write`
-names the pages it lists under `plans`, and changes none of them.
+not name and carry no plan marker: a page with `T-n` rows, also in a table's header or in
+a table inside a quote, list item or HTML but not in code, or with task headings of which
+at least one holds a step to check off (`- [ ]` or `- [x]`), also in a quote or after a
+heading that stops reading, as long as the task has not ended, or with a task heading
+inside a quote, list item or HTML or written with formatting or a number that goes on as a
+word on a page that holds such a step, also in a quote. A record kept per task, such as
+rulings under `Task N` headings, holds no step and is not listed. `adopt --write` names
+the pages it lists under `plans`, and changes none of them.
 
 ### Milestone dependency graph
 

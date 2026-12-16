@@ -2442,7 +2442,7 @@ PLAN_RAW_BLOCK = re.compile(r' {0,3}(?:<(pre|script|style|textarea)(?:[ \t\v\f>]
 PLAN_COMMENT = re.compile(r'<!--(?:-?>|[\s\S]*?-->)')  # <!--> and <!---> are empty comments
 PLAN_TAG = re.compile(r'<(?:([A-Za-z][A-Za-z0-9-]*)((?:\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'|'
                       r'[^\s"\'=<>`]+))?)*)\s*/?|/[A-Za-z][A-Za-z0-9-]*\s*)>', re.ASCII)  # a closing tag has no attributes
-PLAN_HTML_LINE = re.compile(r' {0,3}(?:' + PLAN_TAG.pattern + r')[ \t]*$', re.ASCII)  # a whole tag and nothing else
+PLAN_HTML_LINE = re.compile(r' {0,3}(?:' + PLAN_TAG.pattern + r')[ \t\f]*$', re.ASCII)  # a whole tag and nothing else
 PLAN_ATTRIBUTE = re.compile(r'\s+([A-Za-z_:][\w.:-]*)(?:\s*=\s*("[^"]*"|\'[^\']*\'|[^\s"\'=<>`]+))?', re.ASCII)
 PLAN_ENTITY = re.compile(r'&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});')
 PLAN_REFERENCE_IMAGE = re.compile(r'!\[(' + PLAN_LABEL + r'*)\](?:\[(' + PLAN_LABEL + r'*)\]|(?![\[(]))')
@@ -2469,7 +2469,9 @@ PLAN_CHECK_NAME = re.compile(r'(?!(?i:tbd|tba|todo|none|n/a)(?=[:,]|$))(?=(?:[^A
                              r'[A-Za-z0-9][\w./()-]*(?=[:,]|$)')
 PLAN_RUN = re.compile(r': failed at [0-9a-f]{7,40}, passed at [0-9a-f]{7,40}$')
 PLAN_SCENARIO = re.compile(r'(?is)given .+ when .+ then .+|假如.+当.+那么.+')
-PLAN_TASK_HEADING = re.compile(r'([Tt][Aa][Ss][Kk]|任务)[ \t]*([0-9]+)(?=$|[\s:：.。,，)）(（-])')
+PLAN_TASK_HEADING = re.compile(r'([Tt][Aa][Ss][Kk]|任务)[ \t]*([0-9]+)')
+PLAN_RUN_ON = re.compile(r'[\dA-Za-z_\u00c0-\u024f]')  # after a number: it goes on as another number or a word, as in 1a
+PLAN_MAY_HIDE = re.compile(r'[*`~&<\[\\]')  # after a number: formatting, which may hide what it goes on as
 PLAN_TASK_LABEL = re.compile(  # **Label:** value or **Label**: value, the value after white space
     r' {0,3}\*\*([^\s*:：](?:[^*:：]*[^\s*:：])?)(?:([:：])\*\*|\*\*([:：]))(?:[ \t]+(.*?))?[ \t]*$')
 PLAN_LABEL_START = re.compile(r'([^:：]{1,40}?) ?[:：]')  # what a line shows, its white space made single
@@ -3367,14 +3369,15 @@ def plan_task_sections(text):
             level, title = native['headings'][number]
             open_ = [task for task in open_ if task[3] < level]
             task = PLAN_TASK_HEADING.match(title)
-            if task:
+            after = title[task.end():] if task else ''
+            if task and not any(form.match(after) for form in (PLAN_RUN_ON, PLAN_MAY_HIDE, PLAN_IGNORABLE)):
                 open_.append([('Task ' if task.group(1).lower() == 'task' else '任务 ') + task.group(2), {}, '', level,
                               False, {}])  # the last: the line each label kind was given on
                 tasks.append(open_[-1])
             elif plan_shows_task(title):  # GitHub shows a task heading, written with code, emphasis or a link
                 open_.append([None, {}, '', level, False, {}])
-                notes.append(f'line {number}: a task heading written with formatting, which the reader does not read; '
-                             + PLAN_STOPPED)
+                how = 'whose number goes on with a letter, digit or _' if PLAN_RUN_ON.match(after) else 'written with formatting'
+                notes.append(f'line {number}: a task heading {how}, which the reader does not read; ' + PLAN_STOPPED)
         if number in stops:  # also a heading tag on the heading's own line
             open_.append([None, {}, '', stops[number], False, {}])
         if number in native['headings']:
@@ -3597,7 +3600,7 @@ def plan_native(text):
                 paragraph = []
                 continue
             header = lines[paragraph[-1] - 1]
-            if '|' in header + line and PLAN_DELIMITER_LINE.fullmatch(line) and \
+            if '|' in header + line and PLAN_DELIMITER_LINE.fullmatch(line) and plan_indent(line) < 4 and \
                     plan_table_width(header) == plan_table_width(line):
                 rows = []
                 out['tables'].append((paragraph[-1], number, rows, len(paragraph) == 1))

@@ -49,6 +49,7 @@ BLOCKS = ['- [ ] s', '- [ ] s', '- [x] s', '* [ ] s', 'text', '', '', '- a', '##
           '- \u00a0[ ] s', '- [ ]&nbsp;s', '- [\u00a0] s', '- [ ]**s**', '- **[ ] s**', '- \\[ ] s', '- [ ](/u) s', '- [ ]\n  s']
 DELIMITERS = ['|---|---|'] * 8 + ['|\f---|---|', '|---\v|---|', '| --- | --- |\f', '\t|:-:|---']
 SPACES = [' '] * 12 + ['&nbsp;', '\u00a0', '\u3000', '&#8195;', '', '&#8203; ', '\u200b', '&shy;']  # between Task and N
+ENDS = ['', '', '', ': t', ';t', '!', '/2', '?', '\u3001t', '\u5b9e\u73b0', '\u2014t', 'a', '_t', '**2**', '&#50;', '\u200b2', '"t']  # what follows N
 TOKEN = 7  # every case is about Task 7, T-7 or `v7`
 
 
@@ -70,7 +71,7 @@ def cases(rng, count):
             above = rng.choice(('[a]: ', '[a]: /u', '[a]: /u "', '[a]:', '[a')) + marks(1, 6, DEFINED)
             below = marks(0, 4, DEFINED)
             text = f'{above}\n**First check:** `v{TOKEN}`\n{below}' if kind == 'defined label' else \
-                f'{above}\nTask{rng.choice(SPACES)}{TOKEN}: t\n====='
+                f'{above}\nTask{rng.choice(SPACES)}{TOKEN}{rng.choice(ENDS)}\n====='
             yield kind, re.sub(r'\n[ \t]*(?=\n)', '', text).rstrip('\n')  # no blank line, which ends the paragraph
         elif kind == 'step':
             first, rest = rng.choice((('> ', '> '), ('> ', '> '), ('- ', '  '), ('- > ', '  > '), ('> > ', '> > '), ('> - ', '>   '), ('', '')))
@@ -98,12 +99,12 @@ def cases(rng, count):
             first, rest = rng.choice((('> ', '> '), ('> ', '> '), ('- ', '  '), ('- > ', '  > '), ('> > ', '> > '), ('> - ', '>   ')))
             title = rng.choice(('', '', '', 'w\n', '# h\n', '\n')) + rng.choice((f'Task {TOKEN}', f'Task\n{TOKEN}', f'`Task` {TOKEN}', f'**Task\n{TOKEN}**', f'[Task {TOKEN}](/u)'))
             title = title.replace('Task 7', f'Task{rng.choice(SPACES)}7')
-            lines = (title + rng.choice(('', ': t', ' t\nmore', ': t\nmore\n*text*', '\n\nw')) + '\n' + rng.choice(('===', '---', '  ===', '***'))).split('\n')
+            lines = (title + rng.choice((rng.choice(ENDS), ': t', ' t\nmore', ': t\nmore\n*text*', '\n\nw')) + '\n' + rng.choice(('===', '---', '  ===', '***'))).split('\n')
             yield kind, '\n'.join((first if at == 0 else rest) + line for at, line in enumerate(lines))
         elif kind.endswith(' task'):
             number = rng.choice((f'{TOKEN}', f'&#{48 + TOKEN};', f'&#{48 + TOKEN}'))
             title = f'{marks(0, 2, CELL)}Task{rng.choice((" ", " ", "&nbsp;", "&#32", ""))}{marks(0, 1, CELL)}' \
-                    f'{number}{marks(0, 2, CELL)}'
+                    f'{number}{rng.choice(ENDS)}{marks(0, 2, CELL)}'
             if kind == 'inline task' and rng.random() < .3:
                 title = rng.choice((f'`Task {TOKEN}`', f'`Task` {TOKEN}', f'Task `{TOKEN}`: t'))
             # a comment at a line's start would end the paragraph and leave the heading open
@@ -126,7 +127,7 @@ def cases(rng, count):
         elif kind == 'task':
             word = rng.choice(('Task',) * 7 + ('Ta\u017fk',)) + rng.choice(SPACES)
             few = rng.choice((0, 1))  # fewer marks, so that more of the headings show
-            yield kind, rng.choice((f'#### {marks(0, 3 * few)}{word}{TOKEN}{marks(0, 4 * few)}', f'#### [{word}{TOKEN}{marks(1, 5)}'))
+            yield kind, rng.choice((f'#### {marks(0, 3 * few)}{word}{TOKEN}{rng.choice(ENDS)}{marks(0, 4 * few)}', f'#### [{word}{TOKEN}{marks(1, 5)}'))
         else:
             cell = rng.choice((f'{marks(0, 3)}T-{TOKEN}{marks(0, 4)}', f'T-{TOKEN}', f'**T-{TOKEN}**', f'[T{marks(1, 3)}-{TOKEN}{marks(0, 3)}',
                                f'[T-{TOKEN}{marks(1, 5)}'))
@@ -167,7 +168,7 @@ def shows(kind, part):
         return re.search(rf'<strong>First check:</strong> <code[^>]*>v{TOKEN}</code>', part) is not None
     if kind.endswith('task'):
         title = text(re.search(r'<h[124] class="heading-element">(.*?)</h[124]>', part, re.S))
-        return re.match(rf'[Tt][Aa][Ss][Kk][ \t]*{TOKEN}(?=$|[\s:：.。,，)）(（-])', title) is not None
+        return re.match(rf'[Tt][Aa][Ss][Kk][ \t]*{TOKEN}(?![0-9])', title) is not None
     cells = re.finditer(r'<tr>\s*(?:<td>\s*<table>\s*<tbody>\s*<tr>\s*)?<t[dh]>(.*?)</t[dh]>', part, re.S)
     return any(text(cell) == f'T-{TOKEN}' for cell in cells)
 
