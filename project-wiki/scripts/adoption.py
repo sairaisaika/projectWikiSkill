@@ -454,7 +454,7 @@ def unmarked_plan(wiki, root, page):
     page. Task headings count as a plan once the page holds a step to check off, for the headings the reader reads in
     a task: a record kept per task, such as rulings, has none. Task headings inside a quote, list item or HTML, or
     written with formatting, which the reader names but does not read, count when the page holds a step, also one in a
-    quote. So does a step after a heading that stops reading under a task, which the reader gives to no task. T-n
+    quote, and so does a step after a heading that stops reading, while the task it stands in has not ended. T-n
     rows are a plan's own form, also in a table the trace leaves out, and inside a quote, list item or HTML
     where a table holds them."""
     text = (root / page).read_text(encoding='utf-8-sig', errors='replace')
@@ -468,12 +468,9 @@ def unmarked_plan(wiki, root, page):
     held = bool(steps) and any(
         re.match(r'line [0-9]+: a task heading (?:written with|inside (?:a quote|a list item|HTML)\b)', note)
         for note in read['notes'])
-    first = min((number for number, (_, title) in native['headings'].items() if wiki.PLAN_TASK_HEADING.match(title)),
-                default=None)
-    stopped = first is not None and any(first < stop <= step for stop in native['stops'] for step in steps)
     rowed = any(what.startswith('a T-') and where in ('a quote', 'a list item', 'HTML') and in_table(wiki, lines, at)
                 for at, what, where in native['unread'])
-    return read['tasks'] if stepped or bare or held or stopped or rowed or read['tasks'] > len(headed) else None
+    return read['tasks'] if stepped or bare or held or rowed or read['tasks'] > len(headed) else None
 
 
 def lacking(page, held, paths, size, apart=None):

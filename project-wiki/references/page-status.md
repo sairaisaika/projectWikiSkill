@@ -297,7 +297,9 @@ may show something:
   named too, and stops reading as below. An element or comment HTML leaves open, such as a `<div>` or
   `<pre>` without its end tag, can wrap or hide the Markdown after it on GitHub; the reader reads
   that Markdown by its own blocks;
-- a task heading written with formatting;
+- a task heading written with formatting, or with a character reference or white space other than a
+  space or tab in `Task N`, such as `### Task&nbsp;1`;
+- a row whose ID holds a character that takes no room, such as a zero-width space;
 - a label written in another form, such as `__First check:__` or `**First check:**x`, with any
   other formatting, such as `***First check:***`, over up to three lines, or after a
   `<br>`; text such as `First check: x` without formatting is no label and is not named,
@@ -331,7 +333,7 @@ it reads (`--docs DIR` names others, such as `specs`) that hold a plan the manif
 not name and carry no plan marker: a page with `T-n` rows, also in a table inside a quote,
 list item or HTML, or with task headings of which
 at least one holds a step to check off (`- [ ]` or `- [x]`), also in a quote or after a heading
-that stops reading, or with a task heading inside a quote, list item or HTML or written with
+that stops reading, as long as the task has not ended, or with a task heading inside a quote, list item or HTML or written with
 formatting on a page that holds such a step, also in a quote. A record kept per task, such as
 rulings under `Task N` headings, holds no step and is not listed. `adopt --write`
 names the pages it lists under `plans`, and changes none of them.

@@ -688,19 +688,19 @@ class NativePlanInlineAgainstGitHub(unittest.TestCase):
             counts[key] = counts.get(key, 0) + 1
         self.assertEqual(sum(counts.values()), 2400)
         self.assertEqual(counts, {
-            'defined label hidden, named': 16, 'defined label shown, named': 64, 'defined label shown, read': 64,
-            'defined task hidden, left out': 40, 'defined task hidden, named': 77, 'defined task shown, named': 3,
-            'defined task shown, read': 39, 'html row hidden, left out': 54, 'html row hidden, named': 15,
-            'html row shown, named': 85, 'html task hidden, left out': 63, 'html task hidden, named': 1,
-            'html task shown, named': 95, 'inline row hidden, left out': 38, 'inline row hidden, named': 45,
-            'inline row shown, named': 66, 'inline task hidden, left out': 43, 'inline task hidden, named': 24,
-            'inline task shown, named': 104, 'label hidden, named': 75, 'label shown, named': 123,
-            'label shown, read': 266, 'marked label hidden, left out': 80, 'marked label hidden, named': 94,
-            'marked label shown, named': 93, 'nested task hidden, left out': 77, 'nested task hidden, named': 12,
-            'nested task shown, named': 57, 'row hidden, left out': 93, 'row hidden, named': 51,
-            'row shown, named': 1, 'row shown, read': 2, 'step hidden, left out': 157,
-            'step shown, read': 130, 'task hidden, left out': 86, 'task hidden, named': 50,
-            'task shown, named': 3, 'task shown, read': 14})
+            'defined label hidden, named': 10, 'defined label shown, named': 64, 'defined label shown, read': 61,
+            'defined task hidden, left out': 38, 'defined task hidden, named': 69, 'defined task shown, named': 10,
+            'defined task shown, read': 28, 'html row hidden, left out': 51, 'html row hidden, named': 9,
+            'html row shown, named': 94, 'html task hidden, left out': 52, 'html task hidden, named': 1,
+            'html task shown, named': 111, 'inline row hidden, left out': 36, 'inline row hidden, named': 50,
+            'inline row shown, named': 75, 'inline task hidden, left out': 23, 'inline task hidden, named': 30,
+            'inline task shown, named': 81, 'label hidden, named': 76, 'label shown, named': 118,
+            'label shown, read': 252, 'marked label hidden, left out': 97, 'marked label hidden, named': 95,
+            'marked label shown, left out': 1, 'marked label shown, named': 109, 'nested task hidden, left out': 69,
+            'nested task hidden, named': 18, 'nested task shown, named': 64, 'row hidden, left out': 97,
+            'row hidden, named': 39, 'row shown, named': 1, 'row shown, read': 2,
+            'step hidden, left out': 124, 'step shown, read': 160, 'task hidden, left out': 96,
+            'task hidden, named': 40, 'task shown, named': 21, 'task shown, read': 28})
 
 
 class NativePlanAgainstGitHub(unittest.TestCase):
@@ -1424,6 +1424,9 @@ class AdoptedStagePlan(NativePlanCase):
         self.put('wiki/numbered.md', '# Rulings\n\n> ### Task 1\n>\n> 1. [ ] not written as a step\n')
         self.put('wiki/new-list.md', '# Stage\n\n> ### Task 1\n> text\n2. - [ ] Step\n')
         self.put('wiki/new-item.md', '# Stage\n\n### Task 1\n\n- text\n2. - [ ] Step\n')
+        self.put('wiki/ended.md', '# Stage\n\n### Task 1: Ruling\n\nDecided.\n\n## Appendix\n\n> ### Review\n\n- [ ] Follow up\n')
+        self.put('wiki/ended-later.md', '# Stage\n\n### Task 1\n\n> ### Review\n\n## Appendix\n\n- [ ] Follow up\n')
+        self.put('wiki/wide-space.md', '# Stage\n\n### Task&nbsp;1\n\n- [ ] Step\n')
         self.put('wiki/wrapped-quote.md', '# Stage\n\n> Task 1: Reader\n> continued title\n> ===\n>\n> - [ ] Step\n')
         self.put('wiki/wrapped-item.md', '# Stage\n\n- Task\n  1: Reader\n  ===\n\n  - [ ] Step\n')
         self.put('wiki/wrapped-notes.md', '# Notes\n\n> Reader\n> continued title\n> ===\n>\n> - [ ] Step\n')
@@ -1465,6 +1468,7 @@ class AdoptedStagePlan(NativePlanCase):
                                           {'page': 'wiki/stage-2.md', 'tasks': 3},
                                           {'page': 'wiki/stopped.md', 'tasks': 1},
                                           {'page': 'wiki/table.md', 'tasks': 1},
+                                          {'page': 'wiki/wide-space.md', 'tasks': 0},
                                           {'page': 'wiki/wrapped-item.md', 'tasks': 0},
                                           {'page': 'wiki/wrapped-quote.md', 'tasks': 0}])
 
@@ -2020,6 +2024,26 @@ class DeclaredPlanTrace(NativePlanCase):
         page = '| ID | Outcome |\n|---|---|\n| T-1 | r |\n2. | T-2 | r |\n| T-3 | r |\n'
         self.assertEqual(self.declared('wiki/stage.md', page)['trace']['untraced'], ['T-1'])
 
+    def test_review_round_27_cases_are_read_as_github_shows_them(self):
+        """As GitHub renders them: only ASCII letters make a tag name, and any white space and characters that take no
+        room may stand in Task N and T-n."""
+        for start in ('<pre>\n</\u017ftyle>\n\n', '<!\u017f\n', '<\u017ftyle>\n'):
+            with self.subTest(start=start):
+                found = self.declared('wiki/stage.md', start + '### Task 1\n\n**First check:** aa\n')
+                self.assertEqual(found['tasks'], 0 if start.startswith('<pre') else 1)
+        self.assertEqual(self.declared('wiki/stage.md', '### Ta\u017fk 1\n')['tasks'], 0)
+        for space in ('&nbsp;', '\u00a0', '\u3000', '&#8195;', '\u200b', '&#8203;', '&shy;', ' \u200b'):
+            for page in (f'### Task{space}1\n', f'Task{space}1\n===\n', f'> ### Task{space}1\n', f'<h3>Task{space}1</h3>\n',
+                         f'> Task{space}1: a\n> b\n> ===\n'):
+                with self.subTest(page=page):
+                    found = self.declared('wiki/stage.md', page)
+                    self.assertEqual((found['tasks'], any('a task heading' in note for note in found['notes'])), (0, True))
+        for mark in ('&shy;', '\u200b', '&#8203;'):
+            for page in (f'| ID | Outcome |\n|---|---|\n| T{mark}-1 | r |\n', f'<table><tr><td>T{mark}-1</td></tr></table>\n'):
+                with self.subTest(page=page):
+                    found = self.declared('wiki/stage.md', page)
+                    self.assertEqual((found['tasks'], len(found['notes'])), (0, 1))
+
     def test_fences_nested_in_blocks_end_with_their_block(self):
         # a fence ends where the quote or list item nested around it ends, and what follows is named as before
         label = '\n\n**First check:** `a`\n'
@@ -2054,7 +2078,7 @@ class DeclaredPlanTrace(NativePlanCase):
                 '- - ### Task 3: Report\n\n**State:** done\n\n### Task 4: Index\n\n**State:** done\n')
         headed, _, stepped = wiki.plan_task_sections(page)
         self.assertEqual(([(name, row, state) for name, row, state in headed], stepped),
-                         ([('Task 1', {'scenario': 'S-1'}, ''), ('Task 4', {}, 'done')], 0))
+                         ([('Task 1', {'scenario': 'S-1'}, ''), ('Task 4', {}, 'done')], 1))  # the step may be Task 1's, so adopt counts it
         plan = self.declared('wiki/stage.md', page)
         self.assertEqual(plan['notes'], [
             'line 7: a heading inside a list item, which the reader does not read' + STOP,

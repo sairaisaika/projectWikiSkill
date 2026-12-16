@@ -2467,7 +2467,7 @@ PLAN_CHECK_NAME = re.compile(r'(?!(?i:tbd|tba|todo|none|n/a)(?=[:,]|$))(?=(?:[^A
                              r'[A-Za-z0-9][\w./()-]*(?=[:,]|$)')
 PLAN_RUN = re.compile(r': failed at [0-9a-f]{7,40}, passed at [0-9a-f]{7,40}$')
 PLAN_SCENARIO = re.compile(r'(?is)given .+ when .+ then .+|假如.+当.+那么.+')
-PLAN_TASK_HEADING = re.compile(r'(?i)(task|任务)[ \t]*([0-9]+)(?=$|[\s:：.。,，)）(（-])')
+PLAN_TASK_HEADING = re.compile(r'([Tt][Aa][Ss][Kk]|任务)[ \t]*([0-9]+)(?=$|[\s:：.。,，)）(（-])')
 PLAN_TASK_LABEL = re.compile(  # **Label:** value or **Label**: value, the value after white space
     r' {0,3}\*\*([^\s*:：](?:[^*:：]*[^\s*:：])?)(?:([:：])\*\*|\*\*([:：]))(?:[ \t]+(.*?))?[ \t]*$')
 PLAN_LABEL_START = re.compile(r'([^:：]{1,40}?) ?[:：]')  # what a line shows, its white space made single
@@ -3350,7 +3350,8 @@ def plan_task_sections(text):
     top-level paragraph written **Label:** value or **Label**: value gives the task's scenarios, first check, stage
     and gate or state. After a heading inside a quote or a list item, which the reader does not read, no label or step
     is read up to the next heading it reads. Returns ([(name, row, state text)] for plan_trace, notes on labels left
-    unread, the number of tasks that hold a step to check off)."""
+    unread, the number of tasks in which a step to check off stands, for adopt: also one after such a heading, which
+    may belong to the task or to that heading)."""
     native, lines = plan_native(text), plan_lines(text)
     stops, steps = native['stops'], native['steps'] | native['quoted_steps']
     tasks, open_, notes, frozen = [], [], [], False  # open_: the tasks holding this line
@@ -3371,11 +3372,10 @@ def plan_task_sections(text):
             continue
         if number in stops:
             frozen = True
-        current = open_[-1] if open_ and not frozen else None
+        if number in steps and open_:
+            open_[-1][4] = True
+        current = open_[-1] if open_ and not frozen and number not in steps else None
         if current is None:
-            continue
-        if number in steps:
-            current[4] = True
             continue
         if number not in native['text']:
             continue
@@ -3822,14 +3822,15 @@ def plan_fence_after(inner, fence):
 def plan_shown_text(text):
     """Roughly the text GitHub shows for a line of inline Markdown: a link in a plain form gives its text and an image
     nothing, tags and the marks of code, emphasis and strikethrough are left out, and escapes and character references
-    are undone. For a text plan_settled finds something left open in, it may be wrong."""
+    are undone. Any white space but a line's end is given as a space, and a character that takes no room is left out.
+    For a text plan_settled finds something left open in, it may be wrong."""
     text = re.sub(r'<!--.*?-->', '', text, flags=re.S)
     text = re.sub(r'(?<!\\)' + PLAN_PLAIN_LINK,
                   lambda link: '' if link.group(0).startswith('!') else link.group(1), text)
     text = re.sub(PLAN_TAG_TEXT, '', text)
     text = re.sub(r'(?<!\\)[*_`~]', '', text)
     text = re.sub(r'(?<!\\)' + PLAN_ENTITY.pattern, lambda found: html.unescape(found.group(0)), text)
-    return re.sub(r'\\(.)', r'\1', text)
+    return re.sub(r'[^\S\n]', ' ', PLAN_IGNORABLE.sub('', re.sub(r'\\(.)', r'\1', text)))
 
 
 def plan_settled(text):
@@ -3886,9 +3887,9 @@ def plan_opener(line):
 def plan_html_start(line, interrupting):
     """How the HTML block a line starts ends: a pattern its last line holds, '' for one that runs to a blank line, or
     None when the line starts none. A lone tag starts one only where it does not interrupt a paragraph."""
-    for start, end in ((r'<(?:script|pre|style|textarea)(?:[ \t\v\f>]|$)', r'(?i)</(?:script|pre|style|textarea)>'),
+    for start, end in ((r'<(?:script|pre|style|textarea)(?:[ \t\v\f>]|$)', r'(?ai)</(?:script|pre|style|textarea)>'),
                        (r'<!--', '-->'), (r'<\?', r'\?>'), (r'<![A-Za-z]', '>'), (r'<!\[CDATA\[', r'\]\]>')):
-        if re.match(r' {0,3}' + start, line, re.I):
+        if re.match(r' {0,3}' + start, line, re.I | re.A):  # only ASCII letters make a tag name, as ſ is no s
             return end
     if PLAN_HTML_BLOCK.match(line) or not interrupting and PLAN_HTML_LINE.match(line):
         return ''
@@ -4033,7 +4034,7 @@ def plan_html_shown(block, inline=False):
                         piece.group(0), re.I):
                 text.append(' '), at.append(piece.start())
             continue
-        shown = html.unescape(piece.group(0)) if piece.group(0).startswith('&') else piece.group(0)
+        shown = PLAN_IGNORABLE.sub('', html.unescape(piece.group(0)) if piece.group(0).startswith('&') else piece.group(0))
         text += shown
         at += [piece.start() + min(index, len(piece.group(0)) - 1) for index in range(len(shown))]  # within a reference
     for shown in re.finditer(r'(?<![\w-])[RST]-[0-9]+(?![\w-])', ''.join(text)):
@@ -4048,7 +4049,7 @@ def plan_first_id(line):
     through a form the reader does not follow gives the ID as written, or T-n."""
     cell = re.split(r'(?<!\\)\|', line.strip().removeprefix('|'))[0].strip()
     shown = plan_cell(cell)[0]
-    shown = (plan_shown_text(cell) if shown is None else shown).strip()
+    shown = PLAN_IGNORABLE.sub('', plan_shown_text(cell) if shown is None else shown).strip()
     if re.fullmatch(r'[RST]-[0-9]+', shown):
         return shown
     maybe = PLAN_MAYBE_ID.search(cell) if plan_settled(cell)[0] is not None else None
@@ -4076,6 +4077,11 @@ def declared_plan(root, page):
                 # only what bears on what was read: a requirement, scenario or task row with a cell left unread
                 notes += [note for note in found for at in [re.match('line ([0-9]+)', note)]
                           if at and plan_first_id(lines[int(at.group(1)) - 1])]
+                for at, cells in zip(rows, read[0][1]):
+                    shown = plan_first_id(lines[at - 1])
+                    if shown and cells[0] is not None and cells[0].strip() != shown:
+                        notes.append(f'line {at}: a {shown} row whose ID is written with a character that takes no '
+                                     'room, which the reader does not read')
                 continue
         notes += [f'line {at}: a {plan_first_id(lines[at - 1])} {PLAN_OUTSIDE_ROW}' for at in rows
                   if plan_first_id(lines[at - 1])]

@@ -42,9 +42,10 @@ WRAPS = [('**', '**'), ('**', '**'), ('*', '*'), ('__', '__'), ('_', '_'), ('~~'
          ('[', '](<a b> "t")'), ('<b>', '</b>'), ('<a href="#x">', '</a>'), ('<!-- x -->', ''), ('', '<!-- > -->'), ('<br>', '')]
 NEST = ['', '', '', '- ', '- ', '1. ', '  ', '  ', '   ', '    ', '    ', '     ', '      ', '> ', '> ', '- > ', '> - ', '- - ', '2. ',
         '\t', '-\t', '        ']
-BLOCKS = ['- [ ] s', '- [ ] s', '- [x] s', '* [ ] s', 'text', '', '', '- a', '# h', '-     - [ ] s', '***', '<!--\n- [ ] s\n-->\n',
+BLOCKS = ['- [ ] s', '- [ ] s', '- [x] s', '* [ ] s', 'text', '', '', '- a', '#### h', '-     - [ ] s', '***', '<!--\n- [ ] s\n-->\n',
           '<!--\n\n- [ ] s\n-->\n', '<pre>\n- [ ] s\n</pre>\n', '<div>\n- [ ] s\n</div>\n', '```\n- [ ] s\n```',
-          '~~~\n\n- [ ] s\n~~~']
+          '~~~\n\n- [ ] s\n~~~', '<pre>\n</\u017ftyle>\n\n- [ ] s\n</pre>\n', '<\u017ftyle>\n\n- [ ] s\n', '<lin\u212a>\n- [ ] s\n']
+SPACES = [' '] * 12 + ['&nbsp;', '\u00a0', '\u3000', '&#8195;', '', '&#8203; ', '\u200b', '&shy;']  # between Task and N
 TOKEN = 7  # every case is about Task 7, T-7 or `v7`
 
 
@@ -66,7 +67,7 @@ def cases(rng, count):
             above = rng.choice(('[a]: ', '[a]: /u', '[a]: /u "', '[a]:', '[a')) + marks(1, 6, DEFINED)
             below = marks(0, 4, DEFINED)
             text = f'{above}\n**First check:** `v{TOKEN}`\n{below}' if kind == 'defined label' else \
-                f'{above}\nTask {TOKEN}: t\n====='
+                f'{above}\nTask{rng.choice(SPACES)}{TOKEN}: t\n====='
             yield kind, re.sub(r'\n[ \t]*(?=\n)', '', text).rstrip('\n')  # no blank line, which ends the paragraph
         elif kind == 'step':
             first, rest = rng.choice((('> ', '> '), ('> ', '> '), ('- ', '  '), ('- > ', '  > '), ('> > ', '> > '), ('> - ', '>   '), ('', '')))
@@ -93,6 +94,7 @@ def cases(rng, count):
         elif kind == 'nested task':  # an underlined heading over lines in a quote or list item
             first, rest = rng.choice((('> ', '> '), ('> ', '> '), ('- ', '  '), ('- > ', '  > '), ('> > ', '> > '), ('> - ', '>   ')))
             title = rng.choice(('', '', '', 'w\n', '# h\n', '\n')) + rng.choice((f'Task {TOKEN}', f'Task\n{TOKEN}', f'`Task` {TOKEN}', f'**Task\n{TOKEN}**', f'[Task {TOKEN}](/u)'))
+            title = title.replace('Task 7', f'Task{rng.choice(SPACES)}7')
             lines = (title + rng.choice(('', ': t', ' t\nmore', ': t\nmore\n*text*', '\n\nw')) + '\n' + rng.choice(('===', '---', '  ===', '***'))).split('\n')
             yield kind, '\n'.join((first if at == 0 else rest) + line for at, line in enumerate(lines))
         elif kind.endswith(' task'):
@@ -119,7 +121,9 @@ def cases(rng, count):
         elif kind == 'label':
             yield kind, f'w {marks(1, 6)}\n**First check:** `v{TOKEN}`\nw{marks(0, 5)}'
         elif kind == 'task':
-            yield kind, rng.choice((f'#### {marks(0, 3)}Task {TOKEN}{marks(0, 4)}', f'#### [Task {TOKEN}{marks(1, 5)}'))
+            word = rng.choice(('Task',) * 7 + ('Ta\u017fk',)) + rng.choice(SPACES)
+            few = rng.choice((0, 1))  # fewer marks, so that more of the headings show
+            yield kind, rng.choice((f'#### {marks(0, 3 * few)}{word}{TOKEN}{marks(0, 4 * few)}', f'#### [{word}{TOKEN}{marks(1, 5)}'))
         else:
             cell = rng.choice((f'{marks(0, 3)}T-{TOKEN}{marks(0, 4)}', f'[T{marks(1, 3)}-{TOKEN}{marks(0, 3)}',
                                f'[T-{TOKEN}{marks(1, 5)}'))
@@ -143,7 +147,8 @@ def render(texts, wait=3):
 def shows(kind, part):
     """Whether the HTML of one case shows its label as a label, its heading as Task N or its first cell as the ID."""
     def text(found):
-        return ' '.join(html.unescape(re.sub(r'<[^>]*>', '', found.group(1).replace('<br>', ' '))).split()) if found else ''
+        shown = html.unescape(re.sub(r'<[^>]*>', '', found.group(1).replace('<br>', ' '))) if found else ''
+        return ' '.join(re.sub('[\u00ad\u200b]', '', shown).split())  # these two take no room
     if kind == 'step':  # the API leaves the box as text
         return re.search(r'<li>\s*(?:<p>)?\[[ xX]\]\s', part) is not None
     if kind == 'marked label':  # at the start of a line, in any formatting; written plainly it is text
@@ -156,7 +161,7 @@ def shows(kind, part):
         return re.search(rf'<strong>First check:</strong> <code[^>]*>v{TOKEN}</code>', part) is not None
     if kind.endswith('task'):
         title = text(re.search(r'<h[124] class="heading-element">(.*?)</h[124]>', part, re.S))
-        return re.match(rf'(?i)task[ \t]*{TOKEN}(?=$|[\s:：.。,，)）(（-])', title) is not None
+        return re.match(rf'[Tt][Aa][Ss][Kk][ \t]*{TOKEN}(?=$|[\s:：.。,，)）(（-])', title) is not None
     cells = re.finditer(r'<tr>\s*(?:<td>\s*<table>\s*<tbody>\s*<tr>\s*)?<td>(.*?)</td>', part, re.S)
     return any(text(cell) == f'T-{TOKEN}' for cell in cells)
 
@@ -188,7 +193,7 @@ def compare(wiki, kind, text, shown):
     else:
         read = kind != 'marked label' and bool(headed[0][1]) if what == 'label' else f'T-{TOKEN}' in plan['trace']['untraced']
     last = page.rstrip('\n').count('\n') - 1  # of the case's own lines
-    mark = {'label': '**First check:**', 'task': f'Task {TOKEN}', 'row': '|'}[what]
+    mark = {'label': '**First check:**', 'task': 'Task', 'row': '|'}[what]
     at = max((number for number, line in enumerate(page.split('\n'), 1) if mark in line), default=0)
     # a heading over lines is named on its first; an ID in an HTML cell over lines where its first character stands
     lines = range(3, at + 1) if kind == 'defined task' else \

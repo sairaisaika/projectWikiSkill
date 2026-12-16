@@ -7,7 +7,7 @@ once per worker into a temporary folder, applies one mutation at a time to the c
 so the checkout itself is never changed. The plan tests first run on each copy without a mutation; if they fail
 there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED") and every one whose
 piece is no longer in wiki.py ("STALE"), and exits 1 if there is any. The first 100 are the list that ended the review
-of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 221 the plans a manifest names (T-70). When the plan reader changes,
+of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 230 the plans a manifest names (T-70). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
 """
 import argparse
@@ -162,9 +162,9 @@ MUTATIONS = [
     ('plans page of any suffix accepted', " or not page.lower().endswith('.md')\n", '\n'),
     ('plans page climbing out accepted', "                or any(part in ('', '.', '..') for part in page.split('/'))):", "                or any(part in ('',) for part in page.split('/'))):"),
     ('plans entry of any kind accepted', "        page = entry.get('page') if isinstance(entry, dict) else None", "        page = entry.get('page') if isinstance(entry, dict) else entry"),
-    ('task heading in English only', "PLAN_TASK_HEADING = re.compile(r'(?i)(task|任务)", "PLAN_TASK_HEADING = re.compile(r'(?i)(task)"),
+    ('task heading in English only', "PLAN_TASK_HEADING = re.compile(r'([Tt][Aa][Ss][Kk]|任务)", "PLAN_TASK_HEADING = re.compile(r'([Tt][Aa][Ss][Kk])"),
     ('task heading without a word end', "[ \\t]*([0-9]+)(?=$|[\\s:：.。,，)）(（-])')", "[ \\t]*([0-9]+)')"),
-    ('task heading case kept', "PLAN_TASK_HEADING = re.compile(r'(?i)(", "PLAN_TASK_HEADING = re.compile(r'("),
+    ('task heading case kept', "PLAN_TASK_HEADING = re.compile(r'([Tt][Aa][Ss][Kk]|任务)", "PLAN_TASK_HEADING = re.compile(r'(Task|任务)"),
     ('task runs past a heading of its level', '            open_ = [task for task in open_ if task[3] < level]', '            open_ = [task for task in open_ if task[3] <= level]'),
     ('task runs past any heading', '            open_ = [task for task in open_ if task[3] < level]', '            pass'),
     ('task ended by a deeper heading', '            open_ = [task for task in open_ if task[3] < level]', '            open_ = []'),
@@ -180,7 +180,7 @@ MUTATIONS = [
     ('declared notes block the check', "    return {'ready': all(not plan['problems'] for plan in plans), 'plans': plans, 'unmarked': unmarked,\n            **({'declared'", "    return {'ready': all(not plan['problems'] for plan in plans) and not any(plan['notes'] for plan in declared), 'plans': plans, 'unmarked': unmarked,\n            **({'declared'"),
     ('task count leaves out untraced', "    return {'page': page, 'tasks': trace['traced'] + len(trace['untraced']),", "    return {'page': page, 'tasks': trace['traced'],"),
     ('underline levels swapped', "(1 if underline.group(1)[0] == '=' else 2,", "(2 if underline.group(1)[0] == '=' else 1,"),
-    ('row ID read raw', '    shown = (plan_shown_text(cell) if shown is None else shown).strip()', '    shown = cell.strip()'),
+    ('row ID read raw', "    shown = PLAN_IGNORABLE.sub('', plan_shown_text(cell) if shown is None else shown).strip()", '    shown = cell.strip()'),
     ('break of dashes only', "PLAN_BREAK = re.compile(r' {0,3}([-*_])", "PLAN_BREAK = re.compile(r' {0,3}([-])"),
     ('escaped backtick opens a code span', "    r'\\\\[^\\n]|(?<!`)(`{1,80})", "    r'(?<!`)(`{1,80})"),
     ('markers left on an unread line', "        rest = rest[prefix.end():].lstrip(' ')", '        break'),
@@ -190,7 +190,7 @@ MUTATIONS = [
     ('stops in any block', '                    if what in PLAN_HEADING_KINDS and (where in PLAN_HEADED_BLOCKS or number in heads)}', '                    if what in PLAN_HEADING_KINDS}'),
     ('a stop freezes nothing', '        if number in stops:\n            frozen = True\n', '        if number in stops:\n            pass\n'),
     ('reading not resumed at a heading', '            frozen = not task and plan_shows_task(title)\n', '            frozen = frozen or not task and plan_shows_task(title)\n'),
-    ('steps read after a stop', '        current = open_[-1] if open_ and not frozen else None', '        current = open_[-1] if open_ else None'),
+    ('steps read after a stop', '        current = open_[-1] if open_ and not frozen and number not in steps else None', '        current = open_[-1] if open_ and number not in steps else None'),
     ('paragraph indent kept on a label', "        line = lines[number - 1].lstrip(' \\t')  # Markdown", '        line = lines[number - 1]  # Markdown'),
     ('labels written otherwise not named', '            if plan_marked_label(lines, number):\n', '            if False:\n'),
     ('any word written as a label named', '[bool(found and plan_label_kind(found.group(1))) for found in (', '[bool(found) for found in ('),
@@ -246,7 +246,7 @@ MUTATIONS = [
     ('a formatted task heading not named', '            if frozen:  # GitHub shows a task heading', '            if False:  # GitHub shows a task heading'),
     ('a formatted task heading read on', '            frozen = not task and plan_shows_task(title)\n', '            frozen = False\n'),
     ('formatting kept in a heading named', 'plan_shown_text(text).strip())\n                or plan_settled(text)', 'text.strip())\n                or plan_settled(text)'),
-    ('a formatted ID not named', '    shown = (plan_shown_text(cell) if shown is None else shown).strip()', "    shown = (shown or '').strip()"),
+    ('a formatted ID not named', "    shown = PLAN_IGNORABLE.sub('', plan_shown_text(cell) if shown is None else shown).strip()", "    shown = (shown or '').strip()"),
     ('link text not shown', "link.group(0).startswith('!') else link.group(1), text)", "link.group(0).startswith('!') else '', text)"),
     ('emphasis marks kept', "    text = re.sub(r'(?<!\\\\)[*_`~]', '', text)\n", ''),
     ('a definition kept in a title', '            titled = paragraph[plan_definition_lines([lines[at - 1] for at in paragraph]):]', '            titled = paragraph[:]'),
@@ -300,14 +300,14 @@ MUTATIONS = [
     ('a no-break space makes a line blank', "    for number, line in enumerate(lines, 1):\n        blank = not line.strip(' \\t')", '    for number, line in enumerate(lines, 1):\n        blank = not line.strip()'),
     ('a heading tag in a table row not named', "    groups = paragraphs + [[(at, lines[at - 1])] for _, _, held, _ in out['tables'] for at in held] + \\\n", '    groups = paragraphs + \\\n'),
     ('a heading tag in a contained comment named', 'contained if n not in covered] + lazies):', 'contained] + lazies):'),
-    ('a character reference in an ID not decoded', "        shown = html.unescape(piece.group(0)) if piece.group(0).startswith('&') else piece.group(0)\n", '        shown = piece.group(0)\n'),
+    ('a character reference in an ID not decoded', "        shown = PLAN_IGNORABLE.sub('', html.unescape(piece.group(0)) if piece.group(0).startswith('&') else piece.group(0))\n", "        shown = PLAN_IGNORABLE.sub('', piece.group(0))\n"),
     ('formatting in an ID splits it', "                text.append(' '), at.append(piece.start())\n            continue\n", "                pass\n            text.append(' '), at.append(piece.start())\n            continue\n"),
     ('cells joined before an ID', "                text.append(' '), at.append(piece.start())\n            continue\n", '                pass\n            continue\n'),
     ('a heading line not scanned for tags', "        [[(at, lines[at - 1])] for at in out['headings']]  # a row", '        []  # a row'),
     ('a stop on a heading line ignored', "            frozen = frozen or number in stops  # a heading tag on the heading's own line\n", ''),
     ('an ID over lines named on its last line', 'at[shown.start()]) + 1  # named on the line', 'at[shown.end() - 1]) + 1  # named on the line'),
     ('a closed nested item still counts', '            if plan_indent(rest) < column:\n                break\n            rest = rest.expandtabs(4)[column:]\n        kept', '            rest = rest.expandtabs(4)[min(column, plan_indent(rest)):]\n        kept'),
-    ('a form feed after pre is not raw', "(?:script|pre|style|textarea)(?:[ \\t\\v\\f>]|$)', r'(?i)", "(?:script|pre|style|textarea)(?:[ \\t>]|$)', r'(?i)"),
+    ('a form feed after pre is not raw', "r'<(?:script|pre|style|textarea)(?:[ \\t\\v\\f>]|$)', r'(?ai)", "r'<(?:script|pre|style|textarea)(?:[ \\t>]|$)', r'(?ai)"),
     ('a > in a quoted value ends a tag', 'PLAN_TAG_TEXT = r\'<(?:[^>"\\\']|"[^"]*"|\\\'[^\\\']*\\\')*>\'', "PLAN_TAG_TEXT = r'<[^>]*>'"),
     ('a comment in HTML text not skipped whole', "    pieces = marks + r'<!--.*?-->|' + PLAN_TAG_TEXT", '    pieces = marks + PLAN_TAG_TEXT'),
     ('a row without pipes in a block not named', '    shown = plan_first_id(rest)  # also a row without pipes', "    shown = plan_first_id(rest) if '|' in rest else None  # also a row without pipes"),
@@ -379,6 +379,15 @@ MUTATIONS = [
     ('a title over lines in a block judged by its last line', "            title = ' '.join(plan_unwrapped(text) for text in lines[begun - 1:number])\n", '            title = lines[number - 1]\n'),
     ('a title in a quote starts on each line', "                begun = begun if continuing else number\n                unread(number, 'a quote'", "                begun = number\n                unread(number, 'a quote'"),
     ('a title in an item starts on each line', "                begun = begun if continuing else number\n                unread(number, 'a list item'", "                begun = number\n                unread(number, 'a list item'"),
+    ('HTML ended by a tag outside ASCII', "r'<(?:script|pre|style|textarea)(?:[ \\t\\v\\f>]|$)', r'(?ai)", "r'<(?:script|pre|style|textarea)(?:[ \\t\\v\\f>]|$)', r'(?i)"),
+    ('HTML started by a tag outside ASCII', 'line, re.I | re.A):  # only ASCII letters', 'line, re.I):  # only ASCII letters'),
+    ('a task heading word outside ASCII', "PLAN_TASK_HEADING = re.compile(r'([Tt][Aa][Ss][Kk]|任务)", "PLAN_TASK_HEADING = re.compile(r'(?i)(task|任务)"),
+    ('wide space kept in shown text', "    return re.sub(r'[^\\S\\n]', ' ', PLAN_IGNORABLE.sub('', re.sub(r'\\\\(.)', r'\\1', text)))", "    return (PLAN_IGNORABLE.sub('', re.sub(r'\\\\(.)', r'\\1', text)))"),
+    ('a character without room kept in shown text', "    return re.sub(r'[^\\S\\n]', ' ', PLAN_IGNORABLE.sub('', re.sub(r'\\\\(.)', r'\\1', text)))", "    return re.sub(r'[^\\S\\n]', ' ', (re.sub(r'\\\\(.)', r'\\1', text)))"),
+    ('a character without room kept in an HTML ID', "        shown = PLAN_IGNORABLE.sub('', html.unescape(piece.group(0)) if piece.group(0).startswith('&') else piece.group(0))\n", "        shown = (html.unescape(piece.group(0)) if piece.group(0).startswith('&') else piece.group(0))\n"),
+    ('a character without room kept in a row ID', "    shown = PLAN_IGNORABLE.sub('', plan_shown_text(cell) if shown is None else shown).strip()", '    shown = (plan_shown_text(cell) if shown is None else shown).strip()'),
+    ('a row ID with a character without room not named', '                    if shown and cells[0] is not None and cells[0].strip() != shown:', '                    if False:'),
+    ('a step after a stop not counted for adopt', '        if number in steps and open_:\n', '        if number in steps and open_ and not frozen:\n'),
 ]
 
 
