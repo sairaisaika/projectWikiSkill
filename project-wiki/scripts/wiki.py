@@ -3461,6 +3461,7 @@ def plan_native(text):
     lines = plan_lines(text)
     out = {'headings': {}, 'text': {}, 'steps': set(), 'tables': [], 'unread': [], 'quoted_steps': set()}
     paragraph, paragraphs, region, html_blocks = [], [], None, []  # html_blocks: [first line, last line]
+    begun = 0  # the line the paragraph open in a quote or list item starts on
     stack = []  # the blocks open inside the quote or list item the line is in, as plan_enter keeps them
     lazies = []  # lazies: (number, line) for each line continuing a quoted or listed paragraph lazily
     contained = []  # (line, its text inside the quote or list item, where) for HTML there written over lines
@@ -3474,7 +3475,9 @@ def plan_native(text):
             column is not None and plan_indent(below) >= column
         what = plan_unread_kind(lines[number - 1], below if inside else '')
         if continuing and what in PLAN_HEADING_KINDS and plan_unread_kind(lines[number - 1], '') not in PLAN_HEADING_KINDS:
-            what = 'a heading'  # the underline makes a heading of the whole paragraph, whose title starts above
+            # the underline makes a heading of the whole paragraph, whose title starts where the paragraph does
+            title = ' '.join(plan_unwrapped(text) for text in lines[begun - 1:number])
+            what = 'a task heading' if plan_shows_task(title) else 'a heading'
         what = what or ('a task label' if plan_marked_label(lines, number) else None)
         if what:
             out['unread'].append((number, what, where))
@@ -3509,8 +3512,7 @@ def plan_native(text):
                     region = ('quote', False, fence)
                     if held:  # code in a fence is an example and is not named
                         continue
-                was_open = region[1]
-                stack, rest, what, open_ = plan_enter(stack, quoted, was_open)
+                stack, rest, what, open_ = plan_enter(stack, quoted, region[1])
                 fence = plan_fence_after(rest, None) if what != 'lazy' and not isinstance(open_, tuple) else None
                 if fence:
                     region = ('quote', False, (fence, tuple(stack)))
@@ -3519,9 +3521,11 @@ def plan_native(text):
                 region = ('quote', what == 'lazy' or plan_open_after(rest, open_, plan_above(contained)), None)
                 if what == 'step':
                     out['quoted_steps'].add(number)
-                unread(number, 'a quote', continuing=was_open is True and not plan_opener(quoted))
+                continuing = open_ is True and not plan_opener(rest)
+                begun = begun if continuing else number
+                unread(number, 'a quote', continuing=continuing)
                 continue
-            if region[1] is True and not blank and not plan_opener(line):
+            if region[1] is True and not blank and not plan_opener(line) and plan_item_column(line) is None:
                 unread(number, 'a quote', lazy=True, continuing=True)  # it continues the quoted paragraph lazily
                 lazies.append((number, line))
                 continue
@@ -3539,8 +3543,7 @@ def plan_native(text):
                         region = ('list', column, False, fence)
                         continue
                     open_ = False
-                was_open = open_
-                stack, rest, what, open_ = plan_enter(stack, inner, was_open)
+                stack, rest, what, open_ = plan_enter(stack, inner, open_)
                 fence = plan_fence_after(rest, None) if what != 'lazy' and not isinstance(open_, tuple) else None
                 if fence:
                     region = ('list', column, False, (fence, tuple(stack)))
@@ -3549,15 +3552,18 @@ def plan_native(text):
                 region = ('list', column, what == 'lazy' or plan_open_after(rest, open_, plan_above(contained)), None)
                 if what == 'step':
                     out['quoted_steps' if None in stack else 'steps'].add(number)
-                unread(number, 'a list item', column, continuing=was_open is True and not plan_opener(inner))
+                continuing = open_ is True and not plan_opener(rest)
+                begun = begun if continuing else number
+                unread(number, 'a list item', column, continuing=continuing)
                 continue
-            if open_ is True and not plan_opener(line):
+            if open_ is True and not plan_opener(line) and plan_item_column(line) is None:
                 unread(number, 'a list item', column, lazy=True, continuing=True)  # it continues the item's paragraph
                 lazies.append((number, line))
                 continue
             region = None
         if region and region[0] == 'table':
-            if not blank and not plan_opener(line) and plan_indent(line) < 4:  # indented code ends a table on GitHub
+            if not blank and not plan_opener(line) and plan_item_column(line) is None and \
+                    plan_indent(line) < 4:  # any list marker and indented code end a table on GitHub
                 region[1].append(number)
                 continue
             region = None
@@ -3615,6 +3621,7 @@ def plan_native(text):
         if re.match(r' {0,3}>', line):
             quoted = re.sub(r'^ {0,3}> ?', '', line.expandtabs(4))
             stack, rest, what, _ = plan_enter([], quoted, False)
+            begun = number
             fence = plan_fence_after(rest, None)
             region = ('quote', not fence and plan_open_after(rest, False), (fence, tuple(stack)) if fence else None)
             if what == 'step':
@@ -3627,6 +3634,7 @@ def plan_native(text):
         if column is not None:
             expanded = line.expandtabs(4)
             stack, rest, what, _ = plan_enter([], line, False)
+            begun = number
             stack = stack[1:]  # the blocks inside this item
             fence = plan_fence_after(rest, None)
             region = ('list', column, not fence and plan_open_after(rest, False), (fence, tuple(stack)) if fence else None)
@@ -3956,9 +3964,10 @@ def plan_unread_kind(line, below=''):
 
 
 def plan_without_code(text):
-    """Text with each code span blanked that plan_settled follows, so that offsets still match."""
+    """Text in which no code span that plan_settled follows holds a tag or a character reference, its other text and
+    all offsets kept."""
     for start, end in plan_settled(text)[1]:
-        text = text[:start] + ' ' * (end - start) + text[end:]
+        text = text[:start] + re.sub(r'[<>&]', ' ', text[start:end]) + text[end:]
     return text
 
 
@@ -4002,8 +4011,11 @@ def plan_html_shown(block, inline=False):
     attribute or a comment is named too: the reader may name more than GitHub shows, never less."""
     found = []
     heading_tag = r'<h([1-6])(?=[\s/>])' + PLAN_TAG_TEXT[1:]  # its attributes, a > in a quoted value ending none
-    for heading in re.finditer(heading_tag + r'(.*?)(?:</h\1\s*>|(?=<h[1-6](?=[\s/>]|$))|\Z)', block,
-                               re.I | re.S):  # a heading left unclosed ends where the next one starts
+    heading = re.compile(heading_tag + r'(.*?)(?:</h\1\s*>|(?=<h[1-6](?=[\s/>]|$))|\Z)', re.I | re.S)
+    # a heading left unclosed ends where the next one starts; looked for again with no tag in a comment or a quoted value
+    plain = re.sub(r'(?s)<!--.*?-->|' + PLAN_TAG_TEXT, lambda tag: tag.group(0)[0] + re.sub(
+        '<', ' ', tag.group(0)[1:]) if not tag.group(0).startswith('<!--') else ' ' * len(tag.group(0)), block)
+    for heading in [*heading.finditer(block), *(heading.finditer(plain) if plain != block else [])]:
         titles = [' '.join(plan_shown_text(PLAN_LINE_BREAK.sub(' ', title)).split())  # HTML ends a number without ;
                   for title in (heading.group(2), html.unescape(heading.group(2)))]
         found.append((heading.start(2) + len(heading.group(2)) - len(heading.group(2).lstrip()),

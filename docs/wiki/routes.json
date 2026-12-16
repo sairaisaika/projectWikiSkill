@@ -4399,7 +4399,7 @@
           "role": "implementation",
           "path": "evals/plan_check_mutations.py",
           "symbol": "run",
-          "reason": "Runs the 337 recorded mutations of the plan reader, each on a copy of the checkout, and names every one the plan tests miss or that no longer applies"
+          "reason": "Runs the 346 recorded mutations of the plan reader, each on a copy of the checkout, and names every one the plan tests miss or that no longer applies"
         },
         {
           "id": "native-renderings",
@@ -4413,7 +4413,7 @@
           "role": "implementation",
           "path": "evals/native_plan_inline.py",
           "symbol": "main",
-          "reason": "Records whether GitHub shows a task label, heading or ID among random inline marks, after text like a link reference definition, in HTML cells and headings or in labels, and of nested steps, 2400 cases the whole-page reader is tested against; --check compares it with other seeds"
+          "reason": "Records whether GitHub shows a task label, heading or ID among random inline marks, after text like a link reference definition, in HTML cells and headings or in labels, of titles over lines in quotes and list items, and of nested steps, 2400 cases the whole-page reader is tested against; --check compares it with other seeds"
         },
         {
           "id": "render-comparison",

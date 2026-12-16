@@ -318,7 +318,8 @@ each form a review found: on those pages it reads nothing GitHub does not show u
 task, and names every task heading and `T-n` row GitHub shows that it leaves out. Another
 test does the same for 2400 labels, task headings and IDs among random backticks, brackets,
 tags and other inline marks, after text like a link reference definition, or in HTML cells and
-headings, for labels written with such marks inside them, and for steps in quotes, list items,
+headings, for labels written with such marks inside them, for underlined headings over lines in
+quotes and list items, and for steps in quotes, list items,
 code and HTML nested at random, which it counts where GitHub shows one and nowhere else. Markdown has forms neither holds; one the reader neither reads nor names is a bug in the
 reader, to be fixed with the page that shows it added to the test.
 It only reports: `ready` and the exit code do not depend on it, and the shape a marker

@@ -35,7 +35,7 @@ MARKS = ['`', '`', '``', '[', '[', ']', ']', '](', '](/a', ')', '(', '<a)b>', '<
 DEFINED = ['/u', '/u', '<a>', '<a b>', '<', '>', ' "t"', " 't'", ' (t)', '"', '"', "'", '(', ')', '\\', '\\', '\n', '\n', ' ',
            '\u00a0', '\u2003', '\x7f', '\t', 'x', '`', '[b]: ', ']', '[', '\\"', ':', '*']
 CELL = ['<em>', '</em>', '<em\n>', '<b title=">">', '</b>', '<!-- x -->', '<!-- > -->', '<br>', '&nbsp;', '&#8203;', ' ', '\n', 'x', '.',
-        '&amp;', '<a href="#T-1">', '</a>', '<!---->']
+        '&amp;', '<a href="#T-1">', '</a>', '<!---->', '<!-- <h4> -->', '<b title="<h4>">', "<b title='</h4>'>"]
 LABEL = ['**', '**', '**', '*', '__', '_', '~~', '[', '](/u)', '](#c)', '][r]', '`', '<b>', '</b>', '<em>', '</em>', '<!-- x -->',
          '&nbsp;', ' ', '\n', '\\', '![', '<br>', '[a [b]', '<b\n>']
 WRAPS = [('**', '**'), ('**', '**'), ('*', '*'), ('__', '__'), ('_', '_'), ('~~', '~~'), ('`', '`'), ('[', '](/u)'), ('[', '][r]'),
@@ -49,19 +49,19 @@ TOKEN = 7  # every case is about Task 7, T-7 or `v7`
 
 
 LOADED = {}
-WORDS = {'html task': 'a task heading', 'inline task': 'a task heading', 'html row': f'T-{TOKEN} row',
+WORDS = {'nested task': 'a task heading', 'html task': 'a task heading', 'inline task': 'a task heading', 'html row': f'T-{TOKEN} row',
          'inline row': f'T-{TOKEN} row', 'marked label': 'label'}  # what the note says, since adopt goes by it
 
 
 def cases(rng, count):
     """count random cases as (kind, text), kind 'label', 'task', 'row', 'defined label', 'defined task', 'html row', 'inline row',
-    'html task', 'inline task', 'marked label' or 'step'."""
+    'html task', 'inline task', 'marked label', 'nested task' or 'step'."""
     def marks(low, high, among=MARKS):
         return ''.join(rng.choice(among) for _ in range(rng.randint(low, high)))
 
     for _ in range(count):
         kind = rng.choice(('label', 'label', 'label', 'task', 'row', 'defined label', 'defined task', 'html row',
-                           'inline row', 'html task', 'inline task', 'marked label', 'marked label', 'step', 'step'))
+                           'inline row', 'html task', 'inline task', 'marked label', 'marked label', 'step', 'step', 'nested task'))
         if kind.startswith('defined'):
             above = rng.choice(('[a]: ', '[a]: /u', '[a]: /u "', '[a]:', '[a')) + marks(1, 6, DEFINED)
             below = marks(0, 4, DEFINED)
@@ -90,9 +90,17 @@ def cases(rng, count):
                 words = wrapped('First', .15) + rng.choice((' ', ' ', ' ', '\n', '&nbsp;', '  ')) + wrapped('check', .15)
                 text = wrapped(wrapped(words, .5) + colon, .5) + rng.choice((' ', ' ', '')) + f'v{TOKEN}'
             yield kind, 'w\n' + re.sub(r'\n[ \t]*(?=\n)', '', text).strip('\n ')
+        elif kind == 'nested task':  # an underlined heading over lines in a quote or list item
+            first, rest = rng.choice((('> ', '> '), ('> ', '> '), ('- ', '  '), ('- > ', '  > '), ('> > ', '> > '), ('> - ', '>   ')))
+            title = rng.choice(('', '', '', 'w\n', '# h\n', '\n')) + rng.choice((f'Task {TOKEN}', f'Task\n{TOKEN}', f'`Task` {TOKEN}', f'**Task\n{TOKEN}**', f'[Task {TOKEN}](/u)'))
+            lines = (title + rng.choice(('', ': t', ' t\nmore', ': t\nmore\n*text*', '\n\nw')) + '\n' + rng.choice(('===', '---', '  ===', '***'))).split('\n')
+            yield kind, '\n'.join((first if at == 0 else rest) + line for at, line in enumerate(lines))
         elif kind.endswith(' task'):
+            number = rng.choice((f'{TOKEN}', f'&#{48 + TOKEN};', f'&#{48 + TOKEN}'))
             title = f'{marks(0, 2, CELL)}Task{rng.choice((" ", " ", "&nbsp;", "&#32", ""))}{marks(0, 1, CELL)}' \
-                    f'{rng.choice((f"{TOKEN}", f"&#{48 + TOKEN};", f"&#{48 + TOKEN}"))}{marks(0, 2, CELL)}'
+                    f'{number}{marks(0, 2, CELL)}'
+            if kind == 'inline task' and rng.random() < .3:
+                title = rng.choice((f'`Task {TOKEN}`', f'`Task` {TOKEN}', f'Task `{TOKEN}`: t'))
             # a comment at a line's start would end the paragraph and leave the heading open
             yield kind, 'w <h4>' + title.replace('\n', ' ') + '</h4>' if kind == 'inline task' else f'<h4>{title}</h4>'
         elif kind.endswith(' row'):
@@ -102,7 +110,9 @@ def cases(rng, count):
             if kind == 'html row':
                 yield kind, f'<table>\n<tr><td>{cell}</td><td>r</td></tr>\n</table>'
                 continue
-            cell = cell.replace('T', rng.choice(('T', 'T', '**T**', '[T](/u)', '\\T')), 1)
+            cell = cell.replace('T', rng.choice(('T', 'T', '**T**', '[T](/u)', '\\T', '`T`')), 1)
+            if rng.random() < .3:
+                cell = rng.choice((f'`T-{TOKEN}`', f'T-`{TOKEN}`', f'**`T-{TOKEN}`**', f'`` T-{TOKEN} ``'))
             cell, where = f'<table><tr><td>{cell}</td><td>r</td></tr></table>', rng.choice(('text', 'heading', 'row'))
             yield kind, f'w {cell}' if where == 'text' else f'#### w {cell}'.replace('\n', ' ') if where == 'heading' else \
                 '| w | v |\n|---|---|\n| ' + cell.replace('\n', ' ') + ' | r |'
@@ -145,7 +155,7 @@ def shows(kind, part):
     if kind.endswith('label'):
         return re.search(rf'<strong>First check:</strong> <code[^>]*>v{TOKEN}</code>', part) is not None
     if kind.endswith('task'):
-        title = text(re.search(r'<h[14] class="heading-element">(.*?)</h[14]>', part, re.S))
+        title = text(re.search(r'<h[124] class="heading-element">(.*?)</h[124]>', part, re.S))
         return re.match(rf'(?i)task[ \t]*{TOKEN}(?=$|[\s:：.。,，)）(（-])', title) is not None
     cells = re.finditer(r'<tr>\s*(?:<td>\s*<table>\s*<tbody>\s*<tr>\s*)?<td>(.*?)</td>', part, re.S)
     return any(text(cell) == f'T-{TOKEN}' for cell in cells)
@@ -182,7 +192,7 @@ def compare(wiki, kind, text, shown):
     at = max((number for number, line in enumerate(page.split('\n'), 1) if mark in line), default=0)
     # a heading over lines is named on its first; an ID in an HTML cell over lines where its first character stands
     lines = range(3, at + 1) if kind == 'defined task' else \
-        range(3, last + 1) if kind.startswith(('html', 'inline', 'marked')) else [at]
+        range(3, last + 1) if kind.startswith(('html', 'inline', 'marked', 'nested')) else [at]
     named = any(note.startswith(f'line {line}: ') and (kind not in WORDS or WORDS[kind] in note)
                 for note in plan['notes'] for line in lines)
     wrong = 'reads what GitHub does not show' if read and not shown else \
