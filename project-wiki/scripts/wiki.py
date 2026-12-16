@@ -2458,7 +2458,9 @@ PLAN_ROW = re.compile(r' {0,3}\|')
 PLAN_LIST_ITEM = re.compile(r' *([-+*]|\d{1,9}[.)])(?: {1,4}(?! )|$)')
 PLAN_ITEM_CODE = re.compile(r' *([-+*]|\d{1,9}[.)]) {5,}\S')  # an item whose content starts as indented code
 PLAN_ITEM_PREFIX = re.compile(r' *(?:[-+*]|\d{1,9}[.)])(?: {1,4}(?! ))')  # a list marker and the spaces after it
-PLAN_DELIMITER_LINE = re.compile(r'[ \t]*\|?(?:[ \t]*:?-+:?[ \t]*\|)*[ \t]*:?-+:?[ \t]*\|?[ \t]*')
+PLAN_DELIMITER_LINE = re.compile(r'[ \t]*\|?(?:[ \t\v\f]*:?-+:?[ \t\v\f]*\|)*[ \t\v\f]*:?-+:?[ \t\v\f]*\|?[ \t\v\f]*')
+PLAN_SPACE = r'[^\S\v\x1c-\x1f\x85]'  # white space GitHub shows as such; it replaces other controls
+PLAN_STEP = re.compile(r'(?![ \t])' + PLAN_SPACE + r'*\[(?:' + PLAN_SPACE + r'|[xX])\]' + PLAN_SPACE + r'+\S')
 PLAN_TRACE_COLUMNS = {'scenario': {'scenario', 'scenarios', '场景'}, 'first check': {'first check', '先写的检查'},
                       'stage and gate': {'stage and gate', '阶段和门'}, 'requirement': {'requirement', '需求'}}
 PLAN_TRACE_NAMES = {'scenario': 'scenarios', 'first check': 'first check', 'stage and gate': 'stage and gate'}
@@ -3752,9 +3754,16 @@ def plan_enter(stack, inner, open_):
             break
         bullet, rest, open_ = rest.lstrip(' ')[0] in '-*+', rest.expandtabs(4)[column:], False
         kept.append(column)
-        if bullet and re.match(r'\[[ xX]\](?: |$)', rest):
+        if bullet and plan_step(rest):
             return kept, rest, 'step', open_
     return kept, rest, None, open_
+
+
+def plan_step(text):
+    """Whether GitHub gives a list item that starts with this text a checkbox: [ ] or [x] with white space and more text
+    after it on the line, also where an escape or a character reference writes a part of it."""
+    text = re.sub(r'\\([\[\]])', r'\1', PLAN_ENTITY.sub(lambda found: html.unescape(found.group(0)), text))
+    return bool(PLAN_STEP.match(text))
 
 
 def plan_item_column(line):
@@ -3843,7 +3852,7 @@ def plan_fence_after(inner, fence):
     found = PLAN_FENCE.match(inner.lstrip(' ')) if plan_indent(inner) < 4 else None
     if fence:
         closes = found and found.group(1)[0] == fence[0] and len(found.group(1)) >= min(len(fence), 255) and \
-            not found.group(2).strip()
+            not found.group(2).strip(' \t')
         return None if closes else fence
     return found.group(1) if found and not (found.group(1)[0] == '`' and '`' in found.group(2)) else None
 
@@ -4101,6 +4110,9 @@ def declared_plan(root, page):
     text = path.read_text(encoding='utf-8-sig', errors='replace')
     lines, native, tables, notes = plan_lines(text), plan_native(text), [], []
     for header, delimiter, rows, own in native['tables']:
+        shown = plan_first_id(lines[header - 1])
+        if shown:
+            notes.append(f'line {header}: a {shown} row in the header of a table, which the reader does not read')
         block = [header, delimiter] + rows
         if own:  # the table alone, its lines kept in place, so that the subset's notes name page lines; the subset
             # reader refuses a row that does not start and end with |

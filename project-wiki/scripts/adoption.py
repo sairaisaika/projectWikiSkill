@@ -440,7 +440,10 @@ def page_sources(page, apart=None):
 
 def in_table(wiki, lines, number):
     """Whether a line inside a quote, list item or HTML stands in a table: a delimiter row or an HTML cell is written
-    on it or above it, with no blank line between."""
+    on it or above it, with no blank line between, or a delimiter row under it."""
+    below = wiki.plan_unwrapped(lines[number]) if number < len(lines) else ''
+    if '|' in below and wiki.PLAN_DELIMITER_LINE.fullmatch(below):
+        return True
     while number and wiki.plan_unwrapped(lines[number - 1]).strip(' \t'):
         text = wiki.plan_unwrapped(lines[number - 1])
         if re.search(r'(?i)<t[dh](?=[\s/>]|$)', text) or '|' in text and wiki.PLAN_DELIMITER_LINE.fullmatch(text):
@@ -463,7 +466,7 @@ def unmarked_plan(wiki, root, page):
     read, lines, native = wiki.declared_plan(root, page), wiki.plan_lines(text), wiki.plan_native(text)
     headed, _, stepped = wiki.plan_task_sections(text)
     bare = any((wiki.plan_first_id(lines[at - 1]) or '').startswith('T-')  # also an ID the trace cannot read
-               for _, _, rows, _ in native['tables'] for at in rows)
+               for header, _, rows, _ in native['tables'] for at in [header, *rows])
     steps = native['steps'] | native['quoted_steps']
     held = bool(steps) and any(
         re.match(r'line [0-9]+: a task heading (?:written with|inside (?:a quote|a list item|HTML)\b)', note)

@@ -274,7 +274,8 @@ where each block ends as GitHub does:
   text and follows the plan subset: each row, header and divider included, starts and ends with `|`,
   and every row is one the subset reads. Requirement and scenario rows are read from plan
   tables too.
-- **Steps.** A list item written `- [ ]` or `- [x]` in a task is a step to check off.
+- **Steps.** A list item written `- [ ]` or `- [x]`, with text after it on the line, in a task is a
+  step to check off, as GitHub gives it a checkbox.
 
 Nothing inside a quote, a list item, HTML, a comment, a fence or indented code is read,
 including a line that continues a quote or a list item without its marker. A line in a
@@ -306,7 +307,7 @@ may show something:
   nor is code that goes on after the colon, such as `` `state: done` ``;
 - a label given twice;
 - a label's value, or a cell of a row whose first cell shows an ID, outside the plan subset;
-- a row that shows an ID in a table that is not a plan table;
+- a row that shows an ID in a table that is not a plan table, or in the header of any table;
 - a page that no longer exists.
 
 After a heading inside a quote or list item, a heading written in HTML, or a task heading
@@ -332,8 +333,8 @@ checked, mark the plan on a page a route cites.
 
 `wiki.py adopt` lists, under its item `plans`, the pages in the documentation directories
 it reads (`--docs DIR` names others, such as `specs`) that hold a plan the manifest does
-not name and carry no plan marker: a page with `T-n` rows, also in a table inside a quote,
-list item or HTML but not in code, or with task headings of which
+not name and carry no plan marker: a page with `T-n` rows, also in a table's header or in a
+table inside a quote, list item or HTML but not in code, or with task headings of which
 at least one holds a step to check off (`- [ ]` or `- [x]`), also in a quote or after a heading
 that stops reading, as long as the task has not ended, or with a task heading inside a quote, list item or HTML or written with
 formatting on a page that holds such a step, also in a quote. A record kept per task, such as

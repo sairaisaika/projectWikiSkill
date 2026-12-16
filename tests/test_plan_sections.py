@@ -688,19 +688,19 @@ class NativePlanInlineAgainstGitHub(unittest.TestCase):
             counts[key] = counts.get(key, 0) + 1
         self.assertEqual(sum(counts.values()), 2400)
         self.assertEqual(counts, {
-            'defined label hidden, named': 10, 'defined label shown, named': 64, 'defined label shown, read': 61,
-            'defined task hidden, left out': 38, 'defined task hidden, named': 69, 'defined task shown, named': 10,
-            'defined task shown, read': 28, 'html row hidden, left out': 51, 'html row hidden, named': 9,
-            'html row shown, named': 94, 'html task hidden, left out': 52, 'html task hidden, named': 1,
-            'html task shown, named': 111, 'inline row hidden, left out': 36, 'inline row hidden, named': 50,
-            'inline row shown, named': 75, 'inline task hidden, left out': 23, 'inline task hidden, named': 30,
-            'inline task shown, named': 81, 'label hidden, named': 76, 'label shown, named': 118,
-            'label shown, read': 252, 'marked label hidden, left out': 97, 'marked label hidden, named': 95,
-            'marked label shown, left out': 1, 'marked label shown, named': 109, 'nested task hidden, left out': 69,
-            'nested task hidden, named': 18, 'nested task shown, named': 64, 'row hidden, left out': 97,
-            'row hidden, named': 39, 'row shown, named': 1, 'row shown, read': 2,
-            'step hidden, left out': 124, 'step shown, read': 160, 'task hidden, left out': 96,
-            'task hidden, named': 40, 'task shown, named': 21, 'task shown, read': 28})
+            'defined label hidden, named': 11, 'defined label shown, named': 61, 'defined label shown, read': 67,
+            'defined task hidden, left out': 36, 'defined task hidden, named': 78, 'defined task shown, named': 12,
+            'defined task shown, read': 32, 'html row hidden, left out': 49, 'html row hidden, named': 5,
+            'html row shown, named': 103, 'html task hidden, left out': 51, 'html task hidden, named': 1,
+            'html task shown, named': 102, 'inline row hidden, left out': 42, 'inline row hidden, named': 53,
+            'inline row shown, named': 65, 'inline task hidden, left out': 26, 'inline task hidden, named': 26,
+            'inline task shown, named': 78, 'label hidden, named': 69, 'label shown, named': 110,
+            'label shown, read': 267, 'marked label hidden, left out': 84, 'marked label hidden, named': 94,
+            'marked label shown, left out': 1, 'marked label shown, named': 99, 'nested task hidden, left out': 76,
+            'nested task hidden, named': 18, 'nested task shown, named': 65, 'row hidden, left out': 55,
+            'row hidden, named': 29, 'row shown, named': 50, 'row shown, read': 13,
+            'step hidden, left out': 133, 'step shown, read': 176, 'task hidden, left out': 87,
+            'task hidden, named': 33, 'task shown, named': 19, 'task shown, read': 24})
 
 
 class NativePlanAgainstGitHub(unittest.TestCase):
@@ -1430,6 +1430,10 @@ class AdoptedStagePlan(NativePlanCase):
         self.put('wiki/quoted-code.md', '# Stage\n\n>     | ID | Outcome |\n>     |---|---|\n>     | T-1 | Example |\n')
         self.put('wiki/listed-code.md', '# Stage\n\n- text\n\n      | ID | Outcome |\n      |---|---|\n      | T-1 | Example |\n')
         self.put('wiki/quoted-code-heads.md', '# Stage\n\n>     ### Task 1\n>     <table><tr><td>T-1</td></tr></table>\n\n- [ ] Step\n')
+        self.put('wiki/header-row.md', '# Stage\n\n| T-1 | Reader |\n|---|---|\n')
+        self.put('wiki/header-quoted.md', '# Stage\n\n> | T-1 | Reader |\n> |---|---|\n')
+        self.put('wiki/form-feed.md', '# Stage\n\n| ID | Outcome |\n|\f---|---|\n| T-1 | Reader |\n')
+        self.put('wiki/form-feed-step.md', '# Stage\n\n### Task 1\n\n- [ ]\fWrite the test\n')
         self.put('wiki/wrapped-quote.md', '# Stage\n\n> Task 1: Reader\n> continued title\n> ===\n>\n> - [ ] Step\n')
         self.put('wiki/wrapped-item.md', '# Stage\n\n- Task\n  1: Reader\n  ===\n\n  - [ ] Step\n')
         self.put('wiki/wrapped-notes.md', '# Notes\n\n> Reader\n> continued title\n> ===\n>\n> - [ ] Step\n')
@@ -1450,7 +1454,11 @@ class AdoptedStagePlan(NativePlanCase):
         self.assertEqual(found['items'], [{'page': 'wiki/bare.md', 'tasks': 0}, {'page': 'wiki/bold.md', 'tasks': 0},
                                           {'page': 'wiki/dashed-step.md', 'tasks': 1},
                                           {'page': 'wiki/done.md', 'tasks': 1}, {'page': 'wiki/entity.md', 'tasks': 0},
+                                          {'page': 'wiki/form-feed-step.md', 'tasks': 1},
+                                          {'page': 'wiki/form-feed.md', 'tasks': 0},
                                           {'page': 'wiki/formatted.md', 'tasks': 0},
+                                          {'page': 'wiki/header-quoted.md', 'tasks': 0},
+                                          {'page': 'wiki/header-row.md', 'tasks': 0},
                                           {'page': 'wiki/hidden-tag.md', 'tasks': 0},
                                           {'page': 'wiki/html-heads.md', 'tasks': 0},
                                           {'page': 'wiki/html-number.md', 'tasks': 0},
@@ -2079,6 +2087,31 @@ class DeclaredPlanTrace(NativePlanCase):
                 self.assertEqual(headed, [('Task 1', {'first check': 'test_inner'}, '')])
         headed, _, _ = wiki.plan_task_sections(f'### Task 1\n\n> text\n>     more\n> ===\n\n{label}')
         self.assertEqual(headed, [('Task 1', {}, '')])  # more text of the quoted paragraph, not code
+
+    def test_review_round_29_white_space_and_headers(self):
+        """As GitHub renders them: a delimiter row may hold form feeds and vertical tabs, a header row may show an ID,
+        a checkbox has white space and text after it, and only spaces and tabs may follow the end of a fence."""
+        for delimiter in ('|\f---|---|', '|---\v|---|', '|---|---|\f'):
+            with self.subTest(delimiter=delimiter):
+                found = self.declared('wiki/stage.md', f'| ID | Outcome |\n{delimiter}\n| T-1 | r |\n')
+                self.assertEqual((found['tasks'], ['line 3: a T-1 row' in note for note in found['notes']]), (0, [True]))
+        for header in ('| T-1 | Reader |\n|---|---|\n', 'T-1 | Reader\n---|---\n', '| **T-1** | Reader |\n|---|---|\n| T-2 | r |\n',
+                       'text\n| T-1 | Reader |\n|---|---|\n'):
+            with self.subTest(header=header):
+                found = self.declared('wiki/stage.md', header)
+                self.assertEqual(sum('a T-1 row' in note and 'header' in note for note in found['notes']), 1)
+        for step, counted in (('- [ ]\fs', 1), ('- [ ]\ts', 1), ('- [x]\u00a0s', 1), ('- [ ]&nbsp;s', 1), ('- \u00a0[ ] s', 1),
+                              ('- [\u00a0] s', 1), ('- \\[ ] s', 1), ('- [ ]\vs', 0), ('- [ ]', 0), ('- [ ] ', 0), ('- [ ]\n  s', 0),
+                              ('- [ ]s', 0), ('-     [ ] s', 0), ('- **[ ] s**', 0), ('- [ ](/u) s', 0), ('- text\n  - [ ]\fs', 1), ('> - [ ]\fs', 1)):
+            with self.subTest(step=step):
+                self.assertEqual(wiki.plan_task_sections(f'### Task 1\n\n{step}\n')[2], counted)
+        for end in ('\f', '\v', '\u00a0', '\u2028'):
+            for first, rest in (('', ''), ('> ', '> '), ('- ', '  ')):
+                with self.subTest(end=end, first=first):
+                    page = '\n'.join((first if at == 0 else rest) + line for at, line in
+                                     enumerate(['```', 'x', '```' + end, '### Task 1', '- [ ] s', '```']))
+                    found = self.declared('wiki/stage.md', page + '\n')
+                    self.assertEqual((found['tasks'], found['notes']), (0, []))
 
     def test_fences_nested_in_blocks_end_with_their_block(self):
         # a fence ends where the quote or list item nested around it ends, and what follows is named as before

@@ -7,7 +7,7 @@ once per worker into a temporary folder, applies one mutation at a time to the c
 so the checkout itself is never changed. The plan tests first run on each copy without a mutation; if they fail
 there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED") and every one whose
 piece is no longer in wiki.py ("STALE"), and exits 1 if there is any. The first 100 are the list that ended the review
-of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 241 the plans a manifest names (T-70). When the plan reader changes,
+of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 250 the plans a manifest names (T-70). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
 """
 import argparse
@@ -241,7 +241,7 @@ MUTATIONS = [
     ('a label with no space before its value read', "(?:[ \\t]+(.*?))?[ \\t]*$')", "[ \\t]*(.*?)[ \\t]*$')"),
     ('a label with space inside its bold read', '\\*\\*([^\\s*:：](?:[^*:：]*[^\\s*:：])?)(?:([:：])\\*\\*', '\\*\\*([^*:：]+)(?:([:：])\\*\\*'),
     ('a colon after the bold not read', '(?:([:：])\\*\\*|\\*\\*([:：]))', '(?:([:：])\\*\\*|\\*\\*(\\b))'),
-    ('a step written with x not counted', "re.match(r'\\[[ xX]\\](?: |$)', rest)", "re.match(r'\\[[ ]\\](?: |$)', rest)"),
+    ('a step written with x not counted', "PLAN_STEP = re.compile(r'(?![ \\t])' + PLAN_SPACE + r'*\\[(?:' + PLAN_SPACE + r'|[xX])\\]' + PLAN_SPACE + r'+\\S')", "PLAN_STEP = re.compile(r'(?![ \\t])' + PLAN_SPACE + r'*\\[(?:' + PLAN_SPACE + r')\\]' + PLAN_SPACE + r'+\\S')"),
     ('items numbered with ) not read', "PLAN_NATIVE_ITEM = re.compile(r' {0,3}([-+*]|[0-9]{1,9}[.)])", "PLAN_NATIVE_ITEM = re.compile(r' {0,3}([-+*]|[0-9]{1,9}[.])"),
     ('a formatted task heading not named', '            elif plan_shows_task(title):', '            elif False:'),
     ('a formatted task heading read on', "                open_.append([None, {}, '', level, False, {}])\n", ''),
@@ -365,7 +365,7 @@ MUTATIONS = [
     ('a lazy line closes its blocks', "            return stack, rest, 'lazy', open_\n", '            pass\n'),
     ('HTML goes on past its block', "            return stack, rest, 'lazy', open_\n        open_ = False\n", "            return stack, rest, 'lazy', open_\n"),
     ('a thematic break opens items', ' and not PLAN_BREAK.match(rest):\n        quote', ':\n        quote'),
-    ('a numbered step counted', '        if bullet and re.match(', '        if re.match('),
+    ('a numbered step counted', '        if bullet and plan_step(rest):', '        if plan_step(rest):'),
     ('a step in a quote not held by a task', "native['stops'], native['steps'] | native['quoted_steps']", "native['stops'], native['steps']"),
     ('indented HTML in a block is HTML', '    if rest and plan_indent(inner) >= 4:\n        return was_open  #', '    if False:\n        return was_open  #'),
     ('code that goes on after a colon named', "        if re.search(r'[:：][`\\s]*[^`\\s]', text[start:end]):\n", '        if False:\n'),
@@ -399,6 +399,15 @@ MUTATIONS = [
     ('code starting an item read as a block', "            if plan_code(rest, False):\n                unread(number, 'indented code')\n                continue", "            if False:\n                unread(number, 'indented code')\n                continue"),
     ('code after a quoted table read as a block', "    return open_ in (False, 'table') and", '    return open_ is False and'),
     ('more text of a paragraph taken for code', "    return open_ in (False, 'table') and", '    return'),
+    ('rare white space in a delimiter row refused', "PLAN_DELIMITER_LINE = re.compile(r'[ \\t]*\\|?(?:[ \\t\\v\\f]*:?-+:?[ \\t\\v\\f]*\\|)*[ \\t\\v\\f]*:?-+:?[ \\t\\v\\f]*\\|?[ \\t\\v\\f]*')", "PLAN_DELIMITER_LINE = re.compile(r'[ \\t]*\\|?(?:[ \\t]*:?-+:?[ \\t]*\\|)*[ \\t]*:?-+:?[ \\t]*\\|?[ \\t]*')"),
+    ('a control taken for white space after a box', "PLAN_SPACE = r'[^\\S\\v\\x1c-\\x1f\\x85]'", "PLAN_SPACE = r'\\s'"),
+    ('only a space after a box', "PLAN_SPACE = r'[^\\S\\v\\x1c-\\x1f\\x85]'", "PLAN_SPACE = r' '"),
+    ('a box without text counted', "PLAN_STEP = re.compile(r'(?![ \\t])' + PLAN_SPACE + r'*\\[(?:' + PLAN_SPACE + r'|[xX])\\]' + PLAN_SPACE + r'+\\S')", "PLAN_STEP = re.compile(r'(?![ \\t])' + PLAN_SPACE + r'*\\[(?:' + PLAN_SPACE + r'|[xX])\\]' + PLAN_SPACE + r'*')"),
+    ('an escaped box not counted', "    text = re.sub(r'\\\\([\\[\\]])', r'\\1', PLAN_ENTITY.sub(lambda found: html.unescape(found.group(0)), text))", '    text = (PLAN_ENTITY.sub(lambda found: html.unescape(found.group(0)), text))'),
+    ('a character reference by a box not read', "    text = re.sub(r'\\\\([\\[\\]])', r'\\1', PLAN_ENTITY.sub(lambda found: html.unescape(found.group(0)), text))", "    text = re.sub(r'\\\\([\\[\\]])', r'\\1', text)"),
+    ('code starting an item taken for a box', "PLAN_STEP = re.compile(r'(?![ \\t])' + PLAN_SPACE + r'*\\[(?:' + PLAN_SPACE + r'|[xX])\\]' + PLAN_SPACE + r'+\\S')", "PLAN_STEP = re.compile(r'[ \\t]*' + PLAN_SPACE + r'*\\[(?:' + PLAN_SPACE + r'|[xX])\\]' + PLAN_SPACE + r'+\\S')"),
+    ('a fence ended by a line with rare white space', "            not found.group(2).strip(' \\t')\n", '            not found.group(2).strip()\n'),
+    ('an ID in a header not named', '        shown = plan_first_id(lines[header - 1])\n        if shown:\n', '        shown = plan_first_id(lines[header - 1])\n        if False:\n'),
 ]
 
 
