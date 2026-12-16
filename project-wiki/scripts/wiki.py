@@ -3627,17 +3627,18 @@ def plan_native(text):
     out['unread'] = sorted(set(out['unread']))
     out['stops'] = {number for number, what, where in out['unread']
                     if what in PLAN_HEADING_KINDS and (where in PLAN_HEADED_BLOCKS or number in heads)}
-    for paragraph in paragraphs:  # a link reference definition at a paragraph's start, which GitHub does not show
-        for number, _ in paragraph[:plan_definition_lines([text for _, text in paragraph])]:
-            out['text'].pop(number, None)
-    for paragraph in paragraphs:  # the lines after one that leaves a code span, link or tag open
-        block = '\n'.join(text for _, text in paragraph)
+    for paragraph in paragraphs:
+        defined = plan_definition_lines([text for _, text in paragraph])
+        block = '\n'.join(text.lstrip(' \t') for _, text in paragraph[defined:])
         left = plan_settled(block)[0]
-        for number, text in paragraph[block.count('\n', 0, left) + 1:] if left is not None else []:
-            out['text'].pop(number, None)
-            what = plan_unread_kind(text)
-            if what:
-                out['unread'].append((number, what, 'a paragraph after a code span, link or tag left open'))
+        left = len(paragraph) if left is None else defined + block.count('\n', 0, left) + 1
+        for held, where in ((paragraph[:defined], 'a link reference definition'),  # which GitHub does not show
+                            (paragraph[left:], 'a paragraph after a code span, link or tag left open')):
+            for number, text in held:
+                out['text'].pop(number, None)
+                what = plan_unread_kind(text)
+                if what:
+                    out['unread'].append((number, what, where))
     return out
 
 
@@ -3712,8 +3713,8 @@ def plan_definition_lines(texts):
 def plan_definition_end(text, at):
     """Where a link reference definition starting at a line of text ends, after the line ending it ends on, or None
     when none starts there. A footnote, [^name]:, is not one."""
-    label = re.compile(r'\[((?:[^\[\]\\]|\\.){0,999})\]:').match(text, at)
-    if not label or not label.group(1).strip() or label.group(1).startswith('^'):
+    label = re.compile(r'\[((?:[^\[\]\\]|\\[\s\S]){0,999})\]:').match(text, at)
+    if not label or not label.group(1).strip(' \t\n\r\f\v') or label.group(1).startswith('^'):
         return None
     start = re.compile(r'[ \t]*\n?[ \t]*').match(text, label.end()).end()
     if text.startswith('<', start):
@@ -3723,8 +3724,8 @@ def plan_definition_end(text, at):
         end = angle.end()
     else:
         end, depth = start, 0  # GitHub ends a destination at a ) it did not open, and takes one left open
-        while end < len(text) and not text[end].isspace() and ord(text[end]) > 0x1f:
-            if text[end] == '\\' and end + 1 < len(text) and not text[end + 1].isspace():
+        while end < len(text) and ord(text[end]) > 0x20:  # only ASCII white space and controls end it
+            if text[end] == '\\' and end + 1 < len(text) and ord(text[end + 1]) > 0x20:
                 end += 2
                 continue
             if text[end] == ')' and not depth:
@@ -3734,7 +3735,7 @@ def plan_definition_end(text, at):
         if end == start:
             return None
     gap = re.compile(r'[ \t]*\n?[ \t]*').match(text, end).end()
-    title = re.compile(r'"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\'|\((?:[^()\\]|\\.)*\)').match(text, gap) \
+    title = re.compile(r'"(?:[^"\\]|\\[\s\S])*"|\'(?:[^\'\\]|\\[\s\S])*\'|\((?:[^()\\]|\\[\s\S])*\)').match(text, gap) \
         if gap > end else None
     after = re.compile(r'[ \t]*\n').match(text, title.end()) if title else None
     if after:
@@ -3772,7 +3773,9 @@ def plan_settled(text):
     before it as [(start, end)]. The reader follows only escapes and the code spans, links, brackets, tags, comments
     and autolinks written in a plain form on one line. Any other backtick, [ or < that a later one, ] or > may close
     may open a form that hides or shows what is on later lines, so the reader reads none of them, and names what may
-    show."""
+    show. So does a start written like a link reference definition, which the caller takes off where it reads one."""
+    if re.match(r'[ \t]*\[[^\[\]]*\]:', text):
+        return 0, []
     code, index = [], 0
     while index < len(text):
         tag = PLAN_TAG.match(text, index)

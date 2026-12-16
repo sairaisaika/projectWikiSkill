@@ -685,9 +685,12 @@ class NativePlanInlineAgainstGitHub(unittest.TestCase):
             counts[key] = counts.get(key, 0) + 1
         self.assertEqual(sum(counts.values()), 2400)
         self.assertEqual(counts, {
-            'label shown, read': 851, 'label shown, named': 394, 'label hidden, named': 229,
-            'task shown, read': 19, 'task shown, named': 5, 'task hidden, named': 144, 'task hidden, left out': 307,
-            'row shown, read': 3, 'row shown, named': 4, 'row hidden, named': 161, 'row hidden, left out': 283})
+            'defined label hidden, named': 23, 'defined label shown, named': 125, 'defined label shown, read': 164,
+            'defined task hidden, left out': 80, 'defined task hidden, named': 171, 'defined task shown, named': 4,
+            'defined task shown, read': 118, 'label hidden, named': 157, 'label shown, named': 269,
+            'label shown, read': 603, 'row hidden, left out': 223, 'row hidden, named': 103,
+            'row shown, named': 2, 'row shown, read': 8, 'task hidden, left out': 222,
+            'task hidden, named': 104, 'task shown, named': 12, 'task shown, read': 12})
 
 
 class NativePlanAgainstGitHub(unittest.TestCase):
@@ -1374,12 +1377,21 @@ class AdoptedStagePlan(NativePlanCase):
         self.put('wiki/bold.md', '# Stage\n\n| ID | Outcome |\n|---|---|\n| **T-1** | Reader |\n')
         self.put('wiki/entity.md', '# Stage\n\n| ID | Outcome |\n|---|---|\n| T&#45;1 | Reader |\n')
         self.put('wiki/coded.md', '# Example\n\n    ### Task 1\n\n- [ ] unrelated step\n')  # code, not a quote or item
+        self.put('wiki/listed-rows.md', '# Stage\n\n- | ID | Outcome |\n  |---|---|\n  T-1\n')
+        self.put('wiki/quoted-rows.md', '# Stage\n\n> | ID | Outcome |\n> |---|---|\n> | R-1 | a |\n> | T-1 | b |\n')
+        self.put('wiki/html-rows.md', '# Stage\n\n<table>\n<tr><td>T-1</td><td>Reader</td></tr>\n</table>\n')
+        self.put('wiki/mentions.md', '# Index\n\n- T-1\n\n> T-2\n\n<div>\nT-3\n</div>\n')  # no table
+        self.put('wiki/requirements.md', '# Index\n\n> | ID | Outcome |\n> |---|---|\n> | R-1 | a |\n')
+        self.put('wiki/coded-rows.md', '# Example\n\n    | ID | Outcome |\n    |---|---|\n    | T-1 | a |\n')
         code, report = self.call('adopt')
         self.assertEqual(code, 0, report)
         found = next(row for row in report['checklist'] if row['id'] == 'plans')
         self.assertEqual(found['items'], [{'page': 'wiki/bare.md', 'tasks': 0}, {'page': 'wiki/bold.md', 'tasks': 0},
                                           {'page': 'wiki/done.md', 'tasks': 1}, {'page': 'wiki/entity.md', 'tasks': 0},
+                                          {'page': 'wiki/html-rows.md', 'tasks': 0},
+                                          {'page': 'wiki/listed-rows.md', 'tasks': 0},
                                           {'page': 'wiki/listed.md', 'tasks': 0},
+                                          {'page': 'wiki/quoted-rows.md', 'tasks': 0},
                                           {'page': 'wiki/stage-2.md', 'tasks': 3},
                                           {'page': 'wiki/table.md', 'tasks': 1}])
 
@@ -1550,7 +1562,7 @@ class DeclaredPlanTrace(NativePlanCase):
                 ('[x]: /url\n  "title"\nTask 1: Reader\n=====\n', ['Task 1'], []),
                 ('[x]:\n/url\nTask 1: Reader\n=====\n', ['Task 1'], []),
                 ('[x]: /a(b\nTask 1: Reader\n=====\n', ['Task 1'], []),  # GitHub takes it as a definition
-                ('[x]: /a)b\nTask 1: Reader\n=====\n', [], []),
+                ('[x]: /a)b\nTask 1: Reader\n=====\n', [], [formatted]),  # no definition, though it starts like one
                 ('[x]: /a(b)c\nTask 1: Reader\n=====\n', ['Task 1'], []),
                 ('### Task &#49;: Reader\n', [], [formatted]),
                 ('# S\n\nID | Outcome\n---|---\nT&#45;1 | Reader\n', [], ['line 5: a T-1' + outside]),
@@ -1803,7 +1815,7 @@ class DeclaredPlanTrace(NativePlanCase):
         them; a heading or ID written with one is named too."""
         left_open = 'inside a paragraph after a code span, link or tag left open, which the reader does not read'
         for page in ('[x](<a)b> "title\n**First check:** hidden\nend")\n', '[x](/a "`title")\n**First check:** visible\n`\n',
-                     '[r]: /a "`title"\n**First check:** visible\n`\n', 'a `b\n**First check:** hidden\nc`\n',
+                     'a `b\n**First check:** hidden\nc`\n',
                      '[a [b](c)](d)\n**First check:** visible\n', 'a <b title="\n**First check:** hidden\n">\n',
                      'a <!-- b\n**First check:** hidden\n-->\n', 'a ``b`\n**First check:** visible\n',
                      # a bare address takes the backtick after it, so the next one opens a code span
@@ -1840,6 +1852,26 @@ class DeclaredPlanTrace(NativePlanCase):
             with self.subTest(page=page):
                 notes = self.declared('wiki/stage.md', '### Task 1\n\n' + page)['notes']
                 self.assertIn(f'line {line}: a task heading inside HTML, which the reader does not read' + STOP, notes)
+
+    def test_review_round_23_cases_are_read_or_named(self):
+        """As GitHub renders them: a link reference definition's title may hold a backslash at a line's end, and its
+        destination white space other than ASCII's. A label on a line of a definition, which GitHub hides, is named;
+        so are the lines after a paragraph's start that looks like a definition and is none."""
+        for title in ('"x\\\n**First check:** hidden\ny"', "'x\\\n**First check:** hidden\ny'", '(x\\\n**First check:** hidden\ny)'):
+            with self.subTest(title=title):
+                page = f'### Task 1\n\n[a]: /u {title}\n'
+                self.assertEqual(wiki.plan_task_sections(page)[0], [('Task 1', {}, '')])
+                self.assertEqual(self.declared('wiki/stage.md', page)['notes'],
+                                 ['line 4: a task label inside a link reference definition, which the reader does not read'])
+        page = '### Task 1\n\n[a]: /u "`t"\n**First check:** shown\n`\n'  # the definition's backtick is not the paragraph's
+        self.assertEqual(wiki.plan_task_sections(page)[0], [('Task 1', {'first check': 'shown'}, '')])
+        for start in ('[a]: /u\x7f\n', '[\u00a0]: /u\n', '[a]: /u\u00a0\n', '[a]: /u\u2003x\n', '[a\\\nb]: /u\n'):
+            with self.subTest(start=start):
+                self.assertEqual([n for n, _, _ in wiki.plan_task_sections(start + 'Task 1: Reader\n=====\n')[0]], ['Task 1'])
+        page = '### Task 1\n\n[a]: /u b\n**First check:** shown\n'
+        self.assertEqual(self.declared('wiki/stage.md', page)['notes'],
+                         ['line 4: a task label inside a paragraph after a code span, link or tag left open, which the '
+                          'reader does not read'])
 
     def test_fences_nested_in_blocks_end_with_their_block(self):
         # a fence ends where the quote or list item nested around it ends, and what follows is named as before

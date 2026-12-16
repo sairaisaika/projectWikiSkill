@@ -281,20 +281,21 @@ including a line that continues a quote or a list item without its marker. A lin
 table is not a label. Inside a paragraph the reader follows only code spans, links, brackets,
 tags, comments and autolinks written in a plain form on one line; after any other backtick,
 `[` or `<` that a later one, `]` or `>` may close, it reads no label in the rest of the
-paragraph, since GitHub may hide or show it.
+paragraph, since GitHub may hide or show it. Nor does it read a label in a link reference
+definition (`[name]: target "title"`), or after a start that looks like one and is none.
 
 `check` lists each such page under `plan_sections.declared`: its number of tasks, its
 `trace` as above, and `notes`. Each note names a line the reader left unread where GitHub
 may show something:
 
 - a heading, task heading, task label or `T-n` row inside a quote, list item, HTML, comment
-  or indented code, or a label on a line after such a form left open in its paragraph; in
+  or indented code, or a label in a definition or after such a form left open in its paragraph; in
   HTML, a block or a tag in a heading, paragraph, table row, quote or list item, each
   heading tag `<h1>` to `<h6>`, also written over lines or left unclosed, and in an HTML
   block each line whose text shows an ID, also written with a character reference or a tag
   inside it. HTML is not parsed further, so a heading tag inside an attribute or comment is
-  named too, and stops reading as below. An element HTML leaves open, such as a `<div>` or
-  `<pre>` without its end tag, can wrap the Markdown after it on GitHub; the reader reads
+  named too, and stops reading as below. An element or comment HTML leaves open, such as a `<div>` or
+  `<pre>` without its end tag, can wrap or hide the Markdown after it on GitHub; the reader reads
   that Markdown by its own blocks;
 - a task heading written with formatting;
 - a label written in another form, such as `__First check:__` or `**First check:**x`;
@@ -313,7 +314,7 @@ generated pages as GitHub renders them, built from the forms this section names 
 each form a review found: on those pages it reads nothing GitHub does not show under that
 task, and names every task heading and `T-n` row GitHub shows that it leaves out. Another
 test does the same for 2400 labels, task headings and IDs among random backticks, brackets,
-tags and other inline marks. Markdown has forms neither holds; one the reader neither reads nor names is a bug in the
+tags and other inline marks, or after text like a link reference definition. Markdown has forms neither holds; one the reader neither reads nor names is a bug in the
 reader, to be fixed with the page that shows it added to the test.
 It only reports: `ready` and the exit code do not depend on it, and the shape a marker
 asks for (acceptance criteria, a diagram) is not checked there. To have the shape
@@ -321,7 +322,8 @@ checked, mark the plan on a page a route cites.
 
 `wiki.py adopt` lists, under its item `plans`, the pages in the documentation directories
 it reads (`--docs DIR` names others, such as `specs`) that hold a plan the manifest does
-not name and carry no plan marker: a page with `T-n` rows, or with task headings of which
+not name and carry no plan marker: a page with `T-n` rows, also in a table inside a quote,
+list item or HTML, or with task headings of which
 at least one holds a step to check off (`- [ ]` or `- [x]`), or with a task heading inside a
 quote or list item on a page that holds such a step. A record kept per task, such as
 rulings under `Task N` headings, holds no step and is not listed. `adopt --write`

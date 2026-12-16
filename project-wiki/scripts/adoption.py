@@ -438,6 +438,17 @@ def page_sources(page, apart=None):
     return dict(named + whole[:room]), max(len(whole) - room, 0)
 
 
+def in_table(wiki, lines, number):
+    """Whether a line inside a quote, list item or HTML stands in a table: a delimiter row or an HTML cell is written
+    on it or above it, with no blank line between."""
+    while number and wiki.plan_unwrapped(lines[number - 1]).strip(' \t'):
+        text = wiki.plan_unwrapped(lines[number - 1])
+        if re.search(r'(?i)<t[dh](?=[\s/>]|$)', text) or '|' in text and wiki.PLAN_DELIMITER_LINE.fullmatch(text):
+            return True
+        number -= 1
+    return False
+
+
 def lacking(page, held, paths, size, apart=None):
     """(missing, omitted) for a route derived from the page that holds the (path, selector) pairs `held`, names the
     files `paths` as sources or tests, and has `size` sources: every declaration the page binds that the route lacks,
@@ -1171,14 +1182,17 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
             headed, _, stepped = wiki.plan_task_sections(text_)
             # task headings count as a plan once a task holds a step to check off; a record kept per task, such as
             # rulings, has none. T-n rows are a plan's own form, also in a table the trace leaves out. Task headings
-            # inside a quote or list item, which the reader names but does not read, count when the page holds a step.
+            # inside a quote or list item, which the reader names but does not read, count when the page holds a step;
+            # T-n rows there or in HTML count where a table holds them.
             lines_, native = wiki.plan_lines(text_), wiki.plan_native(text_)
             bare = any((wiki.plan_first_id(lines_[at - 1]) or '').startswith('T-')  # also an ID the trace cannot read
                        for _, _, rows, _ in native['tables'] for at in rows)
             held = any(re.match(r'line [0-9]+: a task heading inside an? (?:quote|list item)\b', note)
                        for note in read['notes']) and \
                 bool(native['steps'])
-            if (stepped or bare or held or read['tasks'] > len(headed)) and \
+            rowed = any(what.startswith('a T-') and where in ('a quote', 'a list item', 'HTML') and in_table(wiki, lines_, at)
+                        for at, what, where in native['unread'])
+            if (stepped or bare or held or rowed or read['tasks'] > len(headed)) and \
                     not any(kind == 'marker' for _, _, kind in wiki.plan_page(text_)[0]):
                 unplanned.append({'page': page['path'], 'tasks': read['tasks']})
         item('plans', not unplanned,

@@ -2,7 +2,8 @@
 
 The fragments of native_plan_renderings.py are forms someone thought of. Here backticks, brackets, quotes, tags,
 comments, escapes and bare addresses are strung together at random: on the line above a **First check:** label and on
-the line after it, around Task N in a heading, and around T-N in a table row's first cell. GitHub's Markdown API (mode
+the line after it, around Task N in a heading, and around T-N in a table row's first cell. Text that may be a link
+reference definition is strung together the same way above a label and above an underlined Task N. GitHub's Markdown API (mode
 markdown) renders 120 cases at a time, each under a heading of its own. The result is written to
 tests/data/native_plan_inline_renderings.json as [kind, text, whether GitHub shows the label, heading or ID].
 
@@ -28,17 +29,25 @@ OUT = ROOT / 'tests/data/native_plan_inline_renderings.json'
 MARKS = ['`', '`', '``', '[', '[', ']', ']', '](', '](/a', ')', '(', '<a)b>', '<', '>', '"', "'", ' "t', '<b', '<b>',
          '</b>', '<!--', '-->', '\\', '!', '![', 'x', ' ', ' ', '][r]', '[r]', '<https://a.b', 'https://a.b', 'www.a.b',
          'https://a.b/_(c', '&#91;', '&#45;', '<?', '?>', '<!A', '=', ':']
+DEFINED = ['/u', '/u', '<a>', '<a b>', '<', '>', ' "t"', " 't'", ' (t)', '"', '"', "'", '(', ')', '\\', '\\', '\n', '\n', ' ',
+           '\u00a0', '\u2003', '\x7f', '\t', 'x', '`', '[b]: ', ']', '[', '\\"', ':', '*']
 TOKEN = 7  # every case is about Task 7, T-7 or `v7`
 
 
 def cases(rng, count):
-    """count random cases as (kind, text), kind 'label', 'task' or 'row'."""
-    def marks(low, high):
-        return ''.join(rng.choice(MARKS) for _ in range(rng.randint(low, high)))
+    """count random cases as (kind, text), kind 'label', 'task' or 'row', or 'defined label' or 'defined task'."""
+    def marks(low, high, among=MARKS):
+        return ''.join(rng.choice(among) for _ in range(rng.randint(low, high)))
 
     for _ in range(count):
-        kind = rng.choice(('label', 'label', 'label', 'task', 'row'))
-        if kind == 'label':
+        kind = rng.choice(('label', 'label', 'label', 'task', 'row', 'defined label', 'defined task'))
+        if kind.startswith('defined'):
+            above = rng.choice(('[a]: ', '[a]: /u', '[a]: /u "', '[a]:', '[a')) + marks(1, 6, DEFINED)
+            below = marks(0, 4, DEFINED)
+            text = f'{above}\n**First check:** `v{TOKEN}`\n{below}' if kind == 'defined label' else \
+                f'{above}\nTask {TOKEN}: t\n====='
+            yield kind, re.sub(r'\n[ \t]*(?=\n)', '', text).rstrip('\n')  # no blank line, which ends the paragraph
+        elif kind == 'label':
             yield kind, f'w {marks(1, 6)}\n**First check:** `v{TOKEN}`\nw{marks(0, 5)}'
         elif kind == 'task':
             yield kind, rng.choice((f'#### {marks(0, 3)}Task {TOKEN}{marks(0, 4)}', f'#### [Task {TOKEN}{marks(1, 5)}'))
@@ -66,10 +75,10 @@ def shows(kind, part):
     """Whether the HTML of one case shows its label as a label, its heading as Task N or its first cell as the ID."""
     def text(found):
         return ' '.join(html.unescape(re.sub(r'<[^>]*>', '', found.group(1))).split()) if found else ''
-    if kind == 'label':
+    if kind.endswith('label'):
         return re.search(rf'<strong>First check:</strong> <code[^>]*>v{TOKEN}</code>', part) is not None
-    if kind == 'task':
-        title = text(re.search(r'<h4 class="heading-element">(.*?)</h4>', part, re.S))
+    if kind.endswith('task'):
+        title = text(re.search(r'<h[14] class="heading-element">(.*?)</h[14]>', part, re.S))
         return re.match(rf'(?i)task[ \t]*{TOKEN}(?=$|[\s:：.。,，)）(（-])', title) is not None
     return text(re.search(r'<tbody>\s*<tr>\s*<td>(.*?)</td>', part, re.S)) == f'T-{TOKEN}'
 
@@ -81,9 +90,15 @@ def compare(wiki, kind, text, shown):
         (Path(temp) / 'p.md').write_text(page, encoding='utf-8', newline='\n')
         plan = wiki.declared_plan(Path(temp).resolve(), 'p.md')
     headed = wiki.plan_task_sections(page)[0]
-    read = {'label': bool(headed[0][1]), 'task': len(headed) > 1, 'row': f'T-{TOKEN}' in plan['trace']['untraced']}[kind]
-    line = {'label': 4, 'task': 3, 'row': 5}[kind]
-    named = any(note.startswith(f'line {line}: ') for note in plan['notes'])
+    what = kind.split()[-1]
+    if what == 'task':  # an underlined one may end Task 1, as it is of a higher level
+        read = any(name == f'Task {TOKEN}' for name, _, _ in headed)
+    else:
+        read = bool(headed[0][1]) if what == 'label' else f'T-{TOKEN}' in plan['trace']['untraced']
+    mark = {'label': '**First check:**', 'task': f'Task {TOKEN}', 'row': '|'}[what]
+    at = max(number for number, line in enumerate(page.split('\n'), 1) if mark in line)
+    lines = range(3, at + 1) if kind == 'defined task' else [at]  # a heading over lines is named on its first
+    named = any(note.startswith(f'line {line}: ') for note in plan['notes'] for line in lines)
     wrong = 'reads what GitHub does not show' if read and not shown else \
         'leaves out what GitHub shows and does not name it' if shown and not read and not named else None
     return 'read' if read else 'named' if named else 'left out', wrong

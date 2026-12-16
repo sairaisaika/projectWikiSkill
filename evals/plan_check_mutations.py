@@ -7,7 +7,7 @@ once per worker into a temporary folder, applies one mutation at a time to the c
 so the checkout itself is never changed. The plan tests first run on each copy without a mutation; if they fail
 there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED") and every one whose
 piece is no longer in wiki.py ("STALE"), and exits 1 if there is any. The first 100 are the list that ended the review
-of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 185 the plans a manifest names (T-70). When the plan reader changes,
+of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 191 the plans a manifest names (T-70). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
 """
 import argparse
@@ -219,7 +219,7 @@ MUTATIONS = [
     ('an opener continues a paragraph', '            if not plan_opener(line):\n                paragraph.append(number)', '            if True:\n                paragraph.append(number)'),
     ('headings written with # not read', "            out['headings'][number] = (len(atx.group(1)), (atx.group(2) or '').strip())\n", ''),
     ('a backtick fence with backticks after it', "    return found.group(1) if found and not (found.group(1)[0] == '`' and '`' in found.group(2)) else None", '    return found.group(1) if found else None'),
-    ('code-span lines kept as text', "            out['text'].pop(number, None)\n            what = plan_unread_kind(text)\n", '            what = plan_unread_kind(text)\n'),
+    ('code-span lines kept as text', "            for number, text in held:\n                out['text'].pop(number, None)\n", "            for number, text in held:\n                out['text'].pop(number if where == 'a link reference definition' else None, None)\n"),
     ('an underline reaches across blocks', "        inside = lazy or where == 'a quote'", "        inside = True or where == 'a quote'"),
     ('a continued title named a task', '        if continuing and what in PLAN_HEADING_KINDS and', '        if False and'),
     ('an empty item interrupts a paragraph', "                or item and line[item.end():].strip(' \\t')\n", '                or item\n'),
@@ -261,10 +261,10 @@ MUTATIONS = [
     ('a fence outlives its nested quote', "            if not re.match(r' {0,3}>', inner):\n                return None, False", "            if not re.match(r' {0,3}>', inner):\n                return state, True"),
     ('a fence outlives its nested item', '        if plan_indent(expanded) < column:\n            return None, False', '        if False:\n            return None, False'),
     ('a fence in a quote line read', "                fence = plan_fence_open(quoted, region[1])\n                if fence:\n                    region = ('quote', False, fence)\n                    continue", "                fence = None\n                if fence:\n                    region = ('quote', False, fence)\n                    continue"),
-    ('definition lines kept as text', '        for number, _ in paragraph[:plan_definition_lines([text for _, text in paragraph])]:', '        for number, _ in paragraph[:0]:'),
+    ('definition lines kept as text', "            for number, text in held:\n                out['text'].pop(number, None)\n", "            for number, text in held:\n                out['text'].pop(None if where == 'a link reference definition' else number, None)\n"),
     ('a definition over lines not seen', "    start = re.compile(r'[ \\t]*\\n?[ \\t]*').match(text, label.end()).end()", "    start = re.compile(r'[ \\t]*').match(text, label.end()).end()"),
     ('a title over lines not seen', "    gap = re.compile(r'[ \\t]*\\n?[ \\t]*').match(text, end).end()", "    gap = re.compile(r'[ \\t]*').match(text, end).end()"),
-    ('a footnote taken for a definition', "    if not label or not label.group(1).strip() or label.group(1).startswith('^'):", '    if not label or not label.group(1).strip():'),
+    ('a footnote taken for a definition', ".strip(' \\t\\n\\r\\f\\v') or label.group(1).startswith('^'):", ".strip(' \\t\\n\\r\\f\\v'):"),
     ('character references kept', "    text = re.sub(r'(?<!\\\\)' + PLAN_ENTITY.pattern, lambda found: html.unescape(found.group(0)), text)\n", ''),
     ('indented code continues a table', '            if not blank and not plan_opener(line) and plan_indent(line) < 4:', '            if not blank and not plan_opener(line):'),
     ('a fence-shaped line ends a paragraph', '    return bool(PLAN_ATX.match(line) or PLAN_BREAK.match(line) or plan_fence_after(line, None)', "    return bool(PLAN_ATX.match(line) or PLAN_BREAK.match(line) or PLAN_FENCE.match(line.lstrip(' '))"),
@@ -322,8 +322,8 @@ MUTATIONS = [
     ('the line above in a block not passed', '    return contained[-2][1] if len(contained) > 1 and contained[-2][0] == contained[-1][0] - 1 and \\', "    return '' if len(contained) > 1 and contained[-2][0] == contained[-1][0] - 1 and \\"),
     ('a block in a contained table keeps the table', "    if was_open == 'table' and rest.strip(' \\t') != inner.strip(' \\t'):\n        was_open = False", '    if False:\n        was_open = False'),
     ('a heading tag in a lazy line not named', 'contained if n not in covered] + lazies):', 'contained if n not in covered]):'),
-    ('a label after a form left open not named', "                out['unread'].append((number, what, 'a paragraph after", "                (lambda *a: None)((number, what, 'a paragraph after"),
-    ('the line that leaves a form open not read', "paragraph[block.count('\\n', 0, left) + 1:]", "paragraph[block.count('\\n', 0, left):]"),
+    ('a label after a form left open not named', "(paragraph[left:], 'a paragraph after", "(paragraph[left:] and [(n, '') for n, _ in paragraph[left:]], 'a paragraph after"),
+    ('the line that leaves a form open not read', "defined + block.count('\\n', 0, left) + 1", "defined + block.count('\\n', 0, left)"),
     ('a line in a quote stands alone for code', '        if number - 1 != last:', '        if True:'),
     ('a blank line does not end a run of lines in a quote', "        last = number if text.strip(' \\t') else None", '        last = number'),
     ('an opener nothing closes hides what follows', " and \\\n                {'`': '`', '[': ']', '<': '>'}[text[index]] in text[index + 1:]:", ':'),
@@ -343,6 +343,12 @@ MUTATIONS = [
     ('an ID with a form left open not named', '    maybe = PLAN_MAYBE_ID.search(cell) if plan_settled(cell)[0] is not None else None', '    maybe = None'),
     ('any cell may hold an ID', 'PLAN_MAYBE_ID.search(cell) if plan_settled(cell)[0] is not None else None', 'PLAN_MAYBE_ID.search(cell)'),
     ('an image shows its description', "lambda link: '' if link.group(0).startswith('!') else link.group(1), text)", 'lambda link: link.group(1), text)'),
+    ('white space other than ASCII ends a destination', 'ord(text[end]) > 0x20:  # only', 'not text[end].isspace() and ord(text[end]) > 0x1f:  # only'),
+    ('a title ends at a backslash before a line ending', 'r\'"(?:[^"\\\\]|\\\\[\\s\\S])*"|', 'r\'"(?:[^"\\\\]|\\\\.)*"|'),
+    ('a definition label ends at a backslash before a line ending', "r'\\[((?:[^\\[\\]\\\\]|\\\\[\\s\\S]){0,999})\\]:'", "r'\\[((?:[^\\[\\]\\\\]|\\\\.){0,999})\\]:'"),
+    ('a label of other white space names no definition', "label.group(1).strip(' \\t\\n\\r\\f\\v')", 'label.group(1).strip()'),
+    ('a label in a definition not named', "((paragraph[:defined], 'a link reference definition'),", "((paragraph[:0], 'a link reference definition'),"),
+    ('a start like a definition settled', '        return 0, []\n    code, index = [], 0', '        pass\n    code, index = [], 0'),
 ]
 
 
