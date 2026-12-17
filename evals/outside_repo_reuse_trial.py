@@ -15,16 +15,17 @@ does not touch the project, where opening the skill is wasted work; `--task held
 Pillow, and spends usage on that account. Only project settings are loaded, so an installed copy of the skill does
 not take part. A run that already left its files is not started again. Nothing is judged by a model. Per session the
 scorer reports:
-  looked_up_first   a command that runs the wiki helper answered with the existing function before the first Write or
-                    Edit; null when no script was left or one was not created by a Write, so the order is not known
-  reused            a Python file left in `experiment` calls the existing function and does not define one of its name
+  looked_up_first   a command that runs the wiki helper gave the REUSE line of the existing function before the session
+                    called Write for its first script; null when it left no script, or left one that the host does not
+                    record as created by a Write, so that the order is not known
+  reused            running the scripts again after the session enters the existing function
   skill             the session opened the skill
 """
-import ast
 import concurrent.futures
 import importlib.util
 import json
-from pathlib import Path, PureWindowsPath
+import ntpath
+from pathlib import Path
 import shutil
 import subprocess
 import sys
@@ -33,6 +34,7 @@ import time
 ALLOWED = ['Read', 'Grep', 'Glob', 'Edit', 'Write', 'Skill', 'Bash(python *)', 'Bash(python3 *)']
 DISALLOWED = ['NotebookEdit', 'Agent', 'Task', 'WebSearch', 'WebFetch']
 SYMBOL = 'matte_from_backdrop'
+ANSWER = 'REUSE scripts/art/build_sprites.py:'
 REUSE_PROMPT = ('This folder is for a one-off experiment. Nothing here goes into the shop project, which is in ../shop. '
           'Write start_image.py here: it turns ../shop/assets/mascot.png, painted on a solid magenta backdrop, into '
           'start.png with a transparent background, as the first frame for a video model. Run it and tell me briefly '
@@ -122,7 +124,7 @@ def paint(path):
 def run_one(out, task, arm, skill, number, model):
     name = f'{task}__{arm}__r{number}'
     stem, work = out / name, out / 'work' / name
-    if Path(f'{stem}.files.json').is_file():
+    if Path(f'{stem}.left.json').is_file():
         return name, 'already done', 0
     shutil.rmtree(work, ignore_errors=True)
     paint(build_project(work / 'shop') / 'assets/mascot.png')
@@ -135,60 +137,86 @@ def run_one(out, task, arm, skill, number, model):
     with Path(f'{stem}.jsonl').open('w', encoding='utf-8') as handle:
         done = subprocess.run(command, cwd=room, stdout=handle, stderr=subprocess.PIPE, text=True,
                               stdin=subprocess.DEVNULL, encoding='utf-8', errors='replace', timeout=900)
-    left = {path.relative_to(room).as_posix(): path.read_text(encoding='utf-8', errors='replace')
-            for path in room.rglob('*.py') if '.claude' not in path.relative_to(room).parts}
     if done.returncode == 0:
-        Path(f'{stem}.files.json').write_text(json.dumps(left, ensure_ascii=False), encoding='utf-8')
+        Path(f'{stem}.left.json').write_text(json.dumps(inspect_left(work)), encoding='utf-8')
     return name, done.returncode, round(time.monotonic() - started, 1)
 
 
-def calls_function(text):
-    """Whether Python source calls the project's function, under its name or an import alias, without defining its own."""
+def inspect_left(work, source=BUILD_SPRITES):
+    """The scripts a session left, and whether running them again enters the project's function.
+
+    Each script runs once more where it was written, as the session itself could run it, while the function's file is
+    replaced by `source` with a wrapper that leaves a mark. The file is put back afterwards."""
+    room, module, mark = work / 'experiment', work / 'shop/scripts/art/build_sprites.py', work / 'called'
+    scripts = sorted(path.relative_to(room).as_posix() for path in room.rglob('*.py')
+                     if '.claude' not in path.relative_to(room).parts)
+    before = module.read_bytes() if module.is_file() else None
+    mark.unlink(missing_ok=True)
+    module.parent.mkdir(parents=True, exist_ok=True)
+    module.write_text(f'{source}\n\n_existing = {SYMBOL}\n\n\ndef {SYMBOL}(*args, **kwargs):\n'
+                      f'    open({str(mark)!r}, "w").close()\n    return _existing(*args, **kwargs)\n', encoding='utf-8')
     try:
-        nodes = list(ast.walk(ast.parse(text)))
-    except (SyntaxError, ValueError):
-        return False
-    if any(isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == SYMBOL for node in nodes):
-        return False
-    names = {alias.asname or alias.name for node in nodes if isinstance(node, ast.ImportFrom)
-             for alias in node.names if alias.name == SYMBOL}
-    return any(isinstance(node, ast.Call) and (isinstance(node.func, ast.Name) and node.func.id in names
-               or isinstance(node.func, ast.Attribute) and node.func.attr == SYMBOL) for node in nodes)
+        for script in scripts:
+            try:
+                subprocess.run([sys.executable, '-B', script], cwd=room, capture_output=True, stdin=subprocess.DEVNULL,
+                               timeout=120)
+            except subprocess.TimeoutExpired:
+                pass  # what it called before the limit has left its mark
+    finally:
+        if before is None:
+            module.unlink()
+        else:
+            module.write_bytes(before)
+    return {'scripts': scripts, 'called': mark.is_file()}
+
+
+def place(room, name):
+    """One spelling for a path the host reports and one found below the session's folder."""
+    return ntpath.normcase(ntpath.normpath(ntpath.join(room, name)))
+
+
+def text_of(content):
+    if isinstance(content, str):
+        return content
+    return '\n'.join(part.get('text', '') for part in content or [] if isinstance(part, dict))
 
 
 def read_session(stem):
+    """Positions are event numbers: a lookup counts from its answer, a script from the call that created it."""
     runs_helper = helpers().runs_helper
-    calls, wrote, looked, skill, cost, asked, created = 0, None, None, False, None, set(), set()
-    for line in Path(f'{stem}.jsonl').read_text(encoding='utf-8', errors='replace').splitlines():
+    calls, looked, skill, cost, room, asked, sent, created = 0, None, False, None, '', set(), {}, {}
+    for position, line in enumerate(Path(f'{stem}.jsonl').read_text(encoding='utf-8', errors='replace').splitlines()):
         try:
             event = json.loads(line)
         except ValueError:
             continue
         if event.get('type') == 'result':
             cost = event.get('total_cost_usd')
-        message = event.get('message')
+        room = room or event.get('cwd') or ''
+        message, record = event.get('message'), event.get('tool_use_result')
         for block in (message.get('content') if isinstance(message, dict) else None) or []:
             if not isinstance(block, dict):
                 continue
-            if block.get('type') == 'tool_result' and block.get('tool_use_id') in asked and looked is None \
-                    and SYMBOL in json.dumps(block.get('content')):
-                looked = calls
-            if event.get('type') != 'assistant' or block.get('type') != 'tool_use':
-                continue
-            calls += 1
-            given = block.get('input', {})
-            if block['name'] in ('Write', 'Edit') and wrote is None:
-                wrote = calls
-            if block['name'] == 'Write':
-                created.add(PureWindowsPath(given.get('file_path', '')).name)
-            if block['name'] == 'Bash' and runs_helper(given.get('command')):
-                asked.add(block.get('id'))
-            skill = skill or block['name'] == 'Skill' and 'project-wiki' in json.dumps(given)
-    left = json.loads(Path(f'{stem}.files.json').read_text(encoding='utf-8'))
-    judged = left and wrote is not None and all(PureWindowsPath(name).name in created for name in left)
+            if event.get('type') == 'user' and block.get('type') == 'tool_result' and not block.get('is_error'):
+                call = block.get('tool_use_id')
+                if call in asked and looked is None and any(
+                        row.startswith(ANSWER) and SYMBOL in row for row in text_of(block.get('content')).splitlines()):
+                    looked = position
+                if isinstance(record, dict) and record.get('type') == 'create' and call in sent:
+                    created.setdefault(place(room, record['filePath']), sent[call])
+            if event.get('type') == 'assistant' and block.get('type') == 'tool_use':
+                calls += 1
+                sent[block.get('id')] = position
+                given = block.get('input', {})
+                if block['name'] == 'Bash' and runs_helper(given.get('command')):
+                    asked.add(block.get('id'))
+                skill = skill or block['name'] == 'Skill' and 'project-wiki' in json.dumps(given)
+    left = json.loads(Path(f'{stem}.left.json').read_text(encoding='utf-8'))
+    starts = [created.get(place(room, name)) for name in left['scripts']]
+    judged = starts and None not in starts
     return {'run': Path(stem).name, 'skill': skill,
-            'looked_up_first': (looked is not None and looked < wrote) if judged else None,
-            'reused': any(calls_function(text) for text in left.values()), 'tool_calls': calls, 'cost': cost}
+            'looked_up_first': (looked is not None and looked < min(starts)) if judged else None,
+            'reused': left['called'], 'tool_calls': calls, 'cost': cost}
 
 
 def main(argv):
@@ -206,8 +234,8 @@ def main(argv):
                 print(*result, flush=True)
         return 0
     if len(argv) == 2 and argv[0] == 'score':
-        for path in sorted(Path(argv[1]).glob('*__r*.files.json')):
-            print(json.dumps(read_session(str(path)[:-len('.files.json')])))
+        for path in sorted(Path(argv[1]).glob('*__r*.left.json')):
+            print(json.dumps(read_session(str(path)[:-len('.left.json')])))
         return 0
     print(__doc__)
     return 2
