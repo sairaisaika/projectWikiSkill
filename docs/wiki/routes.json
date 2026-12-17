@@ -2948,7 +2948,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "2236468e67262135135dab71365ec762c0284dec",
+              "revision": "39737741f9dd0e31924a64f11f51afc5e5b03b4c",
               "statement_sha256": "8a955473694873f08a73e135fd4f0de045f03beeee280b4824fb9ac55cea69c6",
               "targets": [
                 {
@@ -2974,8 +2974,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "survey",
-                  "sha256": "3e6df0b5b9f7fc78c6a1a10a72a7fe9f8aeaf9c3198ac66d2118ccd52113082d",
-                  "line": 1057,
+                  "sha256": "2af92236e4586a63eb2ead21e73fa5d99f8cffaee78e7261b5a3b6373b98e038",
+                  "line": 1071,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -3190,7 +3190,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "2236468e67262135135dab71365ec762c0284dec",
+              "revision": "39737741f9dd0e31924a64f11f51afc5e5b03b4c",
               "statement_sha256": "d4305276ee070ade0da41aacf4c99ede63147ab5bb833d4d73004616bbcb11d6",
               "targets": [
                 {
@@ -3208,7 +3208,7 @@
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "write",
                   "sha256": "b5dc1ac66acafc0ff27164c3af418867d627428fef513e89a874283c74936825",
-                  "line": 1356,
+                  "line": 1370,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -3216,8 +3216,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "survey",
-                  "sha256": "3e6df0b5b9f7fc78c6a1a10a72a7fe9f8aeaf9c3198ac66d2118ccd52113082d",
-                  "line": 1057,
+                  "sha256": "2af92236e4586a63eb2ead21e73fa5d99f8cffaee78e7261b5a3b6373b98e038",
+                  "line": 1071,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -3226,7 +3226,7 @@
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "derived_source",
                   "sha256": "b32657155a1ce022ed47b1248c10ef65bd1b023de522c562f35986968ccdf09f",
-                  "line": 463,
+                  "line": 477,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -3266,7 +3266,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "2236468e67262135135dab71365ec762c0284dec",
+              "revision": "39737741f9dd0e31924a64f11f51afc5e5b03b4c",
               "statement_sha256": "59f66f55fe514a757a4b41e584bfa0165e7ccf4dc874245bed53d98a1be56eb0",
               "targets": [
                 {
@@ -3283,8 +3283,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "survey",
-                  "sha256": "3e6df0b5b9f7fc78c6a1a10a72a7fe9f8aeaf9c3198ac66d2118ccd52113082d",
-                  "line": 1057,
+                  "sha256": "2af92236e4586a63eb2ead21e73fa5d99f8cffaee78e7261b5a3b6373b98e038",
+                  "line": 1071,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
