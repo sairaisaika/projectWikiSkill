@@ -131,6 +131,15 @@ def project_files(root, unlisted=None):
     return names
 
 
+def same_name_elsewhere(root, missing):
+    """For each path that is not there, the project files with its file name, ignoring case: {path: [file, ...]}."""
+    wanted = {name: posixpath.basename(name).casefold() for name in missing}
+    found = {}
+    for path in project_files(root) if wanted else ():
+        found.setdefault(posixpath.basename(path).casefold(), []).append(path)
+    return {name: sorted(found.get(base, [])) for name, base in wanted.items()}
+
+
 def relative(wiki, root, name):
     return posixpath.normpath(wiki.local(root, name).relative_to(root).as_posix())
 
@@ -1109,13 +1118,15 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
     drafted = {route['docs'][0] for route in drafts if route.get('docs')}
     if scoped:
         report['files'] = []
+        elsewhere = same_name_elsewhere(root, [name for name in scoped if not (root / name).exists()])
         for name in scoped:
             cited_by = [{'page': page['path'], 'line': row['line'], 'section': row['section']}
                         for page in selected for row in page['citations'] if row['path'] == name]
             # The same ownership as held() below: a route that lists the file as a test owns it too.
             owners = sorted(set(routed_files.get(name, [])) | set(test_routes.get(name, [])))
             state = 'routed' if owners else 'cited_not_routed' if cited_by else 'no_page_and_no_route'
-            report['files'].append({'path': name, 'cited_by': cited_by, 'routes': owners, 'state': state})
+            report['files'].append({'path': name, 'cited_by': cited_by, 'routes': owners, 'state': state,
+                                    **({'no_such_file': True, 'same_name': elsewhere[name]} if name in elsewhere else {})})
             in_draft = any(source['path'] == name for route in drafts for source in route['sources'])
             if not owners and not in_draft:
                 route = skeleton_route(name, resolver, taken)

@@ -85,7 +85,9 @@ If the output says `RULE REVIEW REQUIRED`, read the current owner and cited
 evidence, then use `check --reviews` for recovery steps. Leave review receipts
 to an explicit maintainer review.
 For `unregistered`, report unknown ownership and read the project entry for
-shared rules and file placement. For `helper_manifest_missing`, run `adopt` to see
+shared rules and file placement. A `NO SUCH FILE` line means the path is not there:
+correct a mistyped one, using the same-name files it lists, before you take the
+file as unregistered. For `helper_manifest_missing`, run `adopt` to see
 what the existing pages already bind, and read the
 `native_doc_candidates` when present, or the project's own documentation entry.
 Those paths are unverified entry candidates. Follow the project's documented

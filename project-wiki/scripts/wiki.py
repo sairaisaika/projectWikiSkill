@@ -4242,6 +4242,22 @@ def stale_file_changes(root, recorded, current, files):
     return lines
 
 
+def missing_path_lines(root, names):
+    """One line for each requested path that is not there, with up to three files of the same name. The path is not
+    replaced: the file may still have to be created."""
+    if not names:
+        return []
+    adoption = runpy.run_path(str(Path(__file__).with_name('adoption.py')))
+    lines = []
+    for name, alike in adoption['same_name_elsewhere'](root, names).items():
+        line = f'NO SUCH FILE {name}: a file still to be created, or a mistyped path.'
+        if alike:
+            line += ' Same name elsewhere: ' + ', '.join(alike[:3])
+            line += f' and {len(alike) - 3} more' if len(alike) > 3 else ''
+        lines.append(line)
+    return lines
+
+
 def context_lines(root, manifest, question, files):
     index, gate = current_index(root, manifest, distinguish_source=True, stale_files=files)
     if gate:
@@ -4264,6 +4280,8 @@ def context_lines(root, manifest, question, files):
                          'inspect current source for files with unknown owners.')
         for name, owners in by_file.items():
             lines.append(f'FILE {name}: ' + (', '.join(owners) if owners else 'UNREGISTERED'))
+        lines.extend(missing_path_lines(root, [name for name, owners in by_file.items()
+                                               if not owners and not (root / name).exists()]))
     else:
         hits = rank(question, routes)
         if not hits:

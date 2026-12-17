@@ -540,12 +540,12 @@ class FromTheCodeItself(AdoptionCase):
 
     def test_a_path_that_does_not_exist_is_marked_with_files_of_the_same_name(self):
         (self.root / 'lib').mkdir()
-        (self.root / 'lib/orphan.py').write_text('', encoding='utf-8')
+        (self.root / 'lib/lost.py').write_text('', encoding='utf-8')
         (self.root / 'src/plain.py').write_text('', encoding='utf-8')
-        _, report = self.adopt('--detail', '--file', 'src/orphan.py', '--file', 'src/plain.py')
+        _, report = self.adopt('--detail', '--file', 'src/lost.py', '--file', 'src/plain.py')
         missing, plain = report['files']
         self.assertEqual((missing['state'], missing['no_such_file'], missing['same_name']),
-                         ('no_page_and_no_route', True, ['lib/orphan.py']))
+                         ('no_page_and_no_route', True, ['lib/lost.py']))
         self.assertNotIn('no_such_file', plain)
 
     def test_exported_names_form_the_skeleton_in_typescript(self):
