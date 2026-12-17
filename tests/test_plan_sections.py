@@ -1,4 +1,5 @@
 """check reads marked plan sections on cited Wiki pages: requirements with acceptance, a diagram, traced task rows."""
+import datetime
 import contextlib
 import hashlib
 import html
@@ -872,13 +873,23 @@ def trace_problems(plan, page):
 FEEDBACK = re.compile(r'不反哺|(补充|收紧|放宽) ?([RS]-[0-9]+(?:、[RS]-[0-9]+)*)')
 
 
+def consent_dated(cell):
+    """Whether a 使用者 cell is `YYYY-MM-DD 同意` with a date that exists."""
+    found = re.fullmatch(r'([0-9]{4}-[0-9]{2}-[0-9]{2}) 同意', cell)
+    try:
+        return bool(found and datetime.date.fromisoformat(found.group(1)))
+    except ValueError:
+        return False
+
+
 def feedback_problems(plan, page):
     """What the feedback table (反哺) lacks: a decision for every traced task that is in source or further, a decision
-    in a known form, the requirement or scenario it names, and the user's dated consent before one is loosened."""
+    in a known form with its own ID, the task, requirement or scenario it names, and the user's dated consent before
+    one is loosened."""
     tables, _, found = wiki.plan_block(plan, page, ROOT)
     traced, _, _ = trace_problems(plan, page)
     ids = {(row[0] or '').strip() for _, rows in tables for row in rows}
-    decided, problems = set(), list(found)
+    decided, numbers, problems = set(), set(), list(found)
     for header, rows in tables:
         names = [name.strip() for name in header]
         if '反哺' not in names:
@@ -886,13 +897,18 @@ def feedback_problems(plan, page):
         for row in rows:
             cells = dict(zip(names, ((cell or '').strip() for cell in row)))
             decided.add(cells['任务'])
+            if cells['ID'] in numbers:
+                problems.append(f"{cells['ID']} is written twice")
+            numbers.add(cells['ID'])
+            if not re.fullmatch(r'T-[0-9]+', cells['任务']) or cells['任务'] not in ids:
+                problems.append(f"{cells['ID']} names {cells['任务']}, which this plan lacks")
             decision = FEEDBACK.fullmatch(cells['反哺'])
             if not decision or not cells['验证中发现']:
                 problems.append(f"{cells['ID']} has no finding or decision")
                 continue
             problems += [f"{cells['ID']} changes {name}, which this plan lacks"
                          for name in (decision.group(2) or '').split('、') if name and name not in ids]
-            if decision.group(1) == '放宽' and not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2} 同意', cells['使用者']):
+            if decision.group(1) == '放宽' and not consent_dated(cells['使用者']):
                 problems.append(f"{cells['ID']} loosens {decision.group(2)} without the user's consent")
     landed = {name for name, state in traced if state in ('in source', 'deployed', 'verified')}
     return problems + [f'{name} has no feedback decision' for name in sorted(landed - decided)]
