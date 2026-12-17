@@ -1070,7 +1070,12 @@ class ThisRepositoryPlan(unittest.TestCase):
                 ('| F-1 | T-1 | a case | 补充 S-99 | |', ['F-1 changes S-99, which this plan lacks']),
                 ('| F-1 | T-1 | a case | 放宽 R-1 | |', ["F-1 loosens R-1 without the user's consent"]),
                 ('| F-1 | T-1 | a case | 以后再说 | |', ['F-1 has no finding or decision']),
-                ('| F-1 | T-1 | | 不反哺 | |', ['F-1 has no finding or decision'])):
+                ('| F-1 | T-1 | | 不反哺 | |', ['F-1 has no finding or decision']),
+                ('| F-1 | T-1 | none | 不反哺 | |\n| F-2 | T-99 | none | 不反哺 | |',
+                 ['F-2 names T-99, which this plan lacks']),
+                ('| F-1 | T-1 | none | 不反哺 | |\n| F-1 | T-1 | a case | 补充 S-2 | |', ['F-1 is written twice']),
+                ('| F-1 | T-1 | a case | 放宽 R-1 | 2026-99-99 同意 |',
+                 ["F-1 loosens R-1 without the user's consent"])):
             with self.subTest(row=row):
                 self.assertEqual(feedback_problems(plan + table + row + '\n', 'project-wiki/references/page-status.md'),
                                  expected)
