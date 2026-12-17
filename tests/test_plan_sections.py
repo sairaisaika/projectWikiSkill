@@ -1,4 +1,5 @@
 """check reads marked plan sections on cited Wiki pages: requirements with acceptance, a diagram, traced task rows."""
+import datetime
 import contextlib
 import hashlib
 import html
@@ -997,6 +998,56 @@ def trace_problems(plan, page):
     return traced, untraced, list(found) + trace['missing']
 
 
+FEEDBACK = re.compile(r'不反哺|(补充|收紧|放宽) ?([RS]-[0-9]+(?:、[RS]-[0-9]+)*)')
+
+
+def consent_dated(cell):
+    """Whether a 使用者 cell is `YYYY-MM-DD 同意` with a date that exists."""
+    found = re.fullmatch(r'([0-9]{4}-[0-9]{2}-[0-9]{2}) 同意', cell)
+    try:
+        return bool(found and datetime.date.fromisoformat(found.group(1)))
+    except ValueError:
+        return False
+
+
+def feedback_problems(plan, page):
+    """What the feedback table (反哺) lacks: a decision for every traced task that is in source or further, a decision
+    in a known form with its own ID, the task, requirement or scenario it names, and the user's dated consent before
+    one is loosened."""
+    tables, _, found = wiki.plan_block(plan, page, ROOT)
+    traced, _, _ = trace_problems(plan, page)
+    ids = {(row[0] or '').strip() for _, rows in tables for row in rows}
+    decided, numbers, problems = set(), set(), list(found)
+    for header, rows in tables:
+        names = [name.strip() for name in header]
+        if '反哺' not in names:
+            continue
+        twice = sorted({name for name in names if names.count(name) > 1})
+        if twice:  # one column would hide the other, as a loosening behind a 不反哺
+            problems.append(f"the feedback table names a column twice: {'、'.join(twice)}")
+            continue
+        for row in rows:
+            cells = dict(zip(names, ((cell or '').strip() for cell in row)))
+            decided.add(cells['任务'])
+            if not re.fullmatch(r'F-[0-9]+', cells['ID']):
+                problems.append(f"{cells['ID']!r} is not a feedback ID such as F-1")
+            if cells['ID'] in numbers:
+                problems.append(f"{cells['ID']} is written twice")
+            numbers.add(cells['ID'])
+            if not re.fullmatch(r'T-[0-9]+', cells['任务']) or cells['任务'] not in ids:
+                problems.append(f"{cells['ID']} names {cells['任务']}, which this plan lacks")
+            decision = FEEDBACK.fullmatch(cells['反哺'])
+            if not decision or not cells['验证中发现']:
+                problems.append(f"{cells['ID']} has no finding or decision")
+                continue
+            problems += [f"{cells['ID']} changes {name}, which this plan lacks"
+                         for name in (decision.group(2) or '').split('、') if name and name not in ids]
+            if decision.group(1) == '放宽' and not consent_dated(cells['使用者']):
+                problems.append(f"{cells['ID']} loosens {decision.group(2)} without the user's consent")
+    landed = {name for name, state in traced if state in ('in source', 'deployed', 'verified')}
+    return problems + [f'{name} has no feedback decision' for name in sorted(landed - decided)]
+
+
 class TraceReport(PlanCase):
     """R-21 and T-69: `check` reads each task's scenarios, first check and stage and gate, and lists what is missing
     without changing its exit code (S-1 to S-3 in docs/wiki/sdd-roadmap.md)."""
@@ -1152,14 +1203,47 @@ class ThisRepositoryPlan(unittest.TestCase):
         self.assertEqual({name: digest for name, digest in untraced.items() if recorded.get(name) != digest}, {},
                          'a task added or changed (outcome or requirements) needs its scenarios, first check and stage')
 
+    def test_landed_tasks_record_their_feedback_decision(self):
+        page = (ROOT / 'docs/wiki/sdd-roadmap.md').read_text(encoding='utf-8')
+        self.assertEqual(feedback_problems(the_plan(page), 'docs/wiki/sdd-roadmap.md'), [])
+
+    def test_a_missing_or_wrong_feedback_decision_is_caught(self):
+        """S-6 to S-8 in the plan, on the guide's sample plan with a feedback table added."""
+        guide = (ROOT / 'project-wiki/references/page-status.md').read_text(encoding='utf-8')
+        plan = re.search(r'\n(`{3,})markdown\n<!-- pws:plan -->\n([\s\S]*?)\n<!-- /pws:plan -->\n\1\n', guide).group(2)
+        table = '\n\n| ID | 任务 | 验证中发现 | 反哺 | 使用者 |\n|---|---|---|---|---|\n'
+        for row, expected in (
+                ('| F-1 | T-1 | none | 不反哺 | |', []),
+                ('| F-1 | T-1 | a case | 补充 S-2、R-1 | |', []),
+                ('| F-1 | T-1 | a case | 放宽 R-1 | 2026-12-17 同意 |', []),
+                ('| F-1 | T-2 | none | 不反哺 | |', ['T-1 has no feedback decision']),
+                ('| F-1 | T-1 | a case | 补充 S-99 | |', ['F-1 changes S-99, which this plan lacks']),
+                ('| F-1 | T-1 | a case | 放宽 R-1 | |', ["F-1 loosens R-1 without the user's consent"]),
+                ('| F-1 | T-1 | a case | 以后再说 | |', ['F-1 has no finding or decision']),
+                ('| F-1 | T-1 | | 不反哺 | |', ['F-1 has no finding or decision']),
+                ('| F-1 | T-1 | none | 不反哺 | |\n| F-2 | T-99 | none | 不反哺 | |',
+                 ['F-2 names T-99, which this plan lacks']),
+                ('| F-1 | T-1 | none | 不反哺 | |\n| F-1 | T-1 | a case | 补充 S-2 | |', ['F-1 is written twice']),
+                ('| F-1 | T-1 | a case | 放宽 R-1 | 2026-99-99 同意 |',
+                 ["F-1 loosens R-1 without the user's consent"]),
+                ('| banana | T-1 | none | 不反哺 | |', ["'banana' is not a feedback ID such as F-1"]),
+                ('| | T-1 | none | 不反哺 | |', ["'' is not a feedback ID such as F-1"])):
+            with self.subTest(row=row):
+                self.assertEqual(feedback_problems(plan + table + row + '\n', 'project-wiki/references/page-status.md'),
+                                 expected)
+        twice = ('\n\n| ID | 任务 | 验证中发现 | 反哺 | 反哺 | 使用者 |\n|---|---|---|---|---|---|\n'
+                 '| F-1 | T-1 | a case | 放宽 R-1 | 不反哺 | |\n')
+        self.assertEqual(feedback_problems(plan + twice, 'project-wiki/references/page-status.md'),
+                         ['the feedback table names a column twice: 反哺', 'T-1 has no feedback decision'])
+
     def test_a_new_or_changed_task_without_a_trace_is_caught(self):
         page = (ROOT / 'docs/wiki/sdd-roadmap.md').read_text(encoding='utf-8')
         plan = the_plan(page)
         recorded = json.loads(UNTRACED_RECORD.read_text(encoding='utf-8'))
         row = next(line for line in plan.split('\n') if line.startswith('| T-72 |'))
-        added = plan.replace(row, row + '\n' + row.replace('| T-72 |', '| T-73 |', 1), 1)
+        added = plan.replace(row, row + '\n' + row.replace('| T-72 |', '| T-999 |', 1), 1)
         changed = plan.replace(row, row.replace('| R-9 |', '| R-9、R-21 |', 1), 1)
-        for text, name in ((added, 'T-73'), (changed, 'T-72')):
+        for text, name in ((added, 'T-999'), (changed, 'T-72')):
             _, untraced, problems = trace_problems(text, 'docs/wiki/sdd-roadmap.md')
             self.assertEqual(problems, [])
             self.assertNotEqual(recorded.get(name), untraced[name], name)
