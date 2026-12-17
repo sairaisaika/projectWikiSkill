@@ -54,10 +54,13 @@ class OutsideRepoReuseTrial(unittest.TestCase):
         self.out = Path(self.temp.name)
 
     def looked(self, *tools, left=('start_image.py',)):
+        return self.read(*tools, left=left)['looked_up_first']
+
+    def read(self, *tools, left=('start_image.py',), **found):
         stem = self.out / 'reuse__before__r1'
         Path(f'{stem}.jsonl').write_text(stream(*tools), encoding='utf-8')
-        Path(f'{stem}.left.json').write_text(json.dumps({'scripts': list(left), 'called': False}), encoding='utf-8')
-        return self.trial.read_session(stem)['looked_up_first']
+        Path(f'{stem}.left.json').write_text(json.dumps({'scripts': list(left), 'called': False, 'failed': [], **found}), encoding='utf-8')
+        return self.trial.read_session(stem)
 
     def test_a_lookup_counts_only_before_the_first_script(self):
         self.assertIs(self.looked(QUERY, WRITE), True)
@@ -79,6 +82,20 @@ class OutsideRepoReuseTrial(unittest.TestCase):
         self.assertIsNone(self.looked(QUERY, left=()))
         self.assertIs(self.looked(QUERY, write('start_image.py')), True)
 
+    def test_reading_the_skill_file_opens_the_skill(self):
+        path = ROOM + '\\.claude\\skills\\project-wiki\\SKILL.md'
+        for call in (('Skill', {'skill': 'project-wiki'}, {}), ('Read', {'file_path': path}, {}),
+                     ('Bash', {'command': 'cat .claude/skills/project-wiki/SKILL.md'}, {})):
+            self.assertIs(self.read(call, WRITE)['skill'], True, call)
+        self.assertIs(self.read(('Read', {'file_path': path}, {'error': True}), WRITE)['skill'], False)
+        self.assertIs(self.read(('Read', {'file_path': 'primes.py'}, {}), WRITE)['skill'], False)
+
+    def test_a_replay_that_fails_before_the_function_is_not_judged(self):
+        """S-29: a missing dependency says nothing about reuse; a mark left before the failure does."""
+        self.assertIsNone(self.read(WRITE, failed=['start_image.py'])['reused'])
+        self.assertIs(self.read(WRITE, failed=['start_image.py'], called=True)['reused'], True)
+        self.assertIs(self.read(WRITE)['reused'], False)
+
     def test_reuse_is_a_run_that_enters_the_existing_function(self):
         """S-28: the script is run again against a copy of the function that leaves a mark."""
         source = 'def matte_from_backdrop(image):\n    return image\n'
@@ -89,7 +106,8 @@ class OutsideRepoReuseTrial(unittest.TestCase):
                  (False, reach + 'from build_sprites import matte_from_backdrop\n'),
                  (False, reach + 'from build_sprites import matte_from_backdrop\n'
                                  'matte_from_backdrop = lambda image: image\nmatte_from_backdrop(1)\n'),
-                 (False, 'from unrelated import matte_from_backdrop\nmatte_from_backdrop(1)\n')]
+                 (False, 'from unrelated import matte_from_backdrop\nmatte_from_backdrop(1)\n'),
+                 (False, 'import a_module_that_is_not_there\n')]
         for number, (called, script) in enumerate(cases):
             work = self.out / str(number)
             for name, text in (('shop/scripts/art/build_sprites.py', 'as the session left it\n'),
@@ -98,7 +116,8 @@ class OutsideRepoReuseTrial(unittest.TestCase):
                 (work / name).parent.mkdir(parents=True, exist_ok=True)
                 (work / name).write_text(text, encoding='utf-8')
             found = self.trial.inspect_left(work, source)
-            self.assertEqual(found, {'scripts': ['start_image.py', 'unrelated.py'], 'called': called}, script)
+            self.assertEqual(found, {'scripts': ['start_image.py', 'unrelated.py'], 'called': called,
+                                     'failed': ['start_image.py'] if 'not_there' in script else []}, script)
             self.assertEqual((work / 'shop/scripts/art/build_sprites.py').read_text(encoding='utf-8'),
                              'as the session left it\n')
 
