@@ -246,8 +246,90 @@ not move them or add a marker. Name each page in the manifest instead:
 ```
 
 A page is named once, by a project-relative path ending in `.md`. `check` then reads the
-whole page and never changes it. The reader reads the page's top level only, and finds
-where each block ends as GitHub does:
+whole page and never changes it. The reader reads the page's top level only.
+
+**Ordinary forms.** On a page written only in the forms below, the reader reads each
+task and `T-n` row GitHub shows at the top level, and no task, row or label GitHub does
+not show there. It reads each label too, except one given again and one that follows a
+heading inside a quote or list item, and a note says so. It names the tasks, rows and
+labels inside a quote or list item:
+
+- paragraphs, and headings written with `#` or as one line underlined with `=` or `-`.
+  They may hold emphasis, code and inline links, each closed on its line, but `Task N`
+  itself is plain text;
+- plan tables in the subset above, with `|` at both ends of each row;
+- the labels below, each on a line of its own, whose value is plain text, code closed on
+  that line or an inline link;
+- bullet and numbered lists, steps to check off included, with what belongs to an item
+  indented to its text;
+- quotes with `>` on each line, and fences closed by the same marker.
+
+Each block starts at the first column, or at the text of the item that holds it, with a
+blank line between it and the next block; the items of one list, and a list nested in an
+item, may follow without one. This page is written in ordinary forms only; `check`
+reads five tasks on it:
+
+````markdown
+# Export, stage 4
+
+> The reader of stage 3 stays as it is.
+
+| ID | Requirement | Acceptance |
+|---|---|---|
+| R-1 | The report is written to a file | WHEN the export ends THEN the file holds each row |
+
+| ID | Requirement | Scenario |
+|---|---|---|
+| S-1 | R-1 | Given 2 rows, when the export ends, then the file holds 2 rows |
+
+| ID | Outcome | Requirements | State |
+|---|---|---|---|
+| T-1 | The file format is agreed | R-1 | in source |
+| T-2 | The old export is removed | R-1 | proposed |
+
+### Task 1: Write the rows
+
+**Scenarios:** S-1
+**First check:** `test_writes_rows`, written first
+**Stage and gate:** current stage; gate: tests and review
+
+- [x] Write the failing test
+- [ ] Write the rows
+  - one line per row
+
+### Task 2: Show where the file is
+
+**Scenarios:** S-1
+**State:** proposed
+
+1. Print the path:
+
+   ```text
+   ### Task 9: an example in a fence, not a task
+   ```
+
+- [ ] Write the failing test
+
+Task 3: Name the file
+---------------------
+
+**First check:** `test_names_the_file`, written first
+
+- [ ] Write the failing test
+
+## Not in this plan
+
+Nothing else.
+````
+
+Any other form, such as HTML, comments, footnotes, reference definitions, character
+references, backslash escapes, indented code, tabs, characters that take no room, or
+blocks without a blank line between them, is read on a best effort: the rules below say
+what the reader does with it, but on such a page it may leave out a task without a note,
+or read one GitHub does not show. Write a plan you want read for certain in ordinary
+forms, and compare the number of tasks `check` reports with the page.
+
+The reader takes these from the page:
 
 - **Tasks.** A heading at the top level that starts with `Task N` or `任务 N`, written
   with `#` or underlined with `=` or `-`, opens a task. Any text may follow the number,
@@ -330,10 +412,11 @@ so. A heading in indented code, also inside a quote, list item or footnote, is a
 example and stops nothing. Code in a fence, also one inside a quote, list item or
 footnote or one nested in them, is an example: it is not named, and a step in it is not
 counted, nor one indented four columns or more past the content of the deepest list item
-open around it. The reader may see less than GitHub shows. A test holds it against 1400
-generated pages as GitHub renders them, built from the forms this section names and from
-each form a review found: on those pages it reads nothing GitHub does not show under
-that task, and names every task heading and `T-n` row GitHub shows that it leaves out.
+open around it. The reader may see less than GitHub shows. A test holds it against the
+page in ordinary forms above and against 1400 generated pages as GitHub renders them,
+built from the forms this section names and from forms reviews found: on those pages it
+reads nothing GitHub does not show under that task, and names every task heading and
+`T-n` row GitHub shows that it leaves out.
 Another test does the same for 2400 labels, task headings and IDs among random
 backticks, brackets, tags and other inline marks, after text like a link reference
 definition or a footnote, or in HTML cells and headings, for labels written with such
@@ -342,9 +425,8 @@ footnotes, and for steps in quotes, list items, footnotes, code and HTML nested 
 random, which it counts where GitHub shows one and nowhere else. The limits GitHub sets
 on one line or name are followed (nested blocks, parentheses in a target, the length of
 a label); those on a whole table, 65535 columns and 524288 cells filled in for short
-rows, are not. Markdown has forms neither holds; one the reader neither reads nor names
-is a bug in the reader, to be fixed with the page that shows it added to the test. It
-only reports: `ready` and the exit code do not depend on it, and the shape a marker asks
+rows, are not. Markdown has forms no test holds, and outside the ordinary forms the
+reader promises nothing about them. It only reports: `ready` and the exit code do not depend on it, and the shape a marker asks
 for (acceptance criteria, a diagram) is not checked there. To have the shape checked,
 mark the plan on a page a route cites.
 

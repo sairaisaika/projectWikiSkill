@@ -16,6 +16,9 @@ markdown, as for a file in a repository) and the result is written to tests/data
 Each page's HTML is kept too, so the three lists can be derived again without the network:
 python evals/native_plan_renderings.py --reparse.
 
+With --guide it records instead the page in ordinary forms that references/page-status.md shows, the same way, in
+tests/data/native_plan_guide_rendering.json.
+
 Run: python evals/native_plan_renderings.py [--pages N] [--seed S]. It needs the GitHub CLI, signed in.
 """
 from __future__ import annotations
@@ -30,6 +33,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'tests/data/native_plan_github_renderings.json'
+GUIDE = ROOT / 'project-wiki/references/page-status.md'
+GUIDE_OUT = ROOT / 'tests/data/native_plan_guide_rendering.json'
 
 
 def fragments(k):
@@ -222,22 +227,37 @@ def render(text):
     return done.stdout
 
 
+def recorded(text, rendered):
+    """One page as the data files keep it: its text, what GitHub shows, and GitHub's HTML."""
+    shown = Shown()
+    shown.feed(rendered)
+    return {'text': text, 'events': shown.events, 'tasks': shown.tasks, 'rows': shown.rows, 'html': rendered}
+
+
+def record_guide():
+    after = GUIDE.read_text(encoding='utf-8').split('**Ordinary forms.**', 1)[1]
+    text = re.search(r'\n(`{3,})markdown\n([\s\S]*?)\n\1\n', after).group(2) + '\n'
+    GUIDE_OUT.write_text(json.dumps({'renderer': 'GitHub Markdown API, mode markdown', **recorded(text, render(text))},
+                                    ensure_ascii=False, indent=1) + '\n', encoding='utf-8', newline='\n')
+    print(f'the guide\'s page written to {GUIDE_OUT.relative_to(ROOT)}')
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--pages', type=int, default=1400)
     parser.add_argument('--seed', type=int, default=70)
     parser.add_argument('--reparse', action='store_true', help='derive the lists again from the HTML kept')
+    parser.add_argument('--guide', action='store_true', help="record the guide's page in ordinary forms instead")
     args = parser.parse_args()
+    if args.guide:
+        return record_guide()
     rng = random.Random(args.seed)
     kept = json.loads(OUT.read_text(encoding='utf-8'))['pages'] if args.reparse else None
     cases = []
     for index in range(len(kept) if kept else args.pages):
         text = kept[index]['text'] if kept else page(rng, index)
         rendered = kept[index]['html'] if kept else render(text)
-        shown = Shown()
-        shown.feed(rendered)
-        cases.append({'text': text, 'events': shown.events, 'tasks': shown.tasks, 'rows': shown.rows,
-                      'html': rendered})
+        cases.append(recorded(text, rendered))
     OUT.write_text(json.dumps({'renderer': 'GitHub Markdown API, mode markdown', 'seed': args.seed,
                                'pages': cases}, ensure_ascii=False, indent=1) + '\n', encoding='utf-8', newline='\n')
     print(f'{len(cases)} pages written to {OUT.relative_to(ROOT)}')

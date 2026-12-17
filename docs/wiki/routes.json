@@ -4460,6 +4460,7 @@
         "tests/data/plan_github_verdicts.json",
         "tests/data/untraced-plan-rows.json",
         "tests/data/native_plan_github_renderings.json",
+        "tests/data/native_plan_guide_rendering.json",
         "tests/test_plan_check_tools.py"
       ],
       "interface": {
@@ -4605,7 +4606,7 @@
         },
         {
           "id": "named-plan-reported-only",
-          "statement": "check reads each page the manifest names under plans whole and never writes it, at its top level only: its tasks are the T-n rows of its plan tables and the top-level headings, written with # or underlined, that start with Task N or 任务 N, N not going on as a longer word such as 1a, each running to the next heading of its level or above, and a top-level paragraph line written **Label:** value or **Label**: value in a task gives its scenarios, first check, stage and gate or state; nothing inside a quote, list item, footnote, HTML, comment, fence or indented code is read, nor a line of a paragraph after a code span, comment, tag, link or bracket that does not close in a plain form on its own line, nor a line of a link reference definition or after a start that looks like one and is none, and after a heading inside a quote, list item or footnote, a heading tag in HTML, also one in a paragraph or one GitHub does not show such as a tag inside an attribute, or a task heading written with formatting or with a number that goes on as a word, no label or step is read up to the next heading read of its level or above or the next task heading read; plan_sections.declared lists each page with its number of tasks, its trace and notes naming each line left unread that may show a heading, task label or task row, also a row in HTML cells inside a paragraph, heading or table row, each label written in another form, with any other formatting, or given twice, each task heading written with formatting, a character reference, a character that takes no room, other white space than spaces and tabs or a number that goes on as a word, each row whose ID holds a character that takes no room, and each ID row outside a plan table or in a table's header, and never changes ready or the exit code.",
+          "statement": "check reads each page the manifest names under plans whole and never writes it, at its top level only; on a page written only in the ordinary forms the guide lists it reads each task and task row GitHub shows at the top level, and no task, row or label GitHub does not show there, and any other form is read and named on a best effort: its tasks are the T-n rows of its plan tables and the top-level headings, written with # or underlined, that start with Task N or 任务 N, N not going on as a longer word such as 1a, each running to the next heading of its level or above, and a top-level paragraph line written **Label:** value or **Label**: value in a task gives its scenarios, first check, stage and gate or state; nothing inside a quote, list item, footnote, HTML, comment, fence or indented code is read, nor a line of a paragraph after a code span, comment, tag, link or bracket that does not close in a plain form on its own line, nor a line of a link reference definition or after a start that looks like one and is none, and after a heading inside a quote, list item or footnote, a heading tag in HTML, also one in a paragraph or one GitHub does not show such as a tag inside an attribute, or a task heading written with formatting or with a number that goes on as a word, no label or step is read up to the next heading read of its level or above or the next task heading read; plan_sections.declared lists each page with its number of tasks, its trace and notes naming each line left unread that may show a heading, task label or task row, also a row in HTML cells inside a paragraph, heading or table row, each label written in another form, with any other formatting, or given twice, each task heading written with formatting, a character reference, a character that takes no room, other white space than spaces and tabs or a number that goes on as a word, each row whose ID holds a character that takes no room, and each ID row outside a plan table or in a table's header, and never changes ready or the exit code.",
           "source_ids": [
             "sections",
             "task-sections",
@@ -4746,6 +4747,10 @@
         {
           "command": "python -m unittest discover -s tests -p test_plan_sections.py",
           "scope": "Includes GitHub's recorded rendering of 1400 generated pages in tests/data/native_plan_github_renderings.json: the whole-page reader reads no task or label GitHub does not show at the top level, and names each task heading and task row GitHub shows that it leaves out"
+        },
+        {
+          "command": "python -m unittest discover -s tests -p test_plan_sections.py",
+          "scope": "Includes GitHub's recorded rendering of the guide's page in ordinary forms in tests/data/native_plan_guide_rendering.json: check reads its 3 task headings, 2 task rows and each label, and has no note"
         }
       ],
       "reviewed_at": "2026-12-11",
@@ -4764,7 +4769,8 @@
       },
       "unknowns": [
         "How often real plans are written as tables; a prose plan is not read.",
-        "Forms outside the subset (emphasis or HTML in cells, quotes, reference links, a table without blank lines around it) are reported, so a plan GitHub shows correctly can fail until it is rewritten in the subset."
+        "Forms outside the subset (emphasis or HTML in cells, quotes, reference links, a table without blank lines around it) are reported, so a plan GitHub shows correctly can fail until it is rewritten in the subset.",
+        "On a page named under plans, which forms outside the ordinary ones the reader leaves out without a note or reads otherwise than GitHub; none is promised."
       ]
     }
   ],

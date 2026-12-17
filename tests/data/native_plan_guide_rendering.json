@@ -1,0 +1,71 @@
+{
+ "renderer": "GitHub Markdown API, mode markdown",
+ "text": "# Export, stage 4\n\n> The reader of stage 3 stays as it is.\n\n| ID | Requirement | Acceptance |\n|---|---|---|\n| R-1 | The report is written to a file | WHEN the export ends THEN the file holds each row |\n\n| ID | Requirement | Scenario |\n|---|---|---|\n| S-1 | R-1 | Given 2 rows, when the export ends, then the file holds 2 rows |\n\n| ID | Outcome | Requirements | State |\n|---|---|---|---|\n| T-1 | The file format is agreed | R-1 | in source |\n| T-2 | The old export is removed | R-1 | proposed |\n\n### Task 1: Write the rows\n\n**Scenarios:** S-1\n**First check:** `test_writes_rows`, written first\n**Stage and gate:** current stage; gate: tests and review\n\n- [x] Write the failing test\n- [ ] Write the rows\n  - one line per row\n\n### Task 2: Show where the file is\n\n**Scenarios:** S-1\n**State:** proposed\n\n1. Print the path:\n\n   ```text\n   ### Task 9: an example in a fence, not a task\n   ```\n\n- [ ] Write the failing test\n\nTask 3: Name the file\n---------------------\n\n**First check:** `test_names_the_file`, written first\n\n- [ ] Write the failing test\n\n## Not in this plan\n\nNothing else.\n",
+ "events": [
+  [
+   "h",
+   1,
+   "Export, stage 4"
+  ],
+  [
+   "h",
+   3,
+   "Task 1: Write the rows"
+  ],
+  [
+   "l",
+   "Scenarios",
+   "S-1"
+  ],
+  [
+   "l",
+   "First check",
+   "test_writes_rows, written first"
+  ],
+  [
+   "l",
+   "Stage and gate",
+   "current stage; gate: tests and review"
+  ],
+  [
+   "h",
+   3,
+   "Task 2: Show where the file is"
+  ],
+  [
+   "l",
+   "Scenarios",
+   "S-1"
+  ],
+  [
+   "l",
+   "State",
+   "proposed"
+  ],
+  [
+   "h",
+   2,
+   "Task 3: Name the file"
+  ],
+  [
+   "l",
+   "First check",
+   "test_names_the_file, written first"
+  ],
+  [
+   "h",
+   2,
+   "Not in this plan"
+  ]
+ ],
+ "tasks": [
+  "Task 1: Write the rows",
+  "Task 2: Show where the file is",
+  "Task 3: Name the file"
+ ],
+ "rows": [
+  "T-1",
+  "T-2"
+ ],
+ "html": "<div class=\"markdown-heading\"><h1 class=\"heading-element\">Export, stage 4</h1><a id=\"user-content-export-stage-4\" class=\"anchor\" aria-label=\"Permalink: Export, stage 4\" href=\"#export-stage-4\"><span aria-hidden=\"true\" class=\"octicon octicon-link\"></span></a></div>\n<blockquote>\n<p>The reader of stage 3 stays as it is.</p>\n</blockquote>\n<table>\n<thead>\n<tr>\n<th>ID</th>\n<th>Requirement</th>\n<th>Acceptance</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>R-1</td>\n<td>The report is written to a file</td>\n<td>WHEN the export ends THEN the file holds each row</td>\n</tr>\n</tbody>\n</table>\n<table>\n<thead>\n<tr>\n<th>ID</th>\n<th>Requirement</th>\n<th>Scenario</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>S-1</td>\n<td>R-1</td>\n<td>Given 2 rows, when the export ends, then the file holds 2 rows</td>\n</tr>\n</tbody>\n</table>\n<table>\n<thead>\n<tr>\n<th>ID</th>\n<th>Outcome</th>\n<th>Requirements</th>\n<th>State</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>T-1</td>\n<td>The file format is agreed</td>\n<td>R-1</td>\n<td>in source</td>\n</tr>\n<tr>\n<td>T-2</td>\n<td>The old export is removed</td>\n<td>R-1</td>\n<td>proposed</td>\n</tr>\n</tbody>\n</table>\n<div class=\"markdown-heading\"><h3 class=\"heading-element\">Task 1: Write the rows</h3><a id=\"user-content-task-1-write-the-rows\" class=\"anchor\" aria-label=\"Permalink: Task 1: Write the rows\" href=\"#task-1-write-the-rows\"><span aria-hidden=\"true\" class=\"octicon octicon-link\"></span></a></div>\n<p><strong>Scenarios:</strong> S-1\n<strong>First check:</strong> <code>test_writes_rows</code>, written first\n<strong>Stage and gate:</strong> current stage; gate: tests and review</p>\n<ul>\n<li>[x] Write the failing test</li>\n<li>[ ] Write the rows\n<ul>\n<li>one line per row</li>\n</ul>\n</li>\n</ul>\n<div class=\"markdown-heading\"><h3 class=\"heading-element\">Task 2: Show where the file is</h3><a id=\"user-content-task-2-show-where-the-file-is\" class=\"anchor\" aria-label=\"Permalink: Task 2: Show where the file is\" href=\"#task-2-show-where-the-file-is\"><span aria-hidden=\"true\" class=\"octicon octicon-link\"></span></a></div>\n<p><strong>Scenarios:</strong> S-1\n<strong>State:</strong> proposed</p>\n<ol>\n<li>\n<p>Print the path:</p>\n<pre lang=\"text\"><code>### Task 9: an example in a fence, not a task\n</code></pre>\n</li>\n</ol>\n<ul>\n<li>[ ] Write the failing test</li>\n</ul>\n<div class=\"markdown-heading\"><h2 class=\"heading-element\">Task 3: Name the file</h2><a id=\"user-content-task-3-name-the-file\" class=\"anchor\" aria-label=\"Permalink: Task 3: Name the file\" href=\"#task-3-name-the-file\"><span aria-hidden=\"true\" class=\"octicon octicon-link\"></span></a></div>\n<p><strong>First check:</strong> <code>test_names_the_file</code>, written first</p>\n<ul>\n<li>[ ] Write the failing test</li>\n</ul>\n<div class=\"markdown-heading\"><h2 class=\"heading-element\">Not in this plan</h2><a id=\"user-content-not-in-this-plan\" class=\"anchor\" aria-label=\"Permalink: Not in this plan\" href=\"#not-in-this-plan\"><span aria-hidden=\"true\" class=\"octicon octicon-link\"></span></a></div>\n<p>Nothing else.</p>\n"
+}
