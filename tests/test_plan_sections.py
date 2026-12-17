@@ -826,15 +826,19 @@ class OrdinaryNativePlan(unittest.TestCase):
 
     def test_ordinary_text_is_the_text_of_a_table_cell(self):
         """The guide says which text is ordinary. Each recorded page holds one such text in headings after the number,
-        before and after a label in a paragraph, in a label's value and in a quote, an item and a step."""
+        before and after a label in a paragraph, in a label's value, in a heading that is no task, and in a quote, an
+        item and a step."""
         guide = re.sub(r'\s+', ' ', (ROOT / 'project-wiki/references/page-status.md').read_text(encoding='utf-8'))
         for said in ('is written as in a cell of the subset above',
                      '`Task N` itself is plain text, with a space, a colon or the end of the line after it',
-                     "A link's target has no title and holds no white space, backtick, `\\`, `(`, `)`, `[`, `]`, `<` or "
-                     '`>`; any other character may stand in it.'):
+                     "A link's target is not empty, has no title and holds no white space, backtick, `\\`, `(`, `)`, "
+                     '`[`, `]`, `<` or `>`; any other character may stand in it.',
+                     "No line of text, and no item's text, starts with the marker of another block, or with a `[` whose "
+                     'first `]` has a colon after it, as a link reference definition does.',
+                     'tabs and any other white space than a space, characters that take no room'):
             self.assertIn(said, guide)
         data = json.loads((ROOT / 'tests/data/native_plan_guide_rendering.json').read_text(encoding='utf-8'))
-        self.assertEqual(len(data['texts']), 22)
+        self.assertEqual(len(data['texts']), 27)
         for case in data['texts']:
             with self.subTest(text=case['text']):
                 tasks, labels = NativePlanAgainstGitHub.shown(NativePlanAgainstGitHub(), case)
