@@ -248,10 +248,10 @@ def recorded(text, rendered):
 
 def ordinary_page(text):
     """A page in ordinary forms with the text after task numbers, around and in labels, in a heading that is no task,
-    and in a quote and items."""
+    in a quote and items, and in a heading inside each, which stops labels being read up to the next heading."""
     value = 'S-2' if '*' in re.sub(r'`[^`]*`|\]\([^)]*\)', '', text) else text  # a label's value holds no emphasis
     return (f'### Task 1 {text}\n\nSee {text}\n{text}\n**First check:** `v1`\nAnd {text}\n**State:** {value}\n\n- {text}\n'
-            f'- [ ] {text}\n\n### Task 2: {text}\n\n**Scenarios**: {value}\n\nTask 3\n------\n\n> {text}\n\n#### {text} Task 8\n\n{text}\n'
+            f'- [ ] {text}\n\n### Task 2: {text}\n\n**Scenarios**: {value}\n\nTask 3\n------\n\n> {text}\n\n> #### {text}\n\n- #### {text}\n\n#### {text} Task 8\n\n{text}\n'
             '**Stage and gate:** next stage\n')
 
 

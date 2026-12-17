@@ -826,8 +826,9 @@ class OrdinaryNativePlan(unittest.TestCase):
 
     def test_ordinary_text_is_the_text_of_a_table_cell(self):
         """The guide says which text is ordinary. Each recorded page holds one such text in headings after the number,
-        before and after a label in a paragraph, in a label's value, in a heading that is no task, and in a quote, an
-        item and a step."""
+        before and after a label in a paragraph, in a label's value, in a heading that is no task, in a quote, an
+        item and a step, and in a heading inside a quote and an item, which stops labels being read up to the next
+        heading of its level."""
         guide = re.sub(r'\s+', ' ', (ROOT / 'project-wiki/references/page-status.md').read_text(encoding='utf-8'))
         for said in ('is written as in a cell of the subset above',
                      '`Task N` itself is plain text, with a space, a colon or the end of the line after it',
@@ -845,6 +846,10 @@ class OrdinaryNativePlan(unittest.TestCase):
                 self.assertEqual((tasks, len(labels)), (['Task 1', 'Task 2', 'Task 3'], 4))
                 headed, notes, stepped = wiki.plan_task_sections(case['text'])
                 self.assertEqual(([name for name, _, _ in headed], notes, stepped), (tasks, [], 1))
+                native = wiki.plan_native(case['text'])
+                self.assertEqual(sorted(native['stops'].values()), [4, 4])
+                self.assertEqual([what for number, what, _ in native['unread'] if number in native['stops']],
+                                 ['a heading', 'a heading'])
                 read = [(name, kind, value) for name, row, state in headed
                         for kind, value in [*row.items(), *([('state', state)] if state else [])]]
                 self.assertEqual(sorted(read), sorted(labels))
@@ -2259,6 +2264,23 @@ class DeclaredPlanTrace(NativePlanCase):
                 self.assertEqual(headed, [('Task 1', {'first check': 'test_inner'}, '')])
         headed, _, _ = wiki.plan_task_sections(f'### Task 1\n\n> text\n>     more\n> ===\n\n{label}')
         self.assertEqual(headed, [('Task 1', {}, '')])  # more text of the quoted paragraph, not code
+
+    def test_review_round_37_a_heading_tag_in_code_gives_no_level(self):
+        """As GitHub renders them: a heading tag in code, in a heading inside a quote or item, is text, so reading goes
+        on at the next heading of the heading's own level; a backtick in an HTML block makes no code."""
+        label = '**First check:** `test_read`\n'
+        for left_out in ('> #### Review `<h1>`', '> #### [`<h1>` and](a.md) more', '- #### Review `<h1>x</h1>`',
+                         '> Review `<h1>`\n> ---'):
+            with self.subTest(left_out=left_out):
+                after = '##' if '---' in left_out else '####'
+                first = '# Task 1' if '---' in left_out else '### Task 1'
+                headed, notes, _ = wiki.plan_task_sections(f'{first}\n\n{left_out}\n\n{after} Continue\n\n{label}')
+                self.assertEqual((headed, notes), ([('Task 1', {'first check': 'test_read'}, '')], []))
+        for left_out in ('> <div>\n> `<h2>Review</h2>` <h5>More</h5>\n> </div>', '<div>\n`<h2>Review</h2>` <h5>More</h5>\n</div>',
+                         '- <div>\n  `<h2>Review</h2>` <h5>More</h5>\n  </div>'):
+            with self.subTest(left_out=left_out):
+                headed, _, _ = wiki.plan_task_sections(f'### Task 1\n\n{left_out}\n\n#### Continue\n\n{label}')
+                self.assertEqual(headed, [('Task 1', {}, '')])
 
     def test_review_round_29_white_space_and_headers(self):
         """As GitHub renders them: a delimiter row may hold form feeds and vertical tabs, a header row may show an ID,
