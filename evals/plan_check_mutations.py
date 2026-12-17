@@ -267,7 +267,7 @@ MUTATIONS = [
     ('character references kept', "    text = re.sub(r'(?<!\\\\)' + PLAN_ENTITY.pattern, lambda found: html.unescape(found.group(0)), text)\n", ''),
     ('indented code continues a table', '            if not blank and not plan_opener(line) and plan_item_column(line) is None and \\\n                    plan_indent(line) < 4:', '            if not blank and not plan_opener(line) and plan_item_column(line) is None:'),
     ('a fence-shaped line ends a paragraph', '    return bool(PLAN_ATX.match(line) or PLAN_BREAK.match(line) or plan_fence_after(line, None)', "    return bool(PLAN_ATX.match(line) or PLAN_BREAK.match(line) or PLAN_FENCE.match(line.lstrip(' '))"),
-    ('a comment ends at its first >', "    text = re.sub(r'<!--.*?-->', '', text, flags=re.S)\n", ''),
+    ('a comment ends at its first >', "    text = re.sub(r'<!--.*?-->', '', plan_without_code(text), flags=re.S)\n", '    text = plan_without_code(text)\n'),
     ('HTML blocks not looked over', '        for offset, what in plan_html_shown(block):', '        for offset, what in []:'),
     ('an HTML heading over lines not named', "r'(.*?)(?:</h\\1\\s*>|(?=<h[1-6](?=[\\s/>]|$))|\\Z)', re.I | re.S)", "r'(.*?)(?:</h\\1\\s*>|(?=<h[1-6](?=[\\s/>]|$))|\\Z)', re.I)"),
     ('an HTML block keeps its first line only', "                if region[2] == 'HTML':\n                    html_blocks[-1][1] = number", '                if False:\n                    html_blocks[-1][1] = number'),
