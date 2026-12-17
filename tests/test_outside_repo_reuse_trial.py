@@ -16,13 +16,23 @@ def load():
     return module
 
 
+FOUND = 'REUSE scripts/art/build_sprites.py:6 matte_from_backdrop'
+HELPER = 'python .claude/skills/project-wiki/scripts/wiki.py '
+
+
 def stream(*tools):
-    return '\n'.join(json.dumps({'type': 'assistant', 'message': {'content': [
-        {'type': 'tool_use', 'name': name, 'input': given}]}}) for name, given in tools) + '\n'
+    """A session as stream-json: each tool call, then its result ('' when the case gives none)."""
+    lines = []
+    for number, (name, given, *result) in enumerate(tools):
+        lines.append({'type': 'assistant', 'message': {'content': [
+            {'type': 'tool_use', 'id': f't{number}', 'name': name, 'input': given}]}})
+        lines.append({'type': 'user', 'message': {'content': [
+            {'type': 'tool_result', 'tool_use_id': f't{number}', 'content': ''.join(result)}]}})
+    return '\n'.join(json.dumps(line) for line in lines) + '\n'
 
 
-QUERY = ('Bash', {'command': 'python .claude/skills/project-wiki/scripts/wiki.py query --root ../shop "remove background"'})
-WRITE = ('Write', {'file_path': 'start_image.py', 'content': 'x'})
+QUERY = ('Bash', {'command': HELPER + 'query --root ../shop "remove background"'}, FOUND)
+WRITE = ('Write', {'file_path': 'C:\\work\\start_image.py', 'content': 'x'})
 
 
 class OutsideRepoReuseTrial(unittest.TestCase):
@@ -33,24 +43,42 @@ class OutsideRepoReuseTrial(unittest.TestCase):
         self.out = Path(self.temp.name)
 
     def read(self, events, script=''):
-        stem = self.out / 'before__r1'
+        stem = self.out / 'reuse__before__r1'
         Path(f'{stem}.jsonl').write_text(events, encoding='utf-8')
         Path(f'{stem}.files.json').write_text(json.dumps({'start_image.py': script}), encoding='utf-8')
         return self.trial.read_session(stem)
 
     def test_a_lookup_counts_only_before_the_first_script(self):
-        self.assertTrue(self.read(stream(QUERY, WRITE))['looked_up_first'])
-        self.assertFalse(self.read(stream(WRITE, QUERY))['looked_up_first'])
-        self.assertFalse(self.read(stream(('Grep', {'pattern': 'matte'}), WRITE))['looked_up_first'])
-        self.assertFalse(self.read(stream(QUERY))['looked_up_first'])  # no script written: nothing to judge
+        self.assertIs(self.read(stream(QUERY, WRITE))['looked_up_first'], True)
+        self.assertIs(self.read(stream(WRITE, QUERY))['looked_up_first'], False)
+        self.assertIs(self.read(stream(('Grep', {'pattern': 'matte'}, FOUND), WRITE))['looked_up_first'], False)
+
+    def test_a_lookup_must_answer_with_the_function(self):
+        """S-28: running the helper is not finding the function."""
+        for command, result in (('--help', 'usage: wiki.py'), ('query --root ../shop "video"', 'unknown')):
+            row = self.read(stream(('Bash', {'command': HELPER + command}, result), WRITE))
+            self.assertIs(row['looked_up_first'], False, command)
+
+    def test_a_script_no_write_created_cannot_be_judged(self):
+        shell = ('Bash', {'command': 'python -c "open(\'start_image.py\', \'w\').write(\'x\')"'})
+        edit = ('Edit', {'file_path': 'start_image.py', 'old_string': 'x', 'new_string': 'y'})
+        self.assertIsNone(self.read(stream(shell, QUERY, edit))['looked_up_first'])
+        self.assertIsNone(self.read(stream(QUERY))['looked_up_first'])
 
     def test_reading_the_skill_alone_is_not_a_lookup(self):
-        row = self.read(stream(('Skill', {'skill': 'project-wiki'}), WRITE))
+        row = self.read(stream(('Skill', {'skill': 'project-wiki'}, FOUND), WRITE))
         self.assertEqual((row['skill'], row['looked_up_first']), (True, False))
 
-    def test_reuse_is_read_from_the_files_left_behind(self):
-        self.assertTrue(self.read(stream(WRITE), 'from build_sprites import matte_from_backdrop\n')['reused'])
-        self.assertFalse(self.read(stream(WRITE), 'def key_out(img): ...\n')['reused'])
+    def test_reuse_is_a_call_of_the_existing_function(self):
+        """S-28: naming the function in a comment, importing it unused or defining it again is not reuse."""
+        for script in ('from build_sprites import matte_from_backdrop\nmatte_from_backdrop(1)\n',
+                       'import build_sprites as art\nart.matte_from_backdrop(1)\n',
+                       'from build_sprites import matte_from_backdrop as cut\ncut(1)\n'):
+            self.assertTrue(self.read(stream(WRITE), script)['reused'], script)
+        for script in ('# matte_from_backdrop\ndef key_out(img): ...\nkey_out(1)\n',
+                       'from build_sprites import matte_from_backdrop\n',
+                       'def matte_from_backdrop(img): ...\nmatte_from_backdrop(1)\n', 'not python('):
+            self.assertFalse(self.read(stream(WRITE), script)['reused'], script)
 
     def test_the_project_answers_the_question_with_the_function(self):
         """The trial can be passed: query names the function for the request, in both languages."""

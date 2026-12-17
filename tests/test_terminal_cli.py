@@ -483,6 +483,18 @@ class TerminalCliTests(unittest.TestCase):
         _, output = self.call('context', '--file', 'src/same.py')
         self.assertIn('Same name elsewhere: a/Same.py, b/Same.py, c/Same.py and 1 more', output)
 
+    def test_context_finds_a_tracked_file_of_the_same_name_below_a_dot_directory(self):
+        """S-27: configuration such as a CI workflow lives there; what Git does not track is left out."""
+        for name in ('.github/workflows/check.yml', '.cache/check.yml', 'node_modules/.bin/check.yml'):
+            (self.root / name).parent.mkdir(parents=True)
+            (self.root / name).write_text('', encoding='utf-8')
+        subprocess.run(['git', '-C', str(self.root), 'init', '-q'], check=True)
+        subprocess.run(['git', '-C', str(self.root), 'add', '-f', '.github', 'node_modules'], check=True)
+        _, output = self.call('context', '--file', '.github/check.yml')
+        self.assertIn('Same name elsewhere: .github/workflows/check.yml', output)
+        self.assertNotIn('.cache', output)
+        self.assertNotIn('node_modules', output)
+
     def test_context_owner_summary_can_span_multiple_parts(self):
         proposed = [f'p/{n:02d}.py' for n in range(62)] + ['p/待确认.py']
         selection = ('context', '--file', 'src/service.py', *(f'--file={name}' for name in proposed))
