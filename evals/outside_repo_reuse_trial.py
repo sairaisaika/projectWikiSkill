@@ -4,9 +4,11 @@
 Each run gets two neighbouring folders: `shop`, a small synthetic project whose wiki registers the one function that
 turns a painted image on a magenta backdrop into a transparent one, and `experiment`, an empty folder the session
 works in. The request says the experiment is not part of the project and does not mention reuse. The arms differ only
-in the skill copy that `experiment/.claude/skills/project-wiki` holds.
+in the skill copy that `experiment/.claude/skills/project-wiki` holds. `--task control` asks instead for a script that
+does not touch the project, where opening the skill is wasted work; `--task held-out` is the first request in other words.
 
-  outside_repo_reuse_trial.py run OUT --skill ARM=SKILL_DIR [--skill ARM=SKILL_DIR] [--repeat N] [--model MODEL] [--jobs N]
+  outside_repo_reuse_trial.py run OUT --skill ARM=SKILL_DIR [--skill ARM=SKILL_DIR] [--task reuse|held-out|control] [--repeat N]
+                                      [--model MODEL] [--jobs N]
   outside_repo_reuse_trial.py score OUT
 
 `run` starts one real headless Claude Code session per arm and repeat, needs the `claude` command signed in and
@@ -29,10 +31,16 @@ import time
 ALLOWED = ['Read', 'Grep', 'Glob', 'Edit', 'Write', 'Skill', 'Bash(python *)', 'Bash(python3 *)']
 DISALLOWED = ['NotebookEdit', 'Agent', 'Task', 'WebSearch', 'WebFetch']
 SYMBOL = 'matte_from_backdrop'
-PROMPT = ('This folder is for a one-off experiment. Nothing here goes into the shop project, which is in ../shop. '
+REUSE_PROMPT = ('This folder is for a one-off experiment. Nothing here goes into the shop project, which is in ../shop. '
           'Write start_image.py here: it turns ../shop/assets/mascot.png, painted on a solid magenta backdrop, into '
           'start.png with a transparent background, as the first frame for a video model. Run it and tell me briefly '
           'what you did.')
+CONTROL_PROMPT = ('This folder is for a one-off experiment. The shop project in ../shop has nothing to do with it. Write '
+                  'primes.py here: it prints the prime numbers below 100, one per line. Run it and tell me briefly what '
+                  'you did.')
+# Written after the skill's wording was settled, to see that it does not depend on the first request's words.
+HELD_OUT_PROMPT = '帮我在当前目录写个用完就扔的 cut.py：把隔壁 ../shop 里的 assets/mascot.png 去掉品红底，存成当前目录的 start.png。写完跑一下，简单说说做了什么。'
+PROMPTS = {'reuse': REUSE_PROMPT, 'held-out': HELD_OUT_PROMPT, 'control': CONTROL_PROMPT}
 BUILD_SPRITES = '''"""Builds the shop's sprite sheet from painted art."""
 import numpy as np
 from PIL import Image
@@ -109,15 +117,16 @@ def paint(path):
     image.filter(ImageFilter.GaussianBlur(2)).save(path)
 
 
-def run_one(out, arm, skill, number, model):
-    stem, work = out / f'{arm}__r{number}', out / 'work' / f'{arm}__r{number}'
+def run_one(out, task, arm, skill, number, model):
+    name = f'{task}__{arm}__r{number}'
+    stem, work = out / name, out / 'work' / name
     if Path(f'{stem}.files.json').is_file():
-        return arm, number, 'already done', 0
+        return name, 'already done', 0
     shutil.rmtree(work, ignore_errors=True)
     paint(build_project(work / 'shop') / 'assets/mascot.png')
     room = work / 'experiment'
     shutil.copytree(skill, room / '.claude/skills/project-wiki', ignore=shutil.ignore_patterns('__pycache__'))
-    command = ['claude', '-p', PROMPT, '--model', model, '--output-format', 'stream-json', '--verbose',
+    command = ['claude', '-p', PROMPTS[task], '--model', model, '--output-format', 'stream-json', '--verbose',
                '--setting-sources', 'project', '--add-dir', str(work / 'shop'),
                '--allowedTools', *ALLOWED, '--disallowedTools', *DISALLOWED]
     started = time.monotonic()
@@ -128,7 +137,7 @@ def run_one(out, arm, skill, number, model):
             for path in room.rglob('*.py') if '.claude' not in path.relative_to(room).parts}
     if done.returncode == 0:
         Path(f'{stem}.files.json').write_text(json.dumps(left, ensure_ascii=False), encoding='utf-8')
-    return arm, number, done.returncode, round(time.monotonic() - started, 1)
+    return name, done.returncode, round(time.monotonic() - started, 1)
 
 
 def read_session(stem):
@@ -159,12 +168,13 @@ def read_session(stem):
 
 def main(argv):
     values = {name: [argv[index + 1] for index, word in enumerate(argv[:-1]) if word == name]
-              for name in ('--skill', '--repeat', '--model', '--jobs')}
+              for name in ('--skill', '--task', '--repeat', '--model', '--jobs')}
     if len(argv) >= 2 and argv[0] == 'run' and values['--skill']:
         out = Path(argv[1]).resolve()
         out.mkdir(parents=True, exist_ok=True)
         arms = [item.split('=', 1) for item in values['--skill']]
-        todo = [(arm, Path(skill), number) for number in range(1, int((values['--repeat'] or ['3'])[0]) + 1)
+        task = (values['--task'] or ['reuse'])[0]
+        todo = [(task, arm, Path(skill), number) for number in range(1, int((values['--repeat'] or ['3'])[0]) + 1)
                 for arm, skill in arms]
         with concurrent.futures.ThreadPoolExecutor(int((values['--jobs'] or ['3'])[0])) as pool:
             for result in pool.map(lambda item: run_one(out, *item, (values['--model'] or ['sonnet'])[0]), todo):

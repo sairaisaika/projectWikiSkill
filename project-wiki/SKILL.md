@@ -1,6 +1,6 @@
 ---
 name: project-wiki
-description: Find project context before broad search or edits. Use when a task asks which project documentation, current rules, or source evidence govern a feature, an unfamiliar project change, or proposed files. Also build, audit, and maintain source-backed engineering wikis, handoffs, and resource inventories.
+description: Find project context before broad search or edits. Use when a task asks which project documentation, current rules, or source evidence govern a feature, an unfamiliar project change, or proposed files. Use it too before writing a script, even a throwaway one outside the repository, that works on a project's files, assets or data: the project may already have the function. Also build, audit, and maintain source-backed engineering wikis, handoffs, and resource inventories.
 ---
 
 # Project Wiki
@@ -21,6 +21,11 @@ you are adding, in the requester's words. A line starting with `REUSE` names the
 implementation the project has for it: reuse or extend that one instead of
 writing another. Lines marked "derived ..., not reviewed" come from the project's
 own pages and were not confirmed; check that they fit.
+
+Do the same when you work outside the repository, in an experiment or handoff
+folder, on the project's files, assets or data: pass the project as `--root` and
+ask before the first line of your own version. Reading or calling the project's
+code without changing it is still use of the project.
 
 For a request that asks only for a Wiki section link, read the project's
 navigation first. Use its exact destination when it matches the topic.
