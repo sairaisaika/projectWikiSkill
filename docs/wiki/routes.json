@@ -3438,7 +3438,7 @@
           "review": {
             "section": "project-wiki/references/route-contract.md#routes-derived-by-adopt",
             "baseline": {
-              "revision": "83b88b0386040e3387eb5aeb5920780c2cb4e95d",
+              "revision": "b3ec82e2af8b33d7c49143688e6443532475a638",
               "statement_sha256": "0fd9dd35f5ca86bc9b95995d000ed7760917147282eae9b12c0f3106bc267a64",
               "targets": [
                 {
@@ -3491,7 +3491,7 @@
                   "kind": "file",
                   "path": "tests/test_plan_sections.py",
                   "selector": "",
-                  "sha256": "38f8f4a2ea62021ab401b80a4849d2f721aab5594d0014a5546ad49f7c572adb",
+                  "sha256": "5755670388f79346d0956fc16fcd42a0011a06995bae6c7eeea79d3092900267",
                   "line": 1,
                   "git_path": "tests/test_plan_sections.py"
                 }
@@ -4506,7 +4506,7 @@
           "review": {
             "section": "project-wiki/references/page-status.md#mark-the-plan-so-check-reads-it",
             "baseline": {
-              "revision": "83b88b0386040e3387eb5aeb5920780c2cb4e95d",
+              "revision": "b3ec82e2af8b33d7c49143688e6443532475a638",
               "statement_sha256": "dd6031f9050789ae3fe90e76ef62207561903fc784a8e1c64da246079cc73c14",
               "targets": [
                 {
@@ -4595,7 +4595,7 @@
                   "kind": "file",
                   "path": "tests/test_plan_sections.py",
                   "selector": "",
-                  "sha256": "38f8f4a2ea62021ab401b80a4849d2f721aab5594d0014a5546ad49f7c572adb",
+                  "sha256": "5755670388f79346d0956fc16fcd42a0011a06995bae6c7eeea79d3092900267",
                   "line": 1,
                   "git_path": "tests/test_plan_sections.py"
                 }
@@ -4624,7 +4624,7 @@
           "review": {
             "section": "project-wiki/references/page-status.md#a-plan-kept-in-the-projects-own-wiki",
             "baseline": {
-              "revision": "83b88b0386040e3387eb5aeb5920780c2cb4e95d",
+              "revision": "b3ec82e2af8b33d7c49143688e6443532475a638",
               "statement_sha256": "e968e2c911f3b056470b787ff53a7619e695db9927290bcdcb4189b1918377b2",
               "targets": [
                 {
@@ -4632,7 +4632,7 @@
                   "kind": "section",
                   "path": "project-wiki/references/page-status.md",
                   "selector": "a-plan-kept-in-the-projects-own-wiki",
-                  "sha256": "23bd44dcf8c6a61e6abaa383980fa8edf02c11150b740465c25ed7c65de12aa4",
+                  "sha256": "25f6f2d6ff48dc10b3c6d77b1ada49553866870fbd9a9f0f6c17fec7271e9fd5",
                   "line": 238,
                   "git_path": "project-wiki/references/page-status.md"
                 },
@@ -4722,7 +4722,7 @@
                   "kind": "file",
                   "path": "tests/test_plan_sections.py",
                   "selector": "",
-                  "sha256": "38f8f4a2ea62021ab401b80a4849d2f721aab5594d0014a5546ad49f7c572adb",
+                  "sha256": "5755670388f79346d0956fc16fcd42a0011a06995bae6c7eeea79d3092900267",
                   "line": 1,
                   "git_path": "tests/test_plan_sections.py"
                 }
