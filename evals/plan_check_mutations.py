@@ -7,7 +7,8 @@ once per worker into a temporary folder, applies one mutation at a time to the c
 so the checkout itself is never changed. The plan tests first run on each copy without a mutation; if they fail
 there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED") and every one whose
 piece is no longer in wiki.py ("STALE"), and exits 1 if there is any. The first 100 are the list that ended the review
-of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 293 the plans a manifest names (T-70). When the plan reader changes,
+of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69), the next 301 the plans a manifest names (T-70) and the last 4 a line
+outside a table in a quote or list item (T-79). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
 """
 import argparse
@@ -310,7 +311,7 @@ MUTATIONS = [
     ('a form feed after pre is not raw', "r'<(?:script|pre|style|textarea)(?:[ \\t\\v\\f>]|$)', r'(?ai)", "r'<(?:script|pre|style|textarea)(?:[ \\t>]|$)', r'(?ai)"),
     ('a > in a quoted value ends a tag', 'PLAN_TAG_TEXT = r\'<(?:[^>=]|=\\s*"[^"]*"|=\\s*\\\'[^\\\']*\\\'|=(?!\\s*["\\\']))*>\'', "PLAN_TAG_TEXT = r'<[^>]*>'"),
     ('a comment in HTML text not skipped whole', "    pieces = marks + r'<!--.*?-->|' + PLAN_TAG_TEXT", '    pieces = marks + PLAN_TAG_TEXT'),
-    ('a row without pipes in a block not named', '    shown = plan_first_id(rest)  # also a row without pipes', "    shown = plan_first_id(rest) if '|' in rest else None  # also a row without pipes"),
+    ('a row without pipes in a block not named', '    shown = plan_first_id(rest) if row else None  # also a row without pipes', "    shown = plan_first_id(rest) if row and '|' in rest else None  # also a row without pipes"),
     ('a table in a block stays a paragraph', "            plan_table_width(header) == plan_table_width(rest):\n        return 'table'\n", '            plan_table_width(header) == plan_table_width(rest):\n        return True\n'),
     ('a table in a block needs no equal width', "    if was_open is True and '|' in header + rest and PLAN_DELIMITER_LINE.fullmatch(rest) and \\\n            plan_table_width(header) == plan_table_width(rest):", "    if was_open is True and '|' in header + rest and PLAN_DELIMITER_LINE.fullmatch(rest) and \\\n            True:"),
     ('the line above in a block not passed', '    return contained[-2][1] if len(contained) > 1 and contained[-2][0] == contained[-1][0] - 1 and \\', "    return '' if len(contained) > 1 and contained[-2][0] == contained[-1][0] - 1 and \\"),
@@ -459,6 +460,10 @@ MUTATIONS = [
     ('a search tag interrupts a paragraph', '|section|source|', '|search|section|source|'),
     ('a control character not looked past', "                            '\\x01-\\x08\\x0e-\\x1f\\x7f-\\x9f\\ufffe\\uffff]')", "                            ']')"),
     ('a quote anywhere in a tag holds a value', 'PLAN_TAG_TEXT = r\'<(?:[^>=]|=\\s*"[^"]*"|=\\s*\\\'[^\\\']*\\\'|=(?!\\s*["\\\']))*>\'', 'PLAN_TAG_TEXT = r\'<(?:[^>"\\\']|"[^"]*"|\\\'[^\\\']*\\\')*>\''),
+    ('a line outside a table named as a row', '    shown = plan_first_id(rest) if row else None', '    shown = plan_first_id(rest)'),
+    ('a table in a quote not followed', "unread(number, 'a quote', continuing=continuing, table=open_ == 'table')", "unread(number, 'a quote', continuing=continuing, table=False)"),
+    ('a table in an item not followed', "unread(number, where, column, continuing=continuing, table=open_ == 'table')", "unread(number, where, column, continuing=continuing, table=False)"),
+    ('a header in a quote or item not named', "row = table is not False or bool(inside and PLAN_DELIMITER_LINE.fullmatch(plan_unwrapped(below)))", 'row = table is not False'),
 ]
 
 

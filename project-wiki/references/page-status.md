@@ -388,7 +388,9 @@ start that looks like one and is none.
 may show something:
 
 - a heading, task heading, task label or `T-n` row inside a quote, list item, footnote,
-  HTML, comment or indented code, or a label in a definition or after such a form left
+  HTML, comment or indented code (in a quote, list item or footnote, a `T-n` row only in
+  a table there or on a line a delimiter row follows: elsewhere a `|`, also one in a link
+  target, parts no cells), or a label in a definition or after such a form left
   open in its paragraph; in HTML, a block or a tag in a heading, paragraph, table row,
   quote, list item or footnote, each heading tag `<h1>` to `<h6>`, also written over
   lines or left unclosed, and each line whose text shows an ID, also written with a
