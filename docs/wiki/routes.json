@@ -3632,9 +3632,15 @@
         "回顾",
         "已知失败",
         "发布交接",
+        "SBTS",
+        "开发流程",
+        "反哺",
         "open work"
       ],
       "docs": [
+        "AGENTS.md",
+        "docs/wiki/sdd-roadmap.md#0-原则",
+        "docs/wiki/sdd-roadmap.md#反哺",
         "docs/wiki/sdd-roadmap.md#3-任务",
         "docs/wiki/plan-history/open-items.md#未完成项",
         "docs/wiki/plan-history/reviews-and-retrospectives.md#三步回顾",
@@ -3688,6 +3694,10 @@
         {
           "command": "python project-wiki/scripts/wiki.py find --root . \"three-stage retrospective\"",
           "scope": "Navigation only; it does not check that a row is current."
+        },
+        {
+          "command": "python -m unittest discover -s tests -p test_plan_sections.py -k feedback",
+          "scope": "Every landed task with scenarios has a feedback decision in the roadmap; whether the decision is right stays a review."
         }
       ],
       "interface": {
