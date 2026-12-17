@@ -36,11 +36,15 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'tests/data/native_plan_github_renderings.json'
 GUIDE = ROOT / 'project-wiki/references/page-status.md'
 GUIDE_OUT = ROOT / 'tests/data/native_plan_guide_rendering.json'
-ORDINARY_TEXT = [  # plain text, code, links and emphasis as the guide allows them
+ORDINARY_TEXT = [  # plain text, code, links and emphasis as the guide allows them; the last six hold each ASCII
+    # character that may stand in a link's target, plain text, a link's text, code and emphasis
     'the rows, 50% of it: done (see stage 2)', 'R&D, a -> b, x = y; the "quoted" name\'s end!', '行数：导出 2 行',
     'S-1, S-2 and T-9 | R-3', '`code`', 'ends in `code`', '`**State:** x`, `<div>` and `[x`', '`https://example.org/[a]`',
     '[the file](src/a_b-c.md#part-2)', '[`code` and text](https://example.org/a_b?c=d&e=f)', '[a](b.md) [c](d.md)`e`',
-    '*one* and **two**', '***both***', '**a `b` [c](d.md)**', '[a](b.md)**c**', '1 + 1 = 2. 3) is # not - a list']
+    '*one* and **two**', '***both***', '**a `b` [c](d.md)**', '[a](b.md)**c**', '1 + 1 = 2. 3) is # not - a list',
+    '[it](it\'s.md) [b](a"b.md)', '[a](!"#$%&\'*+,-./:;=?@^_{|}~b.md) c', 'a !"#%&\'()+,-./:;=?@^{|}> b',
+    '[a !"#%&\'()+,-./:;=?@^{|}> b](c.md)', '`a !"#$%&\'()*+,-./:;<=>?@[\\]^_{|}~ b`',
+    '**a !"#%&\'()+,-./:;=?@^{|}> b**']
 
 
 def fragments(k):
@@ -242,7 +246,7 @@ def recorded(text, rendered):
 
 def ordinary_page(text):
     """A page in ordinary forms with the text after task numbers, around and in labels, and in a quote and items."""
-    value = 'S-2' if re.search(r'\*', re.sub(r'`+[^`]*`+', '', text)) else text  # a label's value holds no emphasis
+    value = 'S-2' if '*' in re.sub(r'`[^`]*`|\]\([^)]*\)', '', text) else text  # a label's value holds no emphasis
     return (f'### Task 1 {text}\n\nSee {text}\n{text}\n**First check:** `v1`\nAnd {text}\n**State:** {value}\n\n- {text}\n'
             f'- [ ] {text}\n\n### Task 2: {text}\n\n**Scenarios**: {value}\n\nTask 3\n------\n\n> {text}\n\n{text}\n'
             '**Stage and gate:** next stage\n')

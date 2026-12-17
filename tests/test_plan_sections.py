@@ -829,10 +829,12 @@ class OrdinaryNativePlan(unittest.TestCase):
         before and after a label in a paragraph, in a label's value and in a quote, an item and a step."""
         guide = re.sub(r'\s+', ' ', (ROOT / 'project-wiki/references/page-status.md').read_text(encoding='utf-8'))
         for said in ('is written as in a cell of the subset above',
-                     '`Task N` itself is plain text, with a space, a colon or the end of the line after it'):
+                     '`Task N` itself is plain text, with a space, a colon or the end of the line after it',
+                     "A link's target has no title and holds no white space, backtick, `\\`, `(`, `)`, `[`, `]`, `<` or "
+                     '`>`; any other character may stand in it.'):
             self.assertIn(said, guide)
         data = json.loads((ROOT / 'tests/data/native_plan_guide_rendering.json').read_text(encoding='utf-8'))
-        self.assertEqual(len(data['texts']), 16)
+        self.assertEqual(len(data['texts']), 22)
         for case in data['texts']:
             with self.subTest(text=case['text']):
                 tasks, labels = NativePlanAgainstGitHub.shown(NativePlanAgainstGitHub(), case)
@@ -842,6 +844,12 @@ class OrdinaryNativePlan(unittest.TestCase):
                 read = [(name, kind, value) for name, row, state in headed
                         for kind, value in [*row.items(), *([('state', state)] if state else [])]]
                 self.assertEqual(sorted(read), sorted(labels))
+
+    def test_an_emoji_name_is_read_as_written(self):
+        guide = re.sub(r'\s+', ' ', (ROOT / 'project-wiki/references/page-status.md').read_text(encoding='utf-8'))
+        self.assertIn('An emoji name such as `:x:`, for which GitHub shows a picture, is read as written.', guide)
+        headed, notes, _ = wiki.plan_task_sections('### Task 1\n\n**First check:** `test_read` :x:\n')
+        self.assertEqual((headed, notes), ([('Task 1', {'first check': 'test_read :x:'}, '')], []))
 
     def test_text_no_cell_may_hold_is_named(self):
         """Outside the ordinary forms: a link whose target holds parentheses, and code right after a task's number."""

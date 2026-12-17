@@ -820,6 +820,288 @@
    ],
    "rows": [],
    "html": "<div class=\"markdown-heading\"><h3 class=\"heading-element\">Task 1 1 + 1 = 2. 3) is # not - a list</h3><a id=\"user-content-task-1-1--1--2-3-is--not---a-list\" class=\"anchor\" aria-label=\"Permalink: Task 1 1 + 1 = 2. 3) is # not - a list\" href=\"#task-1-1--1--2-3-is--not---a-list\"><span aria-hidden=\"true\" class=\"octicon octicon-link\"></span></a></div>\n<p>See 1 + 1 = 2. 3) is # not - a list\n1 + 1 = 2. 3) is # not - a list\n<strong>First check:</strong> <code>v1</code>\nAnd 1 + 1 = 2. 3) is # not - a list\n<strong>State:</strong> 1 + 1 = 2. 3) is # not - a list</p>\n<ul>\n<li>1 + 1 = 2. 3) is # not - a list</li>\n<li>[ ] 1 + 1 = 2. 3) is # not - a list</li>\n</ul>\n<div class=\"markdown-heading\"><h3 class=\"heading-element\">Task 2: 1 + 1 = 2. 3) is # not - a list</h3><a id=\"user-content-task-2-1--1--2-3-is--not---a-list\" class=\"anchor\" aria-label=\"Permalink: Task 2: 1 + 1 = 2. 3) is # not - a list\" href=\"#task-2-1--1--2-3-is--not---a-list\"><span aria-hidden=\"true\" class=\"octicon octicon-link\"></span></a></div>\n<p><strong>Scenarios</strong>: 1 + 1 = 2. 3) is # not - a list</p>\n<div class=\"markdown-heading\"><h2 class=\"heading-element\">Task 3</h2><a id=\"user-content-task-3\" class=\"anchor\" aria-label=\"Permalink: Task 3\" href=\"#task-3\"><span aria-hidden=\"true\" class=\"octicon octicon-link\"></span></a></div>\n<blockquote>\n<p>1 + 1 = 2. 3) is # not - a list</p>\n</blockquote>\n<p>1 + 1 = 2. 3) is # not - a list\n<strong>Stage and gate:</strong> next stage</p>\n"
+  },
+  {
+   "text": "### Task 1 [it](it's.md) [b](a\"b.md)\n\nSee [it](it's.md) [b](a\"b.md)\n[it](it's.md) [b](a\"b.md)\n**First check:** `v1`\nAnd [it](it's.md) [b](a\"b.md)\n**State:** [it](it's.md) [b](a\"b.md)\n\n- [it](it's.md) [b](a\"b.md)\n- [ ] [it](it's.md) [b](a\"b.md)\n\n### Task 2: [it](it's.md) [b](a\"b.md)\n\n**Scenarios**: [it](it's.md) [b](a\"b.md)\n\nTask 3\n------\n\n> [it](it's.md) [b](a\"b.md)\n\n[it](it's.md) [b](a\"b.md)\n**Stage and gate:** next stage\n",
+   "events": [
+    [
+     "h",
+     3,
+     "Task 1 it b"
+    ],
+    [
+     "l",
+     "First check",
+     "v1"
+    ],
+    [
+     "l",
+     "State",
+     "it b"
+    ],
+    [
+     "h",
+     3,
+     "Task 2: it b"
+    ],
+    [
+     "l",
+     "Scenarios",
+     "it b"
+    ],
+    [
+     "h",
+     2,
+     "Task 3"
+    ],
+    [
+     "l",
+     "Stage and gate",
+     "next stage"
+    ]
+   ],
+   "tasks": [
+    "Task 1 it b",
+    "Task 2: it b",
+    "Task 3"
+   ],
+   "rows": [],
+   "html": "<div class=\"markdown-heading\"><h3 class=\"heading-element\">Task 1 <a href=\"it's.md\">it</a> <a href=\"a%22b.md\">b</a>\n</h3><a id=\"user-content-task-1-it-b\" class=\"anchor\" aria-label=\"Permalink: Task 1 itb\" href=\"#task-1-it-b\"><span aria-hidden=\"true\" class=\"octicon octicon-link\"></span></a></div>\n<p>See <a href=\"it's.md\">it</a> <a href=\"a%22b.md\">b</a>\n<a href=\"it's.md\">it</a> <a href=\"a%22b.md\">b</a>\n<strong>First check:</strong> <code>v1</code>\nAnd <a href=\"it's.md\">it</a> <a href=\"a%22b.md\">b</a>\n<strong>State:</strong> <a href=\"it's.md\">it</a> <a href=\"a%22b.md\">b</a></p>\n<ul>\n<li>\n<a href=\"it's.md\">it</a> <a href=\"a%22b.md\">b</a>\n</li>\n<li>[ ] <a href=\"it's.md\">it</a> <a href=\"a%22b.md\">b</a>\n</li>\n</ul>\n<div class=\"markdown-heading\"><h3 class=\"heading-element\">Task 2: <a href=\"it's.md\">it</a> <a href=\"a%22b.md\">b</a>\n</h3><a id=\"user-content-task-2-it-b\" class=\"anchor\" aria-label=\"Permalink: Task 2: itb\" href=\"#task-2-it-b\"><span aria-hidden=\"true\" class=\"octicon octicon-link\"></span></a></div>\n<p><strong>Scenarios</strong>: <a href=\"it's.md\">it</a> <a href=\"a%22b.md\">b</a></p>\n<div class=\"markdown-heading\"><h2 class=\"heading-element\">Task 3</h2><a id=\"user-content-task-3\" class=\"anchor\" aria-label=\"Permalink: Task 3\" href=\"#task-3\"><span aria-hidden=\"true\" class=\"octicon octicon-link\"></span></a></div>\n<blockquote>\n<p><a href=\"it's.md\">it</a> <a href=\"a%22b.md\">b</a></p>\n</blockquote>\n<p><a href=\"it's.md\">it</a> <a href=\"a%22b.md\">b</a>\n<strong>Stage and gate:</strong> next stage</p>\n"
+  },
+  {
+   "text": "### Task 1 [a](!\"#$%&'*+,-./:;=?@^_{|}~b.md) c\n\nSee [a](!\"#$%&'*+,-./:;=?@^_{|}~b.md) c\n[a](!\"#$%&'*+,-./:;=?@^_{|}~b.md) c\n**First check:** `v1`\nAnd [a](!\"#$%&'*+,-./:;=?@^_{|}~b.md) c\n**State:** [a](!\"#$%&'*+,-./:;=?@^_{|}~b.md) c\n\n- [a](!\"#$%&'*+,-./:;=?@^_{|}~b.md) c\n- [ ] [a](!\"#$%&'*+,-./:;=?@^_{|}~b.md) c\n\n### Task 2: [a](!\"#$%&'*+,-./:;=?@^_{|}~b.md) c\n\n**Scenarios**: [a](!\"#$%&'*+,-./:;=?@^_{|}~b.md) c\n\nTask 3\n------\n\n> [a](!\"#$%&'*+,-./:;=?@^_{|}~b.md) c\n\n[a](!\"#$%&'*+,-./:;=?@^_{|}~b.md) c\n**Stage and gate:** next stage\n",
+   "events": [
+    [
+     "h",
+     3,
+     "Task 1 a c"
+    ],
+    [
+     "l",
+     "First check",
+     "v1"
+    ],
+    [
+     "l",
+     "State",
+     "a c"
+    ],
+    [
+     "h",
+     3,
+     "Task 2: a c"
+    ],
+    [
+     "l",
+     "Scenarios",
+     "a c"
+    ],
+    [
+     "h",
+     2,
+     "Task 3"
+    ],
+    [
+     "l",
+     "Stage and gate",
+     "next stage"
+    ]
+   ],
+   "tasks": [
+    "Task 1 a c",
+    "Task 2: a c",
+    "Task 3"
+   ],
+   "rows": [],
+   "html": "<div class=\"markdown-heading\"><h3 class=\"heading-element\">Task 1 <a href=\"!%22#$%&amp;'*+,-./:;=?@%5E_%7B%7C%7D~b.md\">a</a> c</h3><a id=\"user-content-task-1-a-c\" class=\"anchor\" aria-label=\"Permalink: Task 1 a c\" href=\"#task-1-a-c\"><span aria-hidden=\"true\" class=\"octicon octicon-link\"></span></a></div>\n<p>See <a href=\"!%22#$%&amp;'*+,-./:;=?@%5E_%7B%7C%7D~b.md\">a</a> c\n<a href=\"!%22#$%&amp;'*+,-./:;=?@%5E_%7B%7C%7D~b.md\">a</a> c\n<strong>First check:</strong> <code>v1</code>\nAnd <a href=\"!%22#$%&amp;'*+,-./:;=?@%5E_%7B%7C%7D~b.md\">a</a> c\n<strong>State:</strong> <a href=\"!%22#$%&amp;'*+,-./:;=?@%5E_%7B%7C%7D~b.md\">a</a> c</p>\n<ul>\n<li>\n<a href=\"!%22#$%&amp;'*+,-./:;=?@%5E_%7B%7C%7D~b.md\">a</a> c</li>\n<li>[ ] <a href=\"!%22#$%&amp;'*+,-./:;=?@%5E_%7B%7C%7D~b.md\">a</a> c</li>\n</ul>\n<div class=\"markdown-heading\"><h3 class=\"heading-element\">Task 2: <a href=\"!%22#$%&amp;'*+,-./:;=?@%5E_%7B%7C%7D~b.md\">a</a> c</h3><a id=\"user-content-task-2-a-c\" class=\"anchor\" aria-label=\"Permalink: Task 2: a c\" href=\"#task-2-a-c\"><span aria-hidden=\"true\" class=\"octicon octicon-link\"></span></a></div>\n<p><strong>Scenarios</strong>: <a href=\"!%22#$%&amp;'*+,-./:;=?@%5E_%7B%7C%7D~b.md\">a</a> c</p>\n<div class=\"markdown-heading\"><h2 class=\"heading-element\">Task 3</h2><a id=\"user-content-task-3\" class=\"anchor\" aria-label=\"Permalink: Task 3\" href=\"#task-3\"><span aria-hidden=\"true\" class=\"octicon octicon-link\"></span></a></div>\n<blockquote>\n<p><a href=\"!%22#$%&amp;'*+,-./:;=?@%5E_%7B%7C%7D~b.md\">a</a> c</p>\n</blockquote>\n<p><a href=\"!%22#$%&amp;'*+,-./:;=?@%5E_%7B%7C%7D~b.md\">a</a> c\n<strong>Stage and gate:</strong> next stage</p>\n"
+  },
+  {
+   "text": "### Task 1 a !\"#%&'()+,-./:;=?@^{|}> b\n\nSee a !\"#%&'()+,-./:;=?@^{|}> b\na !\"#%&'()+,-./:;=?@^{|}> b\n**First check:** `v1`\nAnd a !\"#%&'()+,-./:;=?@^{|}> b\n**State:** a !\"#%&'()+,-./:;=?@^{|}> b\n\n- a !\"#%&'()+,-./:;=?@^{|}> b\n- [ ] a !\"#%&'()+,-./:;=?@^{|}> b\n\n### Task 2: a !\"#%&'()+,-./:;=?@^{|}> b\n\n**Scenarios**: a !\"#%&'()+,-./:;=?@^{|}> b\n\nTask 3\n------\n\n> a !\"#%&'()+,-./:;=?@^{|}> b\n\na !\"#%&'()+,-./:;=?@^{|}> b\n**Stage and gate:** next stage\n",
+   "events": [
+    [
+     "h",
+     3,
+     "Task 1 a !\"#%&'()+,-./:;=?@^{|}> b"
+    ],
+    [
+     "l",
+     "First check",
+     "v1"
+    ],
+    [
+     "l",
+     "State",
+     "a !\"#%&'()+,-./:;=?@^{|}> b"
+    ],
+    [
+     "h",
+     3,
+     "Task 2: a !\"#%&'()+,-./:;=?@^{|}> b"
+    ],
+    [
+     "l",
+     "Scenarios",
+     "a !\"#%&'()+,-./:;=?@^{|}> b"
+    ],
+    [
+     "h",
+     2,
+     "Task 3"
+    ],
+    [
+     "l",
+     "Stage and gate",
+     "next stage"
+    ]
+   ],
+   "tasks": [
+    "Task 1 a !\"#%&'()+,-./:;=?@^{|}> b",
+    "Task 2: a !\"#%&'()+,-./:;=?@^{|}> b",
+    "Task 3"
+   ],
+   "rows": [],
+   "html": "<div class=\"markdown-heading\"><h3 class=\"heading-element\">Task 1 a !\"#%&amp;'()+,-./:;=?@^{|}&gt; b</h3><a id=\"user-content-task-1-a---b\" class=\"anchor\" aria-label=\"Permalink: Task 1 a !&quot;#%&amp;'()+,-./:;=?@^{|}&gt; b\" href=\"#task-1-a---b\"><span aria-hidden=\"true\" class=\"octicon octicon-link\"></span></a></div>\n<p>See a !\"#%&amp;'()+,-./:;=?@^{|}&gt; b\na !\"#%&amp;'()+,-./:;=?@^{|}&gt; b\n<strong>First check:</strong> <code>v1</code>\nAnd a !\"#%&amp;'()+,-./:;=?@^{|}&gt; b\n<strong>State:</strong> a !\"#%&amp;'()+,-./:;=?@^{|}&gt; b</p>\n<ul>\n<li>a !\"#%&amp;'()+,-./:;=?@^{|}&gt; b</li>\n<li>[ ] a !\"#%&amp;'()+,-./:;=?@^{|}&gt; b</li>\n</ul>\n<div class=\"markdown-heading\"><h3 class=\"heading-element\">Task 2: a !\"#%&amp;'()+,-./:;=?@^{|}&gt; b</h3><a id=\"user-content-task-2-a---b\" class=\"anchor\" aria-label=\"Permalink: Task 2: a !&quot;#%&amp;'()+,-./:;=?@^{|}&gt; b\" href=\"#task-2-a---b\"><span aria-hidden=\"true\" class=\"octicon octicon-link\"></span></a></div>\n<p><strong>Scenarios</strong>: a !\"#%&amp;'()+,-./:;=?@^{|}&gt; b</p>\n<div class=\"markdown-heading\"><h2 class=\"heading-element\">Task 3</h2><a id=\"user-content-task-3\" class=\"anchor\" aria-label=\"Permalink: Task 3\" href=\"#task-3\"><span aria-hidden=\"true\" class=\"octicon octicon-link\"></span></a></div>\n<blockquote>\n<p>a !\"#%&amp;'()+,-./:;=?@^{|}&gt; b</p>\n</blockquote>\n<p>a !\"#%&amp;'()+,-./:;=?@^{|}&gt; b\n<strong>Stage and gate:</strong> next stage</p>\n"
+  },
+  {
+   "text": "### Task 1 [a !\"#%&'()+,-./:;=?@^{|}> b](c.md)\n\nSee [a !\"#%&'()+,-./:;=?@^{|}> b](c.md)\n[a !\"#%&'()+,-./:;=?@^{|}> b](c.md)\n**First check:** `v1`\nAnd [a !\"#%&'()+,-./:;=?@^{|}> b](c.md)\n**State:** [a !\"#%&'()+,-./:;=?@^{|}> b](c.md)\n\n- [a !\"#%&'()+,-./:;=?@^{|}> b](c.md)\n- [ ] [a !\"#%&'()+,-./:;=?@^{|}> b](c.md)\n\n### Task 2: [a !\"#%&'()+,-./:;=?@^{|}> b](c.md)\n\n**Scenarios**: [a !\"#%&'()+,-./:;=?@^{|}> b](c.md)\n\nTask 3\n------\n\n> [a !\"#%&'()+,-./:;=?@^{|}> b](c.md)\n\n[a !\"#%&'()+,-./:;=?@^{|}> b](c.md)\n**Stage and gate:** next stage\n",
+   "events": [
+    [
+     "h",
+     3,
+     "Task 1 a !\"#%&'()+,-./:;=?@^{|}> b"
+    ],
+    [
+     "l",
+     "First check",
+     "v1"
+    ],
+    [
+     "l",
+     "State",
+     "a !\"#%&'()+,-./:;=?@^{|}> b"
+    ],
+    [
+     "h",
+     3,
+     "Task 2: a !\"#%&'()+,-./:;=?@^{|}> b"
+    ],
+    [
+     "l",
+     "Scenarios",
+     "a !\"#%&'()+,-./:;=?@^{|}> b"
+    ],
+    [
+     "h",
+     2,
+     "Task 3"
+    ],
+    [
+     "l",
+     "Stage and gate",
+     "next stage"
+    ]
+   ],
+   "tasks": [
+    "Task 1 a !\"#%&'()+,-./:;=?@^{|}> b",
+    "Task 2: a !\"#%&'()+,-./:;=?@^{|}> b",
+    "Task 3"
+   ],
+   "rows": [],
+   "html": "<div class=\"markdown-heading\"><h3 class=\"heading-element\">Task 1 <a href=\"c.md\">a !\"#%&amp;'()+,-./:;=?@^{|}&gt; b</a>\n</h3><a id=\"user-content-task-1-a---b\" class=\"anchor\" aria-label=\"Permalink: Task 1 a !&quot;#%&amp;'()+,-./:;=?@^{|}&gt; b\" href=\"#task-1-a---b\"><span aria-hidden=\"true\" class=\"octicon octicon-link\"></span></a></div>\n<p>See <a href=\"c.md\">a !\"#%&amp;'()+,-./:;=?@^{|}&gt; b</a>\n<a href=\"c.md\">a !\"#%&amp;'()+,-./:;=?@^{|}&gt; b</a>\n<strong>First check:</strong> <code>v1</code>\nAnd <a href=\"c.md\">a !\"#%&amp;'()+,-./:;=?@^{|}&gt; b</a>\n<strong>State:</strong> <a href=\"c.md\">a !\"#%&amp;'()+,-./:;=?@^{|}&gt; b</a></p>\n<ul>\n<li><a href=\"c.md\">a !\"#%&amp;'()+,-./:;=?@^{|}&gt; b</a></li>\n<li>[ ] <a href=\"c.md\">a !\"#%&amp;'()+,-./:;=?@^{|}&gt; b</a>\n</li>\n</ul>\n<div class=\"markdown-heading\"><h3 class=\"heading-element\">Task 2: <a href=\"c.md\">a !\"#%&amp;'()+,-./:;=?@^{|}&gt; b</a>\n</h3><a id=\"user-content-task-2-a---b\" class=\"anchor\" aria-label=\"Permalink: Task 2: a !&quot;#%&amp;'()+,-./:;=?@^{|}&gt; b\" href=\"#task-2-a---b\"><span aria-hidden=\"true\" class=\"octicon octicon-link\"></span></a></div>\n<p><strong>Scenarios</strong>: <a href=\"c.md\">a !\"#%&amp;'()+,-./:;=?@^{|}&gt; b</a></p>\n<div class=\"markdown-heading\"><h2 class=\"heading-element\">Task 3</h2><a id=\"user-content-task-3\" class=\"anchor\" aria-label=\"Permalink: Task 3\" href=\"#task-3\"><span aria-hidden=\"true\" class=\"octicon octicon-link\"></span></a></div>\n<blockquote>\n<p><a href=\"c.md\">a !\"#%&amp;'()+,-./:;=?@^{|}&gt; b</a></p>\n</blockquote>\n<p><a href=\"c.md\">a !\"#%&amp;'()+,-./:;=?@^{|}&gt; b</a>\n<strong>Stage and gate:</strong> next stage</p>\n"
+  },
+  {
+   "text": "### Task 1 `a !\"#$%&'()*+,-./:;<=>?@[\\]^_{|}~ b`\n\nSee `a !\"#$%&'()*+,-./:;<=>?@[\\]^_{|}~ b`\n`a !\"#$%&'()*+,-./:;<=>?@[\\]^_{|}~ b`\n**First check:** `v1`\nAnd `a !\"#$%&'()*+,-./:;<=>?@[\\]^_{|}~ b`\n**State:** `a !\"#$%&'()*+,-./:;<=>?@[\\]^_{|}~ b`\n\n- `a !\"#$%&'()*+,-./:;<=>?@[\\]^_{|}~ b`\n- [ ] `a !\"#$%&'()*+,-./:;<=>?@[\\]^_{|}~ b`\n\n### Task 2: `a !\"#$%&'()*+,-./:;<=>?@[\\]^_{|}~ b`\n\n**Scenarios**: `a !\"#$%&'()*+,-./:;<=>?@[\\]^_{|}~ b`\n\nTask 3\n------\n\n> `a !\"#$%&'()*+,-./:;<=>?@[\\]^_{|}~ b`\n\n`a !\"#$%&'()*+,-./:;<=>?@[\\]^_{|}~ b`\n**Stage and gate:** next stage\n",
+   "events": [
+    [
+     "h",
+     3,
+     "Task 1 a !\"#$%&'()*+,-./:;<=>?@[\\]^_{|}~ b"
+    ],
+    [
+     "l",
+     "First check",
+     "v1"
+    ],
+    [
+     "l",
+     "State",
+     "a !\"#$%&'()*+,-./:;<=>?@[\\]^_{|}~ b"
+    ],
+    [
+     "h",
+     3,
+     "Task 2: a !\"#$%&'()*+,-./:;<=>?@[\\]^_{|}~ b"
+    ],
+    [
+     "l",
+     "Scenarios",
+     "a !\"#$%&'()*+,-./:;<=>?@[\\]^_{|}~ b"
+    ],
+    [
+     "h",
+     2,
+     "Task 3"
+    ],
+    [
+     "l",
+     "Stage and gate",
+     "next stage"
+    ]
+   ],
+   "tasks": [
+    "Task 1 a !\"#$%&'()*+,-./:;<=>?@[\\]^_{|}~ b",
+    "Task 2: a !\"#$%&'()*+,-./:;<=>?@[\\]^_{|}~ b",
+    "Task 3"
+   ],
+   "rows": [],
+   "html": "<div class=\"markdown-heading\"><h3 class=\"heading-element\">Task 1 <code>a !\"#$%&amp;'()*+,-./:;&lt;=&gt;?@[\\]^_{|}~ b</code>\n</h3><a id=\"user-content-task-1-a--_-b\" class=\"anchor\" aria-label=\"Permalink: Task 1 a !&quot;#$%&amp;'()*+,-./:;&lt;=&gt;?@[\\]^_{|}~ b\" href=\"#task-1-a--_-b\"><span aria-hidden=\"true\" class=\"octicon octicon-link\"></span></a></div>\n<p>See <code>a !\"#$%&amp;'()*+,-./:;&lt;=&gt;?@[\\]^_{|}~ b</code>\n<code>a !\"#$%&amp;'()*+,-./:;&lt;=&gt;?@[\\]^_{|}~ b</code>\n<strong>First check:</strong> <code>v1</code>\nAnd <code>a !\"#$%&amp;'()*+,-./:;&lt;=&gt;?@[\\]^_{|}~ b</code>\n<strong>State:</strong> <code>a !\"#$%&amp;'()*+,-./:;&lt;=&gt;?@[\\]^_{|}~ b</code></p>\n<ul>\n<li><code>a !\"#$%&amp;'()*+,-./:;&lt;=&gt;?@[\\]^_{|}~ b</code></li>\n<li>[ ] <code>a !\"#$%&amp;'()*+,-./:;&lt;=&gt;?@[\\]^_{|}~ b</code>\n</li>\n</ul>\n<div class=\"markdown-heading\"><h3 class=\"heading-element\">Task 2: <code>a !\"#$%&amp;'()*+,-./:;&lt;=&gt;?@[\\]^_{|}~ b</code>\n</h3><a id=\"user-content-task-2-a--_-b\" class=\"anchor\" aria-label=\"Permalink: Task 2: a !&quot;#$%&amp;'()*+,-./:;&lt;=&gt;?@[\\]^_{|}~ b\" href=\"#task-2-a--_-b\"><span aria-hidden=\"true\" class=\"octicon octicon-link\"></span></a></div>\n<p><strong>Scenarios</strong>: <code>a !\"#$%&amp;'()*+,-./:;&lt;=&gt;?@[\\]^_{|}~ b</code></p>\n<div class=\"markdown-heading\"><h2 class=\"heading-element\">Task 3</h2><a id=\"user-content-task-3\" class=\"anchor\" aria-label=\"Permalink: Task 3\" href=\"#task-3\"><span aria-hidden=\"true\" class=\"octicon octicon-link\"></span></a></div>\n<blockquote>\n<p><code>a !\"#$%&amp;'()*+,-./:;&lt;=&gt;?@[\\]^_{|}~ b</code></p>\n</blockquote>\n<p><code>a !\"#$%&amp;'()*+,-./:;&lt;=&gt;?@[\\]^_{|}~ b</code>\n<strong>Stage and gate:</strong> next stage</p>\n"
+  },
+  {
+   "text": "### Task 1 **a !\"#%&'()+,-./:;=?@^{|}> b**\n\nSee **a !\"#%&'()+,-./:;=?@^{|}> b**\n**a !\"#%&'()+,-./:;=?@^{|}> b**\n**First check:** `v1`\nAnd **a !\"#%&'()+,-./:;=?@^{|}> b**\n**State:** S-2\n\n- **a !\"#%&'()+,-./:;=?@^{|}> b**\n- [ ] **a !\"#%&'()+,-./:;=?@^{|}> b**\n\n### Task 2: **a !\"#%&'()+,-./:;=?@^{|}> b**\n\n**Scenarios**: S-2\n\nTask 3\n------\n\n> **a !\"#%&'()+,-./:;=?@^{|}> b**\n\n**a !\"#%&'()+,-./:;=?@^{|}> b**\n**Stage and gate:** next stage\n",
+   "events": [
+    [
+     "h",
+     3,
+     "Task 1 a !\"#%&'()+,-./:;=?@^{|}> b"
+    ],
+    [
+     "l",
+     "First check",
+     "v1"
+    ],
+    [
+     "l",
+     "State",
+     "S-2"
+    ],
+    [
+     "h",
+     3,
+     "Task 2: a !\"#%&'()+,-./:;=?@^{|}> b"
+    ],
+    [
+     "l",
+     "Scenarios",
+     "S-2"
+    ],
+    [
+     "h",
+     2,
+     "Task 3"
+    ],
+    [
+     "l",
+     "Stage and gate",
+     "next stage"
+    ]
+   ],
+   "tasks": [
+    "Task 1 a !\"#%&'()+,-./:;=?@^{|}> b",
+    "Task 2: a !\"#%&'()+,-./:;=?@^{|}> b",
+    "Task 3"
+   ],
+   "rows": [],
+   "html": "<div class=\"markdown-heading\"><h3 class=\"heading-element\">Task 1 <strong>a !\"#%&amp;'()+,-./:;=?@^{|}&gt; b</strong>\n</h3><a id=\"user-content-task-1-a---b\" class=\"anchor\" aria-label=\"Permalink: Task 1 a !&quot;#%&amp;'()+,-./:;=?@^{|}&gt; b\" href=\"#task-1-a---b\"><span aria-hidden=\"true\" class=\"octicon octicon-link\"></span></a></div>\n<p>See <strong>a !\"#%&amp;'()+,-./:;=?@^{|}&gt; b</strong>\n<strong>a !\"#%&amp;'()+,-./:;=?@^{|}&gt; b</strong>\n<strong>First check:</strong> <code>v1</code>\nAnd <strong>a !\"#%&amp;'()+,-./:;=?@^{|}&gt; b</strong>\n<strong>State:</strong> S-2</p>\n<ul>\n<li><strong>a !\"#%&amp;'()+,-./:;=?@^{|}&gt; b</strong></li>\n<li>[ ] <strong>a !\"#%&amp;'()+,-./:;=?@^{|}&gt; b</strong>\n</li>\n</ul>\n<div class=\"markdown-heading\"><h3 class=\"heading-element\">Task 2: <strong>a !\"#%&amp;'()+,-./:;=?@^{|}&gt; b</strong>\n</h3><a id=\"user-content-task-2-a---b\" class=\"anchor\" aria-label=\"Permalink: Task 2: a !&quot;#%&amp;'()+,-./:;=?@^{|}&gt; b\" href=\"#task-2-a---b\"><span aria-hidden=\"true\" class=\"octicon octicon-link\"></span></a></div>\n<p><strong>Scenarios</strong>: S-2</p>\n<div class=\"markdown-heading\"><h2 class=\"heading-element\">Task 3</h2><a id=\"user-content-task-3\" class=\"anchor\" aria-label=\"Permalink: Task 3\" href=\"#task-3\"><span aria-hidden=\"true\" class=\"octicon octicon-link\"></span></a></div>\n<blockquote>\n<p><strong>a !\"#%&amp;'()+,-./:;=?@^{|}&gt; b</strong></p>\n</blockquote>\n<p><strong>a !\"#%&amp;'()+,-./:;=?@^{|}&gt; b</strong>\n<strong>Stage and gate:</strong> next stage</p>\n"
   }
  ]
 }
