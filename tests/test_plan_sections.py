@@ -1091,10 +1091,16 @@ class ThisRepositoryPlan(unittest.TestCase):
                  ['F-2 names T-99, which this plan lacks']),
                 ('| F-1 | T-1 | none | 不反哺 | |\n| F-1 | T-1 | a case | 补充 S-2 | |', ['F-1 is written twice']),
                 ('| F-1 | T-1 | a case | 放宽 R-1 | 2026-99-99 同意 |',
-                 ["F-1 loosens R-1 without the user's consent"])):
+                 ["F-1 loosens R-1 without the user's consent"]),
+                ('| banana | T-1 | none | 不反哺 | |', ["'banana' is not a feedback ID such as F-1"]),
+                ('| | T-1 | none | 不反哺 | |', ["'' is not a feedback ID such as F-1"])):
             with self.subTest(row=row):
                 self.assertEqual(feedback_problems(plan + table + row + '\n', 'project-wiki/references/page-status.md'),
                                  expected)
+        twice = ('\n\n| ID | 任务 | 验证中发现 | 反哺 | 反哺 | 使用者 |\n|---|---|---|---|---|---|\n'
+                 '| F-1 | T-1 | a case | 放宽 R-1 | 不反哺 | |\n')
+        self.assertEqual(feedback_problems(plan + twice, 'project-wiki/references/page-status.md'),
+                         ['the feedback table names a column twice: 反哺', 'T-1 has no feedback decision'])
 
     def test_a_new_or_changed_task_without_a_trace_is_caught(self):
         page = (ROOT / 'docs/wiki/sdd-roadmap.md').read_text(encoding='utf-8')
