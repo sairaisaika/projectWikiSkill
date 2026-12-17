@@ -3632,9 +3632,16 @@
         "回顾",
         "已知失败",
         "发布交接",
+        "SBTS",
+        "开发流程",
+        "反哺",
         "open work"
       ],
       "docs": [
+        "AGENTS.md",
+        "docs/wiki/sdd-roadmap.md#0-原则",
+        "docs/wiki/sdd-roadmap.md#验收标准",
+        "docs/wiki/sdd-roadmap.md#反哺",
         "docs/wiki/sdd-roadmap.md#3-任务",
         "docs/wiki/plan-history/open-items.md#未完成项",
         "docs/wiki/plan-history/reviews-and-retrospectives.md#三步回顾",
@@ -3688,6 +3695,10 @@
         {
           "command": "python project-wiki/scripts/wiki.py find --root . \"three-stage retrospective\"",
           "scope": "Navigation only; it does not check that a row is current."
+        },
+        {
+          "command": "python -m unittest discover -s tests -p test_plan_sections.py -k feedback",
+          "scope": "Every landed task with scenarios has a feedback decision in the roadmap; whether the decision is right stays a review."
         }
       ],
       "interface": {
@@ -3700,7 +3711,7 @@
         "errors": [
           "An item that was never recorded is not found."
         ],
-        "compatibility": "Pages only; no command reads them.",
+        "compatibility": "Pages. `check` reads the marked plan in the roadmap, and this repository's plan tests also read its feedback table; no command reads the other pages.",
         "failure_modes": {
           "returned": [
             "A stale row answers with an older state."
@@ -4335,7 +4346,7 @@
           "review": {
             "section": "project-wiki/references/page-status.md#mark-the-plan-so-check-reads-it",
             "baseline": {
-              "revision": "24bce80166b4d40ae88935cd2d3e5f661cdbd2f5",
+              "revision": "4d73c73d9e5e3f0cee199dd2be4f0d6f608698ef",
               "statement_sha256": "dd6031f9050789ae3fe90e76ef62207561903fc784a8e1c64da246079cc73c14",
               "targets": [
                 {
@@ -4424,7 +4435,7 @@
                   "kind": "file",
                   "path": "tests/test_plan_sections.py",
                   "selector": "",
-                  "sha256": "fdafdbdc3f2bcd95e58ce77138f7842854450a8afcaff2fa469adf56a31ff875",
+                  "sha256": "1744b344c81fae2994185643a004760f03a10a7fd107c9a1c060c25c342129f2",
                   "line": 1,
                   "git_path": "tests/test_plan_sections.py"
                 }

@@ -770,6 +770,39 @@ HEAD 等于基准时跳过了工作区，推送事件不比较，基准里没有
 脚本会提示，但两边列出的规则可能不同。下游项目要自己在清单里打开 live 模式，并在 CI 里跑 `check --base-root`，
 否则没有「引用的源变了」的提醒。
 
+### 开发流程定为 SBTS
+
+记录于 2026-12-17，对应 R-22、T-73 和 T-74。使用者定下：以后所有类型的开发都按 Spec、BDD、TDD、SDD 走，
+并且 SDD 要有机制，让 TDD 验证的发现可以选择性地回头反哺 Spec 和 BDD。
+
+之前的状态：前三步和阶段门已由 R-21 写进计划章节指南，但入口 `AGENTS.md` 没有要求按顺序做，也没有反哺这一步。
+
+做法：`AGENTS.md` 列出四步；计划加一张反哺表，每个写了场景并已落地的任务记一行决定，可以是「不反哺」。放宽验收要
+使用者先同意，这一条是写计划时加的，理由是执行的人不应自己降低验收。测试 `test_landed_tasks_record_their_feedback_decision`
+先写，第一次运行因为 T-69 没有反哺决定而失败，补上后通过。
+
+没做到的：测试看不出源码是不是在规格、场景和检查之后才改的。其他项目用的指南和 `check` 还没有反哺这一步，由 T-74 做。
+
+### SBTS 的验收标准
+
+记录于 2026-12-17，对应 R-23、T-75 和 T-76。使用者指出网上对这四步已有细化的说法，它们应当成为 PWS 的验收标准。
+标准在[计划](../sdd-roadmap.md#验收标准)里，来源如下：
+
+| 步骤 | 取自 | 用了什么 |
+|---|---|---|
+| Spec | [EARS](https://alistairmavin.com/ears/) | 子句顺序固定，至多一个触发，至少一个响应，本计划把它用在每个 WHEN…THEN 子句上；不想要的情形单独成句 |
+| Spec | [Spec Kit 的 analyze](https://github.com/github/spec-kit/blob/main/templates/commands/analyze.md) | 查含糊的形容词、没填的占位、没有任务的需求和没有需求的任务 |
+| Spec | [Kiro 的写法建议](https://kiro.dev/docs/specs/best-practices/) | 修缺陷时写明应保持不变的行为；需求改了，设计和任务跟着同步 |
+| BDD | [Cucumber：BRIEF](https://cucumber.io/blog/bdd/keep-your-scenarios-brief/) 和 [Better Gherkin](https://cucumber.io/docs/bdd/better-gherkin/) | 一个场景一条规则，用真实的值，写行为不写实现 |
+| TDD | [Canon TDD](https://tidyfirst.substack.com/p/canon-tdd) | 先列情形，一次一个测试；不删断言，不把实际输出抄成期望值；途中发现的新情形加回清单 |
+| SDD | [三种规格驱动工具的比较](https://www.martinfowler.com/articles/exploring-gen-ai/sdd-3-tools.html) | 规格在任务完成后保留并继续改；小改动走完整流程会过重 |
+
+没能读到 ISO/IEC/IEEE 29148 的原文，没有引用它。
+
+试探：把六种缺陷各放进指南的样例计划一次，分别是验收不是 WHEN…THEN、验收写 TBD、需求没有任务、场景没有任务、通过修订不存在、
+一个场景写两个 when。现有的 `check` 一种都没报。再用 Git 历史看本仓库的 T-69、T-73 和还没合入的 T-70：三个任务的两处
+修订都存在，失败的都在前；T-73 的 S-10 在失败修订里还没有，因为它是反哺补的，所以 D-2 要放过反哺表记下的场景。
+
 ### 项目计划落到规格、场景、检查和阶段门
 
 记录于 2026-12-13，对应 R-21 和 T-68 到 T-71。来源是顾问的提案，经使用者同意转来；采用与否由本计划决定。
