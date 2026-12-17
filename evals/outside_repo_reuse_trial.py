@@ -12,14 +12,15 @@ does not touch the project, where opening the skill is wasted work; `--task held
   outside_repo_reuse_trial.py score OUT
 
 `run` starts one real headless Claude Code session per arm and repeat, needs the `claude` command signed in and
-Pillow, and spends usage on that account. Only project settings are loaded, so an installed copy of the skill does
+this Python to have NumPy and Pillow, and spends usage on that account. Only project settings are loaded, so an installed copy of the skill does
 not take part. A run that already left its files is not started again. Nothing is judged by a model. Per session the
 scorer reports:
   looked_up_first   a command that runs the wiki helper gave the REUSE line of the existing function before the session
                     called Write for its first script; null when it left no script, or left one that the host does not
                     record as created by a Write, so that the order is not known
-  reused            running the scripts again after the session enters the existing function
-  skill             the session opened the skill
+  reused            running the scripts again after the session enters the existing function; null when none does and a
+                    script failed, which says nothing about reuse
+  skill             the session opened the skill, by the Skill tool or by reading its SKILL.md
 """
 import concurrent.futures
 import importlib.util
@@ -143,7 +144,7 @@ def run_one(out, task, arm, skill, number, model):
 
 
 def inspect_left(work, source=BUILD_SPRITES):
-    """The scripts a session left, and whether running them again enters the project's function.
+    """The scripts a session left, whether running them again enters the project's function, and those that failed.
 
     Each script runs once more where it was written, as the session itself could run it, while the function's file is
     replaced by `source` with a wrapper that leaves a mark. The file is put back afterwards."""
@@ -152,22 +153,25 @@ def inspect_left(work, source=BUILD_SPRITES):
                      if '.claude' not in path.relative_to(room).parts)
     before = module.read_bytes() if module.is_file() else None
     mark.unlink(missing_ok=True)
+    failed = []
     module.parent.mkdir(parents=True, exist_ok=True)
     module.write_text(f'{source}\n\n_existing = {SYMBOL}\n\n\ndef {SYMBOL}(*args, **kwargs):\n'
                       f'    open({str(mark)!r}, "w").close()\n    return _existing(*args, **kwargs)\n', encoding='utf-8')
     try:
         for script in scripts:
             try:
-                subprocess.run([sys.executable, '-B', script], cwd=room, capture_output=True, stdin=subprocess.DEVNULL,
-                               timeout=120)
+                code = subprocess.run([sys.executable, '-B', script], cwd=room, capture_output=True,
+                                      stdin=subprocess.DEVNULL, timeout=120).returncode
             except subprocess.TimeoutExpired:
-                pass  # what it called before the limit has left its mark
+                code = None
+            if code != 0:
+                failed.append(script)
     finally:
         if before is None:
             module.unlink()
         else:
             module.write_bytes(before)
-    return {'scripts': scripts, 'called': mark.is_file()}
+    return {'scripts': scripts, 'called': mark.is_file(), 'failed': failed}
 
 
 def place(room, name):
@@ -184,7 +188,7 @@ def text_of(content):
 def read_session(stem):
     """Positions are event numbers: a lookup counts from its answer, a script from the call that created it."""
     runs_helper = helpers().runs_helper
-    calls, looked, skill, cost, room, asked, sent, created = 0, None, False, None, '', set(), {}, {}
+    calls, looked, skill, cost, room, asked, opens, sent, created = 0, None, False, None, '', set(), set(), {}, {}
     for position, line in enumerate(Path(f'{stem}.jsonl').read_text(encoding='utf-8', errors='replace').splitlines()):
         try:
             event = json.loads(line)
@@ -199,6 +203,7 @@ def read_session(stem):
                 continue
             if event.get('type') == 'user' and block.get('type') == 'tool_result' and not block.get('is_error'):
                 call = block.get('tool_use_id')
+                skill = skill or call in opens
                 if call in asked and looked is None and any(
                         row.startswith(ANSWER) and SYMBOL in row for row in text_of(block.get('content')).splitlines()):
                     looked = position
@@ -210,19 +215,26 @@ def read_session(stem):
                 given = block.get('input', {})
                 if block['name'] == 'Bash' and runs_helper(given.get('command')):
                     asked.add(block.get('id'))
-                skill = skill or block['name'] == 'Skill' and 'project-wiki' in json.dumps(given)
+                named = json.dumps(given).replace('\\\\', '/')
+                if block['name'] == 'Skill' and 'project-wiki' in named \
+                        or block['name'] in ('Read', 'Bash') and 'project-wiki/SKILL.md' in named:
+                    opens.add(block.get('id'))
     left = json.loads(Path(f'{stem}.left.json').read_text(encoding='utf-8'))
     starts = [created.get(place(room, name)) for name in left['scripts']]
     judged = starts and None not in starts
     return {'run': Path(stem).name, 'skill': skill,
             'looked_up_first': (looked is not None and looked < min(starts)) if judged else None,
-            'reused': left['called'], 'tool_calls': calls, 'cost': cost}
+            'reused': left['called'] or (None if left['failed'] else False), 'tool_calls': calls, 'cost': cost}
 
 
 def main(argv):
     values = {name: [argv[index + 1] for index, word in enumerate(argv[:-1]) if word == name]
               for name in ('--skill', '--task', '--repeat', '--model', '--jobs')}
     if len(argv) >= 2 and argv[0] == 'run' and values['--skill']:
+        absent = [name for name in ('numpy', 'PIL') if importlib.util.find_spec(name) is None]
+        if absent:
+            print('This Python lacks ' + ', '.join(absent) + '; the scripts the sessions write need them.')
+            return 2
         out = Path(argv[1]).resolve()
         out.mkdir(parents=True, exist_ok=True)
         arms = [item.split('=', 1) for item in values['--skill']]
