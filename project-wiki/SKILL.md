@@ -1,6 +1,6 @@
 ---
 name: project-wiki
-description: Find project context before broad search or edits. Use when a task asks which project documentation, current rules, or source evidence govern a feature, an unfamiliar project change, or proposed files. Also build, audit, and maintain source-backed engineering wikis, handoffs, and resource inventories.
+description: Find project context before broad search or edits. Use when a task asks which project documentation, current rules, or source evidence govern a feature, an unfamiliar project change, or proposed files. Use it too before writing a script, even a throwaway one outside the repository, that works on a project's files, assets or data: the project may already have the function. Also build, audit, and maintain source-backed engineering wikis, handoffs, and resource inventories.
 ---
 
 # Project Wiki
@@ -21,6 +21,11 @@ you are adding, in the requester's words. A line starting with `REUSE` names the
 implementation the project has for it: reuse or extend that one instead of
 writing another. Lines marked "derived ..., not reviewed" come from the project's
 own pages and were not confirmed; check that they fit.
+
+Do the same when you work outside the repository, in an experiment or handoff
+folder, on the project's files, assets or data: pass the project as `--root` and
+ask before the first line of your own version. Reading or calling the project's
+code without changing it is still use of the project.
 
 For a request that asks only for a Wiki section link, read the project's
 navigation first. Use its exact destination when it matches the topic.
@@ -85,7 +90,9 @@ If the output says `RULE REVIEW REQUIRED`, read the current owner and cited
 evidence, then use `check --reviews` for recovery steps. Leave review receipts
 to an explicit maintainer review.
 For `unregistered`, report unknown ownership and read the project entry for
-shared rules and file placement. For `helper_manifest_missing`, run `adopt` to see
+shared rules and file placement. A `NO SUCH FILE` line means the path is not there:
+correct a mistyped one, using the same-name files it lists, before you take the
+file as unregistered. For `helper_manifest_missing`, run `adopt` to see
 what the existing pages already bind, and read the
 `native_doc_candidates` when present, or the project's own documentation entry.
 Those paths are unverified entry candidates. Follow the project's documented
@@ -469,7 +476,9 @@ top-two compound coverage without redefining legacy alternative routes. These
 commands are optional; use the project's existing entry path for ordinary work.
 
 Queries resolve only the selected curated files; they read source but do not scan
-the repository or execute the application. Python supports qualified AST symbols;
+the repository or execute the application. One exception: for a `--file` path that
+does not exist, `context` lists file names, not contents, to find the same name,
+leaving out dependency, build and untracked dot-directories. Python supports qualified AST symbols;
 other languages use an exact unique declaration-line needle. Missing/ambiguous
 locations return warnings, not a guessed first match. Only `build` writes generated
 indexes. Commands in route records are displayed, never executed by the helper.

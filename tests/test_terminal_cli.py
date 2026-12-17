@@ -461,6 +461,40 @@ class TerminalCliTests(unittest.TestCase):
         self.assertTrue(details, output)
         self.assertNotIn('OWNER external-source', output)
 
+    def test_context_tells_a_missing_path_from_an_unregistered_file(self):
+        """S-22 and S-23: a mistyped path must not read like a file nobody registered."""
+        for name in ('src/plain.py', 'src/jobs/nightly.py', 'lib/nightly.py'):
+            (self.root / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / name).write_text('VALUE = 1\n', encoding='utf-8')
+        _, output = self.call('context', '--file', 'src/plain.py', '--file', 'src/nightly.py', '--file', 'src/new.py')
+        lines = output.splitlines()
+        for name in ('src/plain.py', 'src/nightly.py', 'src/new.py'):
+            self.assertIn(f'FILE {name}: UNREGISTERED', lines)
+        self.assertEqual([line for line in lines if line.startswith('NO SUCH FILE')], [
+            'NO SUCH FILE src/nightly.py: a file still to be created, or a mistyped path. '
+            'Same name elsewhere: lib/nightly.py, src/jobs/nightly.py',
+            'NO SUCH FILE src/new.py: a file still to be created, or a mistyped path.'])
+        self.assertTrue(lines[0].endswith(' | FILE OWNER SUMMARY COMPLETE'), output)
+
+    def test_context_names_at_most_three_files_of_the_same_name(self):
+        for folder in 'abcd':
+            (self.root / folder).mkdir()
+            (self.root / folder / 'Same.py').write_text('', encoding='utf-8')
+        _, output = self.call('context', '--file', 'src/same.py')
+        self.assertIn('Same name elsewhere: a/Same.py, b/Same.py, c/Same.py and 1 more', output)
+
+    def test_context_finds_a_tracked_file_of_the_same_name_below_a_dot_directory(self):
+        """S-27: configuration such as a CI workflow lives there; what Git does not track is left out."""
+        for name in ('.github/workflows/check.yml', '.cache/check.yml', 'node_modules/.bin/check.yml'):
+            (self.root / name).parent.mkdir(parents=True)
+            (self.root / name).write_text('', encoding='utf-8')
+        subprocess.run(['git', '-C', str(self.root), 'init', '-q'], check=True)
+        subprocess.run(['git', '-C', str(self.root), 'add', '-f', '.github', 'node_modules'], check=True)
+        _, output = self.call('context', '--file', '.github/check.yml')
+        self.assertIn('Same name elsewhere: .github/workflows/check.yml', output)
+        self.assertNotIn('.cache', output)
+        self.assertNotIn('node_modules', output)
+
     def test_context_owner_summary_can_span_multiple_parts(self):
         proposed = [f'p/{n:02d}.py' for n in range(62)] + ['p/待确认.py']
         selection = ('context', '--file', 'src/service.py', *(f'--file={name}' for name in proposed))
