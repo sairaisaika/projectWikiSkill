@@ -824,6 +824,37 @@ class OrdinaryNativePlan(unittest.TestCase):
         self.assertGreaterEqual(len(read), 6)
         self.assertEqual(stepped, 3)
 
+    def test_ordinary_text_is_the_text_of_a_table_cell(self):
+        """The guide says which text is ordinary. Each recorded page holds one such text in headings after the number,
+        before and after a label in a paragraph, in a label's value and in a quote, an item and a step."""
+        guide = re.sub(r'\s+', ' ', (ROOT / 'project-wiki/references/page-status.md').read_text(encoding='utf-8'))
+        for said in ('is written as in a cell of the subset above',
+                     '`Task N` itself is plain text, with a space, a colon or the end of the line after it'):
+            self.assertIn(said, guide)
+        data = json.loads((ROOT / 'tests/data/native_plan_guide_rendering.json').read_text(encoding='utf-8'))
+        self.assertEqual(len(data['texts']), 16)
+        for case in data['texts']:
+            with self.subTest(text=case['text']):
+                tasks, labels = NativePlanAgainstGitHub.shown(NativePlanAgainstGitHub(), case)
+                self.assertEqual((tasks, len(labels)), (['Task 1', 'Task 2', 'Task 3'], 4))
+                headed, notes, stepped = wiki.plan_task_sections(case['text'])
+                self.assertEqual(([name for name, _, _ in headed], notes, stepped), (tasks, [], 1))
+                read = [(name, kind, value) for name, row, state in headed
+                        for kind, value in [*row.items(), *([('state', state)] if state else [])]]
+                self.assertEqual(sorted(read), sorted(labels))
+
+    def test_text_no_cell_may_hold_is_named(self):
+        """Outside the ordinary forms: a link whose target holds parentheses, and code right after a task's number."""
+        page = '### Task 1\n\n[manual](https://example.org/a_(b))\n**First check:** `test_read`\n'
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            for text, line, tasks in ((page, 4, 1), ('### Task 1`:` Read\n\n- [ ] Write the test\n', 1, 0)):
+                (root / 'p.md').write_text(text, encoding='utf-8', newline='\n')
+                plan = wiki.declared_plan(root, 'p.md')
+                with self.subTest(text=text):
+                    self.assertEqual((plan['tasks'], len(plan['notes'])), (tasks, 1))
+                    self.assertTrue(plan['notes'][0].startswith(f'line {line}: '), plan['notes'])
+
 
 class RecordedGitHubRenderings(unittest.TestCase):
     """tests/data/plan_github_renderings.json holds what GitHub's GFM renderer showed for sample pages: table cells
