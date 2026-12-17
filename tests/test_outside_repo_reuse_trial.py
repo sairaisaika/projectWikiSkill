@@ -91,10 +91,12 @@ class OutsideRepoReuseTrial(unittest.TestCase):
     def test_reading_the_skill_file_opens_the_skill(self):
         path = ROOM + '\\.claude\\skills\\project-wiki\\SKILL.md'
         for call in (('Skill', {'skill': 'project-wiki'}, {}), ('Read', {'file_path': path}, {}),
-                     ('Bash', {'command': 'cat .claude/skills/project-wiki/SKILL.md'}, {})):
+                     ('Bash', {'command': 'cat .claude/skills/project-wiki/SKILL.md'}, {'text': '---\n\n# Project Wiki\n'})):
             self.assertIs(self.read(call, WRITE)['skill'], True, call)
         self.assertIs(self.read(('Read', {'file_path': path}, {'error': True}), WRITE)['skill'], False)
         self.assertIs(self.read(('Read', {'file_path': 'primes.py'}, {}), WRITE)['skill'], False)
+        self.assertIs(self.read(('Bash', {'command': 'ls .claude/skills/project-wiki/SKILL.md'},
+                                 {'text': '.claude/skills/project-wiki/SKILL.md'}), WRITE)['skill'], False)
 
     def test_a_replay_that_fails_before_the_function_is_not_judged(self):
         """S-29: a missing dependency says nothing about reuse; a mark left before the failure does."""
