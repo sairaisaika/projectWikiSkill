@@ -1678,6 +1678,22 @@ class DeclaredPlanTrace(NativePlanCase):
         self.assertTrue(report['ready'], report)
         return report['plan_sections']['declared'][0]
 
+    def test_a_pipe_in_a_link_target_names_no_row_outside_a_table(self):
+        """S-32, S-33 (T-79), as GitHub renders them: a pipe in a link target parts a line into cells only in a table.
+        Outside one, the quote or item shows the link's text and no row; in a table the first cell shows T-1."""
+        label = '**First check:** `test_read`\n'
+        for left_out in ('> [manual](T-1|x)', '- [manual](T-1|x)', '> [manual](<T-1|x>)', '> [manual](a.md "T-1|x")',
+                         '> text\n> [manual](T-1|x)'):
+            with self.subTest(left_out=left_out):
+                plan = self.declared('wiki/stage.md', f'### Task 1\n\n{left_out}\n\n{label}')
+                self.assertEqual((plan['tasks'], plan['trace']['traced'], plan['notes']), (1, 1, []))
+        for table, where in (('> | ID | b |\n> |---|---|\n> [manual](T-1|x) | y', 'quote'),
+                             ('- | ID | b |\n  |---|---|\n  [manual](T-1|x)', 'list item')):
+            with self.subTest(table=table):
+                plan = self.declared('wiki/stage.md', f'### Task 1\n\n{table}\n\n{label}')
+                self.assertEqual(len(plan['notes']), 1, plan['notes'])
+                self.assertTrue(plan['notes'][0].startswith(f'line 5: a T-1 row inside a {where}'), plan['notes'])
+
     def test_labels_in_each_task_section_are_read(self):
         plan = self.declared('wiki/stage-3.md', TRACED_PLAN)
         # a label needs its colon; a label in a comment, HTML or a fence is not read; a deeper heading stays in the
