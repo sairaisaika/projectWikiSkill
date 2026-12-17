@@ -235,6 +235,224 @@ fail the check. Plan headings may be written with `#` or underlined with `=` or 
 underlined heading inside a list item is not listed. The check reads shape only; whether
 the plan is right stays a review.
 
+### A plan kept in the project's own wiki
+
+A project that already keeps its stage plans in its own wiki, for example one file per
+stage with a heading per task as the Superpowers writing-plans skill writes them, need
+not move them or add a marker. Name each page in the manifest instead:
+
+```json
+"plans": [{"page": "specs/007-export/plan.md"}]
+```
+
+A page is named once, by a project-relative path ending in `.md`. `check` then reads the
+whole page and never changes it. The reader reads the page's top level only.
+
+**Ordinary forms.** On a page written only in the forms below, the reader reads each
+task and `T-n` row GitHub shows at the top level, and no task, row or label GitHub does
+not show there. It reads each label too, except one given again and one that follows a
+heading inside a quote or list item, and a note says so. It names the tasks, rows and
+labels inside a quote or list item:
+
+- paragraphs, and headings written with `#` or as one line underlined with `=` or `-`.
+  `Task N` itself is plain text, with a space, a colon or the end of the line after it;
+- plan tables in the subset above, with `|` at both ends of each row;
+- the labels below, each on a line of its own;
+- bullet and numbered lists, steps to check off included, with what belongs to an item
+  indented to its text;
+- quotes with `>` on each line, and fences closed by the same marker.
+
+Text in these forms, a label's value included, is written as in a cell of the subset
+above: plain text, code and inline links, each closed on its line. A link's target is not
+empty, has no title and holds no white space, backtick, `\`, `(`, `)`, `[`, `]`, `<` or
+`>`; any other character may stand in it. Elsewhere `*`, `_`, `~`, `$`, `<`, `\`, `[` and
+`]` stand only in code. Three things differ from a cell: code has one backtick on each
+side, holds none and does not touch other code; a web address stands only as a link's
+target, or in code outside a link's text; and outside labels and tables, text may also be
+set in `*` or `**`, closed on its line. No line of text, and no item's text, starts with the marker of
+another block, or with a `[` whose first `]` has a colon after it, as a link reference
+definition does. An emoji name such as `:x:`, for which GitHub shows a picture, is read as
+written.
+
+Each block starts at the first column, or at the text of the item that holds it, with a
+blank line between it and the next block; the items of one list, and a list nested in an
+item, may follow without one. This page is written in ordinary forms only; `check`
+reads five tasks on it:
+
+````markdown
+# Export, stage 4
+
+> The reader of stage 3 stays as it is.
+
+| ID | Requirement | Acceptance |
+|---|---|---|
+| R-1 | The report is written to a file | WHEN the export ends THEN the file holds each row |
+
+| ID | Requirement | Scenario |
+|---|---|---|
+| S-1 | R-1 | Given 2 rows, when the export ends, then the file holds 2 rows |
+
+| ID | Outcome | Requirements | State |
+|---|---|---|---|
+| T-1 | The file format is agreed | R-1 | in source |
+| T-2 | The old export is removed | R-1 | proposed |
+
+### Task 1: Write the rows
+
+**Scenarios:** S-1
+**First check:** `test_writes_rows`, written first
+**Stage and gate:** current stage; gate: tests and review
+
+- [x] Write the failing test
+- [ ] Write the rows
+  - one line per row
+
+### Task 2: Show where the file is
+
+**Scenarios:** S-1
+**State:** proposed
+
+1. Print the path:
+
+   ```text
+   ### Task 9: an example in a fence, not a task
+   ```
+
+- [ ] Write the failing test
+
+Task 3: Name the file
+---------------------
+
+**First check:** `test_names_the_file`, written first
+
+- [ ] Write the failing test
+
+## Not in this plan
+
+Nothing else.
+````
+
+Any other form, such as HTML, comments, footnotes, reference definitions, character
+references, backslash escapes, indented code, tabs and any other white space than a
+space, characters that take no room, or blocks without a blank line between them, is read on a best effort: the rules below say
+what the reader does with it, but on such a page it may leave out a task without a note,
+or read one GitHub does not show. Write a plan you want read for certain in ordinary
+forms, and compare the number of tasks `check` reports with the page.
+
+The reader takes these from the page:
+
+- **Tasks.** A heading at the top level that starts with `Task N` or `任务 N`, written
+  with `#` or underlined with `=` or `-`, opens a task. Any text may follow the number,
+  as in `任务 1实现`, but directly after it a letter that has a capital or small form, any
+  Latin letter, a number sign such as `²`, a combining mark or `_`, as in `Task 1a`,
+  makes it no task. The task runs to the next heading of its level or above, so a deeper
+  heading stays inside it. A task opened under a deeper heading ends there too, and the
+  task around it goes on after it. The `T-n` rows of a plan table are tasks as well. A
+  task heading written with code, emphasis, a link or a character reference, such as
+  ``### `Task 1` ``, is named and not read. A link reference definition is not part of
+  an underlined heading's title, also one that runs over lines.
+- **Labels.** In a task, a line of a top-level paragraph written `**Label:** value` or
+  `**Label**: value`, with white space before the value, gives one item of its trace:
+
+  ```markdown
+  ### Task 2: The newer total wins
+
+  **Scenarios:** S-2
+  **First check:** `test_newer_total_wins`, written first
+  **Stage and gate:** next stage; gate: tests, review and a two-tab trial
+  **State:** proposed
+  ```
+
+  The labels may also be written 场景, 先写的检查, 阶段和门 and 状态. Their values are
+  written as in the columns above. A label given twice keeps the later value.
+- **Tables.** A plan table is a table at the top level that does not continue a
+  paragraph's text and follows the plan subset: each row, header and divider included,
+  starts and ends with `|`, and every row is one the subset reads. Requirement and
+  scenario rows are read from plan tables too.
+- **Steps.** A list item written `- [ ]` or `- [x]`, with text after it on the line, in
+  a task is a step to check off, as GitHub gives it a checkbox.
+
+Nothing inside a quote, a list item, a footnote, HTML, a comment, a fence or indented
+code is read, including a line that continues a quote, a list item or a footnote without
+its marker or indent. A footnote, `[^name]: text`, also holds the lines under it
+indented four columns, and GitHub shows it at the end of the page, not in the task it is
+written in. A line in a table is not a label. Inside a paragraph the reader follows only
+code spans, links, brackets, tags, comments and autolinks written in a plain form on one
+line; after any other backtick, `[` or `<` that a later one, `]` or `>` may close, it
+reads no label in the rest of the paragraph, since GitHub may hide or show it. Nor does
+it read a label in a link reference definition (`[name]: target "title"`), or after a
+start that looks like one and is none.
+
+`check` lists each such page under `plan_sections.declared`: its number of tasks, its
+`trace` as above, and `notes`. Each note names a line the reader left unread where GitHub
+may show something:
+
+- a heading, task heading, task label or `T-n` row inside a quote, list item, footnote,
+  HTML, comment or indented code, or a label in a definition or after such a form left
+  open in its paragraph; in HTML, a block or a tag in a heading, paragraph, table row,
+  quote, list item or footnote, each heading tag `<h1>` to `<h6>`, also written over
+  lines or left unclosed, and each line whose text shows an ID, also written with a
+  character reference or a tag inside it: any in an HTML block, elsewhere one after a
+  table cell's tag `<td>` or `<th>`. HTML is not parsed further, so a heading tag inside
+  an attribute or comment is named too, and stops reading as below. An element or
+  comment HTML leaves open, such as a `<div>` or `<pre>` without its end tag, can wrap
+  or hide the Markdown after it on GitHub; the reader reads that Markdown by its own
+  blocks;
+- a task heading written with formatting, or with a character reference, a character that
+  takes no room or white space other than a space or tab in `Task N`, such as
+  `### Task&nbsp;1`;
+- a heading whose task number goes on as a word, such as `### Task 1a`;
+- a row whose ID holds a character that takes no room, such as a zero-width space or a
+  control character, which GitHub drops or replaces;
+- a label written in another form, such as `__First check:__` or `**First check:**x`,
+  with any other formatting, such as `***First check:***`, over up to three lines, or
+  after a `<br>`; text such as `First check: x` without formatting is no label and is
+  not named, nor is code that goes on after the colon, such as `` `state: done` ``;
+- a label given twice;
+- a label's value, or a cell of a row whose first cell shows an ID, outside the plan subset;
+- a row that shows an ID in a table that is not a plan table, or in the header of any table;
+- a page that no longer exists, or one that holds a NUL character, which GitHub shows as
+  plain text and the reader does not read.
+
+After a heading inside a quote, list item or footnote, a heading written in HTML, or a
+task heading written with formatting or a number that goes on as a word, no label or
+step is read up to the next heading of its level or above that the reader reads, or the
+next task heading it reads, since the task a label belongs to is unknown; the note says
+so. A heading in indented code, also inside a quote, list item or footnote, is an
+example and stops nothing. Code in a fence, also one inside a quote, list item or
+footnote or one nested in them, is an example: it is not named, and a step in it is not
+counted, nor one indented four columns or more past the content of the deepest list item
+open around it. The reader may see less than GitHub shows. Tests hold it against the
+page in ordinary forms above, against 27 pages that put one ordinary text each after
+task numbers, around and in labels, and in quotes, items and headings inside them, and against 1400 generated
+pages as GitHub renders them, built from the forms this section names and from forms
+reviews found: on those pages it reads nothing GitHub does not show under that task, and
+names every task heading and `T-n` row GitHub shows that it leaves out.
+Another test does the same for 2400 labels, task headings and IDs among random
+backticks, brackets, tags and other inline marks, after text like a link reference
+definition or a footnote, or in HTML cells and headings, for labels written with such
+marks inside them, for underlined headings over lines in quotes, list items and
+footnotes, and for steps in quotes, list items, footnotes, code and HTML nested at
+random, which it counts where GitHub shows one and nowhere else. The limits GitHub sets
+on one line or name are followed (nested blocks, parentheses in a target, the length of
+a label); those on a whole table, 65535 columns and 524288 cells filled in for short
+rows, are not. Markdown has forms no test holds, and outside the ordinary forms the
+reader promises nothing about them. It only reports: `ready` and the exit code do not depend on it, and the shape a marker asks
+for (acceptance criteria, a diagram) is not checked there. To have the shape checked,
+mark the plan on a page a route cites.
+
+`wiki.py adopt` lists, under its item `plans`, the pages in the documentation
+directories it reads (`--docs DIR` names others, such as `specs`) that hold a plan the
+manifest does not name and carry no plan marker: a page with `T-n` rows, also in a
+table's header or in a table inside a quote, list item, footnote or HTML but not in
+code, or with task headings of which at least one holds a step to check off (`- [ ]` or
+`- [x]`), also in a quote or footnote or after a heading that stops reading, as long as
+the task has not ended, or with a task heading inside a quote, list item, footnote or
+HTML or written with formatting or a number that goes on as a word on a page that holds
+such a step, also in a quote or footnote. A record kept per task, such as rulings under
+`Task N` headings, holds no step and is not listed. `adopt --write` names the pages it
+lists under `plans`, and changes none of them.
+
 ### Milestone dependency graph
 
 Every plan carries a milestone diagram beside its task rows before implementation:

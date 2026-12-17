@@ -2783,6 +2783,13 @@
           "symbol": "survey"
         },
         {
+          "id": "unmarked-plan",
+          "role": "implementation",
+          "path": "project-wiki/scripts/adoption.py",
+          "reason": "Decides whether a page holds a stage plan without a marker, for the plans item",
+          "symbol": "unmarked_plan"
+        },
+        {
           "id": "path",
           "role": "implementation",
           "path": "project-wiki/scripts/adoption.py",
@@ -2948,7 +2955,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "39737741f9dd0e31924a64f11f51afc5e5b03b4c",
+              "revision": "f109f58460add4b4b11020006d1b76c17b1dd65b",
               "statement_sha256": "8a955473694873f08a73e135fd4f0de045f03beeee280b4824fb9ac55cea69c6",
               "targets": [
                 {
@@ -2966,7 +2973,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "run_adopt",
                   "sha256": "bc7e7b27a41aab0d689e15b07065a99b1bf3bf327618a74ba7ab103e4ea943f3",
-                  "line": 3990,
+                  "line": 4886,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -2974,8 +2981,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "survey",
-                  "sha256": "2af92236e4586a63eb2ead21e73fa5d99f8cffaee78e7261b5a3b6373b98e038",
-                  "line": 1071,
+                  "sha256": "3d6f48c7a4f539c5c53ba3953aac381f8021ef4633ab62a9fda816d55b349eea",
+                  "line": 1109,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -3004,7 +3011,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "2236468e67262135135dab71365ec762c0284dec",
+              "revision": "f109f58460add4b4b11020006d1b76c17b1dd65b",
               "statement_sha256": "0fff8b596d9113f052f1b5ced6117cc93ab21b7fc0fd1267a10354c7cc0c697c",
               "targets": [
                 {
@@ -3021,8 +3028,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "write",
-                  "sha256": "b5dc1ac66acafc0ff27164c3af418867d627428fef513e89a874283c74936825",
-                  "line": 1356,
+                  "sha256": "82e956d519618cba945cf359936d742f9b3b7b3738bad8f0b4c71ee54bc392b3",
+                  "line": 1422,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -3190,7 +3197,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "39737741f9dd0e31924a64f11f51afc5e5b03b4c",
+              "revision": "f109f58460add4b4b11020006d1b76c17b1dd65b",
               "statement_sha256": "d4305276ee070ade0da41aacf4c99ede63147ab5bb833d4d73004616bbcb11d6",
               "targets": [
                 {
@@ -3207,8 +3214,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "write",
-                  "sha256": "b5dc1ac66acafc0ff27164c3af418867d627428fef513e89a874283c74936825",
-                  "line": 1370,
+                  "sha256": "82e956d519618cba945cf359936d742f9b3b7b3738bad8f0b4c71ee54bc392b3",
+                  "line": 1422,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -3216,8 +3223,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "survey",
-                  "sha256": "2af92236e4586a63eb2ead21e73fa5d99f8cffaee78e7261b5a3b6373b98e038",
-                  "line": 1071,
+                  "sha256": "3d6f48c7a4f539c5c53ba3953aac381f8021ef4633ab62a9fda816d55b349eea",
+                  "line": 1109,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -3226,7 +3233,7 @@
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "derived_source",
                   "sha256": "b32657155a1ce022ed47b1248c10ef65bd1b023de522c562f35986968ccdf09f",
-                  "line": 477,
+                  "line": 515,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -3266,7 +3273,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "39737741f9dd0e31924a64f11f51afc5e5b03b4c",
+              "revision": "f109f58460add4b4b11020006d1b76c17b1dd65b",
               "statement_sha256": "59f66f55fe514a757a4b41e584bfa0165e7ccf4dc874245bed53d98a1be56eb0",
               "targets": [
                 {
@@ -3283,8 +3290,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "survey",
-                  "sha256": "2af92236e4586a63eb2ead21e73fa5d99f8cffaee78e7261b5a3b6373b98e038",
-                  "line": 1071,
+                  "sha256": "3d6f48c7a4f539c5c53ba3953aac381f8021ef4633ab62a9fda816d55b349eea",
+                  "line": 1109,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -3292,8 +3299,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "load",
-                  "sha256": "2b9e165cff542c29237d36e242eee56a7bc69c7c57827852163c2703fb1b86d0",
-                  "line": 115,
+                  "sha256": "af4c134e3b68eb42f61ccbd8b7578b72a8895137cde53805a9b470a8c3a16dff",
+                  "line": 116,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -3345,7 +3352,7 @@
           "review": {
             "section": "project-wiki/references/route-contract.md#routes-derived-by-adopt",
             "baseline": {
-              "revision": "d45d241b2cbb5bcb6d903fa10b2e34bc7c458e29",
+              "revision": "d17c6e1291eaaa43c66f88c90f9a9fabbd90c26b",
               "statement_sha256": "52cd72457ddfb8e75eefe19d3f365a25aff9af51f75a37a8b923aa55ecbac297",
               "targets": [
                 {
@@ -3353,8 +3360,8 @@
                   "kind": "section",
                   "path": "project-wiki/references/route-contract.md",
                   "selector": "routes-derived-by-adopt",
-                  "sha256": "2cb945bd69d02dd2c54786e0d791fa108cd842b254278ecdac4448390f9c5770",
-                  "line": 574,
+                  "sha256": "20a927bf5e2658940de0cc14f8576d4b71d903bc9a0dbcd042475c597aea277c",
+                  "line": 606,
                   "git_path": "project-wiki/references/route-contract.md"
                 },
                 {
@@ -3381,7 +3388,7 @@
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "lacking",
                   "sha256": "472ab0b03f8d76758901893441ea084766e38812a6cc686161fb2393bf68339c",
-                  "line": 441,
+                  "line": 479,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -3390,7 +3397,7 @@
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "derived_source",
                   "sha256": "b32657155a1ce022ed47b1248c10ef65bd1b023de522c562f35986968ccdf09f",
-                  "line": 454,
+                  "line": 492,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -3415,6 +3422,83 @@
               "repository_url": null
             }
           }
+        },
+        {
+          "id": "adopt-names-plan-pages",
+          "statement": "adopt lists under its plans item the pages it reads that hold T-n rows, also in a table's header or in a table inside a quote, list item, footnote or HTML and not in code, or Task N headings of which one holds a step to check off, also in a quote or footnote, or Task N headings of which one holds, before it ends, a heading that stops reading and then such a step, or Task N headings inside a quote, list item, footnote or HTML, written with formatting or with a number that goes on as a word, on a page that holds such a step, also in a quote or footnote, that carry no plan marker and that the manifest does not name under plans; --write adds those pages to plans and changes none of them. A plans entry is a project-relative Markdown page, named once; any other shape makes the manifest invalid.",
+          "source_ids": [
+            "survey",
+            "unmarked-plan",
+            "write",
+            "manifest-load"
+          ],
+          "tests": [
+            "tests/test_plan_sections.py"
+          ],
+          "review": {
+            "section": "project-wiki/references/route-contract.md#routes-derived-by-adopt",
+            "baseline": {
+              "revision": "e20ea1fb1de9d07ab2d56232152e9a4630bb00d4",
+              "statement_sha256": "0fd9dd35f5ca86bc9b95995d000ed7760917147282eae9b12c0f3106bc267a64",
+              "targets": [
+                {
+                  "key": "section",
+                  "kind": "section",
+                  "path": "project-wiki/references/route-contract.md",
+                  "selector": "routes-derived-by-adopt",
+                  "sha256": "20a927bf5e2658940de0cc14f8576d4b71d903bc9a0dbcd042475c597aea277c",
+                  "line": 606,
+                  "git_path": "project-wiki/references/route-contract.md"
+                },
+                {
+                  "key": "source:survey",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/adoption.py",
+                  "selector": "survey",
+                  "sha256": "3d6f48c7a4f539c5c53ba3953aac381f8021ef4633ab62a9fda816d55b349eea",
+                  "line": 1109,
+                  "git_path": "project-wiki/scripts/adoption.py"
+                },
+                {
+                  "key": "source:unmarked-plan",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/adoption.py",
+                  "selector": "unmarked_plan",
+                  "sha256": "67ed9dd1be89213bc86b9200357a9024f14475fa16397a346c1abf9d97b8c546",
+                  "line": 478,
+                  "git_path": "project-wiki/scripts/adoption.py"
+                },
+                {
+                  "key": "source:write",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/adoption.py",
+                  "selector": "write",
+                  "sha256": "82e956d519618cba945cf359936d742f9b3b7b3738bad8f0b4c71ee54bc392b3",
+                  "line": 1422,
+                  "git_path": "project-wiki/scripts/adoption.py"
+                },
+                {
+                  "key": "source:manifest-load",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/wiki.py",
+                  "selector": "load",
+                  "sha256": "af4c134e3b68eb42f61ccbd8b7578b72a8895137cde53805a9b470a8c3a16dff",
+                  "line": 116,
+                  "git_path": "project-wiki/scripts/wiki.py"
+                },
+                {
+                  "key": "test:tests/test_plan_sections.py",
+                  "kind": "file",
+                  "path": "tests/test_plan_sections.py",
+                  "selector": "",
+                  "sha256": "d78d2d9d5914fe4eae35c5e1bcb38009b4b06d01974142528ddc74d73d7c2cfb",
+                  "line": 1,
+                  "git_path": "tests/test_plan_sections.py"
+                }
+              ],
+              "repository_url": null
+            }
+          }
         }
       ],
       "impact": [
@@ -3428,7 +3512,8 @@
         "tests/test_follow_pages.py",
         "tests/test_unrouted_additions.py",
         "tests/test_path_only_citations.py",
-        "tests/test_left_out_citations.py"
+        "tests/test_left_out_citations.py",
+        "tests/test_plan_sections.py"
       ],
       "checks": [
         {
@@ -3947,7 +4032,7 @@
           "review": {
             "section": "docs/wiki/engineering-entry.md#per-change-surface-convention",
             "baseline": {
-              "revision": "ac9022362ea48c352ab8f2e39dd85de9ae021694",
+              "revision": "f109f58460add4b4b11020006d1b76c17b1dd65b",
               "statement_sha256": "8a66ba6418848725d66b486b4643f5106b7bf865842612845029909d311070a6",
               "targets": [
                 {
@@ -3964,7 +4049,7 @@
                   "kind": "file",
                   "path": "project-wiki/SKILL.md",
                   "selector": "",
-                  "sha256": "ee3a2f060ef4bb4b78c27532996e0ec867fe262bf1bdfd5e73ba15b78dbae30b",
+                  "sha256": "a783a6303d3fbbcce6067e3245fd0547fc08830de63e6a494726d256005d26c6",
                   "line": 1,
                   "git_path": "project-wiki/SKILL.md"
                 },
@@ -4274,6 +4359,55 @@
           "reason": "Reads each task's scenarios, first check and stage and gate and lists what is missing, reported only"
         },
         {
+          "id": "task-sections",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "plan_task_sections",
+          "reason": "Reads the tasks a page writes as Task N headings at its top level and the labels written **Label:** value that give their trace"
+        },
+        {
+          "id": "declared",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "declared_plan",
+          "reason": "Reads a page the manifest names under plans, whole and without changing it, and reports its trace"
+        },
+        {
+          "id": "native",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "plan_native",
+          "reason": "Reads a page's top level as GitHub finds where each block ends, and names each line inside a quote, list item, footnote, HTML, comment or indented code that may show a heading, label or task row"
+        },
+        {
+          "id": "opener",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "plan_opener",
+          "reason": "Tells a line that starts a block from one that continues a paragraph, also one continued lazily in a quote, list item or footnote"
+        },
+        {
+          "id": "shown-text",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "plan_shown_text",
+          "reason": "Gives roughly the text GitHub shows for a heading or cell, so a task heading or ID written with formatting or a character reference is named"
+        },
+        {
+          "id": "unread-kind",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "plan_unread_kind",
+          "reason": "Names a heading, task label or task row on a line the reader leaves out, so a task is not lost silently"
+        },
+        {
+          "id": "first-id",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "plan_first_id",
+          "reason": "Reads the ID a table row shows in its first cell, outer pipe written or not, so a row the reader leaves out is named"
+        },
+        {
           "id": "check",
           "role": "caller",
           "path": "project-wiki/scripts/wiki.py",
@@ -4285,7 +4419,21 @@
           "role": "implementation",
           "path": "evals/plan_check_mutations.py",
           "symbol": "run",
-          "reason": "Runs the 125 recorded mutations of the plan reader, each on a copy of the checkout, and names every one the plan tests miss or that no longer applies"
+          "reason": "Runs the 426 recorded mutations of the plan reader, each on a copy of the checkout, and names every one the plan tests miss or that no longer applies"
+        },
+        {
+          "id": "native-renderings",
+          "role": "implementation",
+          "path": "evals/native_plan_renderings.py",
+          "symbol": "main",
+          "reason": "Records how GitHub renders 1400 generated plan pages, which the whole-page reader is tested against"
+        },
+        {
+          "id": "native-inline-renderings",
+          "role": "implementation",
+          "path": "evals/native_plan_inline.py",
+          "symbol": "main",
+          "reason": "Records whether GitHub shows a task label, heading or ID among random inline marks, after text like a link reference definition or a footnote, in HTML cells and headings or in labels, of titles over lines in quotes, list items and footnotes, and of nested steps, 2400 cases the whole-page reader is tested against; --check compares it with other seeds"
         },
         {
           "id": "render-comparison",
@@ -4303,13 +4451,16 @@
         }
       ],
       "docs": [
-        "project-wiki/references/page-status.md#mark-the-plan-so-check-reads-it"
+        "project-wiki/references/page-status.md#mark-the-plan-so-check-reads-it",
+        "project-wiki/references/page-status.md#a-plan-kept-in-the-projects-own-wiki"
       ],
       "tests": [
         "tests/test_plan_sections.py",
         "tests/data/plan_github_renderings.json",
         "tests/data/plan_github_verdicts.json",
         "tests/data/untraced-plan-rows.json",
+        "tests/data/native_plan_github_renderings.json",
+        "tests/data/native_plan_guide_rendering.json",
         "tests/test_plan_check_tools.py"
       ],
       "interface": {
@@ -4355,7 +4506,7 @@
           "review": {
             "section": "project-wiki/references/page-status.md#mark-the-plan-so-check-reads-it",
             "baseline": {
-              "revision": "4d73c73d9e5e3f0cee199dd2be4f0d6f608698ef",
+              "revision": "e20ea1fb1de9d07ab2d56232152e9a4630bb00d4",
               "statement_sha256": "dd6031f9050789ae3fe90e76ef62207561903fc784a8e1c64da246079cc73c14",
               "targets": [
                 {
@@ -4372,8 +4523,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "plan_sections",
-                  "sha256": "18313629a4d590f5c89eb2aa59e400ecd303cb4b07407cd3f5ff1631ee6c5f19",
-                  "line": 3311,
+                  "sha256": "3ceb93da2a410ec53b629ac0fe3c41209bdf583541be48f22f47a8087d89806f",
+                  "line": 4212,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -4382,7 +4533,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "plan_page",
                   "sha256": "ef1023e2aa7dcbcff14c618d64c8d7ea73a1c8566d2fe77bd86d8eb1727c4d21",
-                  "line": 2678,
+                  "line": 2721,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -4391,7 +4542,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "plan_block",
                   "sha256": "bfa12c6d2a0d61241ba304ab933f7225bddab225fc8b484f7644ac941e2c2463",
-                  "line": 3039,
+                  "line": 3083,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -4400,7 +4551,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "plan_cell",
                   "sha256": "e1afef830b654c6bc2188b8f66c94ed0908aa10ca23669e92a15eee138a7b629",
-                  "line": 2931,
+                  "line": 2974,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -4409,7 +4560,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "plan_image_problem",
                   "sha256": "87406c01d621444fcb48598bd92ed72b58befb884267a6ce95129ff797ec5d0e",
-                  "line": 2978,
+                  "line": 3022,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -4418,7 +4569,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "plan_check",
                   "sha256": "0a4f63791fc4b10dac007357438588322c4f778e1785d46c992776f1b83f1ff8",
-                  "line": 3190,
+                  "line": 3234,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -4427,7 +4578,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "run_check",
                   "sha256": "d27164fcd73bcf64545da28ebce37aba73dcbe4110190ab2fa86b5cae562fcd4",
-                  "line": 3955,
+                  "line": 4858,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -4435,8 +4586,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "plan_trace",
-                  "sha256": "7d2a2c89cc134ebae8d72cdd5a62bf76968dcb3c339f9603da59eb201370a4a5",
-                  "line": 3240,
+                  "sha256": "02159f100fa2983e80ab6d11bb6070b0065f6b019ef19004bb026430ab1c92d0",
+                  "line": 3284,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -4444,7 +4595,134 @@
                   "kind": "file",
                   "path": "tests/test_plan_sections.py",
                   "selector": "",
-                  "sha256": "1744b344c81fae2994185643a004760f03a10a7fd107c9a1c060c25c342129f2",
+                  "sha256": "d78d2d9d5914fe4eae35c5e1bcb38009b4b06d01974142528ddc74d73d7c2cfb",
+                  "line": 1,
+                  "git_path": "tests/test_plan_sections.py"
+                }
+              ],
+              "repository_url": null
+            }
+          }
+        },
+        {
+          "id": "named-plan-reported-only",
+          "statement": "check reads each page the manifest names under plans whole and never writes it, at its top level only; on a page written only in the ordinary forms the guide lists it reads each task and task row GitHub shows at the top level, and no task, row or label GitHub does not show there, and any other form is read and named on a best effort: its tasks are the T-n rows of its plan tables and the top-level headings, written with # or underlined, that start with Task N or 任务 N, N not going on as a longer word such as 1a, each running to the next heading of its level or above, and a top-level paragraph line written **Label:** value or **Label**: value in a task gives its scenarios, first check, stage and gate or state; nothing inside a quote, list item, footnote, HTML, comment, fence or indented code is read, nor a line of a paragraph after a code span, comment, tag, link or bracket that does not close in a plain form on its own line, nor a line of a link reference definition or after a start that looks like one and is none, and after a heading inside a quote, list item or footnote, a heading tag in HTML, also one in a paragraph or one GitHub does not show such as a tag inside an attribute, or a task heading written with formatting or with a number that goes on as a word, no label or step is read up to the next heading read of its level or above or the next task heading read; plan_sections.declared lists each page with its number of tasks, its trace and notes naming each line left unread that may show a heading, task label or task row, also a row in HTML cells inside a paragraph, heading or table row, each label written in another form, with any other formatting, or given twice, each task heading written with formatting, a character reference, a character that takes no room, other white space than spaces and tabs or a number that goes on as a word, each row whose ID holds a character that takes no room, and each ID row outside a plan table or in a table's header, and never changes ready or the exit code.",
+          "source_ids": [
+            "sections",
+            "task-sections",
+            "native",
+            "opener",
+            "shown-text",
+            "declared",
+            "trace",
+            "unread-kind",
+            "first-id"
+          ],
+          "tests": [
+            "tests/test_plan_sections.py"
+          ],
+          "review": {
+            "section": "project-wiki/references/page-status.md#a-plan-kept-in-the-projects-own-wiki",
+            "baseline": {
+              "revision": "e20ea1fb1de9d07ab2d56232152e9a4630bb00d4",
+              "statement_sha256": "e968e2c911f3b056470b787ff53a7619e695db9927290bcdcb4189b1918377b2",
+              "targets": [
+                {
+                  "key": "section",
+                  "kind": "section",
+                  "path": "project-wiki/references/page-status.md",
+                  "selector": "a-plan-kept-in-the-projects-own-wiki",
+                  "sha256": "c621a9dc49660ee8d1c081f72fbf59981dc86afca8cf3bf7528616aad9a181f6",
+                  "line": 238,
+                  "git_path": "project-wiki/references/page-status.md"
+                },
+                {
+                  "key": "source:sections",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/wiki.py",
+                  "selector": "plan_sections",
+                  "sha256": "3ceb93da2a410ec53b629ac0fe3c41209bdf583541be48f22f47a8087d89806f",
+                  "line": 4212,
+                  "git_path": "project-wiki/scripts/wiki.py"
+                },
+                {
+                  "key": "source:task-sections",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/wiki.py",
+                  "selector": "plan_task_sections",
+                  "sha256": "1458e48a1b7232b1b1f7e0325ce0f8c986f32730aca7f7a8be69adf9d8f4b6cd",
+                  "line": 3356,
+                  "git_path": "project-wiki/scripts/wiki.py"
+                },
+                {
+                  "key": "source:native",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/wiki.py",
+                  "selector": "plan_native",
+                  "sha256": "01fecd2ed112b148e1c1ae9f2481f1333852d857710b8ad5680178616f0be231",
+                  "line": 3467,
+                  "git_path": "project-wiki/scripts/wiki.py"
+                },
+                {
+                  "key": "source:opener",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/wiki.py",
+                  "selector": "plan_opener",
+                  "sha256": "b34acb11ce0b185805a77606620a331f3544cf639951581b860f248041c1d086",
+                  "line": 3973,
+                  "git_path": "project-wiki/scripts/wiki.py"
+                },
+                {
+                  "key": "source:shown-text",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/wiki.py",
+                  "selector": "plan_shown_text",
+                  "sha256": "0d4b3e20386b698bcee538e2558f3911ae8a21766844a1cf76ebaea1cf3ad56b",
+                  "line": 3916,
+                  "git_path": "project-wiki/scripts/wiki.py"
+                },
+                {
+                  "key": "source:declared",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/wiki.py",
+                  "selector": "declared_plan",
+                  "sha256": "eb530c56a3e1c6138cd403603bd776b9718aec560127da4b2bdb97fc0711025c",
+                  "line": 4163,
+                  "git_path": "project-wiki/scripts/wiki.py"
+                },
+                {
+                  "key": "source:trace",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/wiki.py",
+                  "selector": "plan_trace",
+                  "sha256": "02159f100fa2983e80ab6d11bb6070b0065f6b019ef19004bb026430ab1c92d0",
+                  "line": 3284,
+                  "git_path": "project-wiki/scripts/wiki.py"
+                },
+                {
+                  "key": "source:unread-kind",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/wiki.py",
+                  "selector": "plan_unread_kind",
+                  "sha256": "eef937ffe517ef1ff5ce7fff11e0dc402b0655eefbcdbdb886a52f56886ed74c",
+                  "line": 4055,
+                  "git_path": "project-wiki/scripts/wiki.py"
+                },
+                {
+                  "key": "source:first-id",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/wiki.py",
+                  "selector": "plan_first_id",
+                  "sha256": "aff62a1628dda9be5341c7b0faf620f81ef87d04edab86eaf4da098254fa93db",
+                  "line": 4150,
+                  "git_path": "project-wiki/scripts/wiki.py"
+                },
+                {
+                  "key": "test:tests/test_plan_sections.py",
+                  "kind": "file",
+                  "path": "tests/test_plan_sections.py",
+                  "selector": "",
+                  "sha256": "d78d2d9d5914fe4eae35c5e1bcb38009b4b06d01974142528ddc74d73d7c2cfb",
                   "line": 1,
                   "git_path": "tests/test_plan_sections.py"
                 }
@@ -4465,6 +4743,14 @@
         {
           "command": "python -m unittest discover -s tests -p test_plan_sections.py",
           "scope": "Includes GitHub's recorded rendering of 145 sample pages in tests/data/plan_github_renderings.json, on whose blocks inside the subset the check reads the same tables, and 4,367 random plans whose rendering breaks a rule in tests/data/plan_github_verdicts.json, all of which the check fails"
+        },
+        {
+          "command": "python -m unittest discover -s tests -p test_plan_sections.py",
+          "scope": "Includes GitHub's recorded rendering of 1400 generated pages in tests/data/native_plan_github_renderings.json: the whole-page reader reads no task or label GitHub does not show at the top level, and names each task heading and task row GitHub shows that it leaves out"
+        },
+        {
+          "command": "python -m unittest discover -s tests -p test_plan_sections.py",
+          "scope": "Includes GitHub's recorded rendering of the guide's page in ordinary forms in tests/data/native_plan_guide_rendering.json: check reads its 3 task headings, 2 task rows and each label, and has no note. Includes 27 pages recorded there that hold one text the guide allows each, in headings after the task number, around and in labels, in a heading that is no task, and in a quote, an item and a step: each task and label is read, with no note"
         }
       ],
       "reviewed_at": "2026-12-11",
@@ -4483,7 +4769,8 @@
       },
       "unknowns": [
         "How often real plans are written as tables; a prose plan is not read.",
-        "Forms outside the subset (emphasis or HTML in cells, quotes, reference links, a table without blank lines around it) are reported, so a plan GitHub shows correctly can fail until it is rewritten in the subset."
+        "Forms outside the subset (emphasis or HTML in cells, quotes, reference links, a table without blank lines around it) are reported, so a plan GitHub shows correctly can fail until it is rewritten in the subset.",
+        "On a page named under plans, which forms outside the ordinary ones the reader leaves out without a note or reads otherwise than GitHub; none is promised."
       ]
     }
   ],

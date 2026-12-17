@@ -22,6 +22,7 @@ import json
 import math
 from pathlib import Path, PurePosixPath, PureWindowsPath
 import posixpath
+import html
 import re
 import stat
 import runpy
@@ -148,6 +149,15 @@ def load(root):
                 or any(part in ('', '.', '..') for part in path.removesuffix('/').split('/'))):
             raise Invalid('Each left_out entry needs a project-relative path, written once, and a reason')
         written.add(path)
+    plans, named = manifest.get('plans', []), set()
+    if not isinstance(plans, list):
+        raise Invalid('plans must be an array')
+    for entry in plans:
+        page = entry.get('page') if isinstance(entry, dict) else None
+        if (not text(page) or page in named or '\\' in page or ':' in page or not page.lower().endswith('.md')
+                or any(part in ('', '.', '..') for part in page.split('/'))):
+            raise Invalid('Each plans entry needs a project-relative Markdown page, named once')
+        named.add(page)
     policy = manifest.get('diagram_policy')
     if policy is not None:
         if not isinstance(policy, dict) or not text(policy.get('scope')):
@@ -2415,7 +2425,7 @@ PLAN_FENCE = re.compile(r'(`{3,}|~{3,})(.*)$')
 PLAN_DELIMITER = re.compile(r'\s*:?-+:?\s*', re.ASCII)  # Markdown white space is ASCII
 PLAN_ATX = re.compile(r' {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$')
 PLAN_SETEXT = re.compile(r' {0,3}(=+|-+)[ \t]*$')
-PLAN_HTML_BLOCK = re.compile(r' {0,3}</?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h1|h2|h3|h4|h5|h6|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:[ \t\v\f>]|/>|$)', re.I | re.A)  # cmark: a space character, > or />; ASCII case only
+PLAN_HTML_BLOCK = re.compile(r' {0,3}</?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h1|h2|h3|h4|h5|h6|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|section|source|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:[ \t\v\f>]|/>|$)', re.I | re.A)  # cmark-gfm's list: a space character, > or />; ASCII case only
 PLAN_CONTAINER = re.compile(r' {0,3}(?:>[ \t]?|(?:[-*+]|\d{1,9}[.)])[ \t]+)')
 PLAN_TITLE = r'(?:[ \t]+(?:"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|\((?:\\.|[^()\\])*\)))?[ \t]*'
 PLAN_LABEL = r'(?:\\.|[^\[\]\\])'  # a character of link text or a label: escaped, or not a bracket
@@ -2432,7 +2442,7 @@ PLAN_RAW_BLOCK = re.compile(r' {0,3}(?:<(pre|script|style|textarea)(?:[ \t\v\f>]
 PLAN_COMMENT = re.compile(r'<!--(?:-?>|[\s\S]*?-->)')  # <!--> and <!---> are empty comments
 PLAN_TAG = re.compile(r'<(?:([A-Za-z][A-Za-z0-9-]*)((?:\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'|'
                       r'[^\s"\'=<>`]+))?)*)\s*/?|/[A-Za-z][A-Za-z0-9-]*\s*)>', re.ASCII)  # a closing tag has no attributes
-PLAN_HTML_LINE = re.compile(r' {0,3}(?:' + PLAN_TAG.pattern + r')[ \t]*$', re.ASCII)  # a whole tag and nothing else
+PLAN_HTML_LINE = re.compile(r' {0,3}(?:' + PLAN_TAG.pattern + r')[ \t\f]*$', re.ASCII)  # a whole tag and nothing else
 PLAN_ATTRIBUTE = re.compile(r'\s+([A-Za-z_:][\w.:-]*)(?:\s*=\s*("[^"]*"|\'[^\']*\'|[^\s"\'=<>`]+))?', re.ASCII)
 PLAN_ENTITY = re.compile(r'&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});')
 PLAN_REFERENCE_IMAGE = re.compile(r'!\[(' + PLAN_LABEL + r'*)\](?:\[(' + PLAN_LABEL + r'*)\]|(?![\[(]))')
@@ -2448,7 +2458,9 @@ PLAN_ROW = re.compile(r' {0,3}\|')
 PLAN_LIST_ITEM = re.compile(r' *([-+*]|\d{1,9}[.)])(?: {1,4}(?! )|$)')
 PLAN_ITEM_CODE = re.compile(r' *([-+*]|\d{1,9}[.)]) {5,}\S')  # an item whose content starts as indented code
 PLAN_ITEM_PREFIX = re.compile(r' *(?:[-+*]|\d{1,9}[.)])(?: {1,4}(?! ))')  # a list marker and the spaces after it
-PLAN_DELIMITER_LINE = re.compile(r'[ \t]*\|?(?:[ \t]*:?-+:?[ \t]*\|)*[ \t]*:?-+:?[ \t]*\|?[ \t]*')
+PLAN_DELIMITER_LINE = re.compile(r'[ \t]*\|?(?:[ \t\v\f]*:?-+:?[ \t\v\f]*\|)*[ \t\v\f]*:?-+:?[ \t\v\f]*\|?[ \t\v\f]*')
+PLAN_SPACE = r'[^\S\v\x1c-\x1f\x85]'  # white space GitHub shows as such; it replaces other controls
+PLAN_STEP = re.compile(r'(?![ \t])' + PLAN_SPACE + r'*\[(?:' + PLAN_SPACE + r'|[xX])\]' + PLAN_SPACE + r'+\S')
 PLAN_TRACE_COLUMNS = {'scenario': {'scenario', 'scenarios', '场景'}, 'first check': {'first check', '先写的检查'},
                       'stage and gate': {'stage and gate', '阶段和门'}, 'requirement': {'requirement', '需求'}}
 PLAN_TRACE_NAMES = {'scenario': 'scenarios', 'first check': 'first check', 'stage and gate': 'stage and gate'}
@@ -2457,8 +2469,39 @@ PLAN_CHECK_NAME = re.compile(r'(?!(?i:tbd|tba|todo|none|n/a)(?=[:,]|$))(?=(?:[^A
                              r'[A-Za-z0-9][\w./()-]*(?=[:,]|$)')
 PLAN_RUN = re.compile(r': failed at [0-9a-f]{7,40}, passed at [0-9a-f]{7,40}$')
 PLAN_SCENARIO = re.compile(r'(?is)given .+ when .+ then .+|假如.+当.+那么.+')
+PLAN_TASK_HEADING = re.compile(r'([Tt][Aa][Ss][Kk]|任务)[ \t]*([0-9]+)')
+PLAN_MAY_HIDE = re.compile(r'[*`~&<\[\\]')  # after a number: formatting, which may hide what it goes on as
+PLAN_TASK_LABEL = re.compile(  # **Label:** value or **Label**: value, the value after white space
+    r' {0,3}\*\*([^\s*:：](?:[^*:：]*[^\s*:：])?)(?:([:：])\*\*|\*\*([:：]))(?:[ \t]+(.*?))?[ \t]*$')
+PLAN_LABEL_START = re.compile(r'([^:：]{1,40}?) ?[:：]')  # what a line shows, its white space made single
+PLAN_FOOTNOTE = re.compile(r' {0,3}\[\^[^\] \t\r\n\x00]+\]:[ \t]*')  # [^name]: which GitHub shows at the page's end
+PLAN_NATIVE_ITEM = re.compile(r' {0,3}([-+*]|[0-9]{1,9}[.)])(?=[ \t]|$)')  # a list item's marker
+PLAN_TAG_TEXT = r'<(?:[^>=]|=\s*"[^"]*"|=\s*\'[^\']*\'|=(?!\s*["\']))*>'  # a tag, a > in a quoted value, after =, not ending it
+PLAN_LINE_BREAK = re.compile(r'(?i)<br(?=[\s/>])' + PLAN_TAG_TEXT[1:])
+PLAN_HEADING_KINDS = ('a heading', 'a task heading')
+PLAN_STOPPED = ('no label or step after it is read up to the next heading of its level or above, or the next task '
+                'heading, that the reader reads')
+PLAN_BRACKETED = r'\[((?:[^\[\]`<\\\n]|`[^`\n]+`)*)\]'  # brackets that hold only text and code
+PLAN_PLAIN_LINK = (r'!?' + PLAN_BRACKETED + r'(?:\([ \t]*[^\s()<>`\\]*(?:[ \t]+"[^"`<\\\n]*")?[ \t]*\)'
+                   r'|\[[^\[\]`<\\\n]*\]|(?![\[(]))')  # [text](destination "title"), [text][label] or [text]
+PLAN_SETTLED = re.compile(  # an escape, code span, link, comment or autolink that surely closes on its own line
+    r'\\[^\n]|(?<!`)(`{1,80})(?!`)[^\n]*?(?<!`)\1(?!`)|<!--(?!-?>)(?:(?!--)[^\n])*-->|<[A-Za-z][^\s<>`"\'\[\]]*>|'
+    + PLAN_PLAIN_LINK)
+PLAN_BARE_ADDRESS = re.compile(r'(?i)(?:https?://|ftp://|www\.)[^\s<`\[\\]*[`\[\\]')  # one GitHub links takes these too
+# what may show an ID when a link or tag the reader does not follow parts it, as [T](a_(b))-1 does
+PLAN_MAYBE_ID = re.compile(r'(?:[RST]|&#?\w+;)(?:[^\w\s|-].*?)?(?:-|&#?\w+;)(?:[^\w\s|].*?)?[0-9]+')
+PLAN_NUL = 'a NUL character, for which GitHub shows the whole page as plain text; the reader reads nothing on it'
+PLAN_NOTE = 'footnote'  # stands for a footnote among the blocks plan_enter keeps
+PLAN_NEST = 99  # cmark-gfm opens a list item on a line only while fewer blocks than this were opened on it
+PLAN_HEADED_BLOCKS = ('a quote', 'a list item', 'a footnote')  # blocks GitHub shows headings inside
+PLAN_OUTSIDE_ROW = ('row in a table outside the plan subset, which the trace leaves out; a plan table starts and ends '
+                    'each row, its header and divider included, with |')
+PLAN_BREAK = re.compile(r' {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$')  # a thematic break
+PLAN_TASK_LABELS = dict(PLAN_TRACE_COLUMNS, state=PLAN_COLUMNS['state'])
 PLAN_TRACE_SCOPE = ("Each task's scenarios, first check and stage and gate (R-21), reported only: the exit code and "
                     "ready do not depend on them. Tasks with none of the three are listed as untraced.")
+PLAN_DECLARED_SCOPE = ('Pages the manifest names under plans, read whole without a marker and never changed: tasks '
+                       'written as Task N headings or as T-n rows, and their trace. Reported only.')
 PLAN_SCOPE = ('Shape of marked plan sections on pages a route cites: requirement rows with acceptance criteria, '
               'a diagram, task rows traced to those requirements with a known state and evidence once deployed or '
               'verified. Not whether the plan is right.')
@@ -2965,12 +3008,13 @@ def plan_row(line):
 
 PLAN_IGNORABLE = re.compile('[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e'
                             '\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufff8\U0001bca0-\U0001bca3'
-                            '\U0001d173-\U0001d17a\U000e0000-\U000e0fff]')  # Unicode Default_Ignorable_Code_Point
+                            '\U0001d173-\U0001d17a\U000e0000-\U000e0fff'  # Unicode Default_Ignorable_Code_Point
+                            '\x01-\x08\x0e-\x1f\x7f-\x9f\ufffe\uffff]')  # control characters, which GitHub drops or shows as U+FFFD
 
 
 def plan_has_content(text):
     """Whether text shows a character that is not white space, a control character, or a character Unicode
-    says is ignored in display (Default_Ignorable_Code_Point, which holds the invisible format characters)."""
+    says is ignored in display (PLAN_IGNORABLE, which holds the invisible format characters)."""
     return any(not (char.isspace() or unicodedata.category(char) in ('Cc', 'Zs', 'Zl', 'Zp')
                     or PLAN_IGNORABLE.match(char)) for char in text)
 
@@ -3237,12 +3281,12 @@ def plan_check(tables, diagrams, problems):
     return len(requirements), len(tasks), problems
 
 
-def plan_trace(tables):
+def plan_trace(tables, headed=()):
     """Each task's trace as the plan-section guide shows it: scenario rows S-n with one requirement and one
     Given/when/then case, and task cells for scenarios, the check written first (with where it failed and passed once in
     source) and the stage and gate. Reported only, as {traced, untraced, missing}. A cell the plan reader leaves unread
     (outside the subset, reported there) is neither taken as empty nor read; a column named twice is reported and not
-    read."""
+    read. headed holds the tasks written as headings, as (name, row, state text), from plan_task_sections."""
     requirements, scenarios, tasks, missing = set(), [], [], []
     for names, rows in tables:
         columns, twice = {}, set()
@@ -3268,6 +3312,7 @@ def plan_trace(tables):
                 scenarios.append((found.group(0), row))  # every row, so a repeated ID hides none
             else:
                 tasks.append((found.group(0), row, cells[state_at] if state_at is not None else ''))
+    tasks.extend(headed)
     for name, row in scenarios:
         if row.get('requirement', '') is not None and row.get('requirement', '') not in requirements:
             missing.append(f'{name} names no requirement of this plan')
@@ -3306,6 +3351,862 @@ def plan_trace(tables):
                 not re.match(r'(current|next) stage; gate: \S', row['stage and gate']):
             missing.append(f'{name} does not say current or next stage and its gate')
     return {'traced': traced, 'untraced': untraced, 'missing': missing}
+
+
+def plan_task_sections(text):
+    """The tasks a page writes as headings at its top level, as the Superpowers writing-plans skill does: a heading
+    that starts with Task N (or 任务 N) opens a task, which runs to the next heading of its level or above; a task
+    opened under a deeper heading ends there too, and the task around it goes on after it. In a task, a line of a
+    top-level paragraph written **Label:** value or **Label**: value gives the task's scenarios, first check, stage
+    and gate or state. A heading the reader leaves out, inside a quote or list item, in HTML or a task heading written
+    with formatting, may hold what follows, so no label or step is read up to the next heading of its level or above,
+    or the next task heading the reader reads. Returns ([(name, row, state text)] for plan_trace, notes on labels left
+    unread, the number of tasks in which a step to check off stands, for adopt: also one after such a heading, which
+    may belong to the task or to that heading)."""
+    native, lines = plan_native(text), plan_lines(text)
+    stops, steps = native['stops'], native['steps'] | native['quoted_steps']
+    tasks, open_, notes = [], [], []  # open_: the tasks holding this line, and the headings left out that may hold it
+    for number in sorted(set(native['headings']) | set(native['text']) | steps | set(stops)):
+        if number in native['headings']:
+            level, title = native['headings'][number]
+            open_ = [task for task in open_ if task[3] < level]
+            task = PLAN_TASK_HEADING.match(title)
+            after = title[task.end():] if task else ''
+            if task and not (plan_runs_on(after) or PLAN_MAY_HIDE.match(after) or PLAN_IGNORABLE.match(after)):
+                open_.append([('Task ' if task.group(1).lower() == 'task' else '任务 ') + task.group(2), {}, '', level,
+                              False, {}])  # the last: the line each label kind was given on
+                tasks.append(open_[-1])
+            elif plan_shows_task(title):  # GitHub shows a task heading, written with code, emphasis or a link
+                open_.append([None, {}, '', level, False, {}])
+                how = 'whose number goes on with a letter, digit or _' if plan_runs_on(after) else 'written with formatting'
+                notes.append(f'line {number}: a task heading {how}, which the reader does not read; ' + PLAN_STOPPED)
+        if number in stops:  # also a heading tag on the heading's own line
+            open_.append([None, {}, '', stops[number], False, {}])
+        if number in native['headings']:
+            continue
+        holding = [task for task in open_ if task[0]]
+        if number in steps and holding:
+            holding[-1][4] = True
+        current = open_[-1] if open_ and open_[-1][0] and number not in steps else None
+        if current is None:
+            continue
+        if number not in native['text']:
+            continue
+        line = lines[number - 1].lstrip(' \t')  # Markdown takes a paragraph line's indent off
+        label = PLAN_TASK_LABEL.match(line)
+        kind = plan_label_kind(label.group(1)) if label else None
+        if kind is None or plan_marked_label(lines, number, True):
+            if plan_marked_label(lines, number):
+                notes.append(f'line {number}: {current[0]} has a label not written as **Label:** value, which is not '
+                             'read')
+        if kind is None or kind == 'requirement':
+            continue
+        value, reason = plan_cell((label.group(4) or '').strip())
+        if reason:
+            notes.append(f'line {number}: {current[0]} {label.group(1)} is not read: {reason}')
+        if kind in current[5]:
+            notes.append(f'line {current[5][kind]}: {current[0]} {label.group(1)} is given again on line {number}, '
+                         'which the reader keeps instead')
+        current[5][kind] = number
+        if kind == 'state':
+            current[2] = value
+        else:
+            current[1][kind] = value  # None when it is outside what the reader reads, as for a table cell
+    return [(name, row, state) for name, row, state, _, _, _ in tasks], notes, sum(task[4] for task in tasks)
+
+
+def plan_runs_on(after):
+    """Whether a task's number goes on as another number or a word in the text after it, as in 1a: with a letter that
+    has a capital or small form or modifies one, any Latin letter, a digit or other number, a combining mark or _."""
+    kind = unicodedata.category(after[0]) if after else ''
+    return after[:1] == '_' or kind[:1] in ('M', 'N') or kind in ('Lu', 'Ll', 'Lt', 'Lm') or \
+        bool(after) and (after[0] in '\xaa\xba' or 'LATIN ' in unicodedata.name(after[0], ''))
+
+
+def plan_label_kind(word):
+    """What a task label names (scenario, first check, stage and gate, state or requirement), or None."""
+    word = word.strip().lower()
+    return next((kind for kind, words in PLAN_TASK_LABELS.items() if word in words), None)
+
+
+def plan_marked_label(lines, number, broken=False):
+    """Whether GitHub may show a task label at the start of this line of a paragraph, or after a <br> in it, written
+    with any formatting other than **Label:** value: over the line and the two after it, the text it shows there, as
+    plan_shown_text gives it, starts with a label and a colon, and what is written does not. Where a form the reader
+    does not follow is open there, it is enough that the line starts so with all tags, targets and marks left out. With broken, only labels
+    after a <br>."""
+    if not re.search(r'[:：;]', ''.join(lines[number - 1:number + 2])):  # a ; may end a reference to a colon
+        return False
+    held = []
+    for line in lines[number - 1:number + 2]:
+        rest = plan_unwrapped(line)
+        if not rest.strip(' \t') or held and plan_opener(rest):
+            break
+        held.append(rest)
+    if len(held) > 1 and not plan_shown_text(held[0]).strip():  # a tag alone: the label, if any, starts below
+        found = PLAN_LABEL_START.match(' '.join(' '.join(held[1:]).split()))
+        return bool(not broken and found and plan_label_kind(found.group(1)))  # what is below looks plain there
+    text = plan_without_code('\n'.join(held))
+    open_, code = plan_settled(text)
+    for start, end in reversed(code):  # code that goes on after a colon, such as `state: done`, is no label
+        if re.search(r'[:：][`\s]*[^`\s]', text[start:end]):
+            text = text[:start] + 'x' * (end - start) + text[end:]
+    breaks = [0] + [found.end() for found in PLAN_LINE_BREAK.finditer(text) if '\n' not in text[:found.start()]]
+    for at in breaks[1:] if broken else breaks:
+        forms = [text[at:], plan_shown_text(PLAN_LINE_BREAK.sub(' ', text[at:]))]
+        if open_ is not None:  # what would show there if every form closed: no tags, link targets or marks
+            rough = re.sub(r'(?s)<!--.*?-->|<[^>]*>|\]\([^\n]*?\)|\]\[[^\]\n]*\]', ' ', html.unescape(text[at:]))
+            forms.append(re.sub(r'[^\w:：]|_', ' ', rough))
+        written, *shown = [bool(found and plan_label_kind(found.group(1))) for found in (
+            PLAN_LABEL_START.match(' '.join(form.split())) for form in forms)]
+        if any(shown) and (at or not written):
+            return True
+    return False
+
+
+def plan_native(text):
+    """A page as the whole-page plan reader reads it: only its top level. A quote, a list item, a footnote, HTML, a comment, a
+    fence and indented code are read as blocks the reader does not look inside, their extent found as Markdown finds
+    it, including a line that continues a paragraph lazily. Returns a dict:
+
+    headings: {line: (level, title)} for the headings at the top level, written with # or underlined;
+    text: {line: text} for the lines of top-level paragraphs, where a label may start: not the text of an underlined
+    heading, a table row, or a line that starts inside a code span opened on a line above;
+    steps: the lines of list items that are steps to check off, written - [ ] or - [x];
+    quoted_steps: such lines inside a quote or footnote, which no task holds;
+    tables: [(header line, delimiter line, row lines, whether the table starts a block of its own)];
+    unread: [(line, what, where)] for each line inside a block the reader does not look inside that looks like a
+    heading or a task label, where is 'a quote', 'a list item', 'a footnote', 'HTML', 'a comment' or 'indented code';
+    stops: {line: level} for those that are headings GitHub shows inside a quote, list item or footnote or writes in HTML, after
+    which the task a label belongs to is unknown."""
+    lines = [] if '\x00' in text else plan_lines(text)  # a page with a NUL character is no Markdown to GitHub
+    out = {'headings': {}, 'text': {}, 'steps': set(), 'tables': [], 'unread': [], 'quoted_steps': set()}
+    paragraph, paragraphs, region, html_blocks = [], [], None, []  # html_blocks: [first line, last line]
+    begun = 0  # the line the paragraph open in a quote or list item starts on
+    stack = []  # the blocks open inside the quote or list item the line is in, as plan_enter keeps them
+    lazies = []  # lazies: (number, line) for each line continuing a quoted or listed paragraph lazily
+    contained = []  # (line, its text inside the quote or list item, where) for HTML there written over lines
+
+    def unread(number, where, column=None, lazy=False, continuing=False):
+        # the line below underlines this one only if it stays in the same quote or list item, since an underline
+        # cannot continue a paragraph lazily; or if this line may be lazy, as it may then start a paragraph of its
+        # own instead. HTML, comments and code hold no headings
+        below = lines[number] if number < len(lines) else ''
+        inside = lazy or where == 'a quote' and re.match(r' {0,3}>', below) or where in ('a list item', 'a footnote') and \
+            column is not None and plan_indent(below) >= column
+        what = plan_unread_kind(lines[number - 1], below if inside else '')
+        if continuing and what in PLAN_HEADING_KINDS and plan_unread_kind(lines[number - 1], '') not in PLAN_HEADING_KINDS:
+            # the underline makes a heading of the whole paragraph, whose title starts where the paragraph does
+            title = ' '.join(plan_unwrapped(text) for text in lines[begun - 1:number])
+            what = 'a task heading' if plan_shows_task(title) else 'a heading'
+        if what not in PLAN_HEADING_KINDS and plan_marked_label(lines, number):  # what may look like an ID, too
+            what = 'a task label'
+        if what:
+            out['unread'].append((number, what, where))
+
+    for number, line in enumerate(lines, 1):
+        blank = not line.strip(' \t')
+        if region and region[0] == 'fence':
+            if not plan_fence_after(line, region[1]):
+                region = None
+            continue
+        if region and region[0] == 'html':
+            if not region[1] and blank:
+                region = None
+            else:
+                if region[2] == 'HTML':
+                    html_blocks[-1][1] = number
+                unread(number, region[2])
+                if region[1] and re.search(region[1], line):
+                    region = None
+            continue
+        if region and region[0] == 'indented':
+            if blank or plan_indent(line) >= 4:
+                if not blank:
+                    unread(number, 'indented code')
+                continue
+            region = None
+        if region and region[0] == 'quote':
+            if re.match(r' {0,3}>', line):
+                quoted = re.sub(r'^ {0,3}> ?', '', line.expandtabs(4))
+                if region[2]:
+                    fence, held = plan_fence_line(quoted, region[2])
+                    region = ('quote', False, fence)
+                    if held:  # code in a fence is an example and is not named
+                        continue
+                stack, rest, what, open_ = plan_enter(stack, quoted, region[1])
+                fence = plan_fence_after(rest, None) if what != 'lazy' and not isinstance(open_, tuple) else None
+                if fence:
+                    region = ('quote', False, (fence, tuple(stack)))
+                    continue
+                if plan_code(rest, open_):
+                    region = ('quote', False, None)
+                    unread(number, 'indented code')
+                    continue
+                contained.append((number, quoted, 'a quote'))
+                region = ('quote', what == 'lazy' or plan_open_after(rest, open_, plan_above(contained)), None)
+                if what == 'step':
+                    out['quoted_steps'].add(number)
+                continuing = open_ is True and not plan_opener(rest)
+                begun = begun if continuing else number
+                unread(number, 'a quote', continuing=continuing)
+                continue
+            if region[1] is True and not blank and not plan_opener(line) and plan_item_column(line) is None:
+                unread(number, 'a quote', lazy=True, continuing=True)  # it continues the quoted paragraph lazily
+                lazies.append((number, line))
+                continue
+            region = None
+        if region and region[0] == 'list':
+            _, column, open_, fence, where = region
+            if blank and line and where == 'a footnote' and plan_indent(line) < column:
+                region = None  # only an empty line, or one indented as far, keeps a footnote open
+                continue
+            if blank:  # HTML with an end of its own, such as a comment, runs over it
+                region = ('list', column, open_ if isinstance(open_, tuple) and open_[1] else False, fence, where)
+                stack = plan_kept(stack, line.expandtabs(4)[column:])[0] if line else stack
+                continue
+            if plan_indent(line) >= column:
+                inner = line.expandtabs(4)[column:]
+                if fence:
+                    fence, held = plan_fence_line(inner, fence)
+                    if held:  # code in a fence is an example and is not named
+                        region = ('list', column, False, fence, where)
+                        continue
+                    open_ = False
+                stack, rest, what, open_ = plan_enter(stack, inner, open_)
+                fence = plan_fence_after(rest, None) if what != 'lazy' and not isinstance(open_, tuple) else None
+                if fence:
+                    region = ('list', column, False, (fence, tuple(stack)), where)
+                    continue
+                if plan_code(rest, open_):
+                    region = ('list', column, False, None, where)
+                    unread(number, 'indented code')
+                    continue
+                contained.append((number, inner, where))
+                region = ('list', column, what == 'lazy' or plan_open_after(rest, open_, plan_above(contained)), None, where)
+                if what == 'step':
+                    out[plan_step_holder(stack, where)].add(number)
+                continuing = open_ is True and not plan_opener(rest)
+                begun = begun if continuing else number
+                unread(number, where, column, continuing=continuing)
+                continue
+            if open_ is True and not plan_opener(line) and plan_item_column(line) is None:
+                unread(number, where, column, lazy=True, continuing=True)  # it continues the item's paragraph
+                lazies.append((number, line))
+                continue
+            region = None
+        if region and region[0] == 'table':
+            if not blank and not plan_opener(line) and plan_item_column(line) is None and \
+                    plan_indent(line) < 4:  # any list marker and indented code end a table on GitHub
+                region[1].append(number)
+                continue
+            region = None
+        if blank:
+            paragraph = []
+            continue
+        if paragraph:
+            underline = PLAN_SETEXT.match(line)
+            titled = paragraph[plan_definition_lines([lines[at - 1] for at in paragraph]):]  # not shown
+            if underline and titled:
+                out['headings'][titled[0]] = (1 if underline.group(1)[0] == '=' else 2,  # named by its first line
+                                              ' '.join(lines[at - 1].strip() for at in titled))
+                for at in paragraph:
+                    out['text'].pop(at, None)
+                paragraph = []
+                continue
+            header = lines[paragraph[-1] - 1]
+            if '|' in header + line and PLAN_DELIMITER_LINE.fullmatch(line) and plan_indent(line) < 4 and \
+                    plan_table_width(header) == plan_table_width(line):
+                rows = []
+                out['tables'].append((paragraph[-1], number, rows, len(paragraph) == 1))
+                out['text'].pop(paragraph[-1], None)
+                paragraph, region = [], ('table', rows)
+                continue
+            if not plan_opener(line):
+                paragraph.append(number)
+                paragraphs[-1].append((number, line))
+                out['text'][number] = line
+                continue
+            paragraph = []
+        if plan_indent(line) >= 4:
+            region = ('indented',)
+            unread(number, 'indented code')
+            continue
+        atx = PLAN_ATX.match(line)
+        if atx:
+            out['headings'][number] = (len(atx.group(1)), (atx.group(2) or '').strip())
+            continue
+        if PLAN_BREAK.match(line):
+            continue
+        fence = plan_fence_after(line, None)
+        if fence:
+            region = ('fence', fence)
+            continue
+        end = plan_html_start(line, False)
+        if end is not None:
+            where = 'a comment' if re.match(r' {0,3}<!--', line) else 'HTML'
+            if where == 'HTML':
+                html_blocks.append([number, number])
+            unread(number, where)
+            start = line.index('<') + 2
+            if not (end and re.search(end, line[start:])):
+                region = ('html', end, where)
+            continue
+        if re.match(r' {0,3}>', line):
+            quoted = re.sub(r'^ {0,3}> ?', '', line.expandtabs(4))
+            stack, rest, what, _ = plan_enter([], quoted, False, 1)
+            begun = number
+            fence = plan_fence_after(rest, None)
+            region = ('quote', not fence and plan_open_after(rest, False), (fence, tuple(stack)) if fence else None)
+            if what == 'step':
+                out['quoted_steps'].add(number)
+            if plan_code(rest, False):
+                unread(number, 'indented code')
+            elif not fence:
+                contained.append((number, quoted, 'a quote'))
+                unread(number, 'a quote')
+            continue
+        item = plan_item(line)
+        if item:
+            where, column = ('a footnote', 4) if item[0] == PLAN_NOTE else ('a list item', item[0])
+            stack, rest, what, _ = plan_enter([], line, False)
+            begun = number
+            stack = stack[1:]  # the blocks inside this item or footnote
+            fence = plan_fence_after(rest, None)
+            region = ('list', column, not fence and plan_open_after(rest, False), (fence, tuple(stack)) if fence else None, where)
+            if what == 'step':
+                out[plan_step_holder(stack, where)].add(number)
+            if plan_code(rest, False):
+                unread(number, 'indented code')
+                continue
+            if not fence:
+                contained.append((number, item[1], where))
+            unread(number, where, column)
+            continue
+        paragraph = [number]
+        paragraphs.append([(number, line)])
+        out['text'][number] = line
+    heads = set()  # headings written in HTML, which stop reading too
+    blocks = [(list(range(first, last + 1)), lines[first - 1:last], 'HTML') for first, last in html_blocks]
+    covered = set()  # the lines of HTML and comments inside quotes and list items
+    blocks += plan_contained_html(contained, covered)
+    for numbers, texts, where in blocks:  # a heading or a first cell written over lines, named where its text starts
+        block, noted = '\n'.join(texts), set(out['unread'])
+        for offset, what in plan_html_shown(block):
+            number = numbers[block.count('\n', 0, offset)]
+            heads |= {number} if what in PLAN_HEADING_KINDS and where == 'HTML' else set()
+            if (number, what, where) not in noted:
+                out['unread'].append((number, what, where))
+    groups = paragraphs + [[(at, lines[at - 1])] for _, _, held, _ in out['tables'] for at in held] + \
+        [[(at, lines[at - 1])] for at in out['headings']]  # a row and a heading's own line stand alone
+    last = None
+    for number, text in sorted([(n, content) for n, content, _ in contained if n not in covered] + lazies):
+        if number - 1 != last:  # lines in a quote or list item, or continuing one lazily, go together up to a blank one
+            groups.append([])
+        groups[-1].append((number, text))
+        last = number if text.strip(' \t') else None
+    written = {}  # those lines with nothing in code taken for markup; a line of an HTML block holds no code
+    for group in groups:  # a heading tag inside a paragraph, row, heading, quote or list item, outside code spans
+        block = plan_without_code('\n'.join(text for _, text in group))
+        written.update(zip((number for number, _ in group), block.split('\n')))
+        for offset, what in plan_html_shown(block, inline=True):
+            number = group[block.count('\n', 0, offset)][0]
+            heads |= {number} if what in PLAN_HEADING_KINDS else set()
+            out['unread'].append((number, what, 'HTML'))
+    out['unread'] = sorted(set(out['unread']))
+    out['stops'] = {number: plan_stop_level(lines, number, written.get(number, lines[number - 1]))
+                    for number, what, where in out['unread']
+                    if what in PLAN_HEADING_KINDS and (where in PLAN_HEADED_BLOCKS or number in heads)}
+    for paragraph in paragraphs:
+        defined = plan_definition_lines([text for _, text in paragraph])
+        block = '\n'.join(text.lstrip(' \t') for _, text in paragraph[defined:])
+        left = plan_settled(block)[0]
+        left = len(paragraph) if left is None else defined + block.count('\n', 0, left) + 1
+        for held, where in ((paragraph[:defined], 'a link reference definition'),  # which GitHub does not show
+                            (paragraph[left:], 'a paragraph after a code span, link or tag left open')):
+            for number, text in held:
+                out['text'].pop(number, None)
+                what = plan_unread_kind(text)
+                if what not in PLAN_HEADING_KINDS and plan_marked_label(lines, number):
+                    what = 'a task label'
+                if what:
+                    out['unread'].append((number, what, where))
+    return out
+
+
+def plan_stop_level(lines, number, text):
+    """The highest level (1 to 6, 1 the highest) of the headings a line may show inside a quote or list item or in HTML;
+    1 where none is written on the line or under it, as for a tag begun on a line above. text: the line as
+    plan_without_code gives it, or as written where it is HTML."""
+    text = plan_unwrapped(text)
+    levels = [int(level) for level in re.findall(r'<[hH]([1-6])(?=[\s/>]|$)', text)]
+    atx = re.match(r'(#{1,6})(?:[ \t]|$)', text)
+    levels += [len(atx.group(1))] if atx else []
+    below = PLAN_SETEXT.match(plan_unwrapped(lines[number])) if number < len(lines) else None
+    levels += [1 if below.group(1)[0] == '=' else 2] if below and not atx else []
+    return min(levels, default=1)
+
+
+def plan_kept(stack, rest):
+    """Which of the blocks in stack, as plan_enter keeps them, a line stays in, and its text inside those."""
+    kept = []
+    for column in stack:
+        if column is None:
+            quote = re.match(r' {0,3}>[ \t]?', rest)
+            if not quote:
+                break
+            rest = rest[quote.end():]
+        else:
+            width = 4 if column == PLAN_NOTE else column
+            if plan_indent(rest) < width and (column == PLAN_NOTE or rest.strip(' \t')):
+                break  # a line of white space ends a footnote, but not a list item
+            rest = rest.expandtabs(4)[width:]
+        kept.append(column)
+    return kept, rest
+
+
+def plan_step_holder(stack, where):
+    """Where plan_native keeps a step: apart when a quote or footnote holds it, which is no text of a task."""
+    return 'quoted_steps' if where == 'a footnote' or None in stack or PLAN_NOTE in stack else 'steps'
+
+
+def plan_enter(stack, inner, open_, opened=0):
+    """Follow one line of a quote or list item into the quotes and list items nested in it, as Markdown does. stack:
+    those open before the line, outermost first, None for a quote, PLAN_NOTE for a footnote and the content column for a list item; inner: the
+    line inside the outer block; open_: as plan_open_after gives it. Returns (the stack after the line, the text inside
+    them all, 'step' for a step to check off, 'lazy' for a line that continues a paragraph of a block it leaves, else
+    None, and open_ for that text: False where the line leaves or enters a block). opened: the blocks opened on the line
+    before inner."""
+    kept, rest = plan_kept(stack, inner)
+    if len(kept) < len(stack):
+        if open_ is True and rest.strip(' \t') and not plan_opener(rest) and plan_item_column(rest) is None:
+            return stack, rest, 'lazy', open_
+        open_ = False
+    while not isinstance(open_, tuple) and not PLAN_BREAK.match(rest):
+        quote = re.match(r' {0,3}>[ \t]?', rest)
+        if quote:
+            rest, open_, opened = rest[quote.end():], False, opened + 1
+            kept.append(None)
+            continue
+        item = plan_item(rest)
+        if not item or open_ is True and not plan_opener(rest):
+            break
+        bullet, (column, inside) = rest.lstrip(' ')[0] in '-*+', item
+        if opened >= PLAN_NEST:  # GitHub still gives the item around it a checkbox written here
+            return kept, rest, 'step' if opened == PLAN_NEST and kept and kept[-1] not in (None, PLAN_NOTE) and bullet and plan_step(inside) \
+                else None, False
+        rest, open_, opened = inside, False, opened + 1
+        kept.append(column)
+        if bullet and plan_step(rest):
+            return kept, rest, 'step', open_
+    return kept, rest, None, open_
+
+
+def plan_step(text):
+    """Whether GitHub gives a list item that starts with this text a checkbox: [ ] or [x] with white space and more text
+    after it on the line, also where an escape or a character reference writes a part of it."""
+    text = re.sub(r'\\([\[\]])', r'\1', PLAN_ENTITY.sub(lambda found: html.unescape(found.group(0)), text))
+    return bool(PLAN_STEP.match(text))
+
+
+def plan_item(line):
+    """For a line that starts a list item or a footnote, (the column the item's content starts at, or PLAN_NOTE, and
+    the text in it), else None. A footnote holds the lines under it that are indented four columns."""
+    expanded = line.expandtabs(4)
+    note = PLAN_FOOTNOTE.match(expanded)
+    if note:
+        return PLAN_NOTE, expanded[note.end():]
+    column = plan_item_column(line)
+    return None if column is None else (column, expanded[column:])
+
+
+def plan_item_column(line):
+    """The column a list item's content starts at, when a line starts one, else None."""
+    item = PLAN_NATIVE_ITEM.match(line)
+    if not item:
+        return None
+    expanded = line.expandtabs(4)
+    marker = plan_indent(line) + len(item.group(1))
+    after = len(expanded[marker:]) - len(expanded[marker:].lstrip(' '))
+    return marker + 1 if not expanded[marker:].strip(' \t') or after >= 5 else marker + after
+
+
+def plan_fence_line(inner, state):
+    """For a line of the quote or list item a fence is in: (the fence state after it, whether
+    the line is part of the fence). The fence ends at its closing line, and before a line that leaves a quote or
+    list item nested around it."""
+    fence, nest = state
+    for column in nest:
+        if column is None:
+            if not re.match(r' {0,3}>', inner):
+                return None, False
+            inner = re.sub(r'^ {0,3}>[ \t]?', '', inner, count=1)
+            continue
+        expanded, column = inner.expandtabs(4), 4 if column == PLAN_NOTE else column
+        if not expanded.strip(' \t'):
+            return state, True
+        if plan_indent(expanded) < column:
+            return None, False
+        inner = expanded[column:]
+    if not inner.strip(' \t'):
+        return state, True
+    fence = plan_fence_after(inner, fence)
+    return ((fence, nest) if fence else None), True
+
+
+def plan_definition_lines(texts):
+    """How many of a paragraph's lines, given as their texts, the link reference definitions at its start take up;
+    GitHub does not show them. A definition may run over lines, as CommonMark allows."""
+    joined, at, used = '\n'.join(text.lstrip(' \t') for text in texts) + '\n', 0, 0
+    while True:
+        end = plan_definition_end(joined, at)
+        if end is None:
+            return used
+        used, at = used + joined.count('\n', at, end), end
+
+
+def plan_definition_end(text, at):
+    """Where a link reference definition starting at a line of text ends, after the line ending it ends on, or None
+    when none starts there. A footnote starts a block of its own, so a [^ here is part of a definition's name."""
+    label = re.compile(r'\[((?:[^\[\]\\]|\\[\s\S]){0,1000})\]:').match(text, at)
+    if not label or not label.group(1).strip(' \t\n\r\f\v') or \
+            len(label.group(1).encode('utf-8', 'replace')) > 1000:  # GitHub counts bytes, each backslash too
+        return None
+    start = re.compile(r'[ \t]*\n?[ \t]*').match(text, label.end()).end()
+    if text.startswith('<', start):
+        angle = re.compile(r'<(?:[^<>\n\\]|\\.)*>').match(text, start)
+        if not angle:
+            return None
+        end = angle.end()
+    else:
+        end, depth = start, 0  # GitHub ends a destination at a ) it did not open, and takes one left open
+        while end < len(text) and ord(text[end]) > 0x20:  # only ASCII white space and controls end it
+            if text[end] == '\\' and end + 1 < len(text) and ord(text[end + 1]) > 0x20:
+                end += 2
+                continue
+            if text[end] == ')' and not depth:
+                break
+            depth += {'(': 1, ')': -1}.get(text[end], 0)
+            if depth > 32:  # as deep as cmark-gfm goes
+                return None
+            end += 1
+        if end == start:
+            return None
+    gap = re.compile(r'[ \t]*\n?[ \t]*').match(text, end).end()
+    title = re.compile(r'"(?:[^"\\]|\\[\s\S])*"|\'(?:[^\'\\]|\\[\s\S])*\'|\((?:[^()\\]|\\[\s\S])*\)').match(text, gap) \
+        if gap > end else None
+    after = re.compile(r'[ \t]*\n').match(text, title.end()) if title else None
+    if after:
+        return after.end()
+    after = re.compile(r'[ \t]*\n').match(text, end)  # without a title, which then starts a paragraph
+    return after.end() if after else None
+
+
+def plan_fence_after(inner, fence):
+    """The fence still open after a line (inner, without the markers of the quote or list item it is in): the
+    marker of the fence it opens or stays in, or None once it closes one or when it holds no fence."""
+    found = PLAN_FENCE.match(inner.lstrip(' ')) if plan_indent(inner) < 4 else None
+    if fence:
+        closes = found and found.group(1)[0] == fence[0] and len(found.group(1)) >= min(len(fence), 255) and \
+            not found.group(2).strip(' \t')
+        return None if closes else fence
+    return found.group(1) if found and not (found.group(1)[0] == '`' and '`' in found.group(2)) else None
+
+
+def plan_shown_text(text):
+    """Roughly the text GitHub shows for a line of inline Markdown: a link in a plain form gives its text and an image
+    nothing, tags and the marks of code, emphasis and strikethrough are left out, and escapes and character references
+    are undone. A character in code that would be markup outside it is given as a full stop. Any white space but a
+    line's end is given as a space, and a character that takes no room is left out.
+    For a text plan_settled finds something left open in, it may be wrong."""
+    text = re.sub(r'<!--.*?-->', '', plan_without_code(text), flags=re.S)
+    text = re.sub(r'(?<!\\)' + PLAN_PLAIN_LINK,
+                  lambda link: '' if link.group(0).startswith('!') else link.group(1), text)
+    text = re.sub(PLAN_TAG_TEXT, '', text)
+    text = re.sub(r'(?<!\\)[*_`~]', '', text)
+    text = re.sub(r'(?<!\\)' + PLAN_ENTITY.pattern, lambda found: html.unescape(found.group(0)), text)
+    return re.sub(r'[^\S\n]', ' ', PLAN_IGNORABLE.sub('', re.sub(r'\\(.)', r'\1', text)))
+
+
+def plan_settled(text):
+    """Where the first inline form the reader does not follow opens in a paragraph's text, or None, and the code spans
+    before it, those in a link's text included, as [(start, end)]. The reader follows only escapes and the code spans,
+    links, brackets, tags, comments and autolinks written in a plain form on one line. Any other backtick, [ or < that
+    a later one, ] or > may close may open a form that hides or shows what is on later lines, so the reader reads none
+    of them, and names what may show. So does a start written like a link reference definition, which the caller takes off where it reads one."""
+    if re.match(r'[ \t]*\[[^\[\]]*\]:', text):
+        return 0, []
+    code, index = [], 0
+    while index < len(text):
+        tag = PLAN_TAG.match(text, index)
+        found = PLAN_SETTLED.match(text, index) or (tag if tag and '\n' not in tag.group(0) else None)
+        if PLAN_BARE_ADDRESS.match(text, index) or \
+                found and text[index] in '![' and PLAN_BARE_ADDRESS.search(found.group(0)):
+            return index, code
+        if found:
+            if text[index] == '`':
+                code.append(found.span())
+            elif text[index] in '![':  # a link's text and a title hold no backtick outside code
+                code += [(index + span.start(), index + span.end()) for span in re.finditer('`[^`]+`', found.group(0))]
+            index = found.end()
+        elif (text[index] in '`[' or re.match(r'<[A-Za-z/!?]', text[index:index + 2])) and \
+                {'`': '`', '[': ']', '<': '>'}[text[index]] in text[index + 1:]:
+            return index, code
+        else:
+            index += 1
+    return None, code
+
+
+def plan_shows_task(text):
+    """Whether a heading's text may show as Task N: it does as plan_shown_text gives it, or it holds a digit and a
+    form the reader does not follow."""
+    return bool(PLAN_TASK_HEADING.match(plan_shown_text(text).strip())
+                or plan_settled(text)[0] is not None and re.search('[0-9]', text))
+
+
+def plan_indent(line):
+    """The columns of white space a line starts with, a tab reaching the next multiple of four."""
+    expanded = line.expandtabs(4)
+    return len(expanded) - len(expanded.lstrip(' '))
+
+
+def plan_opener(line):
+    """Whether a line starts a block that ends a paragraph before it, also one continued lazily inside a quote or a
+    list item: a heading written with #, a thematic break, a fence, a quote, a footnote, HTML other than a lone tag, or a list
+    item that has content and, if numbered, is numbered 1."""
+    item = PLAN_NATIVE_ITEM.match(line)  # each form below starts within three columns of indent
+    return bool(PLAN_ATX.match(line) or PLAN_BREAK.match(line) or plan_fence_after(line, None)
+                or re.match(r' {0,3}>', line) or PLAN_FOOTNOTE.match(line) or plan_html_start(line, True) is not None
+                or item and line[item.end():].strip(' \t')
+                and (not item.group(1)[0].isdigit() or int(item.group(1)[:-1]) == 1))
+
+
+def plan_html_start(line, interrupting):
+    """How the HTML block a line starts ends: a pattern its last line holds, '' for one that runs to a blank line, or
+    None when the line starts none. A lone tag starts one only where it does not interrupt a paragraph."""
+    for start, end in ((r'<(?:script|pre|style|textarea)(?:[ \t\v\f>]|$)', r'(?ai)</(?:script|pre|style|textarea)>'),
+                       (r'<!--', '-->'), (r'<\?', r'\?>'), (r'<![A-Za-z]', '>'), (r'<!\[CDATA\[', r'\]\]>')):
+        if re.match(r' {0,3}' + start, line, re.I | re.A):  # only ASCII letters make a tag name, as ſ is no s
+            return end
+    if PLAN_HTML_BLOCK.match(line) or not interrupting and PLAN_HTML_LINE.match(line):
+        return ''
+    return None
+
+
+def plan_above(contained):
+    """The text of the line above in the same quote or list item, from contained as plan_native keeps it, or ''."""
+    return contained[-2][1] if len(contained) > 1 and contained[-2][0] == contained[-1][0] - 1 and \
+        contained[-2][2] == contained[-1][2] else ''
+
+
+def plan_open_after(inner, was_open, above=''):
+    """Whether the paragraph a quote or list item ends with is still open after a line of it (inner, the text
+    inside every quote and list item, as plan_enter gives it), so that the next line may continue it lazily. Kept open where unsure, so a
+    line the reader is unsure of is left unread and named rather than read. Inside HTML it gives ('html', how the
+    HTML ends, as plan_html_start gives it): HTML is no paragraph, so no line continues it lazily. A delimiter row
+    under a one-line paragraph (above) of as many cells makes it a table, and it gives 'table': a table is no
+    paragraph either, and runs to a blank line or the start of another block."""
+    rest = inner.lstrip(' \t')
+    if isinstance(was_open, tuple):  # HTML runs to a blank line, or to the line holding its end
+        return False if was_open[1] and re.search(was_open[1], rest) or not was_open[1] and not rest.strip(' \t') \
+            else was_open
+    if rest and plan_indent(inner) >= 4:
+        return was_open  # more text of the paragraph, or code
+    if not rest.strip(' \t') or PLAN_ATX.match(rest) or PLAN_BREAK.match(rest) or plan_fence_after(rest, None):
+        return False
+    header = plan_unwrapped(above)
+    if was_open is True and '|' in header + rest and PLAN_DELIMITER_LINE.fullmatch(rest) and \
+            plan_table_width(header) == plan_table_width(rest):
+        return 'table'
+    if was_open and was_open != 'table' and PLAN_SETEXT.match(rest):
+        return False  # it underlines the paragraph, which is then a heading
+    end = plan_html_start(rest, was_open)
+    if end is not None:
+        return False if end and re.search(end, rest[rest.index('<') + 2:]) else ('html', end)
+    return 'table' if was_open == 'table' else True  # a table, too, takes each line until a blank one
+
+
+def plan_code(rest, open_):
+    """Whether a line of a quote or list item is indented code: rest and open_ as plan_enter gives them."""
+    return open_ in (False, 'table') and bool(rest.strip(' \t')) and plan_indent(rest) >= 4
+
+
+def plan_table_width(line):
+    """The number of cells GitHub reads in a table row: the outer pipes may be left out, and an escaped pipe parts
+    no cells. Other white space before the first pipe or after the last, such as a no-break space, is a cell. A pipe
+    alone is no row: it has none."""
+    row = line.lstrip(' \t').rstrip(' \t\v\f').removeprefix('|')
+    if not row:
+        return 0
+    row = row[:-1] if row.endswith('|') and not row.endswith('\\|') else row
+    return len(re.split(r'(?<!\\)\|', row))
+
+
+def plan_unwrapped(line):
+    """The line without its indent, list markers, quote markers and footnote names."""
+    rest = line.expandtabs(4).lstrip(' ')
+    while True:
+        prefix = PLAN_ITEM_PREFIX.match(rest) or re.match(r'>[ \t]?', rest) or PLAN_FOOTNOTE.match(rest)
+        if not prefix or not prefix.end():
+            return rest
+        rest = rest[prefix.end():].lstrip(' ')
+
+
+def plan_unread_kind(line, below=''):
+    """'a task heading', 'a heading' or 'a T-n row' (for any requirement, scenario or task ID) when
+    a line looks like one under any indent, list markers and quote markers, or is text that the line below underlines,
+    else None. Labels are found by plan_marked_label, headings and IDs written in HTML by plan_html_shown. Used on the lines the reader does not read, where
+    GitHub may still show one."""
+    rest = plan_unwrapped(line)
+    if rest.strip() and not PLAN_SETEXT.match(rest) and not PLAN_BREAK.match(rest) and \
+            PLAN_SETEXT.match(plan_unwrapped(below)):
+        return 'a task heading' if plan_shows_task(rest) else 'a heading'
+    atx = re.match(r'#{1,6}(?:[ \t]+(.*)|$)', rest)
+    if atx:
+        return 'a task heading' if plan_shows_task(atx.group(1) or '') else 'a heading'
+    shown = plan_first_id(rest)  # also a row without pipes, which a table takes after its divider
+    return f'a {shown} row' if shown else None
+
+
+def plan_without_code(text):
+    """Text in which no code span that plan_settled follows holds a tag, a character reference, a link, an image or a
+    mark of emphasis: each character of those there is a full stop, which shows as text too. All offsets are kept."""
+    for start, end in plan_settled(text)[1]:
+        text = text[:start] + re.sub(r'[<>&*_~\\\[\]]', '.', text[start:end]) + text[end:]
+    return text
+
+
+def plan_contained_html(contained, covered=None):
+    """The HTML blocks inside quotes and list items, from [(line, text inside the block, where)] in page order, as
+    [(lines, texts without nested markers, where)]. A comment shows nothing and is left out. Each line in a block or a
+    comment is added to covered, when given."""
+    blocks, current, end, quotes = [], None, None, 0
+    for number, text, where in contained:
+        if current:  # a later line loses only the quote markers and indent of the block's first line
+            rest = text
+            for _ in range(quotes):
+                rest = re.sub(r'^ {0,3}>[ \t]?', '', rest, count=1)
+            rest = rest.lstrip(' \t')
+            if where != current[2] or not end and (number != current[0][-1] + 1 or not rest.strip(' \t')):
+                current = None  # HTML with an end of its own, such as a comment, runs over blank lines
+        if current:
+            current[0].append(number)
+            current[1].append(rest)
+            covered.add(number) if covered is not None else None
+        else:
+            rest = plan_unwrapped(text)
+            quotes = re.sub(r'\[\^[^\]]*\]:', '', text[:len(text) - len(rest)]).count('>')
+            end = plan_html_start(rest, False)
+            if end is None:
+                continue
+            current = ([number], [rest], where)
+            covered.add(number) if covered is not None else None
+            if not re.match(r' {0,3}<!--', rest):  # a comment is followed to its end, and shows nothing
+                blocks.append(current)
+        if end and re.search(end, rest):
+            current = None
+    return blocks
+
+
+def plan_html_shown(block, inline=False):
+    """What a block of HTML may show that the reader names, as [(offset, what)], what as plan_unread_kind gives it:
+    each heading tag, also over lines or left unclosed, at its text; and each line whose text, outside tags, shows a
+    requirement, scenario or task ID, at the line's start. Inline, where the block is Markdown that holds HTML, only an
+    ID after a table cell's tag counts, and the marks of emphasis, code, escapes and links are no text. HTML is not parsed further, so a heading tag in an
+    attribute or a comment is named too: the reader may name more than GitHub shows, never less."""
+    found = []
+    heading_tag = r'<h([1-6])(?=[\s/>])' + PLAN_TAG_TEXT[1:]  # its attributes, a > in a quoted value ending none
+    heading = re.compile(heading_tag + r'(.*?)(?:</h\1\s*>|(?=<h[1-6](?=[\s/>]|$))|\Z)', re.I | re.S)
+    # a heading left unclosed ends where the next one starts; looked for again with no tag in a comment or a quoted value
+    plain = re.sub(r'(?s)<!--.*?-->|' + PLAN_TAG_TEXT, lambda tag: tag.group(0)[0] + re.sub(
+        '<', ' ', tag.group(0)[1:]) if not tag.group(0).startswith('<!--') else ' ' * len(tag.group(0)), block)
+    for heading in [*heading.finditer(block), *(heading.finditer(plain) if plain != block else [])]:
+        titles = [' '.join(plan_shown_text(PLAN_LINE_BREAK.sub(' ', title)).split())  # HTML ends a number without ;
+                  for title in (heading.group(2), html.unescape(heading.group(2)))]
+        found.append((heading.start(2) + len(heading.group(2)) - len(heading.group(2).lstrip()),
+                      'a task heading' if any(map(PLAN_TASK_HEADING.match, titles)) else 'a heading'))
+    text, at = [], []  # the block's text as shown, and the offset in the block each character comes from
+    # a > in a comment or a quoted value ends no tag
+    cell = re.search(r'(?i)<t[dh](?=[\s/>]|$)', block) if inline else None
+    marks = r'\]\([^()\n]*\)|\]\[[^\[\]\n]*\]|[\[\]*_~`\\]|' if inline else ''
+    pieces = marks + r'<!--.*?-->|' + PLAN_TAG_TEXT + r'|<[^>]*>?|&#?\w+;?|' + (r'[^<&\[\]*_~`\\]+' if inline else r'[^<&]+') + '|&'  # HTML ends a number without ;
+    for piece in re.compile(pieces, re.S).finditer(block, cell.start() if cell else 0) if cell or not inline else []:
+        if inline and piece.group(0)[0] in '[]*_~`\\':
+            continue
+        if piece.group(0).startswith('<'):  # a block or cell ends the text, formatting joins it, also over lines
+            if re.match(r'</?(?:t[dhr]|th(?:ead)?|tbody|tfoot|table|caption|br|p|div|li|[uod]l|d[td]|h[1-6])(?=[\s/>]|$)',
+                        piece.group(0), re.I):
+                text.append(' '), at.append(piece.start())
+            continue
+        shown = PLAN_IGNORABLE.sub('', html.unescape(piece.group(0)) if piece.group(0).startswith('&') else piece.group(0))
+        text += shown
+        at += [piece.start() + min(index, len(piece.group(0)) - 1) for index in range(len(shown))]  # within a reference
+    for shown in re.finditer(r'(?<![\w-])[RST]-[0-9]+(?![\w-])', ''.join(text)):
+        start = block.rfind('\n', 0, at[shown.start()]) + 1  # named on the line its first character is written on
+        found.append((start, f'a {shown.group(0)} row'))
+    return found
+
+
+def plan_first_id(line):
+    """The requirement, scenario or task ID a table row shows in its first cell, its outer pipe written or not, or
+    None; also when the cell is outside what the plan subset reads, such as an ID in bold. A cell that may show an ID
+    through a form the reader does not follow gives the ID as written, or T-n."""
+    cell = re.split(r'(?<!\\)\|', line.strip().removeprefix('|'))[0].strip()
+    shown = plan_cell(cell)[0]
+    shown = PLAN_IGNORABLE.sub('', plan_shown_text(cell) if shown is None else shown).strip()
+    if re.fullmatch(r'[RST]-[0-9]+', shown):
+        return shown
+    maybe = PLAN_MAYBE_ID.search(cell) if plan_settled(cell)[0] is not None else None
+    return (maybe.group(0) if re.fullmatch(r'[RST]-[0-9]+', maybe.group(0)) else 'T-n') if maybe else None
+
+
+def declared_plan(root, page):
+    """A page the manifest names under plans, read at its top level: its task headings and the T-n rows of its tables
+    in the plan subset, with their trace. Reported only; the plan section shape that a marker asks for is not
+    checked. What the reader leaves out that GitHub may show as a heading, a label or a task row is named in notes."""
+    path = local(root, page)
+    if not path.is_file():
+        return {'page': page, 'tasks': 0, 'notes': ['the page does not exist'],
+                'trace': {'traced': 0, 'untraced': [], 'missing': []}}
+    text = path.read_text(encoding='utf-8-sig', errors='replace')
+    lines, native, tables, notes = plan_lines(text), plan_native(text), [], []
+    if '\x00' in text:
+        notes.append(f'line {len(plan_lines(text.split(chr(0))[0] + chr(0)))}: {PLAN_NUL}')
+    for header, delimiter, rows, own in native['tables']:
+        shown = plan_first_id(lines[header - 1])
+        if shown:
+            notes.append(f'line {header}: a {shown} row in the header of a table, which the reader does not read')
+        block = [header, delimiter] + rows
+        if own:  # the table alone, its lines kept in place, so that the subset's notes name page lines; the subset
+            # reader refuses a row that does not start and end with |
+            shown = [lines[at - 1] if at in block else '' for at in range(1, len(lines) + 1)]
+            read, _, found = plan_block('\n'.join(shown) + '\n', page, root)
+            if len(read) == 1 and len(read[0][1]) == len(rows):
+                tables += read
+                # only what bears on what was read: a requirement, scenario or task row with a cell left unread
+                notes += [note for note in found for at in [re.match('line ([0-9]+)', note)]
+                          if at and plan_first_id(lines[int(at.group(1)) - 1])]
+                for at, cells in zip(rows, read[0][1]):
+                    shown = plan_first_id(lines[at - 1])
+                    if shown and cells[0] is not None and cells[0].strip() != shown:
+                        notes.append(f'line {at}: a {shown} row whose ID is written with a character that takes no '
+                                     'room, which the reader does not read')
+                continue
+        notes += [f'line {at}: a {plan_first_id(lines[at - 1])} {PLAN_OUTSIDE_ROW}' for at in rows
+                  if plan_first_id(lines[at - 1])]
+    headed, unread, _ = plan_task_sections(text)
+    notes += unread
+    for number, what, where in native['unread']:
+        stop = number in native['stops']
+        notes.append(f'line {number}: {what} inside {where}, which the reader does not read'
+                     + ('; ' + PLAN_STOPPED if stop else ''))
+    trace = plan_trace(tables, headed)
+    if any(kind == 'marker' for _, _, kind in plan_page(text)[0]):
+        notes = notes + ['the page also marks a plan section, which check reads as a marked plan where a route cites '
+                         'the page']
+    return {'page': page, 'tasks': trace['traced'] + len(trace['untraced']), 'notes': sorted(
+        notes, key=lambda note: int(re.match('line ([0-9]+)', note).group(1)) if note.startswith('line ') else 10 ** 9),
+        'trace': trace}
 
 
 def plan_sections(root, manifest):
@@ -3414,9 +4315,11 @@ def plan_sections(root, manifest):
                 after_blank = blank
         plans.sort(key=lambda plan: (plan['page'], plan['line']))
     unmarked.sort(key=lambda entry: (entry['page'], entry['line']))
-    if not plans and not unmarked:
+    declared = [declared_plan(root, entry['page']) for entry in manifest.get('plans', [])]
+    if not plans and not unmarked and not declared:
         return None
     return {'ready': all(not plan['problems'] for plan in plans), 'plans': plans, 'unmarked': unmarked,
+            **({'declared': declared, 'declared_scope': PLAN_DECLARED_SCOPE} if declared else {}),
             'scope': PLAN_SCOPE, 'trace_scope': PLAN_TRACE_SCOPE}
 
 
