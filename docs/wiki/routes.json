@@ -4346,7 +4346,7 @@
           "review": {
             "section": "project-wiki/references/page-status.md#mark-the-plan-so-check-reads-it",
             "baseline": {
-              "revision": "971b5c1bc02e36c3340c953d277ae1bf671914ca",
+              "revision": "25d05ee59522b89ce8446ef74ec5506a85ebbcd8",
               "statement_sha256": "dd6031f9050789ae3fe90e76ef62207561903fc784a8e1c64da246079cc73c14",
               "targets": [
                 {
@@ -4435,7 +4435,7 @@
                   "kind": "file",
                   "path": "tests/test_plan_sections.py",
                   "selector": "",
-                  "sha256": "5d3dd28aadc7807d6bfad3d2e92843836b41ec86eb372fb374a62f354c16cc26",
+                  "sha256": "9a4d7d063a0d6b5b3a60befff019cc55beab86ca21abc19e313e47e47f831130",
                   "line": 1,
                   "git_path": "tests/test_plan_sections.py"
                 }
