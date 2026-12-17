@@ -423,8 +423,8 @@ example and stops nothing. Code in a fence, also one inside a quote, list item o
 footnote or one nested in them, is an example: it is not named, and a step in it is not
 counted, nor one indented four columns or more past the content of the deepest list item
 open around it. The reader may see less than GitHub shows. Tests hold it against the
-page in ordinary forms above, against 22 pages that put one ordinary text each after
-task numbers, around and in labels, and in quotes and items, and against 1400 generated
+page in ordinary forms above, against 27 pages that put one ordinary text each after
+task numbers, around and in labels, and in quotes, items and headings inside them, and against 1400 generated
 pages as GitHub renders them, built from the forms this section names and from forms
 reviews found: on those pages it reads nothing GitHub does not show under that task, and
 names every task heading and `T-n` row GitHub shows that it leaves out.

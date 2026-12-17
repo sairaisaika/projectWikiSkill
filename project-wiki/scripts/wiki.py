@@ -3705,14 +3705,17 @@ def plan_native(text):
             groups.append([])
         groups[-1].append((number, text))
         last = number if text.strip(' \t') else None
+    written = {}  # those lines with nothing in code taken for markup; a line of an HTML block holds no code
     for group in groups:  # a heading tag inside a paragraph, row, heading, quote or list item, outside code spans
         block = plan_without_code('\n'.join(text for _, text in group))
+        written.update(zip((number for number, _ in group), block.split('\n')))
         for offset, what in plan_html_shown(block, inline=True):
             number = group[block.count('\n', 0, offset)][0]
             heads |= {number} if what in PLAN_HEADING_KINDS else set()
             out['unread'].append((number, what, 'HTML'))
     out['unread'] = sorted(set(out['unread']))
-    out['stops'] = {number: plan_stop_level(lines, number) for number, what, where in out['unread']
+    out['stops'] = {number: plan_stop_level(lines, number, written.get(number, lines[number - 1]))
+                    for number, what, where in out['unread']
                     if what in PLAN_HEADING_KINDS and (where in PLAN_HEADED_BLOCKS or number in heads)}
     for paragraph in paragraphs:
         defined = plan_definition_lines([text for _, text in paragraph])
@@ -3731,10 +3734,11 @@ def plan_native(text):
     return out
 
 
-def plan_stop_level(lines, number):
+def plan_stop_level(lines, number, text):
     """The highest level (1 to 6, 1 the highest) of the headings a line may show inside a quote or list item or in HTML;
-    1 where none is written on the line or under it, as for a tag begun on a line above."""
-    text = plan_unwrapped(lines[number - 1])
+    1 where none is written on the line or under it, as for a tag begun on a line above. text: the line as
+    plan_without_code gives it, or as written where it is HTML."""
+    text = plan_unwrapped(text)
     levels = [int(level) for level in re.findall(r'<[hH]([1-6])(?=[\s/>]|$)', text)]
     atx = re.match(r'(#{1,6})(?:[ \t]|$)', text)
     levels += [len(atx.group(1))] if atx else []
@@ -3927,9 +3931,9 @@ def plan_shown_text(text):
 def plan_settled(text):
     """Where the first inline form the reader does not follow opens in a paragraph's text, or None, and the code spans
     before it, those in a link's text included, as [(start, end)]. The reader follows only escapes and the code spans,
-    links, brackets, tags, comments and autolinks written in a plain form on one line. Any other backtick, [ or < that a later one, ] or > may close
-    may open a form that hides or shows what is on later lines, so the reader reads none of them, and names what may
-    show. So does a start written like a link reference definition, which the caller takes off where it reads one."""
+    links, brackets, tags, comments and autolinks written in a plain form on one line. Any other backtick, [ or < that
+    a later one, ] or > may close may open a form that hides or shows what is on later lines, so the reader reads none
+    of them, and names what may show. So does a start written like a link reference definition, which the caller takes off where it reads one."""
     if re.match(r'[ \t]*\[[^\[\]]*\]:', text):
         return 0, []
     code, index = [], 0
@@ -4065,9 +4069,8 @@ def plan_unread_kind(line, below=''):
 
 
 def plan_without_code(text):
-    """Text in which no code span that plan_settled follows holds a tag, a character reference, a link, an
-    image or a mark of emphasis: each character of those there is a full stop, which shows as text too. All offsets are
-    kept."""
+    """Text in which no code span that plan_settled follows holds a tag, a character reference, a link, an image or a
+    mark of emphasis: each character of those there is a full stop, which shows as text too. All offsets are kept."""
     for start, end in plan_settled(text)[1]:
         text = text[:start] + re.sub(r'[<>&*_~\\\[\]]', '.', text[start:end]) + text[end:]
     return text

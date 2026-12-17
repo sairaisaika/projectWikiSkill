@@ -380,6 +380,8 @@ MUTATIONS = [
     ('brackets in code taken for a link', "\\\\\\[\\]]', '.', text[start:end])", "\\\\]', '.', text[start:end])"),
     ("code in a link's text taken for markup", "                code += [(index + span.start(), index + span.end()) for span in re.finditer('`[^`]+`', found.group(0))]", '                pass'),
     ('code in a heading taken for markup', "'', plan_without_code(text), flags=re.S)", "'', text, flags=re.S)"),
+    ('a heading tag in code gives a level', 'plan_stop_level(lines, number, written.get(number, lines[number - 1]))', 'plan_stop_level(lines, number, lines[number - 1])'),
+    ('a backtick in HTML hides a heading level', 'plan_stop_level(lines, number, written.get(number, lines[number - 1]))', 'plan_stop_level(lines, number, plan_without_code(lines[number - 1]))'),
     ('a line break in code taken for one', "    text = plan_without_code('\\n'.join(held))", "    text = '\\n'.join(held)"),
     ('a tag in a comment or attribute ends a heading', '*(heading.finditer(plain) if plain != block else [])', '*[]'),
     ('a title over lines in a block judged by its last line', "            title = ' '.join(plan_unwrapped(text) for text in lines[begun - 1:number])\n", '            title = lines[number - 1]\n'),
