@@ -306,10 +306,12 @@ may show something:
   comment HTML leaves open, such as a `<div>` or `<pre>` without its end tag, can wrap
   or hide the Markdown after it on GitHub; the reader reads that Markdown by its own
   blocks;
-- a task heading written with formatting, or with a character reference or white space
-  other than a space or tab in `Task N`, such as `### Task&nbsp;1`;
+- a task heading written with formatting, or with a character reference, a character that
+  takes no room or white space other than a space or tab in `Task N`, such as
+  `### Task&nbsp;1`;
 - a heading whose task number goes on as a word, such as `### Task 1a`;
-- a row whose ID holds a character that takes no room, such as a zero-width space;
+- a row whose ID holds a character that takes no room, such as a zero-width space or a
+  control character, which GitHub drops or replaces;
 - a label written in another form, such as `__First check:__` or `**First check:**x`,
   with any other formatting, such as `***First check:***`, over up to three lines, or
   after a `<br>`; text such as `First check: x` without formatting is no label and is

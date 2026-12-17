@@ -2129,6 +2129,67 @@ class DeclaredPlanTrace(NativePlanCase):
                     found = self.declared('wiki/stage.md', page + '\n')
                     self.assertEqual((found['tasks'], found['notes']), (0, []))
 
+    def test_review_round_33_tags_that_interrupt_a_paragraph(self):
+        """As GitHub renders each tag name HTML has or had: these tags start HTML on a line that would go on a
+        paragraph, so the heading below is text of the HTML; no other does, and the heading below shows."""
+        starts = set('address article aside base basefont blockquote body caption center col colgroup dd details dialog '
+                     'dir div dl dt fieldset figcaption figure footer form frame frameset h1 h2 h3 h4 h5 h6 head header '
+                     'hr html iframe legend li link main menu menuitem nav noframes ol optgroup option p param section '
+                     'source summary table tbody td tfoot th thead title tr track ul'.split())
+        others = set('a abbr acronym applet area audio b bdi bdo bgsound big blink br button canvas cite code command '
+                     'content data datalist del dfn em embed fencedframe font hgroup i image img input ins isindex '
+                     'kbd keygen label layer listing map mark marquee math meta meter multicol nextid nobr noembed noscript object '
+                     'output picture plaintext portal progress q rb rp rt rtc ruby s samp search select selectedcontent shadow slot '
+                     'small spacer span strike strong sub sup svg template time tt u var video wbr xmp'.split())
+        self.assertEqual((len(starts), len(others)), (62, 85))
+        for name in sorted(starts | others):
+            for mark, where in (('', 'HTML'), ('> ', 'a quote')):
+                with self.subTest(name=name, where=where):
+                    found = self.declared('wiki/stage.md', f'{mark}Paragraph\n{mark}</{name}>\n{mark}### Task 2\n{mark}- [ ] s\n')
+                    self.assertEqual(found['tasks'], int(not mark and name in others))
+                    self.assertEqual([note.split(',')[0] for note in found['notes']],
+                                     [] if not mark and name in others else [f'line 3: a task heading inside {where}'])
+
+    def test_review_round_33_cells_at_the_ends_of_a_table_row(self):
+        """As GitHub renders them: only spaces and tabs go before a row's first pipe, and only those, form feeds and
+        vertical tabs after its last; any other white space there is a cell. A pipe alone is no row."""
+        label = '**First check:** `aa`\n'
+        for header, cells in (('\u00a0| a | b |', 3), ('| a | b |\u00a0', 3), ('\u2028| a | b |', 3), ('\x1c| a | b |', 3),
+                              ('\f| a | b |', 3), ('| a | b |\f', 2), ('| a | b |\v', 2), (' | a | b |\t', 2), ('\u00a0a | b', 2),
+                              ('||', 1), ('|', 0), ('| \t', 0), ('a | b \\|', 2)):
+            for columns in (1, 2, 3):
+                divider = f'|{"---|" * columns}\n'
+                for page, row in ((f'{header}\n{divider}{label}', columns != cells),  # no row of a table
+                                  (f'> {header}\n> {divider}{label}', columns == cells)):  # no more of a quoted paragraph
+                    with self.subTest(page=page):
+                        read = wiki.plan_task_sections(f'### Task 1\n\n{page}')[0][0][1]
+                        self.assertEqual(read, {'first check': 'aa'} if row else {})
+
+    def test_a_quote_in_a_tag_holds_a_value_only_after_an_equals_sign(self):
+        """As HTML reads a tag: elsewhere in it a quote is part of a name, and the next > ends the tag."""
+        for tag in ('<em ">', "<em '>", '<em a">', '<em a=b">', '<em a = ">">', "<em a='>'>", '<em a="">'):
+            for page, what in ((f'<table>\n<tr><td>T-{tag}1</em></td><td>r\'"</td></tr>\n</table>\n', 'a T-1 row inside HTML'),
+                               (f'<h3>Task {tag}2</em></h3><p>w\'"</p>\n', 'a task heading inside HTML')):
+                with self.subTest(page=page):
+                    self.assertTrue(any(what in note for note in self.declared('wiki/stage.md', page)['notes']))
+
+    def test_a_control_character_takes_no_room(self):
+        """GitHub's Markdown API drops one in one mode and shows U+FFFD for it in the other, so what may show as a task
+        heading, label or ID without it is named."""
+        heading, label = 'a task heading', 'Task 1 has a label not written as **Label:** value'
+        for char in '\x01\x08\x0e\x1c\x1f\x7f\x85\x9f\ufffe\uffff':
+            for page, line, what in (
+                    (f'### Ta{char}sk 2\n', 1, heading), (f'### Task{char}2\n', 1, heading), (f'### Task 2{char}3\n', 1, heading),
+                    (f'Ta{char}sk 2\n===\n', 1, heading), (f'<h3>Ta{char}sk 2</h3>\n', 1, 'a task heading inside HTML'),
+                    (f'### Task 1\n\n**Fir{char}st check:** `aa`\n', 3, label),
+                    (f'### Task 1\n\n{char}**First check:** `aa`\n', 3, label),
+                    (f'| ID | O |\n|---|---|\n| T{char}-1 | x |\n', 3, 'a T-1 row whose ID is written with'),
+                    (f'<table>\n<tr><td>T-{char}1</td></tr>\n</table>\n', 2, 'a T-1 row inside HTML')):
+                with self.subTest(page=page):
+                    found = self.declared('wiki/stage.md', page)
+                    self.assertEqual([note[:len(f'line {line}: {what}')] for note in found['notes']], [f'line {line}: {what}'])
+                    self.assertEqual(found['tasks'], int(what == label))
+
     def test_a_tab_after_a_quote_marker_counts_from_the_line_start(self):
         """As GitHub renders it: after '> ' a tab reaches column four, which leaves two columns of indent, not code."""
         for page, line, where in (

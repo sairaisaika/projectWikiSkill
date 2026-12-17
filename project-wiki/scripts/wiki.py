@@ -2425,7 +2425,7 @@ PLAN_FENCE = re.compile(r'(`{3,}|~{3,})(.*)$')
 PLAN_DELIMITER = re.compile(r'\s*:?-+:?\s*', re.ASCII)  # Markdown white space is ASCII
 PLAN_ATX = re.compile(r' {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$')
 PLAN_SETEXT = re.compile(r' {0,3}(=+|-+)[ \t]*$')
-PLAN_HTML_BLOCK = re.compile(r' {0,3}</?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h1|h2|h3|h4|h5|h6|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:[ \t\v\f>]|/>|$)', re.I | re.A)  # cmark: a space character, > or />; ASCII case only
+PLAN_HTML_BLOCK = re.compile(r' {0,3}</?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h1|h2|h3|h4|h5|h6|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|section|source|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:[ \t\v\f>]|/>|$)', re.I | re.A)  # cmark-gfm's list: a space character, > or />; ASCII case only
 PLAN_CONTAINER = re.compile(r' {0,3}(?:>[ \t]?|(?:[-*+]|\d{1,9}[.)])[ \t]+)')
 PLAN_TITLE = r'(?:[ \t]+(?:"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|\((?:\\.|[^()\\])*\)))?[ \t]*'
 PLAN_LABEL = r'(?:\\.|[^\[\]\\])'  # a character of link text or a label: escaped, or not a bracket
@@ -2476,7 +2476,7 @@ PLAN_TASK_LABEL = re.compile(  # **Label:** value or **Label**: value, the value
 PLAN_LABEL_START = re.compile(r'([^:：]{1,40}?) ?[:：]')  # what a line shows, its white space made single
 PLAN_FOOTNOTE = re.compile(r' {0,3}\[\^[^\] \t\r\n\x00]+\]:[ \t]*')  # [^name]: which GitHub shows at the page's end
 PLAN_NATIVE_ITEM = re.compile(r' {0,3}([-+*]|[0-9]{1,9}[.)])(?=[ \t]|$)')  # a list item's marker
-PLAN_TAG_TEXT = r'<(?:[^>"\']|"[^"]*"|\'[^\']*\')*>'  # a tag, a > in a quoted attribute value not ending it
+PLAN_TAG_TEXT = r'<(?:[^>=]|=\s*"[^"]*"|=\s*\'[^\']*\'|=(?!\s*["\']))*>'  # a tag, a > in a quoted value, after =, not ending it
 PLAN_LINE_BREAK = re.compile(r'(?i)<br(?=[\s/>])' + PLAN_TAG_TEXT[1:])
 PLAN_HEADING_KINDS = ('a heading', 'a task heading')
 PLAN_STOPPED = ('no label or step after it is read up to the next heading of its level or above, or the next task '
@@ -3008,12 +3008,13 @@ def plan_row(line):
 
 PLAN_IGNORABLE = re.compile('[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e'
                             '\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufff8\U0001bca0-\U0001bca3'
-                            '\U0001d173-\U0001d17a\U000e0000-\U000e0fff]')  # Unicode Default_Ignorable_Code_Point
+                            '\U0001d173-\U0001d17a\U000e0000-\U000e0fff'  # Unicode Default_Ignorable_Code_Point
+                            '\x01-\x08\x0e-\x1f\x7f-\x9f\ufffe\uffff]')  # control characters, which GitHub drops or shows as U+FFFD
 
 
 def plan_has_content(text):
     """Whether text shows a character that is not white space, a control character, or a character Unicode
-    says is ignored in display (Default_Ignorable_Code_Point, which holds the invisible format characters)."""
+    says is ignored in display (PLAN_IGNORABLE, which holds the invisible format characters)."""
     return any(not (char.isspace() or unicodedata.category(char) in ('Cc', 'Zs', 'Zl', 'Zp')
                     or PLAN_IGNORABLE.match(char)) for char in text)
 
@@ -4025,9 +4026,11 @@ def plan_code(rest, open_):
 
 def plan_table_width(line):
     """The number of cells GitHub reads in a table row: the outer pipes may be left out, and an escaped pipe parts
-    no cells."""
-    row = line.strip()
-    row = row[1:] if row.startswith('|') else row
+    no cells. Other white space before the first pipe or after the last, such as a no-break space, is a cell. A pipe
+    alone is no row: it has none."""
+    row = line.lstrip(' \t').rstrip(' \t\v\f').removeprefix('|')
+    if not row:
+        return 0
     row = row[:-1] if row.endswith('|') and not row.endswith('\\|') else row
     return len(re.split(r'(?<!\\)\|', row))
 

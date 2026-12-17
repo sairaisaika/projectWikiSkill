@@ -7,7 +7,7 @@ once per worker into a temporary folder, applies one mutation at a time to the c
 so the checkout itself is never changed. The plan tests first run on each copy without a mutation; if they fail
 there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED") and every one whose
 piece is no longer in wiki.py ("STALE"), and exits 1 if there is any. The first 100 are the list that ended the review
-of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 285 the plans a manifest names (T-70). When the plan reader changes,
+of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69) and the last 293 the plans a manifest names (T-70). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
 """
 import argparse
@@ -185,7 +185,7 @@ MUTATIONS = [
     ('escaped backtick opens a code span', "    r'\\\\[^\\n]|(?<!`)(`{1,80})", "    r'(?<!`)(`{1,80})"),
     ('markers left on an unread line', "        rest = rest[prefix.end():].lstrip(' ')", '        break'),
     ('escaped pipe parts cells', "return len(re.split(r'(?<!\\\\)\\|', row))", "return len(re.split(r'\\|', row))"),
-    ('leading pipe counted as a cell', "    row = row[1:] if row.startswith('|') else row\n", ''),
+    ('leading pipe counted as a cell', "    row = line.lstrip(' \\t').rstrip(' \\t\\v\\f').removeprefix('|')\n", "    row = line.lstrip(' \\t').rstrip(' \\t\\v\\f')\n"),
     ('trailing pipe counted as a cell', "    row = row[:-1] if row.endswith('|') and not row.endswith('\\\\|') else row\n", ''),
     ('stops in any block', '                    if what in PLAN_HEADING_KINDS and (where in PLAN_HEADED_BLOCKS or number in heads)}', '                    if what in PLAN_HEADING_KINDS}'),
     ('a stop freezes nothing', "            open_.append([None, {}, '', stops[number], False, {}])\n", '            pass\n'),
@@ -308,7 +308,7 @@ MUTATIONS = [
     ('an ID over lines named on its last line', 'at[shown.start()]) + 1  # named on the line', 'at[shown.end() - 1]) + 1  # named on the line'),
     ('a closed nested item still counts', "            if plan_indent(rest) < width and (column == PLAN_NOTE or rest.strip(' \\t')):\n                break  # a line of white space ends a footnote, but not a list item\n            rest = rest.expandtabs(4)[width:]", '            rest = rest.expandtabs(4)[min(width, plan_indent(rest)):]'),
     ('a form feed after pre is not raw', "r'<(?:script|pre|style|textarea)(?:[ \\t\\v\\f>]|$)', r'(?ai)", "r'<(?:script|pre|style|textarea)(?:[ \\t>]|$)', r'(?ai)"),
-    ('a > in a quoted value ends a tag', 'PLAN_TAG_TEXT = r\'<(?:[^>"\\\']|"[^"]*"|\\\'[^\\\']*\\\')*>\'', "PLAN_TAG_TEXT = r'<[^>]*>'"),
+    ('a > in a quoted value ends a tag', 'PLAN_TAG_TEXT = r\'<(?:[^>=]|=\\s*"[^"]*"|=\\s*\\\'[^\\\']*\\\'|=(?!\\s*["\\\']))*>\'', "PLAN_TAG_TEXT = r'<[^>]*>'"),
     ('a comment in HTML text not skipped whole', "    pieces = marks + r'<!--.*?-->|' + PLAN_TAG_TEXT", '    pieces = marks + PLAN_TAG_TEXT'),
     ('a row without pipes in a block not named', '    shown = plan_first_id(rest)  # also a row without pipes', "    shown = plan_first_id(rest) if '|' in rest else None  # also a row without pipes"),
     ('a table in a block stays a paragraph', "            plan_table_width(header) == plan_table_width(rest):\n        return 'table'\n", '            plan_table_width(header) == plan_table_width(rest):\n        return True\n'),
@@ -443,6 +443,14 @@ MUTATIONS = [
     ('a number going on with an ordinal sign read', "after[0] in '\\xaa\\xba' or ", ''),
     ('a label that may look like an ID named as a row', '        if what not in PLAN_HEADING_KINDS and plan_marked_label(lines, number):  # what may look like an ID, too\n', '        if not what and plan_marked_label(lines, number):  # what may look like an ID, too\n'),
     ('a label in a definition that may look like an ID named as a row', '                if what not in PLAN_HEADING_KINDS and plan_marked_label(lines, number):\n', '                if not what and plan_marked_label(lines, number):\n'),
+    ('any white space dropped at the ends of a table row', "    row = line.lstrip(' \\t').rstrip(' \\t\\v\\f').removeprefix('|')\n", "    row = line.strip().removeprefix('|')\n"),
+    ('a form feed dropped before a table row', "    row = line.lstrip(' \\t').rstrip(' \\t\\v\\f').removeprefix('|')\n", "    row = line.lstrip(' \\t\\v\\f').rstrip(' \\t\\v\\f').removeprefix('|')\n"),
+    ('a form feed kept after a table row', "    row = line.lstrip(' \\t').rstrip(' \\t\\v\\f').removeprefix('|')\n", "    row = line.lstrip(' \\t').rstrip(' \\t').removeprefix('|')\n"),
+    ('a pipe alone is a table row', '    if not row:\n        return 0\n', ''),
+    ('a source tag goes on a paragraph', '|section|source|', '|section|'),
+    ('a search tag interrupts a paragraph', '|section|source|', '|search|section|source|'),
+    ('a control character not looked past', "                            '\\x01-\\x08\\x0e-\\x1f\\x7f-\\x9f\\ufffe\\uffff]')", "                            ']')"),
+    ('a quote anywhere in a tag holds a value', 'PLAN_TAG_TEXT = r\'<(?:[^>=]|=\\s*"[^"]*"|=\\s*\\\'[^\\\']*\\\'|=(?!\\s*["\\\']))*>\'', 'PLAN_TAG_TEXT = r\'<(?:[^>"\\\']|"[^"]*"|\\\'[^\\\']*\\\')*>\''),
 ]
 
 
