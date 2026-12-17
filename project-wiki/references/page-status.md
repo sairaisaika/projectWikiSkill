@@ -263,14 +263,15 @@ labels inside a quote or list item:
 - quotes with `>` on each line, and fences closed by the same marker.
 
 Text in these forms, a label's value included, is written as in a cell of the subset
-above: plain text, code and inline links, each closed on its line. A link's target has no
-title and holds no white space, backtick, `\`, `(`, `)`, `[`, `]`, `<` or `>`; any other
-character may stand in it. Elsewhere `*`, `_`, `~`, `$`, `<`, `\`, `[` and `]` stand only
-in code. Three things differ from a cell: code has one backtick on each side, holds none
-and does not touch other code; a web address stands only as a link's target, or in code
-outside a link's text; and outside labels and tables, text may also be set in `*` or
-`**`, closed on its line. No line of text, and no item's text, starts with the marker of
-another block. An emoji name such as `:x:`, for which GitHub shows a picture, is read as
+above: plain text, code and inline links, each closed on its line. A link's target is not
+empty, has no title and holds no white space, backtick, `\`, `(`, `)`, `[`, `]`, `<` or
+`>`; any other character may stand in it. Elsewhere `*`, `_`, `~`, `$`, `<`, `\`, `[` and
+`]` stand only in code. Three things differ from a cell: code has one backtick on each
+side, holds none and does not touch other code; a web address stands only as a link's
+target, or in code outside a link's text; and outside labels and tables, text may also be
+set in `*` or `**`, closed on its line. No line of text, and no item's text, starts with the marker of
+another block, or with a `[` whose first `]` has a colon after it, as a link reference
+definition does. An emoji name such as `:x:`, for which GitHub shows a picture, is read as
 written.
 
 Each block starts at the first column, or at the text of the item that holds it, with a
@@ -332,8 +333,8 @@ Nothing else.
 ````
 
 Any other form, such as HTML, comments, footnotes, reference definitions, character
-references, backslash escapes, indented code, tabs, characters that take no room, or
-blocks without a blank line between them, is read on a best effort: the rules below say
+references, backslash escapes, indented code, tabs and any other white space than a
+space, characters that take no room, or blocks without a blank line between them, is read on a best effort: the rules below say
 what the reader does with it, but on such a page it may leave out a task without a note,
 or read one GitHub does not show. Write a plan you want read for certain in ordinary
 forms, and compare the number of tasks `check` reports with the page.

@@ -696,7 +696,7 @@ class NativePlanInlineAgainstGitHub(unittest.TestCase):
             'html task shown, named': 104, 'inline row hidden, left out': 31, 'inline row hidden, named': 48,
             'inline row shown, named': 65, 'inline task hidden, left out': 22, 'inline task hidden, named': 39,
             'inline task shown, named': 85, 'label hidden, named': 66, 'label shown, named': 174,
-            'label shown, read': 212, 'marked label hidden, left out': 100, 'marked label hidden, named': 83,
+            'label shown, read': 212, 'marked label hidden, left out': 105, 'marked label hidden, named': 78,
             'marked label shown, named': 114, 'nested task hidden, left out': 80, 'nested task hidden, named': 17,
             'nested task shown, named': 70, 'row hidden, left out': 76, 'row hidden, named': 20,
             'row shown, named': 33, 'row shown, read': 27, 'step hidden, left out': 115, 'step shown, read': 160,

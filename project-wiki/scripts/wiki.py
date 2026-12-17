@@ -3446,7 +3446,7 @@ def plan_marked_label(lines, number, broken=False):
     if len(held) > 1 and not plan_shown_text(held[0]).strip():  # a tag alone: the label, if any, starts below
         found = PLAN_LABEL_START.match(' '.join(' '.join(held[1:]).split()))
         return bool(not broken and found and plan_label_kind(found.group(1)))  # what is below looks plain there
-    text = '\n'.join(held)
+    text = plan_without_code('\n'.join(held))
     open_, code = plan_settled(text)
     for start, end in reversed(code):  # code that goes on after a colon, such as `state: done`, is no label
         if re.search(r'[:：][`\s]*[^`\s]', text[start:end]):
@@ -3912,9 +3912,10 @@ def plan_fence_after(inner, fence):
 def plan_shown_text(text):
     """Roughly the text GitHub shows for a line of inline Markdown: a link in a plain form gives its text and an image
     nothing, tags and the marks of code, emphasis and strikethrough are left out, and escapes and character references
-    are undone. Any white space but a line's end is given as a space, and a character that takes no room is left out.
+    are undone. A character in code that would be markup outside it is given as a full stop. Any white space but a
+    line's end is given as a space, and a character that takes no room is left out.
     For a text plan_settled finds something left open in, it may be wrong."""
-    text = re.sub(r'<!--.*?-->', '', text, flags=re.S)
+    text = re.sub(r'<!--.*?-->', '', plan_without_code(text), flags=re.S)
     text = re.sub(r'(?<!\\)' + PLAN_PLAIN_LINK,
                   lambda link: '' if link.group(0).startswith('!') else link.group(1), text)
     text = re.sub(PLAN_TAG_TEXT, '', text)
@@ -3925,8 +3926,8 @@ def plan_shown_text(text):
 
 def plan_settled(text):
     """Where the first inline form the reader does not follow opens in a paragraph's text, or None, and the code spans
-    before it as [(start, end)]. The reader follows only escapes and the code spans, links, brackets, tags, comments
-    and autolinks written in a plain form on one line. Any other backtick, [ or < that a later one, ] or > may close
+    before it, those in a link's text included, as [(start, end)]. The reader follows only escapes and the code spans,
+    links, brackets, tags, comments and autolinks written in a plain form on one line. Any other backtick, [ or < that a later one, ] or > may close
     may open a form that hides or shows what is on later lines, so the reader reads none of them, and names what may
     show. So does a start written like a link reference definition, which the caller takes off where it reads one."""
     if re.match(r'[ \t]*\[[^\[\]]*\]:', text):
@@ -3941,6 +3942,8 @@ def plan_settled(text):
         if found:
             if text[index] == '`':
                 code.append(found.span())
+            elif text[index] in '![':  # a link's text and a title hold no backtick outside code
+                code += [(index + span.start(), index + span.end()) for span in re.finditer('`[^`]+`', found.group(0))]
             index = found.end()
         elif (text[index] in '`[' or re.match(r'<[A-Za-z/!?]', text[index:index + 2])) and \
                 {'`': '`', '[': ']', '<': '>'}[text[index]] in text[index + 1:]:
@@ -4062,10 +4065,11 @@ def plan_unread_kind(line, below=''):
 
 
 def plan_without_code(text):
-    """Text in which no code span that plan_settled follows holds a tag or a character reference, its other text and
-    all offsets kept."""
+    """Text in which no code span that plan_settled follows holds a tag, a character reference, a link, an
+    image or a mark of emphasis: each character of those there is a full stop, which shows as text too. All offsets are
+    kept."""
     for start, end in plan_settled(text)[1]:
-        text = text[:start] + re.sub(r'[<>&]', ' ', text[start:end]) + text[end:]
+        text = text[:start] + re.sub(r'[<>&*_~\\\[\]]', '.', text[start:end]) + text[end:]
     return text
 
 
