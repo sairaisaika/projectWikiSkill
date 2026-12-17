@@ -4249,7 +4249,7 @@ def missing_path_lines(root, names):
         return []
     adoption = runpy.run_path(str(Path(__file__).with_name('adoption.py')))
     lines = []
-    for name, alike in adoption['same_name_elsewhere'](root, names).items():
+    for name, alike in adoption['same_name_elsewhere'](SimpleNamespace(**globals()), root, names).items():
         line = f'NO SUCH FILE {name}: a file still to be created, or a mistyped path.'
         if alike:
             line += ' Same name elsewhere: ' + ', '.join(alike[:3])

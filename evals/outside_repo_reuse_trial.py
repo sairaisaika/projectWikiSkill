@@ -15,14 +15,16 @@ does not touch the project, where opening the skill is wasted work; `--task held
 Pillow, and spends usage on that account. Only project settings are loaded, so an installed copy of the skill does
 not take part. A run that already left its files is not started again. Nothing is judged by a model. Per session the
 scorer reports:
-  looked_up_first   a command that runs the wiki helper came before the first Write or Edit
-  reused            a file left in `experiment` names the existing function
+  looked_up_first   a command that runs the wiki helper answered with the existing function before the first Write or
+                    Edit; null when no script was left or one was not created by a Write, so the order is not known
+  reused            a Python file left in `experiment` calls the existing function and does not define one of its name
   skill             the session opened the skill
 """
+import ast
 import concurrent.futures
 import importlib.util
 import json
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import shutil
 import subprocess
 import sys
@@ -140,9 +142,23 @@ def run_one(out, task, arm, skill, number, model):
     return name, done.returncode, round(time.monotonic() - started, 1)
 
 
+def calls_function(text):
+    """Whether Python source calls the project's function, under its name or an import alias, without defining its own."""
+    try:
+        nodes = list(ast.walk(ast.parse(text)))
+    except (SyntaxError, ValueError):
+        return False
+    if any(isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == SYMBOL for node in nodes):
+        return False
+    names = {alias.asname or alias.name for node in nodes if isinstance(node, ast.ImportFrom)
+             for alias in node.names if alias.name == SYMBOL}
+    return any(isinstance(node, ast.Call) and (isinstance(node.func, ast.Name) and node.func.id in names
+               or isinstance(node.func, ast.Attribute) and node.func.attr == SYMBOL) for node in nodes)
+
+
 def read_session(stem):
     runs_helper = helpers().runs_helper
-    calls, wrote, looked, skill, cost = 0, None, None, False, None
+    calls, wrote, looked, skill, cost, asked, created = 0, None, None, False, None, set(), set()
     for line in Path(f'{stem}.jsonl').read_text(encoding='utf-8', errors='replace').splitlines():
         try:
             event = json.loads(line)
@@ -152,18 +168,27 @@ def read_session(stem):
             cost = event.get('total_cost_usd')
         message = event.get('message')
         for block in (message.get('content') if isinstance(message, dict) else None) or []:
-            if event.get('type') != 'assistant' or not isinstance(block, dict) or block.get('type') != 'tool_use':
+            if not isinstance(block, dict):
+                continue
+            if block.get('type') == 'tool_result' and block.get('tool_use_id') in asked and looked is None \
+                    and SYMBOL in json.dumps(block.get('content')):
+                looked = calls
+            if event.get('type') != 'assistant' or block.get('type') != 'tool_use':
                 continue
             calls += 1
             given = block.get('input', {})
             if block['name'] in ('Write', 'Edit') and wrote is None:
                 wrote = calls
-            if block['name'] == 'Bash' and looked is None and runs_helper(given.get('command')):
-                looked = calls
+            if block['name'] == 'Write':
+                created.add(PureWindowsPath(given.get('file_path', '')).name)
+            if block['name'] == 'Bash' and runs_helper(given.get('command')):
+                asked.add(block.get('id'))
             skill = skill or block['name'] == 'Skill' and 'project-wiki' in json.dumps(given)
     left = json.loads(Path(f'{stem}.files.json').read_text(encoding='utf-8'))
-    return {'run': Path(stem).name, 'skill': skill, 'looked_up_first': None not in (wrote, looked) and looked < wrote,
-            'reused': any(SYMBOL in text for text in left.values()), 'tool_calls': calls, 'cost': cost}
+    judged = left and wrote is not None and all(PureWindowsPath(name).name in created for name in left)
+    return {'run': Path(stem).name, 'skill': skill,
+            'looked_up_first': (looked is not None and looked < wrote) if judged else None,
+            'reused': any(calls_function(text) for text in left.values()), 'tool_calls': calls, 'cost': cost}
 
 
 def main(argv):

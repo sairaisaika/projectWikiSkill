@@ -18,6 +18,7 @@ import os
 import posixpath
 import re
 import stat
+import subprocess
 import warnings
 
 MANIFEST = 'docs/wiki/routes.json'
@@ -131,13 +132,26 @@ def project_files(root, unlisted=None):
     return names
 
 
-def same_name_elsewhere(root, missing):
+def tracked_in_dot_directories(wiki, root):
+    """Files Git tracks below a dot-directory, such as .github; project_files leaves those out. None without Git."""
+    try:
+        code, listing = wiki.history_git(root, 'ls-files', '-z')
+    except (OSError, subprocess.SubprocessError):
+        return []
+    names = listing.split('\0') if code == 0 else []
+    return [name for name in names if any(part.startswith('.') for part in name.split('/')[:-1])
+            and not SKIPPED_DIRECTORIES.intersection(name.split('/')[:-1])]
+
+
+def same_name_elsewhere(wiki, root, missing):
     """For each path that is not there, the project files with its file name, ignoring case: {path: [file, ...]}."""
-    wanted = {name: posixpath.basename(name).casefold() for name in missing}
+    if not missing:
+        return {}
     found = {}
-    for path in project_files(root) if wanted else ():
+    for path in project_files(root) + tracked_in_dot_directories(wiki, root):
         found.setdefault(posixpath.basename(path).casefold(), []).append(path)
-    return {name: sorted(found.get(base, [])) for name, base in wanted.items()}
+    return {name: sorted(path for path in found.get(posixpath.basename(name).casefold(), []) if (root / path).is_file())
+            for name in missing}
 
 
 def relative(wiki, root, name):
@@ -1118,7 +1132,7 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
     drafted = {route['docs'][0] for route in drafts if route.get('docs')}
     if scoped:
         report['files'] = []
-        elsewhere = same_name_elsewhere(root, [name for name in scoped if not (root / name).exists()])
+        elsewhere = same_name_elsewhere(wiki, root, [name for name in scoped if not (root / name).exists()])
         for name in scoped:
             cited_by = [{'page': page['path'], 'line': row['line'], 'section': row['section']}
                         for page in selected for row in page['citations'] if row['path'] == name]
