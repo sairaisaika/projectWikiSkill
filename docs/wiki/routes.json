@@ -3711,7 +3711,7 @@
         "errors": [
           "An item that was never recorded is not found."
         ],
-        "compatibility": "Pages only; no command reads them.",
+        "compatibility": "Pages. `check` reads the marked plan in the roadmap, and this repository's plan tests also read its feedback table; no command reads the other pages.",
         "failure_modes": {
           "returned": [
             "A stale row answers with an older state."

@@ -790,7 +790,7 @@ HEAD 等于基准时跳过了工作区，推送事件不比较，基准里没有
 
 | 步骤 | 取自 | 用了什么 |
 |---|---|---|
-| Spec | [EARS](https://alistairmavin.com/ears/) | 子句顺序固定，至多一个触发，至少一个响应；不想要的情形单独成句 |
+| Spec | [EARS](https://alistairmavin.com/ears/) | 子句顺序固定，至多一个触发，至少一个响应，本计划把它用在每个 WHEN…THEN 子句上；不想要的情形单独成句 |
 | Spec | [Spec Kit 的 analyze](https://github.com/github/spec-kit/blob/main/templates/commands/analyze.md) | 查含糊的形容词、没填的占位、没有任务的需求和没有需求的任务 |
 | Spec | [Kiro 的写法建议](https://kiro.dev/docs/specs/best-practices/) | 修缺陷时写明应保持不变的行为；需求改了，设计和任务跟着同步 |
 | BDD | [Cucumber：BRIEF](https://cucumber.io/blog/bdd/keep-your-scenarios-brief/) 和 [Better Gherkin](https://cucumber.io/docs/bdd/better-gherkin/) | 一个场景一条规则，用真实的值，写行为不写实现 |

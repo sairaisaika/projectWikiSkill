@@ -894,9 +894,15 @@ def feedback_problems(plan, page):
         names = [name.strip() for name in header]
         if '反哺' not in names:
             continue
+        twice = sorted({name for name in names if names.count(name) > 1})
+        if twice:  # one column would hide the other, as a loosening behind a 不反哺
+            problems.append(f"the feedback table names a column twice: {'、'.join(twice)}")
+            continue
         for row in rows:
             cells = dict(zip(names, ((cell or '').strip() for cell in row)))
             decided.add(cells['任务'])
+            if not re.fullmatch(r'F-[0-9]+', cells['ID']):
+                problems.append(f"{cells['ID']!r} is not a feedback ID such as F-1")
             if cells['ID'] in numbers:
                 problems.append(f"{cells['ID']} is written twice")
             numbers.add(cells['ID'])
