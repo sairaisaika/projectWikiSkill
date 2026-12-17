@@ -4061,6 +4061,13 @@
           "symbol": "run_one"
         },
         {
+          "id": "outside-repo-reuse",
+          "role": "implementation",
+          "path": "evals/outside_repo_reuse_trial.py",
+          "reason": "One request made outside a synthetic project on its material: did the agent ask the wiki before writing a script",
+          "symbol": "run_one"
+        },
+        {
           "id": "question-ranking",
           "role": "implementation",
           "path": "evals/question_ranking_trial.py",
@@ -4105,6 +4112,7 @@
       ],
       "docs": [
         "docs/wiki/plan-history/adoption-and-trials.md#入口方式的实测",
+        "docs/wiki/plan-history/adoption-and-trials.md#t-78-改前改后的结果",
         "docs/wiki/plan-history/adoption-and-trials.md#只读检索的成本",
         "docs/wiki/plan-history/adoption-and-trials.md#历史回放",
         "docs/wiki/plan-history/adoption-and-trials.md#完整问句的排序",
@@ -4113,6 +4121,7 @@
       "tests": [
         "tests/test_context_trial.py",
         "tests/test_entry_style_trial.py",
+        "tests/test_outside_repo_reuse_trial.py",
         "tests/test_skill_package.py"
       ],
       "interface": {
