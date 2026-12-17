@@ -1029,9 +1029,9 @@ class ThisRepositoryPlan(unittest.TestCase):
         plan = the_plan(page)
         recorded = json.loads(UNTRACED_RECORD.read_text(encoding='utf-8'))
         row = next(line for line in plan.split('\n') if line.startswith('| T-72 |'))
-        added = plan.replace(row, row + '\n' + row.replace('| T-72 |', '| T-73 |', 1), 1)
+        added = plan.replace(row, row + '\n' + row.replace('| T-72 |', '| T-999 |', 1), 1)
         changed = plan.replace(row, row.replace('| R-9 |', '| R-9、R-21 |', 1), 1)
-        for text, name in ((added, 'T-73'), (changed, 'T-72')):
+        for text, name in ((added, 'T-999'), (changed, 'T-72')):
             _, untraced, problems = trace_problems(text, 'docs/wiki/sdd-roadmap.md')
             self.assertEqual(problems, [])
             self.assertNotEqual(recorded.get(name), untraced[name], name)
