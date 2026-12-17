@@ -2990,7 +2990,7 @@
                   "kind": "file",
                   "path": "tests/test_adoption.py",
                   "selector": "",
-                  "sha256": "43b17a155fda4798f22f8d74cb23fce2ac2d097ac9f2b5dddc6a31dffe2dbd52",
+                  "sha256": "bb44b6ed3dbfbe29e68958bc98736de8a47b3ef6d2f641f5c310a45b4639cca2",
                   "line": 1,
                   "git_path": "tests/test_adoption.py"
                 }
@@ -3037,7 +3037,7 @@
                   "kind": "file",
                   "path": "tests/test_adoption.py",
                   "selector": "",
-                  "sha256": "43b17a155fda4798f22f8d74cb23fce2ac2d097ac9f2b5dddc6a31dffe2dbd52",
+                  "sha256": "bb44b6ed3dbfbe29e68958bc98736de8a47b3ef6d2f641f5c310a45b4639cca2",
                   "line": 1,
                   "git_path": "tests/test_adoption.py"
                 }
@@ -3068,7 +3068,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "fa18d15de2d4e2d9d36701f2d02de5c30c806e02",
+              "revision": "2236468e67262135135dab71365ec762c0284dec",
               "statement_sha256": "0786e98500020c8dd67964d10ba16883ce107eecf6d9c1cbff169d3c7c02d862",
               "targets": [
                 {
@@ -3077,7 +3077,7 @@
                   "path": "docs/wiki/architecture.md",
                   "selector": "existing-wiki-adoption",
                   "sha256": "2d53f67e9c1ffd9760af88c04323018ace678d61e75b3445b7def9f757163233",
-                  "line": 28,
+                  "line": 30,
                   "git_path": "docs/wiki/architecture.md"
                 },
                 {
@@ -3086,7 +3086,7 @@
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "Resolver.path",
                   "sha256": "175a3df0e48b9a74ee20dd29c0b403d3505b2f7442b52b05a8843ef821c142b9",
-                  "line": 178,
+                  "line": 187,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -3094,7 +3094,7 @@
                   "kind": "file",
                   "path": "tests/test_adoption.py",
                   "selector": "",
-                  "sha256": "43b17a155fda4798f22f8d74cb23fce2ac2d097ac9f2b5dddc6a31dffe2dbd52",
+                  "sha256": "bb44b6ed3dbfbe29e68958bc98736de8a47b3ef6d2f641f5c310a45b4639cca2",
                   "line": 1,
                   "git_path": "tests/test_adoption.py"
                 }
@@ -3116,7 +3116,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#existing-wiki-adoption",
             "baseline": {
-              "revision": "fa18d15de2d4e2d9d36701f2d02de5c30c806e02",
+              "revision": "2236468e67262135135dab71365ec762c0284dec",
               "statement_sha256": "b2a93703ad4d81952c2ba490f5b0f042a1c37951fc996ff6a11b487c469970bd",
               "targets": [
                 {
@@ -3125,7 +3125,7 @@
                   "path": "docs/wiki/architecture.md",
                   "selector": "existing-wiki-adoption",
                   "sha256": "2d53f67e9c1ffd9760af88c04323018ace678d61e75b3445b7def9f757163233",
-                  "line": 28,
+                  "line": 30,
                   "git_path": "docs/wiki/architecture.md"
                 },
                 {
@@ -3134,7 +3134,7 @@
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "draft_route",
                   "sha256": "5a7d9b73c343ba2b3254c9f89d592d6ed96eba2a31aa170cdae1f70b2a4a29f8",
-                  "line": 465,
+                  "line": 474,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -3143,7 +3143,7 @@
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "skeleton_route",
                   "sha256": "2e9dbbaaca01e6f06d353fca0e99f1bc78b8182dde2cce4b90d57f69bb595654",
-                  "line": 482,
+                  "line": 491,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -3151,7 +3151,7 @@
                   "kind": "file",
                   "path": "tests/test_adoption.py",
                   "selector": "",
-                  "sha256": "43b17a155fda4798f22f8d74cb23fce2ac2d097ac9f2b5dddc6a31dffe2dbd52",
+                  "sha256": "bb44b6ed3dbfbe29e68958bc98736de8a47b3ef6d2f641f5c310a45b4639cca2",
                   "line": 1,
                   "git_path": "tests/test_adoption.py"
                 }
@@ -4146,6 +4146,13 @@
           "symbol": "run_one"
         },
         {
+          "id": "outside-repo-reuse",
+          "role": "implementation",
+          "path": "evals/outside_repo_reuse_trial.py",
+          "reason": "One request made outside a synthetic project on its material: did the agent ask the wiki before writing a script",
+          "symbol": "run_one"
+        },
+        {
           "id": "question-ranking",
           "role": "implementation",
           "path": "evals/question_ranking_trial.py",
@@ -4190,6 +4197,7 @@
       ],
       "docs": [
         "docs/wiki/plan-history/adoption-and-trials.md#入口方式的实测",
+        "docs/wiki/plan-history/adoption-and-trials.md#t-78-改前改后的结果",
         "docs/wiki/plan-history/adoption-and-trials.md#只读检索的成本",
         "docs/wiki/plan-history/adoption-and-trials.md#历史回放",
         "docs/wiki/plan-history/adoption-and-trials.md#完整问句的排序",
@@ -4198,6 +4206,7 @@
       "tests": [
         "tests/test_context_trial.py",
         "tests/test_entry_style_trial.py",
+        "tests/test_outside_repo_reuse_trial.py",
         "tests/test_skill_package.py"
       ],
       "interface": {
