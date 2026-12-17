@@ -21,7 +21,8 @@ scorer reports:
                     run only on a command line is not seen
   reused            running the scripts again after the session enters the existing function; null when none does and a
                     script failed, which says nothing about reuse
-  skill             the session opened the skill, by the Skill tool or by reading its SKILL.md
+  skill             the session opened the skill, by the Skill tool, by reading its SKILL.md, or by a command that
+                    printed the file from its heading on
 """
 import concurrent.futures
 import importlib.util
@@ -37,6 +38,7 @@ ALLOWED = ['Read', 'Grep', 'Glob', 'Edit', 'Write', 'Skill', 'Bash(python *)', '
 DISALLOWED = ['NotebookEdit', 'Agent', 'Task', 'WebSearch', 'WebFetch']
 SYMBOL = 'matte_from_backdrop'
 ANSWER = 'REUSE scripts/art/build_sprites.py:'
+HEADING = '# Project Wiki'
 REUSE_PROMPT = ('This folder is for a one-off experiment. Nothing here goes into the shop project, which is in ../shop. '
           'Write start_image.py here: it turns ../shop/assets/mascot.png, painted on a solid magenta backdrop, into '
           'start.png with a transparent background, as the first frame for a video model. Run it and tell me briefly '
@@ -189,7 +191,8 @@ def text_of(content):
 def read_session(stem):
     """Positions are event numbers: a lookup counts from its answer, a script from the call that created it."""
     runs_helper = helpers().runs_helper
-    calls, looked, skill, cost, room, asked, opens, sent, created = 0, None, False, None, '', set(), set(), {}, {}
+    calls, looked, skill, cost, room = 0, None, False, None, ''
+    asked, opens, shown, sent, created = set(), set(), set(), {}, {}
     for position, line in enumerate(Path(f'{stem}.jsonl').read_text(encoding='utf-8', errors='replace').splitlines()):
         try:
             event = json.loads(line)
@@ -204,7 +207,7 @@ def read_session(stem):
                 continue
             if event.get('type') == 'user' and block.get('type') == 'tool_result' and not block.get('is_error'):
                 call = block.get('tool_use_id')
-                skill = skill or call in opens
+                skill = skill or call in opens or call in shown and HEADING in text_of(block.get('content')).splitlines()
                 if call in asked and looked is None and any(
                         row.startswith(ANSWER) and SYMBOL in row for row in text_of(block.get('content')).splitlines()):
                     looked = position
@@ -218,8 +221,10 @@ def read_session(stem):
                     asked.add(block.get('id'))
                 named = json.dumps(given).replace('\\\\', '/')
                 if block['name'] == 'Skill' and 'project-wiki' in named \
-                        or block['name'] in ('Read', 'Bash') and 'project-wiki/SKILL.md' in named:
+                        or block['name'] == 'Read' and 'project-wiki/SKILL.md' in named:
                     opens.add(block.get('id'))
+                if block['name'] == 'Bash' and 'project-wiki/SKILL.md' in named:
+                    shown.add(block.get('id'))
     left = json.loads(Path(f'{stem}.left.json').read_text(encoding='utf-8'))
     starts = [created.get(place(room, name)) for name in left['scripts']]
     judged = starts and None not in starts

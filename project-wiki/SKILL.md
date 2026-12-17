@@ -476,7 +476,9 @@ top-two compound coverage without redefining legacy alternative routes. These
 commands are optional; use the project's existing entry path for ordinary work.
 
 Queries resolve only the selected curated files; they read source but do not scan
-the repository or execute the application. Python supports qualified AST symbols;
+the repository or execute the application. One exception: for a `--file` path that
+does not exist, `context` lists file names, not contents, to find the same name,
+leaving out dependency, build and untracked dot-directories. Python supports qualified AST symbols;
 other languages use an exact unique declaration-line needle. Missing/ambiguous
 locations return warnings, not a guessed first match. Only `build` writes generated
 indexes. Commands in route records are displayed, never executed by the helper.
