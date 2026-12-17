@@ -3640,6 +3640,7 @@
       "docs": [
         "AGENTS.md",
         "docs/wiki/sdd-roadmap.md#0-原则",
+        "docs/wiki/sdd-roadmap.md#验收标准",
         "docs/wiki/sdd-roadmap.md#反哺",
         "docs/wiki/sdd-roadmap.md#3-任务",
         "docs/wiki/plan-history/open-items.md#未完成项",
