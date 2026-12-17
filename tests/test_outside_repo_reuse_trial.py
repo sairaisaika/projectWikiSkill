@@ -68,6 +68,12 @@ class OutsideRepoReuseTrial(unittest.TestCase):
         self.assertIs(self.looked(('Grep', {'pattern': 'matte'}, {'text': FOUND}), WRITE), False)
         self.assertIs(self.looked(('Skill', {'skill': 'project-wiki'}, {'text': FOUND}), WRITE), False)
 
+    def test_a_script_deleted_later_still_came_first(self):
+        """S-30: the draft is gone from the folder, not from the order of the work."""
+        self.assertIs(self.looked(write(ROOM + '\\draft.py'), QUERY, WRITE), False)
+        self.assertIs(self.looked(write(ROOM + '\\notes.md'), QUERY, WRITE), True)
+        self.assertIs(self.looked(write('C:\\work\\other\\draft.py'), QUERY, WRITE), True)
+
     def test_a_lookup_must_answer_with_the_function(self):
         """S-28: running the helper is not finding the function."""
         for call in (helper('--help', 'usage: wiki.py'), helper('query --root ../shop "video"', 'unknown'),
