@@ -2482,7 +2482,7 @@ PLAN_HEADING_KINDS = ('a heading', 'a task heading')
 PLAN_STOPPED = ('no label or step after it is read up to the next heading of its level or above, or the next task '
                 'heading, that the reader reads')
 PLAN_BRACKETED = r'\[((?:[^\[\]`<\\\n]|`[^`\n]+`)*)\]'  # brackets that hold only text and code
-PLAN_PLAIN_LINK = (r'!?' + PLAN_BRACKETED + r'(?:\([ \t]*[^\s()<>`"\'\\]*(?:[ \t]+"[^"`<\\\n]*")?[ \t]*\)'
+PLAN_PLAIN_LINK = (r'!?' + PLAN_BRACKETED + r'(?:\([ \t]*[^\s()<>`\\]*(?:[ \t]+"[^"`<\\\n]*")?[ \t]*\)'
                    r'|\[[^\[\]`<\\\n]*\]|(?![\[(]))')  # [text](destination "title"), [text][label] or [text]
 PLAN_SETTLED = re.compile(  # an escape, code span, link, comment or autolink that surely closes on its own line
     r'\\[^\n]|(?<!`)(`{1,80})(?!`)[^\n]*?(?<!`)\1(?!`)|<!--(?!-?>)(?:(?!--)[^\n])*-->|<[A-Za-z][^\s<>`"\'\[\]]*>|'

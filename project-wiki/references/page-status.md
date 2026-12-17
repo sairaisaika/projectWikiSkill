@@ -263,13 +263,15 @@ labels inside a quote or list item:
 - quotes with `>` on each line, and fences closed by the same marker.
 
 Text in these forms, a label's value included, is written as in a cell of the subset
-above: plain text, code and inline links, each closed on its line. So a link's target
-holds no parentheses or spaces and has no title, and `*`, `_`, `~`, `$`, `<`, `\` and
-other brackets stand only in code. Three things differ from a cell: code has one backtick
-on each side, holds none and does not touch other code; a web address stands only as a
-link's target, or in code outside a link's text; and outside labels and tables, text may
-also be set in `*` or `**`, closed on its line. No line of text, and no item's text,
-starts with the marker of another block.
+above: plain text, code and inline links, each closed on its line. A link's target has no
+title and holds no white space, backtick, `\`, `(`, `)`, `[`, `]`, `<` or `>`; any other
+character may stand in it. Elsewhere `*`, `_`, `~`, `$`, `<`, `\`, `[` and `]` stand only
+in code. Three things differ from a cell: code has one backtick on each side, holds none
+and does not touch other code; a web address stands only as a link's target, or in code
+outside a link's text; and outside labels and tables, text may also be set in `*` or
+`**`, closed on its line. No line of text, and no item's text, starts with the marker of
+another block. An emoji name such as `:x:`, for which GitHub shows a picture, is read as
+written.
 
 Each block starts at the first column, or at the text of the item that holds it, with a
 blank line between it and the next block; the items of one list, and a list nested in an
@@ -420,7 +422,7 @@ example and stops nothing. Code in a fence, also one inside a quote, list item o
 footnote or one nested in them, is an example: it is not named, and a step in it is not
 counted, nor one indented four columns or more past the content of the deepest list item
 open around it. The reader may see less than GitHub shows. Tests hold it against the
-page in ordinary forms above, against 16 pages that put one ordinary text each after
+page in ordinary forms above, against 22 pages that put one ordinary text each after
 task numbers, around and in labels, and in quotes and items, and against 1400 generated
 pages as GitHub renders them, built from the forms this section names and from forms
 reviews found: on those pages it reads nothing GitHub does not show under that task, and
