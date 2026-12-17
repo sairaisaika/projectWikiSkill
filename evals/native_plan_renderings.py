@@ -17,7 +17,8 @@ Each page's HTML is kept too, so the three lists can be derived again without th
 python evals/native_plan_renderings.py --reparse.
 
 With --guide it records instead the page in ordinary forms that references/page-status.md shows, the same way, in
-tests/data/native_plan_guide_rendering.json.
+tests/data/native_plan_guide_rendering.json, and under texts a page for each entry of ORDINARY_TEXT, which holds that
+text in each place an ordinary form may hold it.
 
 Run: python evals/native_plan_renderings.py [--pages N] [--seed S]. It needs the GitHub CLI, signed in.
 """
@@ -35,6 +36,11 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'tests/data/native_plan_github_renderings.json'
 GUIDE = ROOT / 'project-wiki/references/page-status.md'
 GUIDE_OUT = ROOT / 'tests/data/native_plan_guide_rendering.json'
+ORDINARY_TEXT = [  # plain text, code, links and emphasis as the guide allows them
+    'the rows, 50% of it: done (see stage 2)', 'R&D, a -> b, x = y; the "quoted" name\'s end!', '行数：导出 2 行',
+    'S-1, S-2 and T-9 | R-3', '`code`', 'ends in `code`', '`**State:** x`, `<div>` and `[x`', '`https://example.org/[a]`',
+    '[the file](src/a_b-c.md#part-2)', '[`code` and text](https://example.org/a_b?c=d&e=f)', '[a](b.md) [c](d.md)`e`',
+    '*one* and **two**', '***both***', '**a `b` [c](d.md)**', '[a](b.md)**c**', '1 + 1 = 2. 3) is # not - a list']
 
 
 def fragments(k):
@@ -234,12 +240,22 @@ def recorded(text, rendered):
     return {'text': text, 'events': shown.events, 'tasks': shown.tasks, 'rows': shown.rows, 'html': rendered}
 
 
+def ordinary_page(text):
+    """A page in ordinary forms with the text after task numbers, around and in labels, and in a quote and items."""
+    value = 'S-2' if re.search(r'\*', re.sub(r'`+[^`]*`+', '', text)) else text  # a label's value holds no emphasis
+    return (f'### Task 1 {text}\n\nSee {text}\n{text}\n**First check:** `v1`\nAnd {text}\n**State:** {value}\n\n- {text}\n'
+            f'- [ ] {text}\n\n### Task 2: {text}\n\n**Scenarios**: {value}\n\nTask 3\n------\n\n> {text}\n\n{text}\n'
+            '**Stage and gate:** next stage\n')
+
+
 def record_guide():
     after = GUIDE.read_text(encoding='utf-8').split('**Ordinary forms.**', 1)[1]
     text = re.search(r'\n(`{3,})markdown\n([\s\S]*?)\n\1\n', after).group(2) + '\n'
-    GUIDE_OUT.write_text(json.dumps({'renderer': 'GitHub Markdown API, mode markdown', **recorded(text, render(text))},
+    pages = [ordinary_page(text) for text in ORDINARY_TEXT]
+    GUIDE_OUT.write_text(json.dumps({'renderer': 'GitHub Markdown API, mode markdown', **recorded(text, render(text)),
+                                     'texts': [recorded(page, render(page)) for page in pages]},
                                     ensure_ascii=False, indent=1) + '\n', encoding='utf-8', newline='\n')
-    print(f'the guide\'s page written to {GUIDE_OUT.relative_to(ROOT)}')
+    print(f'the guide\'s page and {len(pages)} more written to {GUIDE_OUT.relative_to(ROOT)}')
 
 
 def main():

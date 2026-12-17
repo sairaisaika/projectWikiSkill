@@ -255,14 +255,21 @@ heading inside a quote or list item, and a note says so. It names the tasks, row
 labels inside a quote or list item:
 
 - paragraphs, and headings written with `#` or as one line underlined with `=` or `-`.
-  They may hold emphasis, code and inline links, each closed on its line, but `Task N`
-  itself is plain text;
+  `Task N` itself is plain text, with a space, a colon or the end of the line after it;
 - plan tables in the subset above, with `|` at both ends of each row;
-- the labels below, each on a line of its own, whose value is plain text, code closed on
-  that line or an inline link;
+- the labels below, each on a line of its own;
 - bullet and numbered lists, steps to check off included, with what belongs to an item
   indented to its text;
 - quotes with `>` on each line, and fences closed by the same marker.
+
+Text in these forms, a label's value included, is written as in a cell of the subset
+above: plain text, code and inline links, each closed on its line. So a link's target
+holds no parentheses or spaces and has no title, and `*`, `_`, `~`, `$`, `<`, `\` and
+other brackets stand only in code. Three things differ from a cell: code has one backtick
+on each side, holds none and does not touch other code; a web address stands only as a
+link's target, or in code outside a link's text; and outside labels and tables, text may
+also be set in `*` or `**`, closed on its line. No line of text, and no item's text,
+starts with the marker of another block.
 
 Each block starts at the first column, or at the text of the item that holds it, with a
 blank line between it and the next block; the items of one list, and a list nested in an
@@ -412,11 +419,12 @@ so. A heading in indented code, also inside a quote, list item or footnote, is a
 example and stops nothing. Code in a fence, also one inside a quote, list item or
 footnote or one nested in them, is an example: it is not named, and a step in it is not
 counted, nor one indented four columns or more past the content of the deepest list item
-open around it. The reader may see less than GitHub shows. A test holds it against the
-page in ordinary forms above and against 1400 generated pages as GitHub renders them,
-built from the forms this section names and from forms reviews found: on those pages it
-reads nothing GitHub does not show under that task, and names every task heading and
-`T-n` row GitHub shows that it leaves out.
+open around it. The reader may see less than GitHub shows. Tests hold it against the
+page in ordinary forms above, against 16 pages that put one ordinary text each after
+task numbers, around and in labels, and in quotes and items, and against 1400 generated
+pages as GitHub renders them, built from the forms this section names and from forms
+reviews found: on those pages it reads nothing GitHub does not show under that task, and
+names every task heading and `T-n` row GitHub shows that it leaves out.
 Another test does the same for 2400 labels, task headings and IDs among random
 backticks, brackets, tags and other inline marks, after text like a link reference
 definition or a footnote, or in HTML cells and headings, for labels written with such

@@ -4750,7 +4750,7 @@
         },
         {
           "command": "python -m unittest discover -s tests -p test_plan_sections.py",
-          "scope": "Includes GitHub's recorded rendering of the guide's page in ordinary forms in tests/data/native_plan_guide_rendering.json: check reads its 3 task headings, 2 task rows and each label, and has no note"
+          "scope": "Includes GitHub's recorded rendering of the guide's page in ordinary forms in tests/data/native_plan_guide_rendering.json: check reads its 3 task headings, 2 task rows and each label, and has no note. Includes 16 pages recorded there that hold one text the guide allows each, in headings after the task number, around and in labels, and in a quote, an item and a step: each task and label is read, with no note"
         }
       ],
       "reviewed_at": "2026-12-11",
