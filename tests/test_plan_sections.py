@@ -476,7 +476,7 @@ class SubsetForms(PlanCase):
         self.assertIsNone(wiki.plan_image_problem('../assets/plan.svg', 'docs/wiki/orders.md', self.root))
 
     def test_default_ignorable_characters_are_not_content(self):
-        for invisible in ('\u034f', '\u00ad', '\u2060', '\ufe0f', '\U000e0020', '\u200b', '\x01'):
+        for invisible in ('\u034f', '\u00ad', '\u2060', '\ufe0f', '\U000e0020', '\u200b', '\x01', '\x00'):
             with self.subTest(code=hex(ord(invisible))):
                 self.assertEqual(self.problems(GOOD.replace(EVIDENCE, f'| verified | {invisible} |')),
                                  ['T-1 is verified without evidence'])
@@ -794,6 +794,35 @@ class NativePlanAgainstGitHub(unittest.TestCase):
                         counts['rows named'] += 1
         self.assertEqual(counts, {'tasks': 821, 'labels read': 81, 'labels named': 132, 'tasks named': 1419,
                                   'rows named': 1261})
+
+
+class OrdinaryNativePlan(unittest.TestCase):
+    """S-31: the guide lists the ordinary forms of a native plan page and shows a page written in them alone.
+    tests/data/native_plan_guide_rendering.json holds that page as GitHub renders it (evals/native_plan_renderings.py
+    --guide records it): check reads each task, label and task row GitHub shows, nothing else, and has no note."""
+
+    def test_ordinary_forms_are_read_as_github_shows_them(self):
+        guide = (ROOT / 'project-wiki/references/page-status.md').read_text(encoding='utf-8')
+        self.assertIn('**Ordinary forms.**', guide)
+        found = re.search(r'\n(`{3,})markdown\n([\s\S]*?)\n\1\n', guide.split('**Ordinary forms.**', 1)[1])
+        case = json.loads((ROOT / 'tests/data/native_plan_guide_rendering.json').read_text(encoding='utf-8'))
+        self.assertEqual(found.group(2) + '\n', case['text'], 'record the page again: native_plan_renderings.py --guide')
+        tasks, labels = NativePlanAgainstGitHub.shown(NativePlanAgainstGitHub(), case)
+        self.assertEqual((len(tasks), len(case['rows'])), (3, 2))
+        self.assertEqual(len(case['tasks']), 3)  # at any depth: the example in the fence is no heading
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            (root / 'p.md').write_text(case['text'], encoding='utf-8', newline='\n')
+            plan = wiki.declared_plan(root, 'p.md')
+            self.assertEqual(adoption.unmarked_plan(wiki, root, 'p.md'), 5)
+        self.assertEqual((plan['tasks'], plan['notes']), (5, []))
+        headed, _, stepped = wiki.plan_task_sections(case['text'])
+        self.assertEqual([name for name, _, _ in headed], tasks)
+        read = [(name, kind, value) for name, row, state in headed
+                for kind, value in [*row.items(), *([('state', state)] if state else [])]]
+        self.assertEqual(sorted(read), sorted(labels))
+        self.assertGreaterEqual(len(read), 6)
+        self.assertEqual(stepped, 3)
 
 
 class RecordedGitHubRenderings(unittest.TestCase):
