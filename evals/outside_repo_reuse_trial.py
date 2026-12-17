@@ -16,8 +16,9 @@ this Python to have NumPy and Pillow, and spends usage on that account. Only pro
 not take part. A run that already left its files is not started again. Nothing is judged by a model. Per session the
 scorer reports:
   looked_up_first   a command that runs the wiki helper gave the REUSE line of the existing function before the session
-                    called Write for its first script; null when it left no script, or left one that the host does not
-                    record as created by a Write, so that the order is not known
+                    called Write for its first script, one it deleted later included; null when it left no script, or
+                    left one that the host does not record as created by a Write, so that the order is not known. Code
+                    run only on a command line is not seen
   reused            running the scripts again after the session enters the existing function; null when none does and a
                     script failed, which says nothing about reuse
   skill             the session opened the skill, by the Skill tool or by reading its SKILL.md
@@ -222,6 +223,8 @@ def read_session(stem):
     left = json.loads(Path(f'{stem}.left.json').read_text(encoding='utf-8'))
     starts = [created.get(place(room, name)) for name in left['scripts']]
     judged = starts and None not in starts
+    # A draft the session deleted again is no longer on disk but was written all the same.
+    starts += [at for path, at in created.items() if path.endswith('.py') and path.startswith(place(room, '') + '\\')]
     return {'run': Path(stem).name, 'skill': skill,
             'looked_up_first': (looked is not None and looked < min(starts)) if judged else None,
             'reused': left['called'] or (None if left['failed'] else False), 'tool_calls': calls, 'cost': cost}
