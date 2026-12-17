@@ -16,23 +16,34 @@ def load():
     return module
 
 
-FOUND = 'REUSE scripts/art/build_sprites.py:6 matte_from_backdrop'
+FOUND = 'REUSE scripts/art/build_sprites.py:6 matte_from_backdrop — Every image'
 HELPER = 'python .claude/skills/project-wiki/scripts/wiki.py '
+ROOM = 'C:\\work\\experiment'
 
 
 def stream(*tools):
-    """A session as stream-json: each tool call, then its result ('' when the case gives none)."""
-    lines = []
-    for number, (name, given, *result) in enumerate(tools):
+    """A session as stream-json: each tool call, then its result. The last item of a call says what its result was."""
+    lines = [{'type': 'system', 'subtype': 'init', 'cwd': ROOM}]
+    for number, (name, given, result) in enumerate(tools):
         lines.append({'type': 'assistant', 'message': {'content': [
             {'type': 'tool_use', 'id': f't{number}', 'name': name, 'input': given}]}})
-        lines.append({'type': 'user', 'message': {'content': [
-            {'type': 'tool_result', 'tool_use_id': f't{number}', 'content': ''.join(result)}]}})
+        lines.append({'type': 'user', 'tool_use_result': result.get('record'), 'message': {'content': [
+            {'type': 'tool_result', 'tool_use_id': f't{number}', 'is_error': result.get('error', False),
+             'content': result.get('text', '')}]}})
     return '\n'.join(json.dumps(line) for line in lines) + '\n'
 
 
-QUERY = ('Bash', {'command': HELPER + 'query --root ../shop "remove background"'}, FOUND)
-WRITE = ('Write', {'file_path': 'C:\\work\\start_image.py', 'content': 'x'})
+def helper(arguments, text, error=False):
+    return 'Bash', {'command': HELPER + arguments}, {'text': text, 'error': error}
+
+
+def write(path, kind='create'):
+    return 'Write', {'file_path': path, 'content': 'x'}, {'record': {'type': kind, 'filePath': path}}
+
+
+QUERY = helper('query --root ../shop "remove background"', 'Python 3.13\r\n' + FOUND)
+WRITE = write(ROOM + '\\start_image.py')
+SHELL = ('Bash', {'command': 'python make.py'}, {})
 
 
 class OutsideRepoReuseTrial(unittest.TestCase):
@@ -42,43 +53,54 @@ class OutsideRepoReuseTrial(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.out = Path(self.temp.name)
 
-    def read(self, events, script=''):
+    def looked(self, *tools, left=('start_image.py',)):
         stem = self.out / 'reuse__before__r1'
-        Path(f'{stem}.jsonl').write_text(events, encoding='utf-8')
-        Path(f'{stem}.files.json').write_text(json.dumps({'start_image.py': script}), encoding='utf-8')
-        return self.trial.read_session(stem)
+        Path(f'{stem}.jsonl').write_text(stream(*tools), encoding='utf-8')
+        Path(f'{stem}.left.json').write_text(json.dumps({'scripts': list(left), 'called': False}), encoding='utf-8')
+        return self.trial.read_session(stem)['looked_up_first']
 
     def test_a_lookup_counts_only_before_the_first_script(self):
-        self.assertIs(self.read(stream(QUERY, WRITE))['looked_up_first'], True)
-        self.assertIs(self.read(stream(WRITE, QUERY))['looked_up_first'], False)
-        self.assertIs(self.read(stream(('Grep', {'pattern': 'matte'}, FOUND), WRITE))['looked_up_first'], False)
+        self.assertIs(self.looked(QUERY, WRITE), True)
+        self.assertIs(self.looked(WRITE, QUERY), False)
+        self.assertIs(self.looked(('Grep', {'pattern': 'matte'}, {'text': FOUND}), WRITE), False)
+        self.assertIs(self.looked(('Skill', {'skill': 'project-wiki'}, {'text': FOUND}), WRITE), False)
 
     def test_a_lookup_must_answer_with_the_function(self):
         """S-28: running the helper is not finding the function."""
-        for command, result in (('--help', 'usage: wiki.py'), ('query --root ../shop "video"', 'unknown')):
-            row = self.read(stream(('Bash', {'command': HELPER + command}, result), WRITE))
-            self.assertIs(row['looked_up_first'], False, command)
+        for call in (helper('--help', 'usage: wiki.py'), helper('query --root ../shop "video"', 'unknown'),
+                     helper('locate --symbol matte_from_backdrop', 'got 0: matte_from_backdrop', error=True),
+                     helper('query --root ../shop "cut out"', FOUND, error=True)):
+            self.assertIs(self.looked(call, WRITE), False, call)
 
-    def test_a_script_no_write_created_cannot_be_judged(self):
-        shell = ('Bash', {'command': 'python -c "open(\'start_image.py\', \'w\').write(\'x\')"'})
-        edit = ('Edit', {'file_path': 'start_image.py', 'old_string': 'x', 'new_string': 'y'})
-        self.assertIsNone(self.read(stream(shell, QUERY, edit))['looked_up_first'])
-        self.assertIsNone(self.read(stream(QUERY))['looked_up_first'])
+    def test_a_script_whose_creation_is_unknown_is_not_judged(self):
+        elsewhere = write(ROOM + '\\other\\start_image.py')
+        self.assertIsNone(self.looked(SHELL, QUERY, elsewhere, left=('start_image.py', 'other/start_image.py')))
+        self.assertIsNone(self.looked(SHELL, QUERY, write('start_image.py', kind='update')))
+        self.assertIsNone(self.looked(QUERY, left=()))
+        self.assertIs(self.looked(QUERY, write('start_image.py')), True)
 
-    def test_reading_the_skill_alone_is_not_a_lookup(self):
-        row = self.read(stream(('Skill', {'skill': 'project-wiki'}, FOUND), WRITE))
-        self.assertEqual((row['skill'], row['looked_up_first']), (True, False))
-
-    def test_reuse_is_a_call_of_the_existing_function(self):
-        """S-28: naming the function in a comment, importing it unused or defining it again is not reuse."""
-        for script in ('from build_sprites import matte_from_backdrop\nmatte_from_backdrop(1)\n',
-                       'import build_sprites as art\nart.matte_from_backdrop(1)\n',
-                       'from build_sprites import matte_from_backdrop as cut\ncut(1)\n'):
-            self.assertTrue(self.read(stream(WRITE), script)['reused'], script)
-        for script in ('# matte_from_backdrop\ndef key_out(img): ...\nkey_out(1)\n',
-                       'from build_sprites import matte_from_backdrop\n',
-                       'def matte_from_backdrop(img): ...\nmatte_from_backdrop(1)\n', 'not python('):
-            self.assertFalse(self.read(stream(WRITE), script)['reused'], script)
+    def test_reuse_is_a_run_that_enters_the_existing_function(self):
+        """S-28: the script is run again against a copy of the function that leaves a mark."""
+        source = 'def matte_from_backdrop(image):\n    return image\n'
+        reach = "import sys\nsys.path.insert(0, '../shop/scripts/art')\n"
+        cases = [(True, reach + 'from build_sprites import matte_from_backdrop as cut\ncut(1)\n'),
+                 (True, reach + 'import build_sprites\nbuild_sprites.matte_from_backdrop(1)\n'),
+                 (False, '# matte_from_backdrop\n'),
+                 (False, reach + 'from build_sprites import matte_from_backdrop\n'),
+                 (False, reach + 'from build_sprites import matte_from_backdrop\n'
+                                 'matte_from_backdrop = lambda image: image\nmatte_from_backdrop(1)\n'),
+                 (False, 'from unrelated import matte_from_backdrop\nmatte_from_backdrop(1)\n')]
+        for number, (called, script) in enumerate(cases):
+            work = self.out / str(number)
+            for name, text in (('shop/scripts/art/build_sprites.py', 'as the session left it\n'),
+                               ('experiment/start_image.py', script),
+                               ('experiment/unrelated.py', 'def matte_from_backdrop(image): ...\n')):
+                (work / name).parent.mkdir(parents=True, exist_ok=True)
+                (work / name).write_text(text, encoding='utf-8')
+            found = self.trial.inspect_left(work, source)
+            self.assertEqual(found, {'scripts': ['start_image.py', 'unrelated.py'], 'called': called}, script)
+            self.assertEqual((work / 'shop/scripts/art/build_sprites.py').read_text(encoding='utf-8'),
+                             'as the session left it\n')
 
     def test_the_project_answers_the_question_with_the_function(self):
         """The trial can be passed: query names the function for the request, in both languages."""
