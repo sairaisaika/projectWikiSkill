@@ -3546,7 +3546,7 @@ def plan_native(text):
                     unread(number, 'indented code')
                     continue
                 contained.append((number, quoted, 'a quote'))
-                region = ('quote', what == 'lazy' or plan_open_after(rest, open_, plan_above(contained)), None)
+                region = ('quote', what == 'lazy' or plan_open_after(rest, open_, plan_above(contained, lazies)), None)
                 if what == 'step':
                     out['quoted_steps'].add(number)
                 continuing = open_ is True and not plan_opener(rest)
@@ -3585,7 +3585,7 @@ def plan_native(text):
                     unread(number, 'indented code')
                     continue
                 contained.append((number, inner, where))
-                region = ('list', column, what == 'lazy' or plan_open_after(rest, open_, plan_above(contained)), None, where)
+                region = ('list', column, what == 'lazy' or plan_open_after(rest, open_, plan_above(contained, lazies)), None, where)
                 if what == 'step':
                     out[plan_step_holder(stack, where)].add(number)
                 continuing = open_ is True and not plan_opener(rest)
@@ -3995,8 +3995,11 @@ def plan_html_start(line, interrupting):
     return None
 
 
-def plan_above(contained):
-    """The text of the line above in the same quote or list item, from contained as plan_native keeps it, or ''."""
+def plan_above(contained, lazies=()):
+    """The text of the line above in the same quote or list item, from contained as plan_native keeps it, or ''. A line
+    above that continued the paragraph lazily, from lazies, counts too: it may be a table's header."""
+    if lazies and lazies[-1][0] == contained[-1][0] - 1:
+        return lazies[-1][1]
     return contained[-2][1] if len(contained) > 1 and contained[-2][0] == contained[-1][0] - 1 and \
         contained[-2][2] == contained[-1][2] else ''
 

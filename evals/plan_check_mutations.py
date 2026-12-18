@@ -7,7 +7,7 @@ once per worker into a temporary folder, applies one mutation at a time to the c
 so the checkout itself is never changed. The plan tests first run on each copy without a mutation; if they fail
 there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED") and every one whose
 piece is no longer in wiki.py ("STALE"), and exits 1 if there is any. The first 100 are the list that ended the review
-of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69), the next 301 the plans a manifest names (T-70) and the last 4 a line
+of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69), the next 301 the plans a manifest names (T-70) and the last 5 a line
 outside a table in a quote or list item (T-79). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
 """
@@ -464,6 +464,7 @@ MUTATIONS = [
     ('a table in a quote not followed', "unread(number, 'a quote', continuing=continuing, table=open_ == 'table')", "unread(number, 'a quote', continuing=continuing, table=False)"),
     ('a table in an item not followed', "unread(number, where, column, continuing=continuing, table=open_ == 'table')", "unread(number, where, column, continuing=continuing, table=False)"),
     ('a header in a quote or item not named', "row = table is not False or bool(inside and PLAN_DELIMITER_LINE.fullmatch(plan_unwrapped(below)))", 'row = table is not False'),
+    ('a lazy header not taken for a table', '    if lazies and lazies[-1][0] == contained[-1][0] - 1:\n', '    if False:\n'),
 ]
 
 
