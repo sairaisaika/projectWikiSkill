@@ -1693,6 +1693,12 @@ class DeclaredPlanTrace(NativePlanCase):
                 plan = self.declared('wiki/stage.md', f'### Task 1\n\n{table}\n\n{label}')
                 self.assertEqual(len(plan['notes']), 1, plan['notes'])
                 self.assertTrue(plan['notes'][0].startswith(f'line 5: a T-1 row inside a {where}'), plan['notes'])
+        # a table's header may continue the paragraph above it lazily, without the quote's > or the item's indent
+        for table, where in (('> a\nID | b\n> ---|---\n> T-2 | x', 'quote'), ('- a\nID | b\n  ---|---\n  T-2 | x', 'list item')):
+            with self.subTest(lazy_header=table):
+                plan = self.declared('wiki/stage.md', f'### Task 1\n\n{table}\n\n{label}')
+                self.assertEqual([note.split(',')[0] for note in plan['notes']], [f'line 6: a T-2 row inside a {where}'])
+                self.assertEqual(adoption.unmarked_plan(wiki, self.root, 'wiki/stage.md'), 1)
         # a label in such a table's row is named as a label, though the reader cannot tell its cell holds no ID
         shown = '<b>[First&nbsp;<b>check</b>](<a b> "t")&#58;</b> v7'
         plan = self.declared('wiki/stage.md', f'### Task 1\n\n> | ID | b |\n> |---|---|\n> {shown}\n\n{label}')
