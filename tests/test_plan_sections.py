@@ -1693,6 +1693,11 @@ class DeclaredPlanTrace(NativePlanCase):
                 plan = self.declared('wiki/stage.md', f'### Task 1\n\n{table}\n\n{label}')
                 self.assertEqual(len(plan['notes']), 1, plan['notes'])
                 self.assertTrue(plan['notes'][0].startswith(f'line 5: a T-1 row inside a {where}'), plan['notes'])
+        # a label in such a table's row is named as a label, though the reader cannot tell its cell holds no ID
+        shown = '<b>[First&nbsp;<b>check</b>](<a b> "t")&#58;</b> v7'
+        plan = self.declared('wiki/stage.md', f'### Task 1\n\n> | ID | b |\n> |---|---|\n> {shown}\n\n{label}')
+        self.assertEqual([note.split(',')[0] for note in plan['notes'] if note.startswith('line 5: ')],
+                         ['line 5: a task label inside a quote'], plan['notes'])
 
     def test_labels_in_each_task_section_are_read(self):
         plan = self.declared('wiki/stage-3.md', TRACED_PLAN)
