@@ -3438,7 +3438,7 @@
           "review": {
             "section": "project-wiki/references/route-contract.md#routes-derived-by-adopt",
             "baseline": {
-              "revision": "57bc246ff13087f8ac5db279ae825fc887985063",
+              "revision": "f05d3cbc2ba44f349b58ef84f695d7c4b22bb157",
               "statement_sha256": "0fd9dd35f5ca86bc9b95995d000ed7760917147282eae9b12c0f3106bc267a64",
               "targets": [
                 {
@@ -4506,7 +4506,7 @@
           "review": {
             "section": "project-wiki/references/page-status.md#mark-the-plan-so-check-reads-it",
             "baseline": {
-              "revision": "57bc246ff13087f8ac5db279ae825fc887985063",
+              "revision": "f05d3cbc2ba44f349b58ef84f695d7c4b22bb157",
               "statement_sha256": "dd6031f9050789ae3fe90e76ef62207561903fc784a8e1c64da246079cc73c14",
               "targets": [
                 {
@@ -4624,7 +4624,7 @@
           "review": {
             "section": "project-wiki/references/page-status.md#a-plan-kept-in-the-projects-own-wiki",
             "baseline": {
-              "revision": "57bc246ff13087f8ac5db279ae825fc887985063",
+              "revision": "f05d3cbc2ba44f349b58ef84f695d7c4b22bb157",
               "statement_sha256": "e968e2c911f3b056470b787ff53a7619e695db9927290bcdcb4189b1918377b2",
               "targets": [
                 {
