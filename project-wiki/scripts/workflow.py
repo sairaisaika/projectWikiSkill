@@ -544,10 +544,19 @@ def amend(packet: dict, reason: str, source: str, *, acceptance=(), capabilities
         actual, missing = repository_changes(packet, now)
         if missing:
             raise ValueError('Cannot observe peer checkouts ' + ', '.join(missing) + '; no file was added to the edit scope')
+        context = packet['context']
         for name in allowed:
             if name in actual:
                 raise ValueError(name + ' already differs from the task base; adding it now would hide an edit made '
                                  'before this instruction. Finish will report it as unplanned; scope it in a new task')
+            # An untracked file outside the plan has no start hash and stays outside
+            # repository_changes, so an edit since start cannot be ruled out.
+            alias, _, rest = name.partition('/')
+            untracked_at_base = (rest in context.get('baseline_peer_untracked', {}).get(alias, [])
+                                 if alias in context.get('peers', {}) else name in context['baseline_untracked'])
+            if untracked_at_base and name not in context['planned_source_hashes']:
+                raise ValueError(name + ' was untracked at the task base and is not a planned file, so an edit since '
+                                 'start cannot be ruled out; capture it as a planned file in a new task')
             observations[name] = {'sha256': source_hash(root, name, now['peers']), 'state': 'unchanged_from_task_base'}
     entries = packet.get('amendments', [])
     if not isinstance(entries, list):

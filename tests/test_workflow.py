@@ -660,10 +660,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(len(self.amended(packet, allowed=['src/new.py'])['amendments']), 1)
         moved = self.home / 'mobile-moved'
         peer.rename(moved)
-        output = self.home / 'never-written.json'
         with self.assertRaisesRegex(ValueError, 'Cannot observe peer checkouts mobile'):
             self.amended(packet, allowed=['src/new.py'])
-        self.assertFalse(output.exists())
         self.assertEqual(len(self.amended(packet)['amendments']), 1)  # no file added: nothing to observe
 
     def test_hand_edited_amendments_are_shown_as_saved_not_detected(self):

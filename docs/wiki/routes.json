@@ -1067,7 +1067,7 @@
         },
         {
           "id": "amend-records",
-          "statement": "amend writes a new packet and leaves its input unchanged; each amendment records UTC time, reason, source, added items, optional due date and the parent packet hash. It is the only command that widens allowed_files, and it refuses read-only packets and files that already differ from the task base under repository_changes.",
+          "statement": "amend writes a new packet and leaves its input unchanged; each amendment records UTC time, reason, source, added items, optional due date and the parent packet hash, as an unsigned record that show and finish do not verify. It is the only command that widens allowed_files, and it refuses read-only packets, files that already differ from the task base under repository_changes, and files untracked at the task base outside the plan.",
           "source_ids": [
             "amend",
             "amend-cli"

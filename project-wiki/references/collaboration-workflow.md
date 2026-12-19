@@ -455,14 +455,31 @@ finish in `--add-capability`; acceptance items are listed, not decided.
 `amend` is the only command that widens edit scope; `delegate` still only narrows.
 It refuses a read-only packet, a file already allowed, and a file that already
 differs from the task base under the same collector `finish` uses (tracked change
-or new untracked file). It also refuses any added file while a declared peer
-checkout cannot be observed. That
+or new untracked file). It also refuses a file that was untracked at the task base
+and is not a planned file: the capture holds no hash for it and that collector
+leaves it out, so an edit since start cannot be ruled out. Capture such a file as
+planned in a new task. An ignored file is outside that collector too: `amend`
+cannot tell whether it was edited, and `finish` never reports it either way. It also
+refuses any added file while a declared peer checkout cannot be observed. That
 keeps an edit made before the instruction reported as unplanned instead of being
 relabelled as planned; scope such a file in a new task. For each added file the
-entry records its current SHA-256 (or `null` when it does not exist yet). The
-saved capture must be unedited but need not be current, because planned sources
-usually changed by the time an instruction arrives. Amendments are unsigned
-records of what the coordinator wrote, like the rest of the packet.
+entry records its current SHA-256 (or `null` when it does not exist yet). Older
+packets need no new field: the check uses the capture's existing untracked lists
+and planned hashes.
+
+The saved capture need not be current, because planned sources usually changed
+by the time an instruction arrives. Without currentness, `amend` rechecks only the
+native report and any prepared reading against their saved hashes, the report's
+shape against the saved query and files, and the saved native source comparison.
+Other saved capture fields, such as base input hashes, planned source hashes and
+untracked lists, are not verified.
+
+Amendments are unsigned records of what the coordinator wrote, like the rest of
+the packet. The parent hash is a record, not a tamper check: `show` and `finish`
+do not fetch the parent packet, verify the chain, or compare the entries with the
+current acceptance, capabilities and allowed files. An entry edited or deleted by
+hand, together with the items it added, is displayed or reconciled as saved,
+without any warning.
 
 ### Reading when the worker cannot invoke Git
 
