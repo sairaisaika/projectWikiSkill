@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from contextlib import ExitStack
+from datetime import timedelta
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -507,7 +508,7 @@ class WorkflowTests(unittest.TestCase):
         again = subprocess.run(argv, capture_output=True, text=True)
         self.assertEqual(again.returncode, 1)
         self.assertEqual(json.loads(output.read_text(encoding='utf-8')), written)
-        same = subprocess.run([*argv[:5], str(source), *argv[6:]], capture_output=True, text=True)
+        same = subprocess.run([*argv[:6], str(source), *argv[7:]], capture_output=True, text=True)
         self.assertEqual(same.returncode, 1)
         self.assertEqual(source.read_bytes(), before)
 
@@ -542,7 +543,7 @@ class WorkflowTests(unittest.TestCase):
         today = wf.datetime.now(wf.timezone.utc).date()
         packet = self.amended(due=today.isoformat())
         packet = wf.amend(packet, 'later note', 'review thread', acceptance=['tomorrow item'],
-                          due=(today + wf.timedelta(days=1)).isoformat())
+                          due=(today + timedelta(days=1)).isoformat())
         packet = wf.amend(packet, 'undated note', 'chat', acceptance=['no date'])
         index = wf.task_view(packet, 'index')
         self.assertEqual(next(iter(index)), 'amendments')
@@ -603,6 +604,10 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(entry['added']['allowed_files'], ['src/new-consumer.py'])
         self.assertEqual(entry['allowed_file_observations'],
                          {'src/new-consumer.py': {'sha256': None, 'state': 'unchanged_from_task_base'}})
+        with self.assertRaisesRegex(ValueError, 'cannot widen'):
+            wf.delegate(packet, 'worker', 'child', ['src/editor.py', 'src/new-consumer.py'])
+        child = wf.delegate(amended, 'worker', 'child', ['src/new-consumer.py'])
+        self.assertEqual(child['amendments'], amended['amendments'])
         self.change()
         (self.root / 'src/new-consumer.py').write_text('new consumer\n', encoding='utf-8')
         after = self.capture(['src/editor.py', 'src/new-consumer.py'])
@@ -610,10 +615,6 @@ class WorkflowTests(unittest.TestCase):
         self.assertFalse(any('unplanned' in issue for issue in widened['issues']), widened['issues'])
         unwidened = wf.finish(packet, after, self.review())
         self.assertIn('unplanned files: src/new-consumer.py', unwidened['issues'])
-        with self.assertRaisesRegex(ValueError, 'cannot widen'):
-            wf.delegate(packet, 'worker', 'child', ['src/editor.py', 'src/new-consumer.py'])
-        child = wf.delegate(amended, 'worker', 'child', ['src/new-consumer.py'])
-        self.assertEqual(child['amendments'], amended['amendments'])
 
     def test_amend_refuses_to_widen_onto_an_edit_made_before_the_instruction(self):
         (self.root / 'src/other.py').write_text('other = 1\n', encoding='utf-8')

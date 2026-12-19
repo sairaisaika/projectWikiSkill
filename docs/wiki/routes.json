@@ -952,7 +952,11 @@
         "delegate",
         "派发",
         "委派",
-        "工作包"
+        "工作包",
+        "amend",
+        "amendment",
+        "追加要求",
+        "中途指令"
       ],
       "sources": [
         {
@@ -977,6 +981,20 @@
           "symbol": "delegate"
         },
         {
+          "id": "amend",
+          "role": "implementation",
+          "path": "project-wiki/scripts/workflow.py",
+          "reason": "Records a mid-task instruction in a new packet; the only path that widens allowed_files",
+          "symbol": "amend"
+        },
+        {
+          "id": "amend-cli",
+          "role": "declaration",
+          "path": "project-wiki/scripts/workflow.py",
+          "reason": "amend subcommand and its --add-* and --due options",
+          "needle": "am = subs.add_parser('amend'"
+        },
+        {
           "id": "baseline",
           "role": "implementation",
           "path": "project-wiki/scripts/workflow.py",
@@ -994,23 +1012,26 @@
       "docs": [
         "docs/wiki/architecture.md#workflow-delegate",
         "docs/wiki/invariants.md#task-workflow-workflowpy-lifecyclepy",
-        "project-wiki/references/collaboration-workflow.md#start-display-and-delegate"
+        "project-wiki/references/collaboration-workflow.md#start-display-and-delegate",
+        "project-wiki/references/collaboration-workflow.md#amend-after-start"
       ],
       "interface": {
         "inputs": [
           "start --capture --task-id --owner --outcome --acceptance... --capability... [--allow-file]... [--read-only]",
-          "delegate --packet --task-id --owner [--allow-file]... [--read-only]"
+          "delegate --packet --task-id --owner [--allow-file]... [--read-only]",
+          "amend --packet --reason --source [--add-acceptance]... [--add-capability]... [--add-allow-file]... [--due YYYY-MM-DD]"
         ],
         "outputs": [
           "New wiki-work-packet JSON with dispatch \"not performed\""
         ],
         "errors": [
-          "{\"ok\": false, ...} and exit 1 when the capture is stale or scope is widened"
+          "{\"ok\": false, ...} and exit 1 when the capture is stale, scope is widened by delegation, or an amendment is incomplete or widens onto an already changed file"
         ],
-        "compatibility": "A child keeps kind wiki-work-packet and adds parent_task_id; packets without access default to edit.",
+        "compatibility": "A child keeps kind wiki-work-packet and adds parent_task_id; packets without access default to edit. An amended packet keeps its task_id and adds amendments; packets without amendments display and finish as before, except that finish now also lists acceptance with added_by.",
         "failure_modes": {
           "returned": [
-            "Stale capture, missing planned files in allowed_files, or widened delegation become a JSON error, exit 1"
+            "Stale capture, missing planned files in allowed_files, or widened delegation become a JSON error, exit 1",
+            "amend without reason/source/an added item, a malformed due date, a duplicate item, or a widening onto a read-only packet, an already changed file or an unobservable peer becomes a JSON error, exit 1"
           ],
           "thrown": [
             "Exceptions outside main()'s except clauses propagate; none identified in review"
@@ -1034,7 +1055,7 @@
         },
         {
           "id": "narrow-only",
-          "statement": "Delegation can only narrow allowed_files and never widens a read-only parent.",
+          "statement": "Delegation can only narrow allowed_files and never widens a read-only parent; only amend widens them, under rule amend-records.",
           "source_ids": [
             "delegate",
             "finish"
@@ -1043,10 +1064,22 @@
             "tests/test_workflow.py",
             "tests/test_readonly_baseline.py"
           ]
+        },
+        {
+          "id": "amend-records",
+          "statement": "amend writes a new packet and leaves its input unchanged; each amendment records UTC time, reason, source, added items, optional due date and the parent packet hash. It is the only command that widens allowed_files, and it refuses read-only packets and files that already differ from the task base under repository_changes.",
+          "source_ids": [
+            "amend",
+            "amend-cli"
+          ],
+          "tests": [
+            "tests/test_workflow.py"
+          ]
         }
       ],
       "impact": [
-        "allowed_files semantics are rechecked by finish; changing them changes return reconciliation."
+        "allowed_files semantics are rechecked by finish; changing them changes return reconciliation.",
+        "amend widens allowed_files that finish uses for unplanned files; show and finish display amendments and due flags."
       ],
       "tests": [
         "tests/test_workflow.py",
@@ -1299,7 +1332,10 @@
             "tests/test_workflow.py",
             "tests/test_readonly_baseline.py",
             "tests/test_lifecycle.py"
-          ]
+          ],
+          "review": {
+            "section": "docs/wiki/architecture.md#task-views"
+          }
         },
         {
           "id": "direct-wiki-selection",
@@ -1584,7 +1620,10 @@
           ],
           "tests": [
             "tests/test_workflow.py"
-          ]
+          ],
+          "review": {
+            "section": "docs/wiki/architecture.md#finish-reconciliation"
+          }
         },
         {
           "id": "updated-needs-diff",
@@ -1595,7 +1634,10 @@
           ],
           "tests": [
             "tests/test_workflow.py"
-          ]
+          ],
+          "review": {
+            "section": "docs/wiki/architecture.md#finish-reconciliation"
+          }
         },
         {
           "id": "template-unreviewed",
@@ -1605,7 +1647,10 @@
           ],
           "tests": [
             "tests/test_workflow.py"
-          ]
+          ],
+          "review": {
+            "section": "docs/wiki/architecture.md#finish-reconciliation"
+          }
         }
       ],
       "impact": [
