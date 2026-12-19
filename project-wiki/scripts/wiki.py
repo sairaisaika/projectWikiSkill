@@ -3487,14 +3487,16 @@ def plan_native(text):
     lazies = []  # lazies: (number, line) for each line continuing a quoted or listed paragraph lazily
     contained = []  # (line, its text inside the quote or list item, where) for HTML there written over lines
 
-    def unread(number, where, column=None, lazy=False, continuing=False):
+    def unread(number, where, column=None, lazy=False, continuing=False, table=None):
         # the line below underlines this one only if it stays in the same quote or list item, since an underline
         # cannot continue a paragraph lazily; or if this line may be lazy, as it may then start a paragraph of its
-        # own instead. HTML, comments and code hold no headings
+        # own instead. HTML, comments and code hold no headings. table: whether a table is open in the quote or list
+        # item, None where not followed; a line is a row only in one, or if the line below may make it a header
         below = lines[number] if number < len(lines) else ''
         inside = lazy or where == 'a quote' and re.match(r' {0,3}>', below) or where in ('a list item', 'a footnote') and \
             column is not None and plan_indent(below) >= column
-        what = plan_unread_kind(lines[number - 1], below if inside else '')
+        row = table is not False or bool(inside and PLAN_DELIMITER_LINE.fullmatch(plan_unwrapped(below)))
+        what = plan_unread_kind(lines[number - 1], below if inside else '', row)
         if continuing and what in PLAN_HEADING_KINDS and plan_unread_kind(lines[number - 1], '') not in PLAN_HEADING_KINDS:
             # the underline makes a heading of the whole paragraph, whose title starts where the paragraph does
             title = ' '.join(plan_unwrapped(text) for text in lines[begun - 1:number])
@@ -3544,15 +3546,15 @@ def plan_native(text):
                     unread(number, 'indented code')
                     continue
                 contained.append((number, quoted, 'a quote'))
-                region = ('quote', what == 'lazy' or plan_open_after(rest, open_, plan_above(contained)), None)
+                region = ('quote', what == 'lazy' or plan_open_after(rest, open_, plan_above(contained, lazies)), None)
                 if what == 'step':
                     out['quoted_steps'].add(number)
                 continuing = open_ is True and not plan_opener(rest)
                 begun = begun if continuing else number
-                unread(number, 'a quote', continuing=continuing)
+                unread(number, 'a quote', continuing=continuing, table=open_ == 'table')
                 continue
             if region[1] is True and not blank and not plan_opener(line) and plan_item_column(line) is None:
-                unread(number, 'a quote', lazy=True, continuing=True)  # it continues the quoted paragraph lazily
+                unread(number, 'a quote', lazy=True, continuing=True, table=False)  # it continues the quoted paragraph lazily
                 lazies.append((number, line))
                 continue
             region = None
@@ -3583,15 +3585,15 @@ def plan_native(text):
                     unread(number, 'indented code')
                     continue
                 contained.append((number, inner, where))
-                region = ('list', column, what == 'lazy' or plan_open_after(rest, open_, plan_above(contained)), None, where)
+                region = ('list', column, what == 'lazy' or plan_open_after(rest, open_, plan_above(contained, lazies)), None, where)
                 if what == 'step':
                     out[plan_step_holder(stack, where)].add(number)
                 continuing = open_ is True and not plan_opener(rest)
                 begun = begun if continuing else number
-                unread(number, where, column, continuing=continuing)
+                unread(number, where, column, continuing=continuing, table=open_ == 'table')
                 continue
             if open_ is True and not plan_opener(line) and plan_item_column(line) is None:
-                unread(number, where, column, lazy=True, continuing=True)  # it continues the item's paragraph
+                unread(number, where, column, lazy=True, continuing=True, table=False)  # it continues the item's paragraph
                 lazies.append((number, line))
                 continue
             region = None
@@ -3664,7 +3666,7 @@ def plan_native(text):
                 unread(number, 'indented code')
             elif not fence:
                 contained.append((number, quoted, 'a quote'))
-                unread(number, 'a quote')
+                unread(number, 'a quote', table=False)
             continue
         item = plan_item(line)
         if item:
@@ -3681,7 +3683,7 @@ def plan_native(text):
                 continue
             if not fence:
                 contained.append((number, item[1], where))
-            unread(number, where, column)
+            unread(number, where, column, table=False)
             continue
         paragraph = [number]
         paragraphs.append([(number, line)])
@@ -3993,8 +3995,11 @@ def plan_html_start(line, interrupting):
     return None
 
 
-def plan_above(contained):
-    """The text of the line above in the same quote or list item, from contained as plan_native keeps it, or ''."""
+def plan_above(contained, lazies=()):
+    """The text of the line above in the same quote or list item, from contained as plan_native keeps it, or ''. A line
+    above that continued the paragraph lazily, from lazies, counts too: it may be a table's header."""
+    if lazies and lazies[-1][0] == contained[-1][0] - 1:
+        return lazies[-1][1]
     return contained[-2][1] if len(contained) > 1 and contained[-2][0] == contained[-1][0] - 1 and \
         contained[-2][2] == contained[-1][2] else ''
 
@@ -4052,11 +4057,12 @@ def plan_unwrapped(line):
         rest = rest[prefix.end():].lstrip(' ')
 
 
-def plan_unread_kind(line, below=''):
-    """'a task heading', 'a heading' or 'a T-n row' (for any requirement, scenario or task ID) when
-    a line looks like one under any indent, list markers and quote markers, or is text that the line below underlines,
-    else None. Labels are found by plan_marked_label, headings and IDs written in HTML by plan_html_shown. Used on the lines the reader does not read, where
-    GitHub may still show one."""
+def plan_unread_kind(line, below='', row=True):
+    """'a task heading', 'a heading' or 'a T-n row' (for any requirement, scenario or task ID) when a line looks like
+    one under any indent, list markers and quote markers, or is text that the line below underlines, else None. row:
+    whether the line may be a table's row, which a pipe parts into cells, also in a link; outside a table a line is no
+    row. Labels are found by plan_marked_label, headings and IDs written in HTML by plan_html_shown. Used on the lines
+    the reader does not read, where GitHub may still show one."""
     rest = plan_unwrapped(line)
     if rest.strip() and not PLAN_SETEXT.match(rest) and not PLAN_BREAK.match(rest) and \
             PLAN_SETEXT.match(plan_unwrapped(below)):
@@ -4064,7 +4070,7 @@ def plan_unread_kind(line, below=''):
     atx = re.match(r'#{1,6}(?:[ \t]+(.*)|$)', rest)
     if atx:
         return 'a task heading' if plan_shows_task(atx.group(1) or '') else 'a heading'
-    shown = plan_first_id(rest)  # also a row without pipes, which a table takes after its divider
+    shown = plan_first_id(rest) if row else None  # also a row without pipes, which a table takes after its divider
     return f'a {shown} row' if shown else None
 
 
