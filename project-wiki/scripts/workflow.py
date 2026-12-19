@@ -11,10 +11,11 @@ import argparse
 import difflib
 import hashlib
 import importlib.util
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 import json
 import os
 from pathlib import Path, PurePosixPath
+import re
 import subprocess
 import sys
 import tempfile
@@ -488,6 +489,115 @@ def delegate(packet: dict, owner: str, task_id: str, allowed: list[str], *, read
     return child
 
 
+AMENDMENT_MEANING = ('Instructions added after start, each written into a new packet by amend. Finish reconciles an added '
+                     'capability like an original one and lists each added acceptance item with its amendment. '
+                     'A due flag compares the saved date with today in UTC; it is a reminder, not a gate.')
+
+
+def amend(packet: dict, reason: str, source: str, *, acceptance=(), capabilities=(), allowed=(),
+          due: str | None = None) -> dict:
+    """Record an instruction given after start in a new packet; the input packet is not changed.
+
+    Unlike delegate, amend may widen edit scope, but only for a file that does not yet
+    differ from the task base under the same collector finish uses, so an edit made
+    before the instruction is not relabelled as planned.
+    """
+    if packet.get('kind') != 'wiki-work-packet':
+        raise ValueError('Expected a wiki work packet')
+    access = packet.get('access', 'edit')
+    if access not in ('edit', 'read_only') or (access == 'read_only' and packet['allowed_files']):
+        raise ValueError('Invalid task access scope')
+    # Mid-task the planned sources have usually changed, so currentness is not
+    # required here; the saved context must still be the unedited capture.
+    check_capture(packet['context'], require_current=False)
+    if not all(isinstance(x, str) and x.strip() for x in (reason, source)):
+        raise ValueError('An amendment needs a nonempty reason and source (who gave the instruction, or where its words are)')
+    acceptance, capabilities, allowed = list(acceptance), list(capabilities), list(allowed)
+    if not (acceptance or capabilities or allowed):
+        raise ValueError('An amendment adds at least one acceptance item, capability or allowed file')
+    if not all(isinstance(x, str) and x.strip() for x in acceptance + capabilities):
+        raise ValueError('Added acceptance items and capabilities must be nonempty text')
+    for field, added in (('acceptance', acceptance), ('capabilities', capabilities)):
+        seen = set(packet[field])
+        for text in added:
+            if text in seen:
+                raise ValueError('This item is already required by this packet: ' + text)
+            seen.add(text)
+    if due is not None:
+        try:
+            if not isinstance(due, str) or not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', due):
+                raise ValueError(due)
+            date.fromisoformat(due)
+        except ValueError:
+            raise ValueError('Use --due YYYY-MM-DD, a calendar date') from None
+    allowed = [relative(name) for name in allowed]
+    observations = {}
+    if allowed:
+        if access == 'read_only':
+            raise ValueError('Read-only packets cannot gain editing paths; start a separate edit task')
+        for name in allowed:
+            if name in packet['allowed_files'] or allowed.count(name) > 1:
+                raise ValueError('File is already allowed or listed twice: ' + name)
+        root = Path(packet['root']).resolve()
+        now = {'root': str(root),
+               'peers': peer_snapshot({alias: row['root'] for alias, row in packet['context'].get('peers', {}).items()})}
+        actual, missing = repository_changes(packet, now)
+        if missing:
+            raise ValueError('Cannot observe peer checkouts ' + ', '.join(missing) + '; no file was added to the edit scope')
+        context = packet['context']
+        for name in allowed:
+            if name in actual:
+                raise ValueError(name + ' already differs from the task base; adding it now would hide an edit made '
+                                 'before this instruction. Finish will report it as unplanned; scope it in a new task')
+            # An untracked file outside the plan has no start hash and stays outside
+            # repository_changes, so an edit since start cannot be ruled out.
+            alias, _, rest = name.partition('/')
+            untracked_at_base = (rest in context.get('baseline_peer_untracked', {}).get(alias, [])
+                                 if alias in context.get('peers', {}) else name in context['baseline_untracked'])
+            if untracked_at_base and name not in context['planned_source_hashes']:
+                raise ValueError(name + ' was untracked at the task base and is not a planned file, so an edit since '
+                                 'start cannot be ruled out; capture it as a planned file in a new task')
+            observations[name] = {'sha256': source_hash(root, name, now['peers']), 'state': 'unchanged_from_task_base'}
+    entries = packet.get('amendments', [])
+    if not isinstance(entries, list):
+        raise ValueError('Invalid amendments record')
+    entry = {'sequence': len(entries) + 1, 'recorded_at': datetime.now(timezone.utc).isoformat(),
+             'reason': reason, 'source': source,
+             'added': {'acceptance': acceptance, 'capabilities': capabilities, 'allowed_files': sorted(allowed)},
+             'due': due, 'parent_packet_canonical_sha256': report_hash(packet)}
+    if observations:
+        entry['allowed_file_observations'] = observations
+    return {**packet, 'acceptance': packet['acceptance'] + acceptance,
+            'capabilities': packet['capabilities'] + capabilities,
+            'allowed_files': sorted(set(packet['allowed_files']) | set(allowed)),
+            'amendments': [*entries, entry], 'dispatch': 'not performed'}
+
+
+def amendment_record(packet: dict) -> dict | None:
+    """Saved amendments with due flags for today (UTC); None for a packet never amended."""
+    entries = packet.get('amendments')
+    if not entries:
+        return None
+    if not isinstance(entries, list) or not all(isinstance(row, dict) for row in entries):
+        raise ValueError('Invalid amendments record')
+    today = datetime.now(timezone.utc).date()
+    rows = [{**row, 'due_on_or_before_today': None if row.get('due') is None
+             else date.fromisoformat(row['due']) <= today} for row in entries]
+    return {'count': len(rows), 'today_utc': today.isoformat(),
+            'due_on_or_before_today': [row['sequence'] for row in rows if row['due_on_or_before_today']],
+            'entries': rows, 'meaning': AMENDMENT_MEANING}
+
+
+def acceptance_record(packet: dict) -> list[dict]:
+    """Every acceptance item with the step that added it: start or an amendment."""
+    origin = {}
+    for row in packet.get('amendments', []):
+        for text in row['added']['acceptance']:
+            origin[text] = {'added_by': f"amendment {row['sequence']}",
+                            **({'due': row['due']} if row.get('due') is not None else {})}
+    return [{'text': text, **origin.get(text, {'added_by': 'start'})} for text in packet['acceptance']]
+
+
 def changed_files(root: Path, base: str, baseline_untracked: list[str]) -> list[str]:
     # Resolve to a commit before passing a caller value to diff; never treat it as an option.
     if not base or base.startswith('-'):
@@ -703,6 +813,9 @@ def review_template(packet: dict, after: dict, *, review_diagrams: bool = False)
         },
     }
 
+    amendments = amendment_record(packet)
+    if amendments:
+        result['amendments'] = amendments
     if review_diagrams:
         actual, missing_peers = repository_changes(packet, after)
         result['diagram_review'] = diagram_review_record(root, packet, after, actual, missing_peers)
@@ -796,8 +909,10 @@ def finish(packet: dict, after: dict, review: dict, *, review_diagrams: bool = F
     if review_diagrams or 'diagram_review' in review:
         expected = diagram_review_record(root, packet, after, actual, missing_peers)
         problems.extend(diagram_review_issues(review.get('diagram_review'), expected, actual, after['base']['inputs']))
+    amendments = amendment_record(packet)
     return {'schema_version': 1, 'kind': 'wiki-work-reconciliation', 'task_id': packet['task_id'],
-            'access': access,
+            'access': access, 'acceptance': acceptance_record(packet),
+            **({'amendments': amendments} if amendments else {}),
             'artifact_preservation': artifact_observation(after, 'unchanged_at_finish'),
             'native_source_context': after.get('native_source_context'),
             'native_source_comparison': compare_native_sources(after['native_report'], after.get('native_source_context'),
@@ -1104,6 +1219,7 @@ def task_view(packet: dict, view: str = 'all', path: str | None = None, *, snaps
     if view in ('summary', 'page', 'history', 'current'):
         shown = capture_view(packet['context'], view, path, snapshot_only=snapshot_only)
         shown['task_scope'] = {key:packet.get(key) for key in ('task_id','owner','access','allowed_files','return_requirements')}
+        if amendment_record(packet):shown['task_scope']['amendments'] = amendment_record(packet)
         if packet.get('access') == 'read_only':shown['read_only_baseline'] = packet.get('read_only_baseline', {'status':'unavailable'})
         return shown
     current = False
@@ -1128,6 +1244,9 @@ def task_view(packet: dict, view: str = 'all', path: str | None = None, *, snaps
             'allowed_files': packet['allowed_files'], 'capabilities': packet['capabilities'],
             'acceptance': packet['acceptance'], 'native_context': packet['context']['native_report'],
             'return_requirements': packet['return_requirements'], 'limits': packet['limits']}
+    amendments = amendment_record(packet)
+    if amendments:
+        result['amendments'] = amendments
     if packet.get('access') == 'read_only':
         result['read_only_baseline'] = packet.get('read_only_baseline', {
             'status': 'unavailable', 'completion_certificate': False,
@@ -1176,6 +1295,9 @@ def task_view(packet: dict, view: str = 'all', path: str | None = None, *, snaps
             'placementIssues': native['placementIssues'],
             'limits': native['limits']}
         result = {'native_index':result.pop('native_index'), **result}
+        if amendments:
+            # Instructions added after start lead the default view so a reader cannot pass them by.
+            result = {'amendments': result.pop('amendments'), **result}
         mode_flag = ' --snapshot-only' if snapshot_only else ''
         result['expansion'] = {'feature': 'show --packet <same-packet>' + mode_flag + ' --view feature --path <feature-path>',
                                'impact': 'show --packet <same-packet>' + mode_flag + ' --view impact --path <file>',
@@ -1209,6 +1331,8 @@ def narrow_text_projection(shown: dict, packet: dict, view: str, path: str, comm
     result = {key: shown[key] for key in NARROW_TEXT_KEEP}
     result['current_inputs_checked'] = shown['view_observation']['current_inputs_checked']
     result['peers'] = captured_peer_heads(shown['peers'])
+    if 'amendments' in shown:
+        result['amendments'] = shown['amendments']
     scope = {'edit_scope_file_count': len(packet['allowed_files']), 'limits': shown['limits']}
     if view == 'impact':scope['selected_file_writable'] = shown['access'] == 'edit' and path in packet['allowed_files']
     result['access_scope'] = scope
@@ -1286,6 +1410,15 @@ def main(argv=None) -> int:
     sta.add_argument('--capability', action='append', required=True)
     de = subs.add_parser('delegate')
     de.add_argument('--packet', type=Path, required=True)
+    am = subs.add_parser('amend', help='Record an instruction given after start in a new packet; the input packet is not changed')
+    am.add_argument('--packet', type=Path, required=True)
+    am.add_argument('--reason', required=True, help='Why the task changes')
+    am.add_argument('--source', required=True, help='Who gave the instruction, or where its original words are')
+    am.add_argument('--add-acceptance', action='append', default=[])
+    am.add_argument('--add-capability', action='append', default=[], help='Finish requires a decision for it like an original capability')
+    am.add_argument('--add-allow-file', action='append', default=[],
+                    help='Widen edit scope; refused for read-only packets and for a file that already differs from the task base')
+    am.add_argument('--due', help='Optional date YYYY-MM-DD; show flags it once today (UTC) reaches it')
     for sub in (sta, de):
         sub.add_argument('--task-id', required=True)
         sub.add_argument('--owner', required=True)
@@ -1326,7 +1459,7 @@ def main(argv=None) -> int:
     state.add_argument('--verification', help='Optional full single line, e.g. > Verification: source reviewed (or > 核验：...); no history separator. Previous evidence is archived, not inferred')
     state.add_argument('--apply', action='store_true', help='Explicitly write only the unchanged selected Wiki page atomically')
     state.add_argument('--output',type=Path,required=True,help='New private preview JSON; never overwrite')
-    for sub in (cap, prep, rec, sta, de, end, template):
+    for sub in (cap, prep, rec, sta, de, am, end, template):
         sub.add_argument('--output', type=Path, required=True, help=('New context path, or reuse an identical current prepare capture without rewriting' if sub is prep else 'New private projection path; never overwrite'))
     args = parser.parse_args(argv)
     try:
@@ -1444,6 +1577,9 @@ def main(argv=None) -> int:
                            args.acceptance, args.capability, read_only=args.read_only)
         elif args.command == 'delegate':
             result = delegate(read_json(args.packet), args.owner, args.task_id, args.allow_file, read_only=args.read_only)
+        elif args.command == 'amend':
+            result = amend(read_json(args.packet), args.reason, args.source, acceptance=args.add_acceptance,
+                           capabilities=args.add_capability, allowed=args.add_allow_file, due=args.due)
         elif args.command == 'review-template':
             result = review_template(read_json(args.packet), read_json(args.after_capture),
                                      review_diagrams=args.review_diagrams)

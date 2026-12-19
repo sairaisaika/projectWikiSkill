@@ -398,6 +398,7 @@ python <skill>/scripts/workflow.py show --packet <task.json>
 python <skill>/scripts/workflow.py show --packet <task.json> --view feature --path <feature-path>
 python <skill>/scripts/workflow.py show --packet <task.json> --view impact --path <impacted-file>
 python <skill>/scripts/workflow.py delegate --packet <task.json> --task-id <child-id> --owner <worker> --allow-file <subset-file> --output <new-child.json>
+python <skill>/scripts/workflow.py amend --packet <task.json> --reason "why the task changes" --source "who said it / where the words are" --add-acceptance "new exit evidence" --output <new-amended.json>
 ```
 
 Repeat `--allow-file`, `--capability` and `--acceptance` as needed. Default display
@@ -430,6 +431,55 @@ flowchart LR
   EXPAND --> READ["reader locates root / wiki_root / native key"]
   VIEW -. "not a freshness check" .-> GUARD["coordinator capture / dispatch / finish"]
 ```
+
+### Amend after start
+
+An instruction that arrives after `start` ("also check X", a new date to meet)
+belongs in the packet, not only in chat. `amend` writes it into a **new** packet;
+the input packet is not changed and the output is write-new-only, as for `delegate`.
+Give `--reason` and `--source` (who gave the instruction, or where its original
+words are) and at least one of repeatable `--add-acceptance`, `--add-capability`
+and `--add-allow-file`. `--due YYYY-MM-DD` dates the amendment. Each call appends
+one entry to the packet's `amendments` list: sequence, UTC time, reason, source,
+the added items, the due date and the canonical SHA-256 of the packet it was made
+from. The task id stays the same; send the new packet onward instead of the old one.
+
+The default `show` index puts `amendments` first. Each entry carries
+`due_on_or_before_today`, comparing its date with today in UTC, and the record
+lists the sequence numbers that are due. A due flag is a reminder, not a gate.
+`finish` requires a decision for each added capability exactly as for an original
+one, and its result lists every acceptance item with `added_by` (`start` or
+`amendment N`) and the due date. Put an instruction that must be answered at
+finish in `--add-capability`; acceptance items are listed, not decided.
+
+`amend` is the only command that widens edit scope; `delegate` still only narrows.
+It refuses a read-only packet, a file already allowed, and a file that already
+differs from the task base under the same collector `finish` uses (tracked change
+or new untracked file). It also refuses a file that was untracked at the task base
+and is not a planned file: the capture holds no hash for it and that collector
+leaves it out, so an edit since start cannot be ruled out. Capture such a file as
+planned in a new task. An ignored file is outside that collector too: `amend`
+cannot tell whether it was edited, and `finish` never reports it either way. It also
+refuses any added file while a declared peer checkout cannot be observed. That
+keeps an edit made before the instruction reported as unplanned instead of being
+relabelled as planned; scope such a file in a new task. For each added file the
+entry records its current SHA-256 (or `null` when it does not exist yet). Older
+packets need no new field: the check uses the capture's existing untracked lists
+and planned hashes.
+
+The saved capture need not be current, because planned sources usually changed
+by the time an instruction arrives. Without currentness, `amend` rechecks only the
+native report and any prepared reading against their saved hashes, the report's
+shape against the saved query and files, and the saved native source comparison.
+Other saved capture fields, such as base input hashes, planned source hashes and
+untracked lists, are not verified.
+
+Amendments are unsigned records of what the coordinator wrote, like the rest of
+the packet. The parent hash is a record, not a tamper check: `show` and `finish`
+do not fetch the parent packet, verify the chain, or compare the entries with the
+current acceptance, capabilities and allowed files. An entry edited or deleted by
+hand, together with the items it added, is displayed or reconciled as saved,
+without any warning.
 
 ### Reading when the worker cannot invoke Git
 
@@ -621,6 +671,9 @@ source-analysis flag requires explicit files; do not fabricate changed files to
 keep the flag enabled. Inspectable capability evidence and the handoff remain
 required. Native per-file extension data (such as deterministic source-structure
 facts) stays in exact impact views without becoming a semantic coverage claim.
+
+After an [amendment](collaboration-workflow.md#amend-after-start), added capabilities need decisions like the
+original ones, and the result's `acceptance` names the step that added each item.
 
 Unregistered functional files need routing repair; a reason does not establish
 semantic completeness. A page marked updated must have a real diff. No-update

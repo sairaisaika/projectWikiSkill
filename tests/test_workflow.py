@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from contextlib import ExitStack
+from datetime import timedelta
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -457,6 +458,229 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(child['context'], packet['context'])
         with self.assertRaisesRegex(ValueError, 'cannot widen'):
             wf.delegate(packet, 'worker', 'child-1', ['unrelated.py'])
+
+    # A new instruction after start (R-25, T-82): amend writes a new packet and records it.
+    def amended(self, packet=None, **kw):
+        kw.setdefault('acceptance', ['also check the export'])
+        return wf.amend(packet or self.packet(), 'user added a requirement after start',
+                        'chat message 2026-12-19 10:02 UTC', **kw)
+
+    def test_amend_records_a_new_instruction_without_changing_the_packet(self):
+        packet = self.packet()
+        original = copy.deepcopy(packet)
+        amended = self.amended(packet, capabilities=['export'], due='2026-12-24')
+        self.assertEqual(packet, original)
+        self.assertEqual(amended['acceptance'], ['source and behavior evidence', 'also check the export'])
+        self.assertEqual(amended['capabilities'], ['title', 'tags', 'visibility', 'export'])
+        self.assertEqual(amended['allowed_files'], packet['allowed_files'])
+        self.assertEqual(amended['task_id'], packet['task_id'])
+        self.assertEqual(amended['dispatch'], 'not performed')
+        [entry] = amended['amendments']
+        self.assertEqual(entry['sequence'], 1)
+        self.assertEqual(entry['reason'], 'user added a requirement after start')
+        self.assertEqual(entry['source'], 'chat message 2026-12-19 10:02 UTC')
+        self.assertEqual(entry['added'], {'acceptance': ['also check the export'], 'capabilities': ['export'],
+                                          'allowed_files': []})
+        self.assertEqual(entry['due'], '2026-12-24')
+        self.assertEqual(entry['parent_packet_canonical_sha256'], wf.report_hash(original))
+        self.assertTrue(entry['recorded_at'].endswith('+00:00'))
+        second = wf.amend(amended, 'second note', 'review thread', acceptance=['keep the old export'])
+        self.assertEqual([row['sequence'] for row in second['amendments']], [1, 2])
+        self.assertEqual(second['amendments'][1]['parent_packet_canonical_sha256'], wf.report_hash(amended))
+        self.assertEqual(len(amended['amendments']), 1)
+
+    def test_amend_cli_writes_a_new_file_and_leaves_the_input_bytes(self):
+        source = self.home / 'task.json'
+        source.write_text(json.dumps(self.packet()), encoding='utf-8')
+        before = source.read_bytes()
+        script = ROOT / 'project-wiki/scripts/workflow.py'
+        output = self.home / 'task-amended.json'
+        argv = [sys.executable, str(script), 'amend', '--packet', str(source), '--output', str(output),
+                '--reason', 'user asked mid-task', '--source', 'chat 2026-12-19',
+                '--add-acceptance', 'also check the export', '--add-acceptance', 'and the import',
+                '--add-capability', 'export', '--due', '2026-12-24']
+        result = subprocess.run(argv, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertEqual(source.read_bytes(), before)
+        written = json.loads(output.read_text(encoding='utf-8'))
+        self.assertEqual(written['amendments'][0]['added']['acceptance'], ['also check the export', 'and the import'])
+        self.assertEqual(written['amendments'][0]['due'], '2026-12-24')
+        again = subprocess.run(argv, capture_output=True, text=True)
+        self.assertEqual(again.returncode, 1)
+        self.assertEqual(json.loads(output.read_text(encoding='utf-8')), written)
+        same = subprocess.run([*argv[:6], str(source), *argv[7:]], capture_output=True, text=True)
+        self.assertEqual(same.returncode, 1)
+        self.assertEqual(source.read_bytes(), before)
+
+    def test_amend_needs_a_reason_a_source_and_one_new_item(self):
+        packet = self.packet()
+        with self.assertRaisesRegex(ValueError, 'reason and source'):
+            wf.amend(packet, ' ', 'chat', acceptance=['x'])
+        with self.assertRaisesRegex(ValueError, 'reason and source'):
+            wf.amend(packet, 'why', '', acceptance=['x'])
+        with self.assertRaisesRegex(ValueError, 'at least one'):
+            wf.amend(packet, 'why', 'chat')
+        with self.assertRaisesRegex(ValueError, 'nonempty'):
+            wf.amend(packet, 'why', 'chat', acceptance=['  '])
+        with self.assertRaisesRegex(ValueError, 'already required'):
+            wf.amend(packet, 'why', 'chat', capabilities=['tags'])
+        with self.assertRaisesRegex(ValueError, 'already required'):
+            wf.amend(packet, 'why', 'chat', acceptance=['source and behavior evidence'])
+        for due in ('24/12/2026', '2026-13-01', '20261224', '2026-12-24T10:00'):
+            with self.assertRaisesRegex(ValueError, 'YYYY-MM-DD'):
+                wf.amend(packet, 'why', 'chat', acceptance=['x'], due=due)
+        with self.assertRaisesRegex(ValueError, 'work packet'):
+            wf.amend(packet['context'], 'why', 'chat', acceptance=['x'])
+
+    def test_amend_is_accepted_after_the_worker_changed_files(self):
+        packet = self.packet()
+        self.change()
+        amended = self.amended(packet)
+        self.assertEqual(len(amended['amendments']), 1)
+        self.assertEqual(amended['context'], packet['context'])
+
+    def test_show_index_lists_amendments_first_and_flags_due_ones(self):
+        today = wf.datetime.now(wf.timezone.utc).date()
+        packet = self.amended(due=today.isoformat())
+        packet = wf.amend(packet, 'later note', 'review thread', acceptance=['tomorrow item'],
+                          due=(today + timedelta(days=1)).isoformat())
+        packet = wf.amend(packet, 'undated note', 'chat', acceptance=['no date'])
+        index = wf.task_view(packet, 'index')
+        self.assertEqual(next(iter(index)), 'amendments')
+        shown = index['amendments']
+        self.assertEqual([row['sequence'] for row in shown['entries']], [1, 2, 3])
+        self.assertEqual([row['due_on_or_before_today'] for row in shown['entries']], [True, False, None])
+        self.assertEqual(shown['due_on_or_before_today'], [1])
+        self.assertEqual(shown['today_utc'], today.isoformat())
+        self.assertEqual(shown['entries'][0]['added']['acceptance'], ['also check the export'])
+        overdue = wf.amend(self.packet(), 'old', 'chat', acceptance=['x'], due='2020-01-01')
+        self.assertEqual(wf.task_view(overdue, 'index')['amendments']['due_on_or_before_today'], [1])
+        for view, selected in (('all', None), ('summary', None)):
+            shown = wf.task_view(packet, view, selected, snapshot_only=True)
+            record = shown['amendments'] if view == 'all' else shown['task_scope']['amendments']
+            self.assertEqual(len(record['entries']), 3)
+        narrow = wf.narrow_text_projection(wf.task_view(packet, 'impact', 'src/editor.py'), packet, 'impact',
+                                           'src/editor.py', ['workflow.py', 'show', '--packet', 'task.json'], False)
+        self.assertEqual(narrow['amendments']['due_on_or_before_today'], [1])
+        self.assertNotIn('amendments', wf.task_view(self.packet(), 'index'))
+
+    def test_show_cli_default_view_prints_amendments_before_the_native_index(self):
+        source = self.home / 'task.json'
+        source.write_text(json.dumps(self.amended(due='2020-01-01')), encoding='utf-8')
+        script = ROOT / 'project-wiki/scripts/workflow.py'
+        result = subprocess.run([sys.executable, str(script), 'show', '--packet', str(source)],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertLess(result.stdout.index('"amendments"'), result.stdout.index('"native_index"'))
+        self.assertIn('also check the export', result.stdout)
+
+    def test_finish_reconciles_amended_capabilities_and_lists_amended_acceptance(self):
+        packet = self.amended(capabilities=['export'], due='2020-01-01')
+        self.change()
+        result = wf.finish(packet, self.capture(), self.review())
+        self.assertFalse(result['structural_reconciliation'])
+        self.assertIn('required capability unreviewed: export', result['issues'])
+        self.assertEqual(result['acceptance'], [
+            {'text': 'source and behavior evidence', 'added_by': 'start'},
+            {'text': 'also check the export', 'added_by': 'amendment 1', 'due': '2020-01-01'}])
+        self.assertEqual(result['amendments']['due_on_or_before_today'], [1])
+        review = self.review()
+        review['capabilities']['export'] = {'status': 'gap', 'reason': 'export not built yet'}
+        result = wf.finish(packet, self.capture(), review)
+        self.assertTrue(result['structural_reconciliation'], result['issues'])
+        self.assertEqual(result['capability_gaps'], ['export'])
+        template = wf.review_template(packet, self.capture())
+        self.assertIn('export', template['capabilities'])
+        self.assertEqual(len(template['amendments']['entries']), 1)
+        plain = wf.finish(self.packet(), self.capture(), self.review())
+        self.assertEqual(plain['acceptance'], [{'text': 'source and behavior evidence', 'added_by': 'start'}])
+        self.assertNotIn('amendments', plain)
+
+    def test_amend_widens_edit_scope_explicitly_and_records_the_file(self):
+        packet = self.packet()
+        amended = self.amended(packet, allowed=['src/new-consumer.py'])
+        self.assertEqual(amended['allowed_files'], ['src/editor.py', 'src/new-consumer.py'])
+        entry = amended['amendments'][0]
+        self.assertEqual(entry['added']['allowed_files'], ['src/new-consumer.py'])
+        self.assertEqual(entry['allowed_file_observations'],
+                         {'src/new-consumer.py': {'sha256': None, 'state': 'unchanged_from_task_base'}})
+        with self.assertRaisesRegex(ValueError, 'cannot widen'):
+            wf.delegate(packet, 'worker', 'child', ['src/editor.py', 'src/new-consumer.py'])
+        child = wf.delegate(amended, 'worker', 'child', ['src/new-consumer.py'])
+        self.assertEqual(child['amendments'], amended['amendments'])
+        self.change()
+        (self.root / 'src/new-consumer.py').write_text('new consumer\n', encoding='utf-8')
+        after = self.capture(['src/editor.py', 'src/new-consumer.py'])
+        widened = wf.finish(amended, after, self.review())
+        self.assertFalse(any('unplanned' in issue for issue in widened['issues']), widened['issues'])
+        unwidened = wf.finish(packet, after, self.review())
+        self.assertIn('unplanned files: src/new-consumer.py', unwidened['issues'])
+
+    def test_amend_refuses_to_widen_onto_an_edit_made_before_the_instruction(self):
+        (self.root / 'src/other.py').write_text('other = 1\n', encoding='utf-8')
+        git(self.root, 'add', 'src/other.py')
+        git(self.root, 'commit', '-m', 'other file')
+        packet = self.packet()
+        committed = self.amended(packet, allowed=['src/other.py'])
+        self.assertEqual(committed['amendments'][0]['allowed_file_observations']['src/other.py']['sha256'],
+                         wf.file_hash(self.root / 'src/other.py'))
+        (self.root / 'src/other.py').write_text('other = 2\n', encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, 'already differs from the task base'):
+            self.amended(packet, allowed=['src/other.py'])
+        (self.root / 'src/created-early.py').write_text('x\n', encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, 'already differs from the task base'):
+            self.amended(packet, allowed=['src/created-early.py'])
+        with self.assertRaisesRegex(ValueError, 'already allowed'):
+            self.amended(packet, allowed=['src/editor.py'])
+        with self.assertRaisesRegex(ValueError, 'normalized'):
+            self.amended(packet, allowed=['../outside.py'])
+        review = wf.start(self.capture(), 'review-1', 'reviewer', 'Review only', [], ['evidence'], ['title'],
+                          read_only=True)
+        with self.assertRaisesRegex(ValueError, 'Read-only'):
+            self.amended(review, allowed=['src/new.py'])
+        self.assertEqual(len(self.amended(review)['amendments']), 1)
+
+    def test_amend_refuses_a_file_untracked_at_the_task_base_outside_the_plan(self):
+        (self.root / 'notes').mkdir()
+        (self.root / 'notes/draft.md').write_text('first\n', encoding='utf-8')
+        packet = self.packet()
+        self.assertIn('notes/draft.md', packet['context']['baseline_untracked'])
+        (self.root / 'notes/draft.md').write_text('first\nedited after start\n', encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, 'untracked at the task base'):
+            self.amended(packet, allowed=['notes/draft.md'])
+        # Unchanged bytes are refused too: without a start hash the change cannot be ruled out.
+        (self.root / 'notes/draft.md').write_text('first\n', encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, 'untracked at the task base'):
+            self.amended(packet, allowed=['notes/draft.md'])
+
+    def test_amend_refuses_to_widen_while_a_declared_peer_cannot_be_observed(self):
+        peer = self.home / 'mobile'
+        git(self.root, 'clone', '--quiet', str(self.root), str(peer))
+        packet = self.packet(self.capture(peers={'mobile': str(peer)}))
+        self.assertEqual(len(self.amended(packet, allowed=['src/new.py'])['amendments']), 1)
+        moved = self.home / 'mobile-moved'
+        peer.rename(moved)
+        with self.assertRaisesRegex(ValueError, 'Cannot observe peer checkouts mobile'):
+            self.amended(packet, allowed=['src/new.py'])
+        self.assertEqual(len(self.amended(packet)['amendments']), 1)  # no file added: nothing to observe
+
+    def test_hand_edited_amendments_are_shown_as_saved_not_detected(self):
+        """Known limit, pinned: amendments and parent hashes are unsigned records, not a tamper check."""
+        amended = self.amended(capabilities=['export'])
+        edited = copy.deepcopy(amended)
+        edited['amendments'][0]['reason'] = 'edited by hand'
+        edited['amendments'][0]['parent_packet_canonical_sha256'] = '0' * 64
+        shown = wf.task_view(edited, 'index')
+        self.assertEqual(shown['amendments']['entries'][0]['reason'], 'edited by hand')
+        self.assertEqual(shown['amendments']['entries'][0]['parent_packet_canonical_sha256'], '0' * 64)
+        dropped = copy.deepcopy(amended)
+        del dropped['amendments']
+        dropped['capabilities'] = dropped['capabilities'][:-1]
+        dropped['acceptance'] = dropped['acceptance'][:-1]
+        self.change()
+        result = wf.finish(dropped, self.capture(), self.review())
+        self.assertTrue(result['structural_reconciliation'], result['issues'])
+        self.assertNotIn('amendments', result)
 
     def test_show_preserves_context_without_hash_inventory_and_marks_stale(self):
         packet = self.packet()

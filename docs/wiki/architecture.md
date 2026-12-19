@@ -329,10 +329,10 @@ Use a separate, authorized maintenance step to rebuild a stale index. See the
 
 ## workflow-delegate
 
-`workflow.py start` and `delegate` produce a `wiki-work-packet`.
+`workflow.py start`, `delegate` and `amend` produce a `wiki-work-packet`.
 
-- **CLI**: `start --capture PATH --task-id ID --owner NAME --outcome TEXT --acceptance TEXT... --capability TEXT... --output NEW [--allow-file PATH]... [--read-only]`. `delegate --packet PATH --task-id ID --owner NAME --output NEW [--allow-file PATH]... [--read-only]`. Both `--acceptance` and `--capability` are repeatable and required.
-- **Behavior**: both recheck that the capture is current. An edit task's `allowed_files` must cover the planned files. A read-only task grants no paths and records a `read_only_baseline` observation. A delegated child keeps the same kind, adds `parent_task_id`, and may only narrow `allowed_files`.
+- **CLI**: `start --capture PATH --task-id ID --owner NAME --outcome TEXT --acceptance TEXT... --capability TEXT... --output NEW [--allow-file PATH]... [--read-only]`. `delegate --packet PATH --task-id ID --owner NAME --output NEW [--allow-file PATH]... [--read-only]`. Both `--acceptance` and `--capability` are repeatable and required. `amend --packet PATH --reason TEXT --source TEXT --output NEW [--add-acceptance TEXT]... [--add-capability TEXT]... [--add-allow-file PATH]... [--due YYYY-MM-DD]` needs at least one added item.
+- **Behavior**: both recheck that the capture is current. An edit task's `allowed_files` must cover the planned files. A read-only task grants no paths and records a `read_only_baseline` observation. A delegated child keeps the same kind, adds `parent_task_id`, and may only narrow `allowed_files`. `amend` keeps the task id, appends the added items and one `amendments` entry (sequence, UTC time, reason, source, added items, optional due date, parent packet hash), and does not require a current capture. It is the only widening path: a read-only packet, an already allowed file, a file that already differs from the task base under `repository_changes`, a file untracked at the task base and outside the plan (no start hash, so an earlier edit cannot be ruled out), or an unobservable peer is refused. Amendments and their parent hashes are unsigned records; `show` and `finish` do not detect an entry edited or deleted by hand. `show` puts `amendments` first in the index with due flags for today in UTC; `finish` reconciles added capabilities and lists every acceptance item with `added_by`.
 - **Never**: dispatches anything (`dispatch: "not performed"`) or acts as a filesystem sandbox. Access is task scope only.
 
 ## task-views
@@ -343,7 +343,9 @@ then the selected files and declared owners before broader candidates.
 Resume a summary started on an earlier text layout from its first part.
 Its bounded text continuation keeps the requested `index` view and snapshot mode;
 explicit JSON contains the same complete scope as summary. The legacy `--packet`
-index shape/default format and lifecycle delivery remain unchanged.
+index shape/default format and lifecycle delivery remain unchanged, except that an
+amended packet's index starts with `amendments` (each with `due_on_or_before_today`
+for today in UTC); the `all`, feature/impact and summary views carry the same record.
 
 Capture page/history and current-state input paths accept an exact saved Wiki key
 or that page’s repository-relative Wiki path. `captured_page_key` resolves stored
@@ -587,8 +589,8 @@ remains proposed pending a repeated need for refresh or shared state.
 `workflow.py review-template` and `finish` reconcile a return against the final capture.
 
 - **CLI**: `review-template --packet PATH --after-capture PATH --output NEW`. `finish --packet PATH --after-capture PATH --review PATH --output NEW`.
-- **review-template**: writes a `wiki-review-template` in which every satellite page, capability and unregistered file is `unreviewed`.
-- **finish**: rejects a review whose `pages`, `capabilities` or `unregistered` is a list rather than an object. It recomputes the actual diff and reports `issues`: uncovered diff, unplanned files, a page marked `updated` without a real change, `no_update` without a reason, an unreviewed capability, a verified capability without reachable references, an unjustified unregistered file, a satellite page left unreviewed, a capability decision without a reason, unavailable peer sources, a native nonzero exit or placement issues, a missing handoff, or a read-only task with differences. It exits 1 when `structural_reconciliation` is false.
+- **review-template**: writes a `wiki-review-template` in which every satellite page, capability and unregistered file is `unreviewed`; an amended packet's capabilities include the added ones and the template repeats its `amendments`.
+- **finish**: rejects a review whose `pages`, `capabilities` or `unregistered` is a list rather than an object. It recomputes the actual diff and reports `issues`: uncovered diff, unplanned files, a page marked `updated` without a real change, `no_update` without a reason, an unreviewed capability, a verified capability without reachable references, an unjustified unregistered file, a satellite page left unreviewed, a capability decision without a reason, unavailable peer sources, a native nonzero exit or placement issues, a missing handoff, or a read-only task with differences. It exits 1 when `structural_reconciliation` is false. Its result lists every acceptance item with `added_by` (`start` or `amendment N`, plus `due`), and an amended packet's `amendments` with due flags; acceptance items are listed, not decided.
 - **Never**: edits project files, runs checks, or certifies semantic review, runtime or product completion.
 
 ## lifecycle.py summary
@@ -855,9 +857,9 @@ All come from `workflow.py`. Each written file is new-only and at most 4 MiB.
 | `kind` | `schema_version` | Producer | Consumers | Key fields |
 |---|---|---|---|---|
 | `native-wiki-capture` | 1 | `capture`; `capture-return` (adds `return_scope`) | `start --capture`; `review-template`/`finish --after-capture`; embedded as packet `context` | `root`, `wiki_root`, `query`, `files`, `base{head,inputs}`, `runtime_inputs`, `native_argv`, `native_exit_code`, `peers`, `baseline_untracked`, `baseline_peer_untracked`, `native_report` (+ raw and canonical sha256), `native_source_context`, `native_source_comparison`, `preserve_artifacts`, `preserved_artifact_hashes`, `planned_source_hashes`, `evidence`, `limits` |
-| `wiki-work-packet` | 1 | `start`; `delegate` (child: same kind + `parent_task_id`) | `delegate`, `show`, `capture-return`, `review-template`, `finish`, `lifecycle.py` | `task_id`, `owner`, `root`, `base_sha`, `outcome`, `access` (`edit`/`read_only`), `allowed_files`, `acceptance`, `capabilities`, `context`, `dispatch`, `return_requirements`, `limits`, optional `read_only_baseline` |
+| `wiki-work-packet` | 1 | `start`; `delegate` (child: same kind + `parent_task_id`); `amend` (same task + `amendments`) | `delegate`, `amend`, `show`, `capture-return`, `review-template`, `finish`, `lifecycle.py` | `task_id`, `owner`, `root`, `base_sha`, `outcome`, `access` (`edit`/`read_only`), `allowed_files`, `acceptance`, `capabilities`, `context`, `dispatch`, `return_requirements`, `limits`, optional `read_only_baseline`, optional `amendments` |
 | `wiki-review-template` | none | `review-template` | Filled by a reviewer, then passed as `finish --review` (`finish` checks the shape, not `kind`) | `task_id`, `artifact_preservation`, `pages`, `capabilities`, `unregistered`, `handoff`, `guidance` |
-| `wiki-work-reconciliation` | 1 | `finish` | The coordinator or a human; no in-repo consumer | `task_id`, `access`, `base_sha`, `head_sha`, `actual_files`, `structural_reconciliation`, `issues`, `capability_gaps`, `review`, `native_omitted_candidates`, `source_state`, `handoff`, `artifact_preservation`, `native_source_comparison`, `limits` |
+| `wiki-work-reconciliation` | 1 | `finish` | The coordinator or a human; no in-repo consumer | `task_id`, `access`, `acceptance` (each with `added_by`), optional `amendments`, `base_sha`, `head_sha`, `actual_files`, `structural_reconciliation`, `issues`, `capability_gaps`, `review`, `native_omitted_candidates`, `source_state`, `handoff`, `artifact_preservation`, `native_source_comparison`, `limits` |
 
 `show` output has no `kind`. The package receipt (`PACKAGE-SOURCES.json`) and the doctor
 observations are separate formats, covered in [#packaging](#packaging) and [#doctor](#doctor).
