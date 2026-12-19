@@ -640,6 +640,50 @@ class WorkflowTests(unittest.TestCase):
             self.amended(review, allowed=['src/new.py'])
         self.assertEqual(len(self.amended(review)['amendments']), 1)
 
+    def test_amend_refuses_a_file_untracked_at_the_task_base_outside_the_plan(self):
+        (self.root / 'notes').mkdir()
+        (self.root / 'notes/draft.md').write_text('first\n', encoding='utf-8')
+        packet = self.packet()
+        self.assertIn('notes/draft.md', packet['context']['baseline_untracked'])
+        (self.root / 'notes/draft.md').write_text('first\nedited after start\n', encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, 'untracked at the task base'):
+            self.amended(packet, allowed=['notes/draft.md'])
+        # Unchanged bytes are refused too: without a start hash the change cannot be ruled out.
+        (self.root / 'notes/draft.md').write_text('first\n', encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, 'untracked at the task base'):
+            self.amended(packet, allowed=['notes/draft.md'])
+
+    def test_amend_refuses_to_widen_while_a_declared_peer_cannot_be_observed(self):
+        peer = self.home / 'mobile'
+        git(self.root, 'clone', '--quiet', str(self.root), str(peer))
+        packet = self.packet(self.capture(peers={'mobile': str(peer)}))
+        self.assertEqual(len(self.amended(packet, allowed=['src/new.py'])['amendments']), 1)
+        moved = self.home / 'mobile-moved'
+        peer.rename(moved)
+        output = self.home / 'never-written.json'
+        with self.assertRaisesRegex(ValueError, 'Cannot observe peer checkouts mobile'):
+            self.amended(packet, allowed=['src/new.py'])
+        self.assertFalse(output.exists())
+        self.assertEqual(len(self.amended(packet)['amendments']), 1)  # no file added: nothing to observe
+
+    def test_hand_edited_amendments_are_shown_as_saved_not_detected(self):
+        """Known limit, pinned: amendments and parent hashes are unsigned records, not a tamper check."""
+        amended = self.amended(capabilities=['export'])
+        edited = copy.deepcopy(amended)
+        edited['amendments'][0]['reason'] = 'edited by hand'
+        edited['amendments'][0]['parent_packet_canonical_sha256'] = '0' * 64
+        shown = wf.task_view(edited, 'index')
+        self.assertEqual(shown['amendments']['entries'][0]['reason'], 'edited by hand')
+        self.assertEqual(shown['amendments']['entries'][0]['parent_packet_canonical_sha256'], '0' * 64)
+        dropped = copy.deepcopy(amended)
+        del dropped['amendments']
+        dropped['capabilities'] = dropped['capabilities'][:-1]
+        dropped['acceptance'] = dropped['acceptance'][:-1]
+        self.change()
+        result = wf.finish(dropped, self.capture(), self.review())
+        self.assertTrue(result['structural_reconciliation'], result['issues'])
+        self.assertNotIn('amendments', result)
+
     def test_show_preserves_context_without_hash_inventory_and_marks_stale(self):
         packet = self.packet()
         view = wf.task_view(packet)
