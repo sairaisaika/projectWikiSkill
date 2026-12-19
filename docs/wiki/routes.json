@@ -1334,7 +1334,68 @@
             "tests/test_lifecycle.py"
           ],
           "review": {
-            "section": "docs/wiki/architecture.md#task-views"
+            "section": "docs/wiki/architecture.md#task-views",
+            "baseline": {
+              "revision": "d47154f97d407374445b04a49bc8d27a1f4a492a",
+              "statement_sha256": "1c99c45803f5a618762bf6df01e145a6809020cb4077e121cb012b1fac02fd37",
+              "targets": [
+                {
+                  "key": "section",
+                  "kind": "section",
+                  "path": "docs/wiki/architecture.md",
+                  "selector": "task-views",
+                  "sha256": "5d438da62b30624feb628ac0d8ba99f49bf690278c1dcbb33a8d2ce9f842a0fe",
+                  "line": 338,
+                  "git_path": "docs/wiki/architecture.md"
+                },
+                {
+                  "key": "source:view",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/workflow.py",
+                  "selector": "task_view",
+                  "sha256": "4f12555d827fe8aad78ab76cee5ac572b36934bc030bb690205ca5b396b828b2",
+                  "line": 1204,
+                  "git_path": "project-wiki/scripts/workflow.py"
+                },
+                {
+                  "key": "source:lifecycle",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/lifecycle.py",
+                  "selector": "deliver",
+                  "sha256": "110d025d68fdaf037c3a33f09b4162088bf5287c49a6b07b9602da7f62c17a77",
+                  "line": 192,
+                  "git_path": "project-wiki/scripts/lifecycle.py"
+                },
+                {
+                  "key": "test:tests/test_workflow.py",
+                  "kind": "file",
+                  "path": "tests/test_workflow.py",
+                  "selector": "",
+                  "sha256": "34efc68e01502a7e4a7b0dd11d1659431220a67a0ae53a750e62ea0628d0ed15",
+                  "line": 1,
+                  "git_path": "tests/test_workflow.py"
+                },
+                {
+                  "key": "test:tests/test_readonly_baseline.py",
+                  "kind": "file",
+                  "path": "tests/test_readonly_baseline.py",
+                  "selector": "",
+                  "sha256": "1ca1373706f7c2918bd5ea0a6a7122f02594f9075230b05ff238c8967e8055b6",
+                  "line": 1,
+                  "git_path": "tests/test_readonly_baseline.py"
+                },
+                {
+                  "key": "test:tests/test_lifecycle.py",
+                  "kind": "file",
+                  "path": "tests/test_lifecycle.py",
+                  "selector": "",
+                  "sha256": "5668c9eaa616ef8121235e48cbe642dddc71c38ae1b4c06dbc37705b10dfb354",
+                  "line": 1,
+                  "git_path": "tests/test_lifecycle.py"
+                }
+              ],
+              "repository_url": null
+            }
           }
         },
         {
@@ -1622,7 +1683,41 @@
             "tests/test_workflow.py"
           ],
           "review": {
-            "section": "docs/wiki/architecture.md#finish-reconciliation"
+            "section": "docs/wiki/architecture.md#finish-reconciliation",
+            "baseline": {
+              "revision": "d47154f97d407374445b04a49bc8d27a1f4a492a",
+              "statement_sha256": "e3b80f67d0103f7cefd0c2502c45f0438188ab4df90fcc79aa843e067852e205",
+              "targets": [
+                {
+                  "key": "section",
+                  "kind": "section",
+                  "path": "docs/wiki/architecture.md",
+                  "selector": "finish-reconciliation",
+                  "sha256": "02928d0076162fdfb9b459e7e590910f562b96513fb24979f3fde348298bb4c8",
+                  "line": 587,
+                  "git_path": "docs/wiki/architecture.md"
+                },
+                {
+                  "key": "source:finish",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/workflow.py",
+                  "selector": "finish",
+                  "sha256": "0e7cfd7a72d930abcfd9ba0bb911bd1411a940642b20780a3465f98b6fc84d2b",
+                  "line": 819,
+                  "git_path": "project-wiki/scripts/workflow.py"
+                },
+                {
+                  "key": "test:tests/test_workflow.py",
+                  "kind": "file",
+                  "path": "tests/test_workflow.py",
+                  "selector": "",
+                  "sha256": "34efc68e01502a7e4a7b0dd11d1659431220a67a0ae53a750e62ea0628d0ed15",
+                  "line": 1,
+                  "git_path": "tests/test_workflow.py"
+                }
+              ],
+              "repository_url": null
+            }
           }
         },
         {
@@ -1636,7 +1731,50 @@
             "tests/test_workflow.py"
           ],
           "review": {
-            "section": "docs/wiki/architecture.md#finish-reconciliation"
+            "section": "docs/wiki/architecture.md#finish-reconciliation",
+            "baseline": {
+              "revision": "d47154f97d407374445b04a49bc8d27a1f4a492a",
+              "statement_sha256": "57e7f3234322ceadb55c21b953cee7ca70207d434d26a422a025c7268aa7f46f",
+              "targets": [
+                {
+                  "key": "section",
+                  "kind": "section",
+                  "path": "docs/wiki/architecture.md",
+                  "selector": "finish-reconciliation",
+                  "sha256": "02928d0076162fdfb9b459e7e590910f562b96513fb24979f3fde348298bb4c8",
+                  "line": 587,
+                  "git_path": "docs/wiki/architecture.md"
+                },
+                {
+                  "key": "source:finish",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/workflow.py",
+                  "selector": "finish",
+                  "sha256": "0e7cfd7a72d930abcfd9ba0bb911bd1411a940642b20780a3465f98b6fc84d2b",
+                  "line": 819,
+                  "git_path": "project-wiki/scripts/workflow.py"
+                },
+                {
+                  "key": "source:main",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/workflow.py",
+                  "selector": "main",
+                  "sha256": "4cb3c6939e06ea360a06c51216cd049156a4fa49043be4d9f13826e997c9efac",
+                  "line": 1382,
+                  "git_path": "project-wiki/scripts/workflow.py"
+                },
+                {
+                  "key": "test:tests/test_workflow.py",
+                  "kind": "file",
+                  "path": "tests/test_workflow.py",
+                  "selector": "",
+                  "sha256": "34efc68e01502a7e4a7b0dd11d1659431220a67a0ae53a750e62ea0628d0ed15",
+                  "line": 1,
+                  "git_path": "tests/test_workflow.py"
+                }
+              ],
+              "repository_url": null
+            }
           }
         },
         {
@@ -1649,7 +1787,41 @@
             "tests/test_workflow.py"
           ],
           "review": {
-            "section": "docs/wiki/architecture.md#finish-reconciliation"
+            "section": "docs/wiki/architecture.md#finish-reconciliation",
+            "baseline": {
+              "revision": "d47154f97d407374445b04a49bc8d27a1f4a492a",
+              "statement_sha256": "e7fc1e22cd86fd0c4401c42523d9d72df45609317e19f5e974b17c133372da08",
+              "targets": [
+                {
+                  "key": "section",
+                  "kind": "section",
+                  "path": "docs/wiki/architecture.md",
+                  "selector": "finish-reconciliation",
+                  "sha256": "02928d0076162fdfb9b459e7e590910f562b96513fb24979f3fde348298bb4c8",
+                  "line": 587,
+                  "git_path": "docs/wiki/architecture.md"
+                },
+                {
+                  "key": "source:template",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/workflow.py",
+                  "selector": "review_template",
+                  "sha256": "f46f59e2d0cc8e754da2e6b1b9c2e572ff61569b75ddfefdff6af957a82fc04c",
+                  "line": 776,
+                  "git_path": "project-wiki/scripts/workflow.py"
+                },
+                {
+                  "key": "test:tests/test_workflow.py",
+                  "kind": "file",
+                  "path": "tests/test_workflow.py",
+                  "selector": "",
+                  "sha256": "34efc68e01502a7e4a7b0dd11d1659431220a67a0ae53a750e62ea0628d0ed15",
+                  "line": 1,
+                  "git_path": "tests/test_workflow.py"
+                }
+              ],
+              "repository_url": null
+            }
           }
         }
       ],
@@ -4077,7 +4249,7 @@
           "review": {
             "section": "docs/wiki/engineering-entry.md#per-change-surface-convention",
             "baseline": {
-              "revision": "f109f58460add4b4b11020006d1b76c17b1dd65b",
+              "revision": "d47154f97d407374445b04a49bc8d27a1f4a492a",
               "statement_sha256": "8a66ba6418848725d66b486b4643f5106b7bf865842612845029909d311070a6",
               "targets": [
                 {
@@ -4094,7 +4266,7 @@
                   "kind": "file",
                   "path": "project-wiki/SKILL.md",
                   "selector": "",
-                  "sha256": "a783a6303d3fbbcce6067e3245fd0547fc08830de63e6a494726d256005d26c6",
+                  "sha256": "17619311e6f7348baf62b467a502c45b7656c54a7fa06dc22a355ae376e0fabb",
                   "line": 1,
                   "git_path": "project-wiki/SKILL.md"
                 },
