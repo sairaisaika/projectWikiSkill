@@ -88,7 +88,7 @@ def table_gaps(plan, root):
     everywhere = [name for name, _ in rows_of(plan, 'RST')]
     gaps = [f'{name} is written twice' for name in dict.fromkeys(everywhere) if everywhere.count(name) > 1]
     for header, rows in wiki.plan_block(plan, PAGE, ROOT)[0]:
-        names, known = columns(header), [cells[0].strip() for cells in rows if cells[0] is not None]
+        names, known = columns(header), [cells[0].strip() for cells in rows]
         gaps += [f'a table names its {header[at].strip()} column twice' for at, name in enumerate(names) if name in names[:at]]
         if names[0] in ('id', '编号') or any(re.fullmatch('[A-Z]-[0-9]+', name) for name in known):
             gaps += [f'{name!r} is not an ID such as S-1' for name in known if not re.fullmatch('[A-Z]-[1-9][0-9]*', name)]
@@ -102,9 +102,11 @@ def acceptance_gaps(plan, root):
     for name, row in rows_of(plan, 'R'):
         written = cell(row, wiki.PLAN_COLUMNS['acceptance'])
         text = outside(written)
-        starts = [0] + [when.start() for when in WHEN.finditer(text) if when.start()] + [len(text)]
+        starts = [when.start() for when in WHEN.finditer(text)]
+        if not starts or text[:starts[0]].strip():  # something other than an example comes first
+            starts.insert(0, 0)
         gaps += [f"{name} has an acceptance that is not WHEN … THEN …: {written[start:end].strip(' ；;')}"
-                 for start, end in zip(starts, starts[1:])
+                 for start, end in zip(starts, starts[1:] + [len(text)])
                  if not CLAUSE.fullmatch(text[start:end]) or len(THEN.findall(text[start:end])) != 1]
     return gaps
 
@@ -177,11 +179,11 @@ def feedback_gaps(plan, root):
 def revision_gaps(plan, root):
     """C-2 and D-2, from the Git history under root: both revisions are in it, the failure comes first, and the plan at the
     failure already held the task's requirements and scenarios as they read now. A scenario may come later where the task's
-    own feedback adds it (补充), and a text may change where a feedback row written since then names it."""
+    own feedback adds it (补充), and a text may change where a feedback row written or changed since then names it."""
     found = [(name, row, FIRST_CHECK.fullmatch(cell(row, wiki.PLAN_TRACE_COLUMNS['first check']))) for name, row in rows_of(plan, 'T')]
     tasks = [(name, row, *match.groups()) for name, row, match in found if match and match.group(1)]
     history = git(root, 'rev-list', 'HEAD').stdout.decode().split()
-    fed = [(number, row.get('任务'), row.get('反哺', '')) for number, row in rows_of(plan, 'F')]
+    fed = [(number, told, told.get('任务'), told.get('反哺', '')) for number, told in rows_of(plan, 'F')]
     now, gaps = dict(rows_of(plan, 'RS')), []
     for name, row, failed, passed in tasks:
         commits = {revision: [commit for commit in history if commit.startswith(revision)]
@@ -194,8 +196,8 @@ def revision_gaps(plan, root):
         if failed in lacking:
             continue
         early = dict(rows_of(plan_at(root, *commits[failed]), 'RSF'))
-        added = {item for _, task, decision in fed if task == name and decision.startswith('补充') for item in ids('S', decision)}
-        since = {item for number, _, decision in fed if number not in early for item in ids('[RS]', decision)}
+        added = {item for _, _, task, decision in fed if task == name and decision.startswith('补充') for item in ids('S', decision)}
+        since = {item for number, told, _, decision in fed if early.get(number) != told for item in ids('[RS]', decision)}
         for item in ids('R', requirement(row)) + ids('S', scenario(row)):
             if item in early:
                 if item in now and said(early[item]) != said(now[item]) and item not in since:
@@ -234,7 +236,11 @@ def plan_at(root, revision):
 
 
 def machine_gaps(plan, root):
-    """(what the machine finds missing, what it could not look at)."""
+    """(what the machine finds missing, what it could not look at). The plan reader leaves a cell outside the plan subset
+    unread, and what such a cell lacks cannot be told, so those cells are listed alone until they are put right."""
+    outside_subset = wiki.plan_block(plan, PAGE, ROOT)[2]
+    if outside_subset:
+        return outside_subset, []
     readers = dict.fromkeys([table_gaps] + [reader for named in READERS.values() for reader in named])
     unread = []
     if root is None or not has_history(root):
@@ -304,6 +310,7 @@ class ThisPlan(unittest.TestCase):
     def test_this_plan_meets_the_sbts_criteria(self):
         """S-16: nothing the machine judges is missing, and the review answered each of its criteria."""
         plan = plans.the_plan((ROOT / PAGE).read_text(encoding='utf-8'))
+        self.assertEqual(wiki.plan_block(plan, PAGE, ROOT)[2], [])  # every cell is in the plan subset, so every cell is read
         self.assertLessEqual(set(READERS), {name for name, _ in criteria(plan)})
         missing, unread = machine_gaps(plan, ROOT)
         before = landed(plan if unread else plan_at(ROOT, ASKED_SINCE))  # without history nobody can tell
