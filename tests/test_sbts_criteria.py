@@ -482,8 +482,10 @@ class Gaps(unittest.TestCase):
             with self.subTest(mark=mark):
                 plan = self.changed(('gate: tests and review |', f'gate: {mark} |'))
                 self.assertEqual(machine_gaps(plan, None)[0], [f'T-1 holds a placeholder: {mark}'])
-        plan = self.changed(('| Totals are read back from storage |', '| Totals are read back by a mastodon |'))
-        self.assertEqual(machine_gaps(plan, None)[0], [])
+        for text in ('Totals are read back by a mastodon', '等待补丁发布', '等待定稿'):  # S-144
+            with self.subTest(text=text):
+                plan = self.changed(('| Totals are read back from storage |', f'| {text} |'))
+                self.assertEqual(machine_gaps(plan, None)[0], [])
         # S-118: a quotation opens and closes in one cell, so what stands between two cells is no example
         plan = self.changed(('| Totals are read back from storage |', '| Totals are read back as 「 shows |'),
                             ('gate: tests and review |', 'gate: TBD 」 |'))
@@ -507,7 +509,9 @@ class Gaps(unittest.TestCase):
     def test_what_stands_in_quotes_is_an_example(self):
         for old, new in (('Given the order was saved here at 42.00', 'Given the order was saved here as 「TBD」 at 42.00'),
                          ('equals the saved total |', 'equals the saved total, as 「WHEN it is empty」 shows |'),
-                         ('| WHEN the page reloads', '| 「42.00」 WHEN the page reloads')):  # S-116
+                         ('| WHEN the page reloads', '| 「42.00」 WHEN the page reloads'),  # S-116
+                         ('| WHEN the page reloads', '| 「42.00」，WHEN the page reloads'),  # S-145
+                         ('equals the saved total |', 'equals the saved total；「42.00」。 |')):
             with self.subTest(new=new):
                 self.assertEqual(machine_gaps(self.changed((old, new)), None)[0], [])
 
@@ -558,6 +562,14 @@ class Gaps(unittest.TestCase):
             with self.subTest(record=record):
                 self.assertEqual(machine_gaps(self.changed((written, f'`test_newer_total_wins`{record}')), None)[0],
                                  [f'T-2 has a first check whose record is not read: test_newer_total_wins{record}'])
+        # S-139: where `check` already says what the record lacks, it is not listed again
+        run, landed_gap = 'failed at a1b2c3d, passed at e4f5a6b', 'T-1 is in source without where its first check failed and passed'
+        for record in (run.replace(',', ';'), run.replace(',', '，'), run + ' (CI)', 'failed at A1B2C3D, passed at E4F5A6B', 'passed at e4f5a6b'):
+            with self.subTest(record=record):
+                self.assertEqual(machine_gaps(self.changed((run, record)), None)[0], [landed_gap])
+        self.assertEqual(machine_gaps(self.changed((written, 'a manual two-tab trial')), None)[0], ['T-2 does not name its first check'])
+        self.assertEqual(machine_gaps(self.changed((written, f'`test_newer_total_wins`: {run}')), None)[0],
+                         ['T-2 is proposed yet records where its first check passed'])
 
     def test_an_id_that_two_rows_share_or_no_reader_knows_is_listed(self):
         """S-103: two branches each add a T-2, and the merged plan holds both."""
@@ -616,6 +628,9 @@ class Gaps(unittest.TestCase):
                                ('| State | Evidence |', '| State | Status |', 'Status')):
             with self.subTest(new=new):
                 self.assertEqual(machine_gaps(self.changed((old, new)), None)[0], [f'a table names its {name} column twice'])
+        for names in ('| 步骤 | 耗时（改前） | 耗时（改后） |', '| step | | |'):  # S-143: a table nothing is looked up in
+            with self.subTest(names=names):
+                self.assertEqual(machine_gaps(f'{self.plan}\n{names}\n|---|---|---|\n| build | 2 | 1 |\n', None)[0], [])
 
     def test_a_table_without_a_column_it_needs_is_listed_alone(self):
         """S-120: what the column would hold cannot be told, so nothing is said about it."""
@@ -812,6 +827,47 @@ class Revisions(unittest.TestCase):
                 self.assertEqual(self.gaps(self.failed, self.passed, ('| R-1 | An order', second + '| R-1 | An order'),
                                            ('| R-1 | S-1 |', '| R-1、R-2 | S-1 |'), (NO_CHANGE, row)),
                                  [f'T-1 names R-2, which the plan at {self.failed} lacks'])
+
+    def test_an_id_this_plan_never_had_is_listed_once(self):
+        """S-140: that the plan at the failure lacked it as well is no second gap."""
+        for new, gap in (('| R-1、R-9 | S-1 |', 'T-1 names R-9, which this plan lacks'),
+                         ('| R-1 | S-1、S-9 |', 'T-1 names a scenario this plan lacks: S-9')):
+            with self.subTest(new=new):
+                self.assertEqual(self.gaps(self.failed, self.passed, ('| R-1 | S-1 |', new)), [gap])
+
+    def test_a_row_that_only_got_another_number_was_there_before(self):
+        """S-141: as when two branches each add an S-3 and the merge gives one of them another number."""
+        scenario_moved = ('| S-1 | R-1 |', '| S-3 | R-1 |'), ('| R-1 | S-1 |', '| R-1 | S-3 |')
+        requirement_moved = (('| R-1 | An order', '| R-2 | An order'), ('| S-1 | R-1 |', '| S-1 | R-2 |'), ('| S-2 | R-1 |', '| S-2 | R-2 |'),
+                             ('| R-1 | S-1 |', '| R-2 | S-1 |'), ('| R-1 | S-2 |', '| R-2 | S-2 |'))
+        both = (*requirement_moved[:1], ('| S-1 | R-1 |', '| S-3 | R-2 |'), requirement_moved[2], ('| R-1 | S-1 |', '| R-2 | S-3 |'),
+                requirement_moved[4])
+        other = '| S-1 | R-1 | Given 1 order when it is saved then 1 total shows |\n| S-3 | R-1 |'  # its number went to a new row
+        taken = ('| S-1 | R-1 |', other), ('| R-1 | S-1 |', '| R-1 | S-3 |'), ('| R-1 | S-2 |', '| R-1 | S-1、S-2 |')
+        for moved in (scenario_moved, requirement_moved, both, taken):
+            with self.subTest(moved=moved):
+                self.assertEqual(self.gaps(self.failed, self.passed, *moved), [])
+        # another number does not hide another text
+        shows = 'then the total shows 42.00 |', 'then the total shows 43.00 |'
+        self.assertEqual(self.gaps(self.failed, self.passed, shows, *scenario_moved),
+                         [f'T-1 names S-3, which the plan at {self.failed} lacks and no feedback row of its own adds'])
+        self.assertEqual(self.gaps(self.failed, self.passed, shows, *requirement_moved),
+                         [f'T-1 names S-1, whose text changed after {self.failed} and no feedback row since then names it'])
+        self.assertEqual(self.gaps(self.failed, self.passed, ('An order total survives', 'A total survives'), *requirement_moved[1:],
+                                   ('| R-1 | A', '| R-2 | A'))[:1], [f'T-1 names R-2, which the plan at {self.failed} lacks'])
+        # nor does a scenario that now belongs to another requirement count as the same
+        second = '| R-2 | An order can be printed | WHEN the user prints THEN one page comes out |\n| R-1 | An order'
+        self.assertEqual(self.gaps(self.failed, self.passed, ('| R-1 | An order', second), ('| S-1 | R-1 |', '| S-1 | R-2 |'),
+                                   ('| R-1 | S-2 |', '| R-1、R-2 | S-2 |')),
+                         [f'T-1 names S-1, whose text changed after {self.failed} and no feedback row since then names it'])
+
+    def test_a_new_column_changes_no_text(self):
+        """S-142: a requirement is its words and its acceptance, whatever else the table comes to say of it."""
+        header, end = '| ID | Requirement | Acceptance |\n|---|---|---|', 'equals the saved total |'
+        for name in ('Scenarios', 'State', 'Tasks'):
+            with self.subTest(name=name):
+                column = header, f'| ID | Requirement | Acceptance | {name} |\n|---|---|---|---|'
+                self.assertEqual(self.gaps(self.failed, self.passed, column, (end, f'{end} 2 |')), [])
 
     def test_a_text_changed_after_the_check_needs_a_feedback_row(self):
         """S-114, S-115, S-119, S-131, S-132 and S-136."""
