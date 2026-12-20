@@ -11,6 +11,7 @@ import re
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('plan_tests', ROOT / 'tests/test_plan_sections.py')
@@ -19,12 +20,13 @@ spec.loader.exec_module(plans)
 wiki = plans.wiki
 PAGE = 'docs/wiki/sdd-roadmap.md'
 LANDED = ('in source', 'deployed', 'verified')
-# landed before T-75, when the review was not yet asked for an answer to each criterion
-BEFORE_ANSWERS = {'T-69', 'T-70', 'T-73', 'T-77', 'T-78', 'T-79'}
+ASKED_SINCE = '718e3a3'  # the last merge before T-75, which first asked the review for an answer to each criterion
 PLACEHOLDER = re.compile(r'(?<![A-Za-z])(?:TBD|TBA|TODO)(?![A-Za-z])|待定|待补')
 THEN = re.compile(r'(?<![A-Za-z])THEN(?![A-Za-z])')
 CLAUSE = re.compile(r'WHEN\s*[^\s；;].*?' + THEN.pattern + r'\s*[^\s；;].*', re.DOTALL)
-REVISIONS = re.compile(r': failed at ([0-9a-f]{7,40})(?:, passed at ([0-9a-f]{7,40}))?$')
+TRIGGER = re.compile('(?<![应适相恰妥])当(?![前作成然])')  # 当 as a word of its own, not in 应当 or 当前
+FIRST_CHECK = re.compile(r'[^\s,]+?(?:, (?:written first|先写)|'
+                         r': failed at ([0-9a-f]{7,40})(?:, passed at ([0-9a-f]{7,40}))?)?')
 
 
 def rows_of(plan, letters):
@@ -63,6 +65,22 @@ def state(row):
     return wiki.PLAN_STATES[found.group(1)] if found else None
 
 
+def landed(plan):
+    return {name for name, row in rows_of(plan, 'T') if state(row) in LANDED}
+
+
+def id_gaps(plan, root):
+    """What would keep a row from every reader below, or mix it up with another: an ID not written as S-1, and one ID on
+    two rows of a table, as when two branches each add a T-9."""
+    gaps = []
+    for header, rows in wiki.plan_block(plan, PAGE, ROOT)[0]:
+        if header[0].strip().lower() in ('id', '编号'):
+            names = [(cells[0] or '').strip() for cells in rows]
+            gaps += [f'{name!r} is not an ID such as S-1' for name in names if not re.fullmatch('[A-Z]-[0-9]+', name)]
+            gaps += [f'{name} is written twice' for name in dict.fromkeys(names) if names.count(name) > 1]
+    return gaps
+
+
 def acceptance_gaps(plan, root):
     """A-1: an acceptance is one or more WHEN … THEN … clauses, each with one trigger and one result."""
     gaps = []
@@ -94,11 +112,11 @@ def unserved_gaps(plan, root):
 
 
 def two_case_gaps(plan, root):
-    """B-1: a scenario has one 当 (or when)."""
+    """B-1: a scenario has one 当 (or when), whatever stands before it; one between 「 and 」 is an example."""
     gaps = []
     for name, row in rows_of(plan, 'S'):
-        text = scenario(row)
-        cases = len(re.findall(r'(?i)\bwhen\b', text) if text.lower().startswith('given') else re.findall('，当(?!前)', text))
+        text = re.sub('「[^「」]*」', '', scenario(row))
+        cases = len(re.findall(r'(?i)\bwhen\b', text) if text.lower().startswith('given') else TRIGGER.findall(text))
         if cases > 1:  # none at all is reported by trace_gaps
             gaps.append(f'{name} has {cases} cases, not one: a when or 当 for each')
     return gaps
@@ -115,6 +133,14 @@ def trace_gaps(plan, root):
     return wiki.plan_check(tables, diagrams, found)[2] + wiki.plan_trace(tables)['missing']
 
 
+def record_gaps(plan, root):
+    """C-2: after its name a first check says 先写, or where it failed and passed. Any other record is listed, as it
+    would be neither run nor looked up."""
+    checks = [(name, cell(row, wiki.PLAN_TRACE_COLUMNS['first check'])) for name, row in rows_of(plan, 'T')]
+    return [f'{name} has a first check whose record is not read: {check}' for name, check in checks
+            if check and not FIRST_CHECK.fullmatch(check)]
+
+
 def feedback_gaps(plan, root):
     """D-3: the feedback decision of each landed task and the user's dated consent before anything is loosened."""
     return plans.feedback_problems(plan, PAGE)
@@ -122,14 +148,15 @@ def feedback_gaps(plan, root):
 
 def revision_gaps(plan, root):
     """C-2 and D-2, from the Git history under root: both revisions exist, the failure comes first, and the plan at the
-    failure already held the task's requirements and scenarios, apart from those a feedback row names."""
-    found = [(name, row, REVISIONS.search(cell(row, wiki.PLAN_TRACE_COLUMNS['first check']))) for name, row in rows_of(plan, 'T')]
-    tasks = [(name, row, *match.groups()) for name, row, match in found if match]
+    failure already held the task's requirements and scenarios, apart from the scenarios its own feedback added (补充)."""
+    found = [(name, row, FIRST_CHECK.fullmatch(cell(row, wiki.PLAN_TRACE_COLUMNS['first check']))) for name, row in rows_of(plan, 'T')]
+    tasks = [(name, row, *match.groups()) for name, row, match in found if match and match.group(1)]
     named = list(dict.fromkeys(revision for _, _, *pair in tasks for revision in pair if revision))
     answers = git(root, 'cat-file', '--batch-check=%(objecttype) %(objectname)',
                   given=''.join(f'{revision}^{{commit}}\n' for revision in named)).stdout.decode().splitlines()
     commits = {revision: answer.split()[1] for revision, answer in zip(named, answers) if answer.startswith('commit ')}
-    fed = {name for _, row in rows_of(plan, 'F') for name in ids('[RS]', row.get('反哺', ''))}
+    added = {(row.get('任务'), late) for _, row in rows_of(plan, 'F') if row.get('反哺', '').startswith('补充')
+             for late in ids('S', row['反哺'])}
     gaps = []
     for name, row, failed, passed in tasks:
         lacking = [revision for revision in (failed, passed) if revision and revision not in commits]
@@ -139,16 +166,18 @@ def revision_gaps(plan, root):
             gaps.append(f'{name} fails at {failed}, which is not before {passed}')
         if failed in lacking:
             continue
-        page = git(root, 'show', f'{failed}:{PAGE}').stdout.decode('utf-8')
-        early = {known for known, _ in rows_of(plans.the_plan(page), 'RS')} if page else set()
+        early = {known for known, _ in rows_of(plan_at(root, failed), 'RS')}
+        gaps += [f'{name} names {late}, which the plan at {failed} lacks'
+                 for late in ids('R', requirement(row)) if late not in early]
         gaps += [f'{name} names {late}, which the plan at {failed} lacks and no feedback row adds'
-                 for late in ids('R', requirement(row)) + ids('S', scenario(row)) if late not in early | fed]
+                 for late in ids('S', scenario(row)) if late not in early and (name, late) not in added]
     return gaps
 
 
 READERS = {'A-1': (acceptance_gaps,), 'A-2': (placeholder_gaps,), 'A-3': (unserved_gaps, trace_gaps),
            'B-1': (two_case_gaps, trace_gaps), 'B-2': (number_gaps,), 'B-4': (unserved_gaps,), 'C-1': (trace_gaps,),
-           'C-2': (trace_gaps, revision_gaps), 'D-1': (trace_gaps,), 'D-2': (revision_gaps,), 'D-3': (feedback_gaps,)}
+           'C-2': (trace_gaps, record_gaps, revision_gaps), 'D-1': (trace_gaps,), 'D-2': (revision_gaps,),
+           'D-3': (feedback_gaps,)}
 
 
 def has_history(root):
@@ -159,12 +188,19 @@ def has_history(root):
 
 
 def git(root, *args, given=''):
-    return subprocess.run(['git', '-C', str(root), *args], input=given.encode(), capture_output=True, timeout=60)
+    return subprocess.run(['git', '-C', str(root), *args], input=given.encode(), capture_output=True, timeout=60,
+                          env=wiki.git_environment())
+
+
+def plan_at(root, revision):
+    """The plan as a revision had it; empty where it had no such page."""
+    page = git(root, 'show', f'{revision}:{PAGE}').stdout.decode('utf-8')
+    return plans.the_plan(page) if page else ''
 
 
 def machine_gaps(plan, root):
     """(what the machine finds missing, what it could not look at)."""
-    readers = dict.fromkeys(reader for named in READERS.values() for reader in named)
+    readers = dict.fromkeys([id_gaps] + [reader for named in READERS.values() for reader in named])
     unread = []
     if root is None or not has_history(root):
         del readers[revision_gaps]
@@ -173,14 +209,14 @@ def machine_gaps(plan, root):
 
 
 def criteria(plan):
-    """{criterion: who judges it}, the rows of the one table with a 谁查 column."""
-    return {name: row['谁查'] for name, row in rows_of(plan, 'ABCD') if '谁查' in row}
+    """[(criterion, who judges it)], the rows of the table with a 谁查 column; every row, so a repeated ID hides none."""
+    return [(name, row['谁查']) for name, row in rows_of(plan, 'ABCD') if '谁查' in row]
 
 
 def criteria_gaps(plan):
     """Criteria nobody judges: 谁查 names neither 机器 nor 复审, or it names 机器 and nothing here reads it."""
     gaps = []
-    for name, judge in criteria(plan).items():
+    for name, judge in criteria(plan):
         if '机器' not in judge and '复审' not in judge:
             gaps.append(f'{name} names neither 机器 nor 复审 under 谁查')
         elif '机器' in judge and name not in READERS:
@@ -188,9 +224,17 @@ def criteria_gaps(plan):
     return gaps
 
 
-def answer_gaps(plan, before=BEFORE_ANSWERS):
+def untraced_gaps(plan, before=()):
+    """Tasks that landed, apart from those that had before, with none of the cells that trace a task. Only a row older
+    than those columns may lack them, and only until it lands."""
+    untraced = wiki.plan_trace(wiki.plan_block(plan, PAGE, ROOT)[0])['untraced']
+    return [f'{name} is in source without scenarios, a first check and a stage and gate'
+            for name in sorted(landed(plan).difference(before)) if name in untraced]
+
+
+def answer_gaps(plan, before=()):
     """What the table of review answers (复审回答) lacks: a column for each criterion the review judges, a row for each
-    landed task, and 过, or 不适用 with a reason, in each of its cells."""
+    task that landed, apart from those that had before, and 过, or 不适用 with a reason, in each of its cells."""
     tables, _, _ = wiki.plan_block(plan, PAGE, ROOT)
     found = [([name.strip() for name in header], rows) for header, rows in tables]
     found = [(names, rows) for names, rows in found if {'任务', '复审'} <= set(names)]
@@ -200,21 +244,16 @@ def answer_gaps(plan, before=BEFORE_ANSWERS):
     twice = sorted({name for name in names if names.count(name) > 1})
     if twice:
         return [f"the review answers name a column twice: {'、'.join(twice)}"]
-    asked = [name for name, judge in criteria(plan).items() if '复审' in judge]
+    asked = [name for name, judge in criteria(plan) if '复审' in judge]
     gaps = [f'the review answers have no column for {name}' for name in asked if name not in names]
-    tasks, numbers, answered = {name for name, _ in rows_of(plan, 'T')}, set(), set()
+    tasks, answered = {name for name, _ in rows_of(plan, 'T')}, set()
     for cells in rows:
         row = dict(zip(names, ((text or '').strip() for text in cells)))
         number, task = row['ID'], row['任务']
-        if not re.fullmatch('V-[0-9]+', number):
-            gaps.append(f'{number!r} is not an answer ID such as V-1')
-        if number in numbers:
-            gaps.append(f'{number} is written twice')
         if task not in tasks:
             gaps.append(f'{number} names {task}, which this plan lacks')
         if task in answered:
             gaps.append(f'{task} is answered twice')
-        numbers.add(number)
         answered.add(task)
         if not re.search('#[0-9]', row['复审']):
             gaps.append(f'{number} names no pull request such as #1')
@@ -224,21 +263,17 @@ def answer_gaps(plan, before=BEFORE_ANSWERS):
                 gaps.append(f'{task} does not pass {name}')
             elif answer != '过' and not re.fullmatch('不适用：.+', answer):
                 gaps.append(f'{task} has no answer for {name}')
-    landed = {name for name, reached in plans.trace_problems(plan, PAGE)[0] if reached in LANDED}
-    return gaps + [f'{name} has no review answers' for name in sorted(landed - before - answered)]
-
-
-def untraced_gaps(plan, before=()):
-    return []
+    return gaps + [f'{name} has no review answers' for name in sorted(landed(plan).difference(before, answered))]
 
 
 class ThisPlan(unittest.TestCase):
     def test_this_plan_meets_the_sbts_criteria(self):
         """S-16: nothing the machine judges is missing, and the review answered each of its criteria."""
         plan = plans.the_plan((ROOT / PAGE).read_text(encoding='utf-8'))
-        self.assertGreater(len(criteria(plan)), 10)
+        self.assertLessEqual(set(READERS), {name for name, _ in criteria(plan)})
         missing, unread = machine_gaps(plan, ROOT)
-        self.assertEqual(criteria_gaps(plan) + missing + answer_gaps(plan), [])
+        before = landed(plan if unread else plan_at(ROOT, ASKED_SINCE))  # without history nobody can tell
+        self.assertEqual(criteria_gaps(plan) + missing + untraced_gaps(plan, before) + answer_gaps(plan, before), [])
         if unread:
             self.assertNotIn('CI', os.environ, unread)  # CI fetches the whole history
             self.skipTest('; '.join(unread))
@@ -336,7 +371,7 @@ class Gaps(unittest.TestCase):
             for text, lacking in (('Given 1 order When it reloads Then it shows 42', False),
                                   ('Given 1 order When it reloads Then it shows the total', True),
                                   ('Given an order When it reloads Then it shows 42', True),
-                                  ('假如验收写着 WHEN…THEN 42，当读取，那么列出它', True)):
+                                  ('假如 1 条验收写着 THEN 42，当读取，那么列出它', True)):
                 with self.subTest(name=name, text=text):
                     plan = self.changed(('| ID | Requirement | Scenario |', f'| ID | Requirement | {name} |'), (case, text))
                     self.assertEqual(machine_gaps(plan, None)[0],
@@ -470,6 +505,8 @@ class Revisions(unittest.TestCase):
 
     def test_the_history_is_read_only_where_it_is_whole(self):
         self.assertTrue(has_history(self.root))
+        with mock.patch.dict(os.environ, {'GIT_DIR': str(self.root / 'elsewhere')}):  # as Git sets it for a hook
+            self.assertTrue(has_history(self.root))
         with tempfile.TemporaryDirectory() as folder:
             self.assertFalse(has_history(Path(folder)))
             shallow = Path(folder) / 'shallow'
