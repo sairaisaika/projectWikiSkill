@@ -21,7 +21,7 @@ wiki = plans.wiki
 PAGE = 'docs/wiki/sdd-roadmap.md'
 LANDED = ('in source', 'deployed', 'verified')
 ASKED_SINCE = '718e3a3'  # the last merge before T-75, which first asked the review for an answer to each criterion
-PLACEHOLDER = re.compile(r'(?<![A-Za-z])(?i:TBD|TBA|TODO)(?![A-Za-z])|待定|待补|…|\.{3}')
+PLACEHOLDER = re.compile(r'(?<![A-Za-z])(?i:TBD|TBA|TODO)(?![A-Za-z])|(?<!等)待[定补]|…|\.{3}')
 WHEN, THEN = (re.compile(rf'(?<![A-Za-z]){word}(?![A-Za-z])') for word in ('WHEN', 'THEN'))
 CLAUSE = re.compile(WHEN.pattern + r'\W*\w.*?' + THEN.pattern + r'\W*\w.*', re.DOTALL)  # words after each, not only a …
 FEEDBACK_SAYS = ('任务', '验证中发现', '反哺', '使用者')  # what a feedback row says, besides its number
@@ -76,8 +76,22 @@ def bare(text):
     return re.sub(r'[\s「」]', '', text)
 
 
-def said(row):
-    return [bare(text) for text in (requirement(row), cell(row, wiki.PLAN_COLUMNS['acceptance']), scenario(row))]
+def said(name, row):
+    """What a requirement or scenario row says: its requirement, and its acceptance or its case. Other columns say no more."""
+    return bare(requirement(row)), bare(cell(row, wiki.PLAN_COLUMNS['acceptance']) if name.startswith('R') else scenario(row))
+
+
+def written_before(now, early):
+    """Of the requirements and scenarios of a plan, {ID: row}, the IDs of those an earlier plan, [(ID, row)], already held in
+    the same words, under this number or another: a merge may renumber them."""
+    then = {said(name, row) for name, row in early}
+    numbers = {name: {other for other, old in early if said(other, old) == said(name, row)} for name, row in now.items() if name[0] == 'R'}
+    found = set()
+    for name, row in now.items():
+        of, case = said(name, row)
+        if then & {(number, case) for number in {of, *numbers.get(of, ())}}:
+            found.add(name)
+    return found
 
 
 def written_since(rows, early):
@@ -117,14 +131,16 @@ def hidden_gaps(plan):
     gaps = [f'{name} is written twice' for name in everywhere if everywhere.count(name) > 1]
     for header, rows in tables:
         names, known = columns(header), [cells[0].strip() for cells in rows]
-        gaps += [f'a table names its {header[at].strip()} column twice' for at, name in enumerate(names)
-                 if any(name == other or any({name, other} <= words for words in KINDS) for other in names[:at])]
         feedback = {'F'} if '反哺' in names else set()  # whatever its rows are numbered with
+        looked_up = '谁查' in names or any(all(words & set(names) for words in NEEDED[kind].values()) for kind in 'RST')
+        looked_up = looked_up or names[0] in ('id', '编号') or any(re.fullmatch('[A-Z]-[0-9]+', name) for name in known)
+        if looked_up or feedback:
+            gaps += [f'a table names its {header[at].strip()} column twice' for at, name in enumerate(names)
+                     if any(name == other or any({name, other} <= words for words in KINDS) for other in names[:at])]
         for kind in sorted(feedback.union(name[0] for name in known if re.fullmatch('[RSTF]-[0-9]+', name))):
             present = {name.strip() for name in header} if kind == 'F' else set(names)  # its reader takes no other name
             gaps += [f'a table of {kind}-n rows has no {name} column' for name, words in NEEDED[kind].items() if not words & present]
-        looked_up = '谁查' in names or any(all(words & set(names) for words in NEEDED[kind].values()) for kind in 'RST')
-        if looked_up or names[0] in ('id', '编号') or any(re.fullmatch('[A-Z]-[0-9]+', name) for name in known):
+        if looked_up:
             gaps += [f'{name!r} is not an ID such as S-1' for name in known if not re.fullmatch('[A-Z]-[1-9][0-9]*', name)]
             gaps += [f'{name} is written twice' for name in known if known.count(name) > 1]
     return list(dict.fromkeys(gaps))
@@ -139,7 +155,7 @@ def acceptance_gaps(plan, root):
             continue  # reported by trace_gaps
         text = outside(written)
         starts = [when.start() for when in WHEN.finditer(text)]
-        if not starts or text[:starts[0]].strip():  # something other than an example comes first
+        if not starts or re.search(r'\w', text[:starts[0]]):  # something other than an example comes first
             starts.insert(0, 0)
         gaps += [f"{name} has an acceptance that is not WHEN … THEN …: {written[start:end].strip(' ；;')}"
                  for start, end in zip(starts, starts[1:] + [len(text)])
@@ -204,10 +220,11 @@ def trace_gaps(plan, root):
 
 def record_gaps(plan, root):
     """C-2: a first check is a name, alone, with 先写, or with where it failed and passed. Any other record is listed
-    here, since revision_gaps passes it over."""
+    here, since revision_gaps passes it over, unless trace_gaps already says what is wrong with it."""
     checks = [(name, cell(row, wiki.PLAN_TRACE_COLUMNS['first check'])) for name, row in rows_of(plan, 'T')]
+    told = {gap.split(' ')[0] for gap in trace_gaps(plan, root) if 'first check' in gap}
     return [f'{name} has a first check whose record is not read: {check}' for name, check in checks
-            if check and not FIRST_CHECK.fullmatch(check)]
+            if check and not FIRST_CHECK.fullmatch(check) and name not in told]
 
 
 def feedback_gaps(plan, root):
@@ -217,7 +234,7 @@ def feedback_gaps(plan, root):
 
 def revision_gaps(plan, root):
     """C-2 and D-2, from the Git history under root: both revisions are in it, the failure comes first, and the plan at the
-    failure already held the task's requirements and scenarios as they read now. A scenario may come later where the task's
+    failure already held the task's requirements and scenarios as they read now, under any number. A scenario may come later where the task's
     own feedback adds it (补充), and a text may change where a feedback row written or changed since then names it. Whether
     a scenario added later was reworded, or one was deleted, is left to the review."""
     found = [(name, row, FIRST_CHECK.fullmatch(cell(row, wiki.PLAN_TRACE_COLUMNS['first check']))) for name, row in rows_of(plan, 'T')]
@@ -235,13 +252,16 @@ def revision_gaps(plan, root):
         if failed in lacking:
             continue
         early = plan_at(root, *commits[failed])
+        then = rows_of(early, 'RS')
+        same, held = written_before(now, then), {other for other, _ in then}
         added = {item for told in fed if told['任务'] == name and told['反哺'].startswith('补充') for item in ids('S', told['反哺'])}
         new = written_since(fed, [told for _, told in rows_of(early, 'F')])
         since = {item for told in new for item in ids('[RS]', told['反哺'])}
         for item in ids('R', requirement(row)) + ids('S', scenario(row)):
-            texts = [said(old) for other, old in rows_of(early, 'RS') if other == item]  # two branches may both have added it
-            if texts:
-                if item in now and said(now[item]) not in texts and item not in since:
+            if item not in now or item in same:  # trace_gaps and unserved_gaps list what this plan lacks
+                continue
+            if item in held:
+                if item not in since:
                     gaps.append(f'{name} names {item}, whose text changed after {failed} and no feedback row since then names it')
             elif item.startswith('R'):
                 gaps.append(f'{name} names {item}, which the plan at {failed} lacks')
@@ -570,6 +590,9 @@ class Gaps(unittest.TestCase):
         self.assertEqual(machine_gaps(self.changed((written, 'a manual two-tab trial')), None)[0], ['T-2 does not name its first check'])
         self.assertEqual(machine_gaps(self.changed((written, f'`test_newer_total_wins`: {run}')), None)[0],
                          ['T-2 is proposed yet records where its first check passed'])
+        plan = self.changed((written, '`test_newer_total_wins`: failed at HEAD'), ('| next stage; gate: tests, review and a two-tab trial |', '| |'))
+        self.assertEqual(machine_gaps(plan, None)[0], [  # something else `check` says of the task does not stand for it
+            'T-2 has no stage and gate', 'T-2 has a first check whose record is not read: test_newer_total_wins: failed at HEAD'])
 
     def test_an_id_that_two_rows_share_or_no_reader_knows_is_listed(self):
         """S-103: two branches each add a T-2, and the merged plan holds both."""
@@ -656,6 +679,9 @@ class Gaps(unittest.TestCase):
 
         plan = self.changed(('| ID | 任务 | 验证中发现 |', '| 序号 | 任务 | 验证中发现 |'), ('| F-1 | T-1 |', '| 1 | T-1 |'))
         self.assertEqual(machine_gaps(plan, None)[0], ['a table of F-n rows has no ID column'])  # S-137
+        plan = plan.replace('| 序号 | 任务 | 验证中发现 |', '| 序号 | 反哺 | 验证中发现 |')
+        self.assertEqual(machine_gaps(plan, None)[0], ['a table names its 反哺 column twice', 'a table of F-n rows has no ID column',
+                                                       'a table of F-n rows has no 任务 column'])
 
     def test_a_range_names_only_its_two_ends(self):
         """S-95: the scenario between the ends of a range is named by no task."""
