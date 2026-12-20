@@ -330,7 +330,9 @@ class Gaps(unittest.TestCase):
                  f'R-1 has an acceptance that is not WHEN … THEN …: {acceptance} THEN it is bold'),
                 (acceptance, 'WHEN the page reloads THEN；', 'R-1 has an acceptance that is not WHEN … THEN …: WHEN the page reloads THEN'),
                 (acceptance, 'WHEN the page reloads THEN TBD', 'R-1 holds a placeholder: TBD'),
+                (acceptance, 'WHEN the page reloads THEN tbd', 'R-1 holds a placeholder: tbd'),
                 ('| R-1 | S-2 |', '| R-9 | S-2 |', 'T-2 names no requirement of this plan'),
+                ('| R-1 | S-2 |', '| R-1、R-9 | S-2 |', 'T-2 names R-9, which this plan lacks'),
                 ('| Totals are read back from storage |', '| 待定 |', 'T-1 holds a placeholder: 待定'),
                 (last, '| S-3 | R-1 | Given 1 order when it is saved then 1 total shows |\n' + last, 'S-3 is named by no task'),
                 (' when this page reloads', ' when this page reloads and when it is idle',
@@ -398,7 +400,10 @@ class Gaps(unittest.TestCase):
                 (rule, rule + '\n' + rule, ['A-4 is written twice']),
                 (answer, answer + '\n' + answer, ['V-1 is written twice']),
                 ('| V-1 |', '| banana |', ["'banana' is not an ID such as S-1"]),
-                ('| A-4 | Spec |', '| A-4b | Spec |', ["'A-4b' is not an ID such as S-1"])):
+                ('| A-4 | Spec |', '| A-4b | Spec |', ["'A-4b' is not an ID such as S-1"]),
+                ('| A-4 | Spec |', '| A-04 | Spec |', ["'A-04' is not an ID such as S-1"]),
+                ('| 编号 | 步骤 | 标准 | 谁查 |\n|---|---|---|---|\n| A-1 |',
+                 '| 编号（旧） | 步骤 | 标准 | 谁查 |\n|---|---|---|---|\n| A1 |', ["'A1' is not an ID such as S-1"])):
             with self.subTest(gaps=gaps):
                 self.assertEqual(machine_gaps(self.changed((old, new)), None)[0], gaps)
 
@@ -457,6 +462,9 @@ class Gaps(unittest.TestCase):
         self.assertEqual(answer_gaps(self.changed(('| V-1 | T-1 |', '| V-1 | T-9 |'))),
                          ['V-1 names T-9, which this plan lacks', 'T-1 has no review answers'])
         self.assertEqual(answer_gaps(self.changed((row, row + '\n' + row.replace('V-1', 'V-2')))), ['T-1 is answered twice'])
+        waiting = row.replace('V-1 | T-1', 'V-2 | T-2').replace('| 过 | 不适用', '| 不过 | 不适用')
+        self.assertEqual(answer_gaps(self.changed((row, row + '\n' + waiting))), [])  # T-2 has not landed
+        self.assertEqual(answer_gaps(self.changed(('| ID | 任务 | 复审 |', '| 编号 | 任务 | 复审 |'))), [])
 
 
 class Revisions(unittest.TestCase):
@@ -524,14 +532,14 @@ class Revisions(unittest.TestCase):
         third = '| S-3 | R-1 | Given 1 order when it is saved then 1 total shows |\n'
         late = (('| S-2 | R-1 | Given', third + '| S-2 | R-1 | Given'), ('| R-1 | S-1 |', '| R-1 | S-1、S-3 |'))
         self.assertEqual(self.gaps(self.failed, self.passed, *late),
-                         [f'T-1 names S-3, which the plan at {self.failed} lacks and no feedback row adds'])
+                         [f'T-1 names S-3, which the plan at {self.failed} lacks and no feedback row of its own adds'])
         decision = '| nothing to change | 不反哺 | |'
         self.assertEqual(self.gaps(self.failed, self.passed, *late, (decision, '| a case | 补充 S-3 | |')), [])
         # S-99: a scenario made tighter, or added for another task, was not added for this one
         for row in ('| a case | 收紧 S-3 | |', decision + '\n| F-2 | T-2 | a case | 补充 S-3 | |'):
             with self.subTest(row=row):
                 self.assertEqual(self.gaps(self.failed, self.passed, *late, (decision, row)),
-                                 [f'T-1 names S-3, which the plan at {self.failed} lacks and no feedback row adds'])
+                                 [f'T-1 names S-3, which the plan at {self.failed} lacks and no feedback row of its own adds'])
         second = '| R-2 | An order can be printed | WHEN the user prints THEN one page comes out |\n'
         for row in (decision, '| a case | 补充 R-2 | |'):  # only a scenario may follow the check
             with self.subTest(row=row):
@@ -542,7 +550,7 @@ class Revisions(unittest.TestCase):
     def test_a_check_that_failed_before_there_was_a_plan_lacks_all_it_names(self):
         self.assertEqual(self.gaps(self.unplanned, self.passed),
                          [f'T-1 names R-1, which the plan at {self.unplanned} lacks',
-                          f'T-1 names S-1, which the plan at {self.unplanned} lacks and no feedback row adds'])
+                          f'T-1 names S-1, which the plan at {self.unplanned} lacks and no feedback row of its own adds'])
 
     def test_a_failure_recorded_before_landing_is_looked_up_too(self):
         written = ('`test_newer_total_wins`, written first', f"`test_newer_total_wins`: failed at {'0' * 10}")
