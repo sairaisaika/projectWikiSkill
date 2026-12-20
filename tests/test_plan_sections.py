@@ -1215,6 +1215,157 @@ class TraceReport(PlanCase):
         self.assertEqual(self.trace(noted), {'traced': 2, 'untraced': [], 'missing': []})  # a note in brackets is read past
 
 
+# A plan whose two tasks are in source with a trace; the feedback table holds a decision for the first of them.
+LANDED_PLAN = '''# Orders
+
+## Plan
+<!-- pws:plan -->
+| ID | Requirement | Acceptance |
+|---|---|---|
+| R-1 | The report holds every order | WHEN the export ends THEN the file holds each order |
+
+| ID | Requirement | Scenario |
+|---|---|---|
+| S-1 | R-1 | Given 2 orders when the export ends then the file holds 2 rows |
+| S-2 | R-1 | Given 0 orders when the export ends then the file holds only its header, 1 line |
+
+```mermaid
+flowchart LR
+  T1[T-1 rows] --> T2[T-2 header]
+```
+
+| ID | Outcome | Requirements | Scenarios | First check | Stage and gate | State | Evidence |
+|---|---|---|---|---|---|---|---|
+| T-1 | The rows are written | R-1 | S-1 | `test_rows`: failed at a1b2c3d, passed at e4f5a6b | current stage; gate: tests | in source | e4f5a6b |
+| T-2 | An empty export keeps its header | R-1 | S-2 | `test_header`: failed at b2c3d4e, passed at f5a6b7c | current stage; gate: tests | in source | f5a6b7c |
+
+| ID | Task | Finding | Feedback | User |
+|---|---|---|---|---|
+| F-1 | T-1 | Nobody had thought of an export without orders | add S-2 | |
+<!-- /pws:plan -->
+'''
+
+
+class FeedbackReport(PlanCase):
+    """R-22 and T-74: `check` lists what the feedback table of a plan lacks without changing its exit code (S-9 and
+    S-123 to S-129 in docs/wiki/sdd-roadmap.md)."""
+    FIRST = '| F-1 | T-1 | Nobody had thought of an export without orders | add S-2 | |\n'
+    UNDECIDED = 'F-2 does not say none, or what it adds, tightens or loosens'
+    UNAGREED = 'F-2 loosens R-1 without the day the user agreed'
+
+    def changed(self, *pairs):
+        page = LANDED_PLAN
+        for old, new in pairs:
+            self.assertEqual(page.count(old), 1, old)
+            page = page.replace(old, new)
+        return page
+
+    def trace(self, *pairs):
+        code, report = self.check(self.changed(*pairs))
+        self.assertEqual(code, 0, report)  # reported only: the exit code does not change
+        self.assertTrue(report['plan_sections']['ready'])
+        plan = report['plan_sections']['plans'][0]
+        self.assertEqual(plan['problems'], [])
+        return plan['trace']
+
+    def missing(self, *rows):
+        """What is missing once the feedback table goes on with these rows."""
+        return self.trace((self.FIRST, self.FIRST + ''.join(f'{row}\n' for row in rows)))['missing']
+
+    def test_check_lists_missing_feedback(self):
+        """S-9: of 2 tasks in source, 1 has a feedback decision."""
+        self.assertEqual(self.trace(), {'traced': 2, 'untraced': [], 'missing': ['T-2 has no feedback decision']})
+
+    def test_a_decision_is_read_in_both_languages(self):
+        """S-123, S-124 and S-125."""
+        for decision, user, missing in (
+                ('none', '', []), ('None', '', []), ('不反哺', '', []),
+                ('add S-2', '', []), ('tighten R-1, S-2', '', []), ('补充 S-2、R-1', '', []), ('收紧 R-1，S-2', '', []),
+                ('loosen R-1', '2026-12-17 agreed', []), ('放宽 R-1', '2026-12-17 同意', []),
+                ('loosen R-1', '', [self.UNAGREED]), ('放宽 R-1', '', [self.UNAGREED]),
+                ('loosen R-1', 'agreed', [self.UNAGREED]), ('loosen R-1', '2026-12-17', [self.UNAGREED]),
+                ('loosen R-1', '2026-99-99 agreed', [self.UNAGREED]), ('loosen R-1', 'not 2026-12-17 agreed', [self.UNAGREED]),
+                ('later', '', [self.UNDECIDED]), ('', '', [self.UNDECIDED]), ('add', '', [self.UNDECIDED]),
+                ('add T-1', '', [self.UNDECIDED]), ('add S-2 later', '', [self.UNDECIDED]), ('以后再说', '', [self.UNDECIDED]),
+                ('add S-9', '', ['F-2 names a requirement or scenario this plan lacks: S-9']),
+                ('add S-2, R-8, S-9', '', ['F-2 names a requirement or scenario this plan lacks: R-8, S-9'])):
+            with self.subTest(decision=decision, user=user):
+                self.assertEqual(self.missing(f'| F-2 | T-2 | nothing to change | {decision} | {user} |'), missing)
+
+    def test_the_table_may_be_headed_in_chinese(self):
+        heads = ('| ID | Task | Finding | Feedback | User |', '| ID | 任务 | 验证中发现 | 反哺（决定） | 使用者 |')
+        self.assertEqual(self.trace(heads)['missing'], ['T-2 has no feedback decision'])
+        self.assertEqual(self.trace(heads, (self.FIRST, '| F-1 | T-1 | 没想到会有 0 单的导出 | 放宽 R-1 | |\n'))['missing'],
+                         ['F-1 loosens R-1 without the day the user agreed', 'T-2 has no feedback decision'])
+
+    def test_a_row_names_one_task_of_the_plan_and_a_finding(self):
+        undecided = 'T-2 has no feedback decision'
+        for row, missing in (
+                ('| F-2 | T-9 | nothing to change | none | |', ['F-2 names no task of this plan', undecided]),
+                ('| F-2 | | nothing to change | none | |', ['F-2 names no task of this plan', undecided]),
+                ('| F-2 | T-2 and more | nothing to change | none | |', ['F-2 names no task of this plan', undecided]),
+                ('| F-2 | T-2 | | none | |', ['F-2 has no finding']),
+                ('| F-1 | T-2 | nothing to change | none | |', ['F-1 is written twice']),
+                ('| G-2 | T-2 | nothing to change | none | |', [undecided])):
+            with self.subTest(row=row):
+                self.assertEqual(self.missing(row), missing)
+        # two rows may name one task, and each is read
+        self.assertEqual(self.missing('| F-2 | T-2 | nothing to change | none | |', '| F-3 | T-2 | too strict | loosen S-2 | |'),
+                         ['F-3 loosens S-2 without the day the user agreed'])
+
+    def test_a_decision_is_asked_of_a_landed_task_with_a_trace(self):
+        """S-127: a task in source without any of the three is listed as untraced, as before, and nothing more."""
+        state = '| in source | f5a6b7c |'
+        for written, missing in (('deployed', ['T-2 has no feedback decision']), ('verified', ['T-2 has no feedback decision']),
+                                 ('已入源码', ['T-2 has no feedback decision']), ('dropped', []), ('已放弃', [])):
+            with self.subTest(state=written):
+                self.assertEqual(self.trace((state, f'| {written} | f5a6b7c |'))['missing'], missing)
+        check = '`test_header`: failed at b2c3d4e, passed at f5a6b7c'
+        for written in ('proposed', 'accepted'):
+            with self.subTest(state=written):
+                waiting = ((check, '`test_header`, written first'), (state, f'| {written} | |'))
+                self.assertEqual(self.trace(*waiting)['missing'], [])
+        bare = (f'| S-2 | {check} | current stage; gate: tests |', '| | | |')
+        self.assertEqual(self.trace(bare), {'traced': 1, 'untraced': ['T-2'], 'missing': []})
+
+    def test_a_table_is_read_for_feedback_by_its_column(self):
+        """S-128: rows numbered F-1 in another table, such as one of findings, are no feedback."""
+        other = '\n| ID | Task | Finding | Fixed |\n|---|---|---|---|\n| F-1 | T-9 | | later |\n| F-1 | T-2 | | later |\n'
+        self.assertEqual(self.missing(other.rstrip('\n')), ['T-2 has no feedback decision'])
+        self.assertEqual(self.trace(('| Feedback | User |', '| Outcome | User |'))['missing'],
+                         ['T-1 has no feedback decision', 'T-2 has no feedback decision'])
+        # a column that is not there is as good as empty
+        for old, new, missing in (('| ID | Task | Finding |', '| ID | For | Finding |', ['F-1 names no task of this plan',
+                                                                                        'T-1 has no feedback decision']),
+                                  ('| ID | Task | Finding |', '| ID | Task | Note |', ['F-1 has no finding'])):
+            with self.subTest(new=new):
+                self.assertEqual(self.trace((old, new))['missing'], missing + ['T-2 has no feedback decision'])
+
+    def test_a_column_named_twice_is_listed_and_not_read(self):
+        for old, new, name in (('| Feedback | User |', '| Feedback | 反哺 |', 'feedback'), ('| Task | Finding |', '| Task | 任务 |', 'task'),
+                               ('| Finding | Feedback |', '| Feedback | Feedback |', 'feedback')):
+            with self.subTest(new=new):
+                missing = self.trace((old, new))['missing']
+                self.assertEqual(missing[0], f'a table names its {name} column twice')
+                # which task the row is for cannot be told, so no task is said to lack one
+                self.assertEqual([item for item in missing if 'has no feedback' in item],
+                                 [] if name == 'task' else ['T-2 has no feedback decision'])
+
+    def test_a_cell_the_plan_reader_leaves_unread_is_not_also_missing(self):
+        """S-129: the plan reader lists the cell; what it would hold cannot be told."""
+        row = '| F-2 | T-2 | too strict | loosen R-1 | 2026-12-17 agreed |'
+        for old, new in (('F-2', '*F-2*'), ('T-2', '*T-2*'), ('too strict', '*too* strict'), ('loosen R-1', '*loosen* R-1'),
+                         ('2026-12-17 agreed', '*2026-12-17* agreed')):
+            with self.subTest(new=new):
+                self.assertEqual(row.count(old), 1)
+                code, report = self.check(self.changed((self.FIRST, self.FIRST + row.replace(old, new) + '\n')))
+                plan = report['plan_sections']['plans'][0]
+                self.assertEqual((code, len(plan['problems']), plan['trace']['missing']), (1, 1, []), plan)
+        # the same row without its day, and with its task unread: what can be read is still judged
+        code, report = self.check(self.changed((self.FIRST, self.FIRST + '| F-2 | *T-2* | too strict | loosen R-1 | |\n')))
+        self.assertEqual(report['plan_sections']['plans'][0]['trace']['missing'], [self.UNAGREED])
+
+
 class TracedPlanSample(unittest.TestCase):
     """The guide's traced plan (references/page-status.md, R-21 and T-68): each task names its scenarios, the check
     written first with where it failed and then passed, and the stage and gate it joins. `check` reports these (T-69,
@@ -1704,6 +1855,35 @@ class DeclaredPlanTrace(NativePlanCase):
         plan = self.declared('wiki/stage.md', f'### Task 1\n\n> | ID | b |\n> |---|---|\n> {shown}\n\n{label}')
         self.assertEqual([note.split(',')[0] for note in plan['notes'] if note.startswith('line 5: ')],
                          ['line 5: a task label inside a quote'], plan['notes'])
+
+    def test_a_feedback_table_names_tasks_written_as_headings(self):
+        """S-126 and S-130: the Task cell holds Task 1 or 任务 1, as the heading does."""
+        task = ('### {}\n\n**Scenarios:** S-1\n**First check:** `test_rows`: failed at a1b2c3d, passed at e4f5a6b\n'
+                '**Stage and gate:** current stage; gate: tests\n**State:** in source\n\n')
+        page = ('# Stage\n\n| ID | Requirement | Acceptance |\n|---|---|---|\n| R-1 | Rows | WHEN read THEN the rows show |\n\n'
+                '| ID | Requirement | Scenario |\n|---|---|---|\n| S-1 | R-1 | Given 2 rows when read then 2 rows show |\n\n')
+        page += task.format('Task 1: The reader') + task.format('Task 2: The writer') + task.format('任务 3：报告') + '## Feedback\n\n'
+        head = '| ID | Task | Finding | Feedback | User |\n|---|---|---|---|---|\n'
+        for rows, missing, notes in (
+                ('| F-1 | Task 1 | nothing to change | none | |\n| F-2 | 任务 3 | nothing to change | none | |\n',
+                 ['Task 2 has no feedback decision'], []),
+                ('| F-1 | task 1 | nothing to change | none | |\n| F-2 | 任务3 | nothing to change | none | |\n',
+                 ['Task 2 has no feedback decision'], []),
+                ('| F-1 | Task 1 | nothing to change | none | |\n| F-2 | Task 3 | nothing to change | none | |\n',
+                 ['F-2 names no task of this plan', 'Task 2 has no feedback decision', '任务 3 has no feedback decision'], []),
+                ('| F-1 | Task 1 | nothing to change | none | |\n| F-2 | *Task 2* | nothing to change | none | |\n', [],
+                 ['line 37: an * (emphasis)'])):
+            with self.subTest(rows=rows):
+                plan = self.declared('wiki/stage.md', page + head + rows)
+                self.assertEqual((plan['trace']['missing'], plan['notes']), (missing, notes))
+        # GitHub shows a table without its outer pipes; the reader leaves it out, and says so
+        bare = 'ID | Task | Finding | Feedback\n---|---|---|---\nF-1 | Task 1 | nothing to change | none\n'
+        plan = self.declared('wiki/stage.md', page + bare)
+        self.assertEqual(plan['notes'], [f'line 36: a F-1 {wiki.PLAN_OUTSIDE_ROW}'])
+        self.assertEqual(plan['trace']['missing'], [f'{name} has no feedback decision' for name in ('Task 1', 'Task 2', '任务 3')])
+        # rows numbered F-1 in a table of something else are not named
+        plan = self.declared('wiki/stage.md', page + bare.replace('Feedback', 'Fixed'))
+        self.assertEqual(plan['notes'], [])
 
     def test_labels_in_each_task_section_are_read(self):
         plan = self.declared('wiki/stage-3.md', TRACED_PLAN)
