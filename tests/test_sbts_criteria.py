@@ -396,10 +396,10 @@ class Gaps(unittest.TestCase):
         for record in ('`test_newer_total_wins`', '`test_newer_total_wins`, 先写', '`test_newer_total_wins`: failed at deadbeef'):
             with self.subTest(record=record):
                 self.assertEqual(machine_gaps(self.changed((written, record)), None)[0], [])
-        for record in ('failed at deadbeef; first run', 'failed at HEAD', 'fails at deadbeef'):
+        for record in (': failed at deadbeef; first run', ': failed at HEAD', ': fails at deadbeef', ':deadbeef'):
             with self.subTest(record=record):
-                self.assertEqual(machine_gaps(self.changed((written, f'`test_newer_total_wins`: {record}')), None)[0],
-                                 [f'T-2 has a first check whose record is not read: test_newer_total_wins: {record}'])
+                self.assertEqual(machine_gaps(self.changed((written, f'`test_newer_total_wins`{record}')), None)[0],
+                                 [f'T-2 has a first check whose record is not read: test_newer_total_wins{record}'])
 
     def test_an_id_that_two_rows_share_or_no_reader_knows_is_listed(self):
         """S-103: two branches each add a T-2, and the merged plan holds both."""
@@ -417,6 +417,13 @@ class Gaps(unittest.TestCase):
                  '| 编号（旧） | 步骤 | 标准 | 谁查 |\n|---|---|---|---|\n| A1 |', ["'A1' is not an ID such as S-1"])):
             with self.subTest(gaps=gaps):
                 self.assertEqual(machine_gaps(self.changed((old, new)), None)[0], gaps)
+
+    def test_a_column_named_twice_is_listed(self):
+        """S-106: the second would hide the first."""
+        for old, new, name in (('| 编号 | 步骤 | 标准 | 谁查 |', '| 编号 | 步骤 | 谁查 | 谁查 |', '谁查'),
+                               ('| 复审 | A-1 | A-4 |', '| 复审 | A-4 | A-4 |', 'A-4')):
+            with self.subTest(name=name):
+                self.assertEqual(machine_gaps(self.changed((old, new)), None)[0], [f'a table names its {name} column twice'])
 
     def test_a_range_names_only_its_two_ends(self):
         """S-95: the scenario between the ends of a range is named by no task."""
@@ -466,8 +473,7 @@ class Gaps(unittest.TestCase):
                 ('| 过 | 不适用', '| 大概 | 不适用', 'T-1 has no answer for A-1'),
                 ('| 不适用：nothing unwanted can happen |', '| 不适用 |', 'T-1 has no answer for A-4'),
                 (column, column + '\n| A-5 | Spec | another | 复审 |', 'the review answers have no column for A-5'),  # S-92
-                ('[#1](https://example.invalid/pull/1)', '', 'V-1 names no pull request such as #1'),
-                ('| 复审 | A-1 | A-4 |', '| 复审 | A-4 | A-4 |', 'the review answers name a column twice: A-4')):
+                ('[#1](https://example.invalid/pull/1)', '', 'V-1 names no pull request such as #1')):
             with self.subTest(new=new):
                 self.assertEqual(answer_gaps(self.changed((old, new))), [gap])
         self.assertEqual(answer_gaps(self.changed(('| V-1 | T-1 |', '| V-1 | T-9 |'))),
