@@ -111,6 +111,24 @@ subset is reported once, among the plan's problems. Whether a scenario's values 
 reader. It only reports: `ready` and the exit code do not depend on it, so a plan without these columns
 passes as before.
 
+**Record what the check taught.** The check of a task, or trying out what it built, often shows a case
+nobody had written down. Write one row or more for each landed task with a trace, also when nothing changes:
+
+| Column | Content |
+|---|---|
+| ID | `F-1`, `F-2`, … stable within the page |
+| Task | the task whose check or trial showed it: `T-1`, or `Task 1` for a task written as a heading |
+| Finding | what it showed |
+| Feedback | `none`, or what that does to which rows: `add S-2`, `tighten R-1`, `loosen R-1, S-2` |
+| User | the day the user agreed, as `2026-01-31 agreed`; only `loosen` needs it |
+
+The headers may also be written 任务, 验证中发现, 反哺 and 使用者, and in the cells 不反哺, 补充, 收紧, 放宽
+and 同意. Any table with a column headed Feedback or 反哺 and rows `F-n` is read. `check` adds to
+`missing`: a landed task with a trace that no row names, a row that names no task of the plan, has no
+finding, or says neither `none` nor what it does to which rows, a row that names a requirement or scenario
+the plan lacks or loosens one without that day, a feedback column named twice, and a feedback ID written
+twice. Whether the decision is right, and whether the user did agree, is left to the reader.
+
 ````markdown
 <!-- pws:plan -->
 | ID | Requirement | Acceptance |
@@ -131,6 +149,10 @@ flowchart LR
 |---|---|---|---|---|---|---|---|
 | T-1 | Totals are read back from storage | R-1 | S-1 | `test_total_survives_reload`: failed at a1b2c3d, passed at e4f5a6b | current stage; gate: tests and review | in source | e4f5a6b |
 | T-2 | A newer total from another tab wins | R-1 | S-2 | `test_newer_total_wins`, written first | next stage; gate: tests, review and a two-tab trial | proposed | |
+
+| ID | Task | Finding | Feedback | User |
+|---|---|---|---|---|
+| F-1 | T-1 | Nobody had written down what shows after another tab saves a newer total | add S-2 | |
 <!-- /pws:plan -->
 ````
 

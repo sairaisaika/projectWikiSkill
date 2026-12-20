@@ -2464,6 +2464,12 @@ PLAN_STEP = re.compile(r'(?![ \t])' + PLAN_SPACE + r'*\[(?:' + PLAN_SPACE + r'|[
 PLAN_TRACE_COLUMNS = {'scenario': {'scenario', 'scenarios', '场景'}, 'first check': {'first check', '先写的检查'},
                       'stage and gate': {'stage and gate', '阶段和门'}, 'requirement': {'requirement', '需求'}}
 PLAN_TRACE_NAMES = {'scenario': 'scenarios', 'first check': 'first check', 'stage and gate': 'stage and gate'}
+PLAN_FEEDBACK_COLUMNS = {'task': {'task', '任务'}, 'finding': {'finding', '验证中发现'}, 'feedback': {'feedback', '反哺'},
+                         'user': {'user', '使用者'}}
+PLAN_FEEDBACK = re.compile(  # what a feedback row decides: nothing, or what it does to which requirements and scenarios
+    r'(?i)none|不反哺|(add|tighten|loosen|补充|收紧|放宽) ?([RS]-[0-9]+(?:(?:、|[,，] ?)[RS]-[0-9]+)*)')
+PLAN_AGREED = re.compile(r'(?i)([0-9]{4}-[0-9]{2}-[0-9]{2}) (?:agreed|同意)')
+PLAN_LANDED = ('in source', 'deployed', 'verified')
 # a test, file or command named in one word with two letters or digits; a placeholder is not a name
 PLAN_CHECK_NAME = re.compile(r'(?!(?i:tbd|tba|todo|none|n/a)(?=[:,]|$))(?=(?:[^A-Za-z0-9:,\s]*[A-Za-z0-9]){2})'
                              r'[A-Za-z0-9][\w./()-]*(?=[:,]|$)')
@@ -2498,8 +2504,9 @@ PLAN_OUTSIDE_ROW = ('row in a table outside the plan subset, which the trace lea
                     'each row, its header and divider included, with |')
 PLAN_BREAK = re.compile(r' {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$')  # a thematic break
 PLAN_TASK_LABELS = dict(PLAN_TRACE_COLUMNS, state=PLAN_COLUMNS['state'])
-PLAN_TRACE_SCOPE = ("Each task's scenarios, first check and stage and gate (R-21), reported only: the exit code and "
-                    "ready do not depend on them. Tasks with none of the three are listed as untraced.")
+PLAN_TRACE_SCOPE = ("Each task's scenarios, first check and stage and gate (R-21), and for a task in source with any of "
+                    "them its feedback decision (R-22), reported only: the exit code and ready do not depend on them. "
+                    "Tasks with none of the three are listed as untraced.")
 PLAN_DECLARED_SCOPE = ('Pages the manifest names under plans, read whole without a marker and never changed: tasks '
                        'written as Task N headings or as T-n rows, and their trace. Reported only.')
 PLAN_SCOPE = ('Shape of marked plan sections on pages a route cites: requirement rows with acceptance criteria, '
@@ -3217,10 +3224,9 @@ def plan_block(text, page=None, root=None, first=1):
     return tables, diagrams, problems
 
 
-def plan_header_columns(names):
+def plan_header_columns(names, kinds=dict(PLAN_COLUMNS, requirements=PLAN_REQUIREMENTS_NAMES)):
     """Semantic columns of a table header: kind -> index, and the kinds named more than once."""
     columns, twice = {}, set()
-    kinds = dict(PLAN_COLUMNS, requirements=PLAN_REQUIREMENTS_NAMES)
     for index, name in enumerate(names):
         name = re.sub(r'[(（].*?[)）]', '', name).strip().lower()
         for kind, words in kinds.items():
@@ -3283,20 +3289,14 @@ def plan_check(tables, diagrams, problems):
 
 def plan_trace(tables, headed=()):
     """Each task's trace as the plan-section guide shows it: scenario rows S-n with one requirement and one
-    Given/when/then case, and task cells for scenarios, the check written first (with where it failed and passed once in
-    source) and the stage and gate. Reported only, as {traced, untraced, missing}. A cell the plan reader leaves unread
-    (outside the subset, reported there) is neither taken as empty nor read; a column named twice is reported and not
-    read. headed holds the tasks written as headings, as (name, row, state text), from plan_task_sections."""
+    Given/when/then case, task cells for scenarios, the check written first (with where it failed and passed once in
+    source) and the stage and gate, and feedback rows F-n (plan_feedback). Reported only, as {traced, untraced, missing}.
+    A cell the plan reader leaves unread (outside the subset, reported there) is neither taken as empty nor read; a
+    column named twice is reported and not read. headed holds the tasks written as headings, as (name, row, state text),
+    from plan_task_sections."""
     requirements, scenarios, tasks, missing = set(), [], [], []
     for names, rows in tables:
-        columns, twice = {}, set()
-        for index, name in enumerate(names):
-            name = re.sub(r'[(（].*?[)）]', '', name).strip().lower()
-            for kind, words in PLAN_TRACE_COLUMNS.items():
-                if name in words:
-                    if kind in columns:
-                        twice.add(kind)
-                    columns.setdefault(kind, index)
+        columns, twice = plan_header_columns(names, PLAN_TRACE_COLUMNS)
         for kind in sorted(twice):
             missing.append(f'a table names its {PLAN_TRACE_NAMES.get(kind, kind)} column twice')
         state_at = plan_header_columns(names)[0].get('state')
@@ -3321,7 +3321,7 @@ def plan_trace(tables, headed=()):
     named = [name for name, _ in scenarios]
     missing.extend(f'{name} is written twice' for name in sorted(set(named), key=named.index) if named.count(name) > 1)
     scenarios = set(named)
-    traced, untraced = 0, []
+    traced, untraced, landed = 0, [], []
     for name, row, state_text in tasks:
         unread = {kind for kind in PLAN_TRACE_NAMES if kind in row and row[kind] is None}
         filled = [kind for kind in PLAN_TRACE_NAMES if kind in unread or plan_has_content(row.get(kind) or '')]
@@ -3339,18 +3339,81 @@ def plan_trace(tables, headed=()):
                 missing.append(f'{name} names a scenario this plan lacks: {", ".join(lacking)}')
         state = PLAN_STATE.match(state_text.strip().lower()) if state_text is not None else None
         state = PLAN_STATES[state.group(1)] if state else None
+        if state in PLAN_LANDED:
+            landed.append(name)
         if 'first check' in filled and 'first check' not in unread:
             check = row['first check']
             if not PLAN_CHECK_NAME.match(check):
                 missing.append(f'{name} does not name its first check')
-            elif state in ('in source', 'deployed', 'verified') and not PLAN_RUN.search(check):
+            elif state in PLAN_LANDED and not PLAN_RUN.search(check):
                 missing.append(f'{name} is {state} without where its first check failed and passed')
             elif state in ('proposed', 'accepted') and 'passed at' in check:
                 missing.append(f'{name} is {state} yet records where its first check passed')
         if 'stage and gate' in filled and 'stage and gate' not in unread and \
                 not re.match(r'(current|next) stage; gate: \S', row['stage and gate']):
             missing.append(f'{name} does not say current or next stage and its gate')
+    missing.extend(plan_feedback(tables, {name for name, _, _ in tasks}, landed, requirements | scenarios))
     return {'traced': traced, 'untraced': untraced, 'missing': missing}
+
+
+def plan_feedback(tables, tasks, landed, known):
+    """What the feedback rows F-n of a plan lack, in tables with a column Feedback or 反哺: each names the task whose check
+    showed something and what that was, and says that it changes nothing, or which requirements or scenarios it adds,
+    tightens or loosens, the last with the day the user agreed. A landed task no row names has no decision. known holds
+    the plan's requirement and scenario IDs. A cell the plan reader leaves unread, or a column named twice, is neither
+    taken as empty nor read; while a row's task is unread, no task is said to have no decision."""
+    missing, numbers, decided = [], [], set()
+    for names, rows in tables:
+        columns, twice = plan_header_columns(names, PLAN_FEEDBACK_COLUMNS)
+        numbered = names[0].strip().lower() in ('id', '编号')
+        rows = [cells for cells in rows if (numbered if cells[0] is None else re.fullmatch(r'F-[0-9]+', cells[0].strip()))]
+        if 'feedback' not in columns or not rows:
+            continue
+        missing.extend(f'a table names its {kind} column twice' for kind in sorted(twice))
+        for cells in rows:
+            row = {kind: '' if kind not in columns else None if kind in twice or cells[columns[kind]] is None
+                   else cells[columns[kind]].strip() for kind in PLAN_FEEDBACK_COLUMNS}
+            task = PLAN_TASK_HEADING.fullmatch(row['task'] or '')
+            task = plan_task_name(task) if task else row['task']
+            decided.add(task)
+            if cells[0] is None:
+                continue  # the plan reader names the line
+            name = cells[0].strip()
+            numbers.append(name)
+            if task is not None and task not in tasks:
+                missing.append(f'{name} names no task of this plan')
+            if row['finding'] is not None and not plan_has_content(row['finding']):
+                missing.append(f'{name} has no finding')
+            if row['feedback'] is None:
+                continue
+            decision = PLAN_FEEDBACK.fullmatch(row['feedback'])
+            if not decision:
+                missing.append(f'{name} does not say none, or what it adds, tightens or loosens')
+                continue
+            lacking = [item for item in re.findall(r'[RS]-[0-9]+', decision.group(2) or '') if item not in known]
+            if lacking:
+                missing.append(f'{name} names a requirement or scenario this plan lacks: {", ".join(lacking)}')
+            if (decision.group(1) or '').lower() in ('loosen', '放宽') and row['user'] is not None and \
+                    not plan_agreed(row['user']):
+                missing.append(f'{name} loosens {decision.group(2)} without the day the user agreed')
+    missing.extend(f'{name} is written twice' for name in sorted(set(numbers), key=numbers.index) if numbers.count(name) > 1)
+    if None not in decided:
+        missing.extend(f'{name} has no feedback decision' for name in landed if name not in decided)
+    return missing
+
+
+def plan_agreed(text):
+    """Whether a feedback row's User cell holds a day that exists and that the user agreed, as 2026-12-17 agreed."""
+    found = PLAN_AGREED.fullmatch(text)
+    try:
+        return bool(found and date.fromisoformat(found.group(1)))
+    except ValueError:
+        return False
+
+
+def plan_task_name(heading):
+    """The name of a task written as a heading, from its match of PLAN_TASK_HEADING: Task N or 任务 N."""
+    return ('Task ' if heading.group(1).lower() == 'task' else '任务 ') + heading.group(2)
 
 
 def plan_task_sections(text):
@@ -3373,8 +3436,7 @@ def plan_task_sections(text):
             task = PLAN_TASK_HEADING.match(title)
             after = title[task.end():] if task else ''
             if task and not (plan_runs_on(after) or PLAN_MAY_HIDE.match(after) or PLAN_IGNORABLE.match(after)):
-                open_.append([('Task ' if task.group(1).lower() == 'task' else '任务 ') + task.group(2), {}, '', level,
-                              False, {}])  # the last: the line each label kind was given on
+                open_.append([plan_task_name(task), {}, '', level, False, {}])  # the last: the line each label kind was given on
                 tasks.append(open_[-1])
             elif plan_shows_task(title):  # GitHub shows a task heading, written with code, emphasis or a link
                 open_.append([None, {}, '', level, False, {}])
@@ -4153,14 +4215,14 @@ def plan_html_shown(block, inline=False):
     return found
 
 
-def plan_first_id(line):
+def plan_first_id(line, kinds='RST'):
     """The requirement, scenario or task ID a table row shows in its first cell, its outer pipe written or not, or
     None; also when the cell is outside what the plan subset reads, such as an ID in bold. A cell that may show an ID
-    through a form the reader does not follow gives the ID as written, or T-n."""
+    through a form the reader does not follow gives the ID as written, or T-n. kinds holds the letters of the IDs."""
     cell = re.split(r'(?<!\\)\|', line.strip().removeprefix('|'))[0].strip()
     shown = plan_cell(cell)[0]
     shown = PLAN_IGNORABLE.sub('', plan_shown_text(cell) if shown is None else shown).strip()
-    if re.fullmatch(r'[RST]-[0-9]+', shown):
+    if re.fullmatch(rf'[{kinds}]-[0-9]+', shown):
         return shown
     maybe = PLAN_MAYBE_ID.search(cell) if plan_settled(cell)[0] is not None else None
     return (maybe.group(0) if re.fullmatch(r'[RST]-[0-9]+', maybe.group(0)) else 'T-n') if maybe else None
@@ -4179,6 +4241,8 @@ def declared_plan(root, page):
     if '\x00' in text:
         notes.append(f'line {len(plan_lines(text.split(chr(0))[0] + chr(0)))}: {PLAN_NUL}')
     for header, delimiter, rows, own in native['tables']:
+        named = plan_header_columns(re.split(r'(?<!\\)\|', lines[header - 1]), PLAN_FEEDBACK_COLUMNS)[0]
+        kinds = 'RSTF' if 'feedback' in named else 'RST'  # a row F-n is feedback only in a table with that column
         shown = plan_first_id(lines[header - 1])
         if shown:
             notes.append(f'line {header}: a {shown} row in the header of a table, which the reader does not read')
@@ -4191,15 +4255,15 @@ def declared_plan(root, page):
                 tables += read
                 # only what bears on what was read: a requirement, scenario or task row with a cell left unread
                 notes += [note for note in found for at in [re.match('line ([0-9]+)', note)]
-                          if at and plan_first_id(lines[int(at.group(1)) - 1])]
+                          if at and plan_first_id(lines[int(at.group(1)) - 1], kinds)]
                 for at, cells in zip(rows, read[0][1]):
-                    shown = plan_first_id(lines[at - 1])
+                    shown = plan_first_id(lines[at - 1], kinds)
                     if shown and cells[0] is not None and cells[0].strip() != shown:
                         notes.append(f'line {at}: a {shown} row whose ID is written with a character that takes no '
                                      'room, which the reader does not read')
                 continue
-        notes += [f'line {at}: a {plan_first_id(lines[at - 1])} {PLAN_OUTSIDE_ROW}' for at in rows
-                  if plan_first_id(lines[at - 1])]
+        notes += [f'line {at}: a {plan_first_id(lines[at - 1], kinds)} {PLAN_OUTSIDE_ROW}' for at in rows
+                  if plan_first_id(lines[at - 1], kinds)]
     headed, unread, _ = plan_task_sections(text)
     notes += unread
     for number, what, where in native['unread']:

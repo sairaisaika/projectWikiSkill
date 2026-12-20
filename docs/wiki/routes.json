@@ -4370,6 +4370,13 @@
           "reason": "Reads each task's scenarios, first check and stage and gate and lists what is missing, reported only"
         },
         {
+          "id": "feedback",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "plan_feedback",
+          "reason": "Reads the feedback rows F-n and lists a landed task without a decision and what a row lacks, reported only"
+        },
+        {
           "id": "task-sections",
           "role": "implementation",
           "path": "project-wiki/scripts/wiki.py",
@@ -4430,7 +4437,7 @@
           "role": "implementation",
           "path": "evals/plan_check_mutations.py",
           "symbol": "run",
-          "reason": "Runs the 431 recorded mutations of the plan reader, each on a copy of the checkout, and names every one the plan tests miss or that no longer applies"
+          "reason": "Runs the 474 recorded mutations of the plan reader, each on a copy of the checkout, and names every one the plan tests miss or that no longer applies"
         },
         {
           "id": "native-renderings",
@@ -4500,7 +4507,7 @@
       "rules": [
         {
           "id": "marked-plan-has-sdd-shape",
-          "statement": "check fails, in either route_index mode, while a marked plan section is written outside the plan subset, or lacks a requirement row with acceptance criteria, a diagram, or task rows whose requirements column names one of its requirements, with a known state and, once deployed or verified, evidence; a plan-like heading without a marker is listed and never fails check; each task's scenarios, first check and stage and gate are read and what is missing is listed under the plan's trace, which never fails check either.",
+          "statement": "check fails, in either route_index mode, while a marked plan section is written outside the plan subset, or lacks a requirement row with acceptance criteria, a diagram, or task rows whose requirements column names one of its requirements, with a known state and, once deployed or verified, evidence; a plan-like heading without a marker is listed and never fails check; each task's scenarios, first check and stage and gate, and the feedback decision of each landed task with any of them, are read and what is missing is listed under the plan's trace, which never fails check either.",
           "source_ids": [
             "sections",
             "page",
@@ -4509,7 +4516,8 @@
             "image",
             "shape",
             "check",
-            "trace"
+            "trace",
+            "feedback"
           ],
           "tests": [
             "tests/test_plan_sections.py"

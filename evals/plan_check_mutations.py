@@ -1,4 +1,4 @@
-"""Mutations of the plan check (wiki.py plan_page, plan_block, plan_cell, plan_check, plan_trace); each must make tests/test_plan_sections.py fail.
+"""Mutations of the plan check (wiki.py plan_page, plan_block, plan_cell, plan_check, plan_trace, plan_feedback); each must make tests/test_plan_sections.py fail.
 
 usage: python -B evals/plan_check_mutations.py [--root CHECKOUT] [--workers N]
 
@@ -7,8 +7,8 @@ once per worker into a temporary folder, applies one mutation at a time to the c
 so the checkout itself is never changed. The plan tests first run on each copy without a mutation; if they fail
 there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED") and every one whose
 piece is no longer in wiki.py ("STALE"), and exits 1 if there is any. The first 100 are the list that ended the review
-of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69), the next 301 the plans a manifest names (T-70) and the last 5 a line
-outside a table in a quote or list item (T-79). When the plan reader changes,
+of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69), the next 301 the plans a manifest names (T-70), the next 5 a line
+outside a table in a quote or list item (T-79) and the last 43 the feedback table (T-74). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
 """
 import argparse
@@ -134,7 +134,7 @@ MUTATIONS = [
     ('indented markers allowed', "                    problems_first = problems_first + [f'line {number}: start the plan marker at the first column']", "                    pass"),
     # T-69: the trace report (plan_trace)
     ('trace header aliases dropped', "PLAN_TRACE_COLUMNS = {'scenario': {'scenario', 'scenarios', '场景'}", "PLAN_TRACE_COLUMNS = {'scenario': {'scenario', 'scenarios'}"),
-    ('trace headers keep notes', "            name = re.sub(r'[(（].*?[)）]', '', name).strip().lower()\n            for kind, words in PLAN_TRACE_COLUMNS.items():", "            name = name.strip().lower()\n            for kind, words in PLAN_TRACE_COLUMNS.items():"),
+    ('only the scenario column read', '        columns, twice = plan_header_columns(names, PLAN_TRACE_COLUMNS)\n', "        columns, twice = plan_header_columns(names, {'scenario': {'scenario', 'scenarios', '场景'}})\n"),
     ('trace column twice not reported', "            missing.append(f'a table names its {PLAN_TRACE_NAMES.get(kind, kind)} column twice')\n", ""),
     ('trace column twice still read', "            row = {kind: None if cells[index] is None or kind in twice else cells[index].strip()", "            row = {kind: None if cells[index] is None else cells[index].strip()"),
     ('a repeated scenario not reported', "    missing.extend(f'{name} is written twice' for name in sorted(set(named), key=named.index) if named.count(name) > 1)\n", ''),
@@ -146,11 +146,11 @@ MUTATIONS = [
     ('missing parts not listed', "        missing.extend(f'{name} has no {PLAN_TRACE_NAMES[kind]}' for kind in PLAN_TRACE_NAMES if kind not in filled)\n", ""),
     ('unknown scenarios accepted', "            elif lacking:\n                missing.append", "            elif False:\n                missing.append"),
     ('an unread trace cell taken as empty', "        unread = {kind for kind in PLAN_TRACE_NAMES if kind in row and row[kind] is None}", "        unread = set()"),
-    ('an unread state taken as proposed', "        state = PLAN_STATES[state.group(1)] if state else None\n        if 'first check' in filled", "        state = PLAN_STATES[state.group(1)] if state else 'proposed'\n        if 'first check' in filled"),
+    ('an unread state taken as proposed', '        state = PLAN_STATES[state.group(1)] if state else None\n        if state in PLAN_LANDED:', "        state = PLAN_STATES[state.group(1)] if state else 'proposed'\n        if state in PLAN_LANDED:"),
     ('any first check is a name', "PLAN_CHECK_NAME = re.compile(r'(?!(?i:tbd|tba|todo|none|n/a)(?=[:,]|$))(?=(?:[^A-Za-z0-9:,\\s]*[A-Za-z0-9]){2})'\n                             r'[A-Za-z0-9][\\w./()-]*(?=[:,]|$)')", "PLAN_CHECK_NAME = re.compile(r'\\S')"),
     ('placeholders are names', "PLAN_CHECK_NAME = re.compile(r'(?!(?i:tbd|tba|todo|none|n/a)(?=[:,]|$))", "PLAN_CHECK_NAME = re.compile(r'"),
     ('one letter is a name', "(?=(?:[^A-Za-z0-9:,\\s]*[A-Za-z0-9]){2})'\n", "'\n"),
-    ('a landed task needs no run', "            elif state in ('in source', 'deployed', 'verified') and not PLAN_RUN.search(check):", "            elif state in ('deployed', 'verified') and not PLAN_RUN.search(check):"),
+    ('a landed task needs no run', '            elif state in PLAN_LANDED and not PLAN_RUN.search(check):', '            elif state in PLAN_LANDED[1:] and not PLAN_RUN.search(check):'),
     ('a run needs only one revision', "PLAN_RUN = re.compile(r': failed at [0-9a-f]{7,40}, passed at [0-9a-f]{7,40}$')", "PLAN_RUN = re.compile(r'failed at [0-9a-f]{7,40}')"),
     ('a waiting task may record a pass', "            elif state in ('proposed', 'accepted') and 'passed at' in check:", "            elif state in ('proposed', 'accepted') and 'passed at' in check and False:"),
     ('a failure before landing refused', "            elif state in ('proposed', 'accepted') and 'passed at' in check:", "            elif state in ('proposed', 'accepted') and ' at ' in check:"),
@@ -231,11 +231,11 @@ MUTATIONS = [
     ('underlined unread text not named', '            PLAN_SETEXT.match(plan_unwrapped(below)):', '            False:'),
     ('unread headings not named', "    if atx:\n        return 'a task heading' if", "    if False:\n        return 'a task heading' if"),
     ('unread rows not named', "    return f'a {shown} row' if shown else None\n", '    return None\n'),
-    ('any first cell an ID', "    if re.fullmatch(r'[RST]-[0-9]+', shown):\n        return shown\n", '    if shown:\n        return shown\n'),
+    ('any first cell an ID', "    if re.fullmatch(rf'[{kinds}]-[0-9]+', shown):\n        return shown\n", '    if shown:\n        return shown\n'),
     ('a table in a paragraph read', '        if own:  # the table alone', '        if True:  # the table alone'),
     ('rows read from a bigger block', '            if len(read) == 1 and len(read[0][1]) == len(rows):', '            if read:'),
-    ('subset notes on every line', '                          if at and plan_first_id(lines[int(at.group(1)) - 1])]', '                          if at]'),
-    ('rows outside the subset not named', "        notes += [f'line {at}: a {plan_first_id(lines[at - 1])} {PLAN_OUTSIDE_ROW}' for at in rows\n                  if plan_first_id(lines[at - 1])]\n", ''),
+    ('subset notes on every line', '                          if at and plan_first_id(lines[int(at.group(1)) - 1], kinds)]', '                          if at]'),
+    ('rows outside the subset not named', "        notes += [f'line {at}: a {plan_first_id(lines[at - 1], kinds)} {PLAN_OUTSIDE_ROW}' for at in rows\n                  if plan_first_id(lines[at - 1], kinds)]\n", ''),
     ('lines in blocks not named', "        notes.append(f'line {number}: {what} inside {where}", "        notes.append(f'line {number}: {what}"),
     ('a stop not said', "                     + ('; ' + PLAN_STOPPED if stop else ''))", '                     )'),
     ('notes not in line order', "    return {'page': page, 'tasks': trace['traced'] + len(trace['untraced']), 'notes': sorted(", "    return {'page': page, 'tasks': trace['traced'] + len(trace['untraced']), 'notes': list("),
@@ -465,6 +465,50 @@ MUTATIONS = [
     ('a table in an item not followed', "unread(number, where, column, continuing=continuing, table=open_ == 'table')", "unread(number, where, column, continuing=continuing, table=False)"),
     ('a header in a quote or item not named', "row = table is not False or bool(inside and PLAN_DELIMITER_LINE.fullmatch(plan_unwrapped(below)))", 'row = table is not False'),
     ('a lazy header not taken for a table', '    if lazies and lazies[-1][0] == contained[-1][0] - 1:\n', '    if False:\n'),
+    # T-74: the feedback table (plan_feedback)
+    ('feedback header alias dropped', "'feedback': {'feedback', '反哺'}", "'feedback': {'feedback'}"),
+    ('feedback task alias dropped', "{'task': {'task', '任务'}", "{'task': {'task'}"),
+    ('feedback finding alias dropped', "'finding': {'finding', '验证中发现'}", "'finding': {'finding'}"),
+    ('feedback user alias dropped', "'user': {'user', '使用者'}", "'user': {'user'}"),
+    ('feedback decisions in one case only', "    r'(?i)none|不反哺|", "    r'none|不反哺|"),
+    ('no Chinese word for no feedback', 'none|不反哺|(add', 'none|(add'),
+    ('feedback may name a task', '放宽) ?([RS]-[0-9]+(?:(?:、|[,，] ?)[RS]-[0-9]+)*)', '放宽) ?([RST]-[0-9]+(?:(?:、|[,，] ?)[RS]-[0-9]+)*)'),
+    ('feedback names one row only', "(?:(?:、|[,，] ?)[RS]-[0-9]+)*)')", ")')"),
+    ('feedback rows joined by one mark only', "(?:(?:、|[,，] ?)[RS]-[0-9]+)*)')", "(?:、[RS]-[0-9]+)*)')"),
+    ('a day anywhere in the user cell', '    found = PLAN_AGREED.fullmatch(text)', '    found = PLAN_AGREED.search(text)'),
+    ('a day without the word agreed', "[0-9]{2}) (?:agreed|同意)')", "[0-9]{2})(?: agreed| 同意)?')"),
+    ('a day that does not exist', '        return bool(found and date.fromisoformat(found.group(1)))', '        return bool(found)'),
+    ('only a task in source needs a decision', "PLAN_LANDED = ('in source', 'deployed', 'verified')", "PLAN_LANDED = ('in source',)"),
+    ('a waiting task needs a decision', '        if state in PLAN_LANDED:\n            landed.append(name)', '        if state:\n            landed.append(name)'),
+    ('feedback not read', '    missing.extend(plan_feedback(tables, {name for name, _, _ in tasks}, landed, requirements | scenarios))\n', ''),
+    ('feedback knows no scenario', 'landed, requirements | scenarios))', 'landed, requirements))'),
+    ('feedback knows no requirement', 'landed, requirements | scenarios))', 'landed, scenarios))'),
+    ('any F row is feedback', "        if 'feedback' not in columns or not rows:\n", '        if not rows:\n'),
+    ('a table without F rows is feedback', "        if 'feedback' not in columns or not rows:\n", "        if 'feedback' not in columns:\n"),
+    ('rows with other IDs are feedback', "(numbered if cells[0] is None else re.fullmatch(r'F-[0-9]+', cells[0].strip()))", "(numbered if cells[0] is None else re.fullmatch(r'[A-Z]-[0-9]+', cells[0].strip()))"),
+    ('a row whose ID is unread is no feedback', '(numbered if cells[0] is None else', '(False if cells[0] is None else'),
+    ('any row whose first cell is unread is feedback', '(numbered if cells[0] is None else', '(True if cells[0] is None else'),
+    ('a feedback column twice not reported', "        missing.extend(f'a table names its {kind} column twice' for kind in sorted(twice))\n", ''),
+    ('a feedback column twice still read', 'None if kind in twice or cells[columns[kind]] is None', 'None if cells[columns[kind]] is None'),
+    ('an unread feedback cell taken as empty', 'None if kind in twice or cells[columns[kind]] is None\n                   else cells[columns[kind]].strip()', "None if kind in twice\n                   else (cells[columns[kind]] or '').strip()"),
+    ('a feedback task named as its heading not matched', "            task = plan_task_name(task) if task else row['task']\n", "            task = row['task']\n"),
+    ('feedback on no task accepted', '            if task is not None and task not in tasks:\n', '            if False:\n'),
+    ('an unread feedback task named as unknown', '            if task is not None and task not in tasks:\n', '            if task not in tasks:\n'),
+    ('feedback without a finding accepted', "            if row['finding'] is not None and not plan_has_content(row['finding']):", '            if False:'),
+    ('an unread finding taken as empty', "            if row['finding'] is not None and not plan_has_content(row['finding']):", "            if not plan_has_content(row['finding'] or ''):"),
+    ('any feedback decision accepted', "                missing.append(f'{name} does not say none, or what it adds, tightens or loosens')\n", ''),
+    ('an unread decision judged', "            if row['feedback'] is None:\n                continue\n            decision = PLAN_FEEDBACK.fullmatch(row['feedback'])", "            decision = PLAN_FEEDBACK.fullmatch(row['feedback'] or '')"),
+    ('a decision on a lacking row accepted', '                missing.append(f\'{name} names a requirement or scenario this plan lacks: {", ".join(lacking)}\')\n', '                pass\n'),
+    ('loosen needs no day', ".lower() in ('loosen', '放宽') and row['user']", ".lower() in ('放宽',) and row['user']"),
+    ('放宽 needs no day', ".lower() in ('loosen', '放宽') and row['user']", ".lower() in ('loosen',) and row['user']"),
+    ('every change needs a day', "            if (decision.group(1) or '').lower() in ('loosen', '放宽') and", '            if decision.group(1) and'),
+    ('an unread day taken as missing', "row['user'] is not None and \\\n                    not plan_agreed(row['user']):", "\\\n                    not plan_agreed(row['user'] or ''):"),
+    ('a repeated feedback ID not reported', "    missing.extend(f'{name} is written twice' for name in sorted(set(numbers), key=numbers.index) if numbers.count(name) > 1)\n", ''),
+    ('tasks judged while the task of a row is unread', '    if None not in decided:\n', '    if True:\n'),
+    ('a landed task without a decision not listed', "        missing.extend(f'{name} has no feedback decision' for name in landed if name not in decided)\n", '        pass\n'),
+    ('a heading in lower case is another task', "    return ('Task ' if heading.group(1).lower() == 'task' else '任务 ') + heading.group(2)", "    return ('Task ' if heading.group(1) == 'Task' else '任务 ') + heading.group(2)"),
+    ('feedback rows left out of a named page not named', "        kinds = 'RSTF' if 'feedback' in named else 'RST'", "        kinds = 'RST'"),
+    ('F rows of any table named', "        kinds = 'RSTF' if 'feedback' in named else 'RST'", "        kinds = 'RSTF'"),
 ]
 
 
