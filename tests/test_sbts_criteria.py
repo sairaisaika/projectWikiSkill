@@ -21,10 +21,9 @@ wiki = plans.wiki
 PAGE = 'docs/wiki/sdd-roadmap.md'
 LANDED = ('in source', 'deployed', 'verified')
 ASKED_SINCE = '718e3a3'  # the last merge before T-75, which first asked the review for an answer to each criterion
-PLACEHOLDER = re.compile(r'(?<![A-Za-z])(?i:TBD|TBA|TODO)(?![A-Za-z])|待定|待补')
-THEN = re.compile(r'(?<![A-Za-z])THEN(?![A-Za-z])')
-CLAUSE = re.compile(r'WHEN\s*[^\s；;].*?' + THEN.pattern + r'\s*[^\s；;].*', re.DOTALL)
-TRIGGER = re.compile('(?<![应适相恰妥])当(?![前作成然])')  # 当 as a word of its own, not in 应当 or 当前
+PLACEHOLDER = re.compile(r'(?<![A-Za-z])(?i:TBD|TBA|TODO)(?![A-Za-z])|待定|待补|…|\.{3}')
+WHEN, THEN = (re.compile(rf'(?<![A-Za-z]){word}(?![A-Za-z])') for word in ('WHEN', 'THEN'))
+CLAUSE = re.compile(WHEN.pattern + r'\W*\w.*?' + THEN.pattern + r'\W*\w.*', re.DOTALL)  # words after each, not only a …
 FIRST_CHECK = re.compile(r'(?:[^\s,:]|::)+(?:, (?:written first|先写)|'
                          r': failed at ([0-9a-f]{7,40})(?:, passed at ([0-9a-f]{7,40}))?)?')
 
@@ -51,12 +50,22 @@ def cell(row, names):
     return next((row[name] for name in row if name in names), '')
 
 
+def outside(text):
+    """The text with every example, which stands between 「 and 」, blanked out; the rest keeps its place."""
+    return re.sub('「[^「」]*」', lambda example: ' ' * len(example.group(0)), text)
+
+
 def requirement(row):
     return cell(row, wiki.PLAN_REQUIREMENTS_NAMES)
 
 
 def scenario(row):
     return cell(row, wiki.PLAN_TRACE_COLUMNS['scenario'])
+
+
+def said(row):
+    """What a requirement or scenario says; white space and the marks of an example are no part of it."""
+    return re.sub(r'[\s「」]', '', requirement(row) + cell(row, wiki.PLAN_COLUMNS['acceptance']) + scenario(row))
 
 
 def ids(letter, text):
@@ -74,17 +83,16 @@ def landed(plan):
 
 
 def table_gaps(plan, root):
-    """What would hide a row or a cell from every reader below: an ID not written as S-1, one ID on two rows of a table,
-    as when two branches each add a T-9, and one name on two columns."""
-    gaps = []
+    """What would hide a row or a cell from every reader below: one name on two columns, an ID not written as S-1 beside
+    one that is, and one ID on two rows, as when two branches each add a T-9."""
+    everywhere = [name for name, _ in rows_of(plan, 'RST')]
+    gaps = [f'{name} is written twice' for name in dict.fromkeys(everywhere) if everywhere.count(name) > 1]
     for header, rows in wiki.plan_block(plan, PAGE, ROOT)[0]:
-        names = columns(header)
-        if names[0] not in ('id', '编号'):
-            continue
+        names, known = columns(header), [cells[0].strip() for cells in rows if cells[0] is not None]
         gaps += [f'a table names its {header[at].strip()} column twice' for at, name in enumerate(names) if name in names[:at]]
-        known = [(cells[0] or '').strip() for cells in rows]
-        gaps += [f'{name!r} is not an ID such as S-1' for name in known if not re.fullmatch('[A-Z]-[1-9][0-9]*', name)]
-        gaps += [f'{name} is written twice' for name in dict.fromkeys(known) if known.count(name) > 1]
+        if names[0] in ('id', '编号') or any(re.fullmatch('[A-Z]-[0-9]+', name) for name in known):
+            gaps += [f'{name!r} is not an ID such as S-1' for name in known if not re.fullmatch('[A-Z]-[1-9][0-9]*', name)]
+            gaps += [f'{name} is written twice' for name in dict.fromkeys(known) if known.count(name) > 1]
     return gaps
 
 
@@ -92,22 +100,19 @@ def acceptance_gaps(plan, root):
     """A-1: an acceptance is one or more WHEN … THEN … clauses, each with one trigger and one result."""
     gaps = []
     for name, row in rows_of(plan, 'R'):
-        before, *clauses = re.split(r'(?<![A-Za-z])(?=WHEN(?![A-Za-z]))', cell(row, wiki.PLAN_COLUMNS['acceptance']))
-        wrong = [clause for clause in clauses if not CLAUSE.fullmatch(clause) or len(THEN.findall(clause)) != 1]
-        if before.strip() or not clauses:
-            wrong.insert(0, before)
-        gaps += [f"{name} has an acceptance that is not WHEN … THEN …: {part.strip(' ；;')}" for part in wrong]
+        written = cell(row, wiki.PLAN_COLUMNS['acceptance'])
+        text = outside(written)
+        starts = [0] + [when.start() for when in WHEN.finditer(text) if when.start()] + [len(text)]
+        gaps += [f"{name} has an acceptance that is not WHEN … THEN …: {written[start:end].strip(' ；;')}"
+                 for start, end in zip(starts, starts[1:])
+                 if not CLAUSE.fullmatch(text[start:end]) or len(THEN.findall(text[start:end])) != 1]
     return gaps
 
 
 def placeholder_gaps(plan, root):
-    """A-2: no TBD, TODO or 待定 left in a requirement, its acceptance, a scenario or a task's outcome; one shown
-    between 「 and 」 is an example."""
-    texts = [(name, requirement(row) + '\n' + cell(row, wiki.PLAN_COLUMNS['acceptance'])) for name, row in rows_of(plan, 'R')]
-    texts += [(name, scenario(row)) for name, row in rows_of(plan, 'S')]
-    texts += [(name, cell(row, {'outcome', '结果'})) for name, row in rows_of(plan, 'T')]
-    return [f'{name} holds a placeholder: {found}' for name, text in texts
-            for found in PLACEHOLDER.findall(re.sub('「[^「」]*」', '', text))]
+    """A-2: no TBD, TBA, TODO, 待定, 待补 or … left in any cell of a row with an ID, unless it is shown as an example."""
+    return [f'{name} holds a placeholder: {found}' for name, row in rows_of(plan, 'A-Z')
+            for found in PLACEHOLDER.findall(outside('\n'.join(row.values())))]
 
 
 def unserved_gaps(plan, root):
@@ -125,14 +130,23 @@ def unserved_gaps(plan, root):
     return gaps
 
 
-def two_case_gaps(plan, root):
-    """B-1: a scenario has one 当 (or when), whatever stands before it; one between 「 and 」 is an example."""
+def case_gaps(plan, root):
+    """B-1: apart from examples, a scenario writes 假如, 当 and 那么 once each, in that order; one in English writes when once,
+    as its then may also mean afterwards. The 当 of a word such as 当天 counts too: it cannot be told from a second trigger
+    here, so the word has to go."""
     gaps = []
     for name, row in rows_of(plan, 'S'):
-        text = re.sub('「[^「」]*」', '', scenario(row))
-        cases = len(re.findall(r'(?i)\bwhen\b', text) if text.lower().startswith('given') else TRIGGER.findall(text))
-        if cases > 1:  # none at all is reported by trace_gaps
-            gaps.append(f'{name} has {cases} cases, not one: a when or 当 for each')
+        if not wiki.PLAN_SCENARIO.fullmatch(scenario(row)):
+            continue  # reported by trace_gaps
+        text = outside(scenario(row))
+        english = text.lower().startswith('given')
+        counts = {'when': len(re.findall(r'(?i)\bwhen\b', text))} if english else {
+            word: text.count(word) for word in ('假如', '当', '那么')}
+        wrong = ' and '.join(f'{word} {count} times' for word, count in counts.items() if count != 1)
+        if wrong:
+            gaps.append(f'{name} writes {wrong} outside 「」, not once')
+        elif not wiki.PLAN_SCENARIO.fullmatch(text):
+            gaps.append(f'{name} is not one Given … when … then … case outside 「」')
     return gaps
 
 
@@ -161,35 +175,40 @@ def feedback_gaps(plan, root):
 
 
 def revision_gaps(plan, root):
-    """C-2 and D-2, from the Git history under root: both revisions exist, the failure comes first, and the plan at the
-    failure already held the task's requirements and scenarios, apart from the scenarios its own feedback added (补充)."""
+    """C-2 and D-2, from the Git history under root: both revisions are in it, the failure comes first, and the plan at the
+    failure already held the task's requirements and scenarios as they read now. A scenario may come later where the task's
+    own feedback adds it (补充), and a text may change where a feedback row written since then names it."""
     found = [(name, row, FIRST_CHECK.fullmatch(cell(row, wiki.PLAN_TRACE_COLUMNS['first check']))) for name, row in rows_of(plan, 'T')]
     tasks = [(name, row, *match.groups()) for name, row, match in found if match and match.group(1)]
-    named = list(dict.fromkeys(revision for _, _, *pair in tasks for revision in pair if revision))
-    answers = git(root, 'cat-file', '--batch-check=%(objecttype) %(objectname)',
-                  given=''.join(f'{revision}^{{commit}}\n' for revision in named)).stdout.decode().splitlines()
-    commits = {revision: answer.split()[1] for revision, answer in zip(named, answers) if answer.startswith('commit ')}
-    added = {(row.get('任务'), late) for _, row in rows_of(plan, 'F') if row.get('反哺', '').startswith('补充')
-             for late in ids('S', row['反哺'])}
-    gaps = []
+    history = git(root, 'rev-list', 'HEAD').stdout.decode().split()
+    fed = [(number, row.get('任务'), row.get('反哺', '')) for number, row in rows_of(plan, 'F')]
+    now, gaps = dict(rows_of(plan, 'RS')), []
     for name, row, failed, passed in tasks:
-        lacking = [revision for revision in (failed, passed) if revision and revision not in commits]
-        gaps += [f'{name} names {revision}, which is no commit here' for revision in lacking]
+        commits = {revision: [commit for commit in history if commit.startswith(revision)]
+                   for revision in (failed, passed) if revision}
+        lacking = [revision for revision, matching in commits.items() if len(matching) != 1]
+        gaps += [f'{name} names {revision}, which is not in this history' for revision in lacking]
         if passed and not lacking and (commits[failed] == commits[passed] or
-                                       git(root, 'merge-base', '--is-ancestor', failed, passed).returncode):
+                                       git(root, 'merge-base', '--is-ancestor', *commits[failed], *commits[passed]).returncode):
             gaps.append(f'{name} fails at {failed}, which is not before {passed}')
         if failed in lacking:
             continue
-        early = {known for known, _ in rows_of(plan_at(root, failed), 'RS')}
-        gaps += [f'{name} names {late}, which the plan at {failed} lacks'
-                 for late in ids('R', requirement(row)) if late not in early]
-        gaps += [f'{name} names {late}, which the plan at {failed} lacks and no feedback row of its own adds'
-                 for late in ids('S', scenario(row)) if late not in early and (name, late) not in added]
+        early = dict(rows_of(plan_at(root, *commits[failed]), 'RSF'))
+        added = {item for _, task, decision in fed if task == name and decision.startswith('补充') for item in ids('S', decision)}
+        since = {item for number, _, decision in fed if number not in early for item in ids('[RS]', decision)}
+        for item in ids('R', requirement(row)) + ids('S', scenario(row)):
+            if item in early:
+                if item in now and said(early[item]) != said(now[item]) and item not in since:
+                    gaps.append(f'{name} names {item}, whose text changed after {failed} and no feedback row since then names it')
+            elif item.startswith('R'):
+                gaps.append(f'{name} names {item}, which the plan at {failed} lacks')
+            elif item not in added:
+                gaps.append(f'{name} names {item}, which the plan at {failed} lacks and no feedback row of its own adds')
     return gaps
 
 
 READERS = {'A-1': (acceptance_gaps,), 'A-2': (placeholder_gaps,), 'A-3': (unserved_gaps, trace_gaps),
-           'B-1': (two_case_gaps, trace_gaps), 'B-2': (number_gaps,), 'B-4': (unserved_gaps,), 'C-1': (trace_gaps,),
+           'B-1': (case_gaps, trace_gaps), 'B-2': (number_gaps,), 'B-4': (unserved_gaps,), 'C-1': (trace_gaps,),
            'C-2': (trace_gaps, record_gaps, revision_gaps), 'D-1': (trace_gaps,), 'D-2': (revision_gaps,),
            'D-3': (feedback_gaps,)}
 
@@ -207,9 +226,11 @@ def git(root, *args, given=''):
 
 
 def plan_at(root, revision):
-    """The plan as a revision had it; empty where it had no such page."""
-    page = git(root, 'show', f'{revision}:{PAGE}').stdout.decode('utf-8')
-    return plans.the_plan(page) if page else ''
+    """The plan as a revision had it; empty where it had no such page, or none with one pair of plan markers."""
+    try:
+        return plans.the_plan(git(root, 'show', f'{revision}:{PAGE}').stdout.decode('utf-8'))
+    except AssertionError:
+        return ''
 
 
 def machine_gaps(plan, root):
@@ -224,7 +245,7 @@ def machine_gaps(plan, root):
 
 def criteria(plan):
     """[(criterion, who judges it)], the rows of the table with a 谁查 column; every row, so a repeated ID hides none."""
-    return [(name, row['谁查']) for name, row in rows_of(plan, 'ABCD') if '谁查' in row]
+    return [(name, row['谁查']) for name, row in rows_of(plan, 'A-Z') if '谁查' in row]
 
 
 def criteria_gaps(plan):
@@ -247,8 +268,8 @@ def untraced_gaps(plan, before=()):
 
 
 def answer_gaps(plan, before=()):
-    """What the table of review answers (复审回答) lacks: a column for each criterion the review judges, a row for each
-    task that landed, apart from those that had before, and in a landed task's row 过, or 不适用 with a reason."""
+    """What the table of review answers (复审回答) lacks: a column for each criterion the review judges and for no other, a
+    row for each task that landed, apart from those that had before, and in a landed task's row 过, or 不适用 with a reason."""
     tables, _, _ = wiki.plan_block(plan, PAGE, ROOT)
     found = [([name.strip() for name in header], rows) for header, rows in tables]
     found = [(names, rows) for names, rows in found if {'任务', '复审'} <= set(names)]
@@ -257,10 +278,12 @@ def answer_gaps(plan, before=()):
     names, rows = found[0]
     asked = [name for name, judge in criteria(plan) if '复审' in judge]
     gaps = [f'the review answers have no column for {name}' for name in asked if name not in names]
+    gaps += [f'the review answers have a column for {name}, which the review is not asked' for name in names
+             if re.fullmatch('[A-Z]-[0-9]+', name) and name not in asked]
     tasks, done, answered = {name for name, _ in rows_of(plan, 'T')}, landed(plan), set()
     for cells in rows:
         row = dict(zip(names, ((text or '').strip() for text in cells)))
-        number, task = (cells[0] or '').strip(), row['任务']
+        number, task = row[names[0]], row['任务']
         if task not in tasks:
             gaps.append(f'{number} names {task}, which this plan lacks')
         if task in answered:
