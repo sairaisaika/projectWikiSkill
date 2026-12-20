@@ -1,0 +1,437 @@
+"""This repository's plan against its own acceptance criteria for SBTS (R-23, T-75).
+
+The criteria are the table under 验收标准 in docs/wiki/sdd-roadmap.md. Its 谁查 column says who judges each one: what the
+machine judges (机器) is read here, partly with the readers of test_plan_sections.py; what the review judges (复审) needs
+an answer under 复审回答 before its task counts as landed. Whether an answer is right is left to the pull request it names.
+"""
+import importlib.util
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location('plan_tests', ROOT / 'tests/test_plan_sections.py')
+plans = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(plans)
+wiki = plans.wiki
+PAGE = 'docs/wiki/sdd-roadmap.md'
+LANDED = ('in source', 'deployed', 'verified')
+# landed before T-75, when the review was not yet asked for an answer to each criterion
+BEFORE_ANSWERS = {'T-69', 'T-70', 'T-73', 'T-77', 'T-78', 'T-79'}
+PLACEHOLDER = re.compile(r'(?<![A-Za-z])(?:TBD|TBA|TODO)(?![A-Za-z])|待定|待补')
+THEN = re.compile(r'(?<![A-Za-z])THEN(?![A-Za-z])')
+CLAUSE = re.compile(r'WHEN\s*[^\s；;].*?' + THEN.pattern + r'\s*[^\s；;].*', re.DOTALL)
+REVISIONS = re.compile(r': failed at ([0-9a-f]{7,40})(?:, passed at ([0-9a-f]{7,40}))?$')
+
+
+def rows_of(plan, letters):
+    """The plan's rows whose ID starts with one of the letters, as [(ID, {column: text})]. A column is named as `check`
+    matches it: without a note in brackets, in lower case. A cell the plan reader leaves unread is empty here."""
+    tables, _, _ = wiki.plan_block(plan, PAGE, ROOT)
+    found = []
+    for header, rows in tables:
+        names = [re.sub(r'[(（].*?[)）]', '', name).strip().lower() for name in header]
+        for cells in rows:
+            name = (cells[0] or '').strip()
+            if re.fullmatch(f'[{letters}]-[0-9]+', name):
+                found.append((name, dict(zip(names, ((cell or '').strip() for cell in cells)))))
+    return found
+
+
+def cell(row, names):
+    return next((row[name] for name in row if name in names), '')
+
+
+def requirement(row):
+    return cell(row, wiki.PLAN_REQUIREMENTS_NAMES)
+
+
+def scenario(row):
+    return cell(row, wiki.PLAN_TRACE_COLUMNS['scenario'])
+
+
+def ids(letter, text):
+    """The IDs `check` reads in a cell; a range such as S-1 到 S-3 names only its two ends."""
+    return re.findall(rf'(?<![\w-]){letter}-[0-9]+(?![\w-])', text)
+
+
+def state(row):
+    found = wiki.PLAN_STATE.match(cell(row, wiki.PLAN_COLUMNS['state']).lower())
+    return wiki.PLAN_STATES[found.group(1)] if found else None
+
+
+def acceptance_gaps(plan, root):
+    """A-1: an acceptance is one or more WHEN … THEN … clauses, each with one trigger and one result."""
+    gaps = []
+    for name, row in rows_of(plan, 'R'):
+        before, *clauses = re.split(r'(?<![A-Za-z])(?=WHEN(?![A-Za-z]))', cell(row, wiki.PLAN_COLUMNS['acceptance']))
+        wrong = [clause for clause in clauses if not CLAUSE.fullmatch(clause) or len(THEN.findall(clause)) != 1]
+        if before.strip() or not clauses:
+            wrong.insert(0, before)
+        gaps += [f"{name} has an acceptance that is not WHEN … THEN …: {part.strip(' ；;')}" for part in wrong]
+    return gaps
+
+
+def placeholder_gaps(plan, root):
+    """A-2: no TBD, TODO or 待定 left in a requirement, its acceptance, a scenario or a task's outcome; one shown
+    between 「 and 」 is an example."""
+    texts = [(name, requirement(row) + '\n' + cell(row, wiki.PLAN_COLUMNS['acceptance'])) for name, row in rows_of(plan, 'R')]
+    texts += [(name, scenario(row)) for name, row in rows_of(plan, 'S')]
+    texts += [(name, cell(row, {'outcome', '结果'})) for name, row in rows_of(plan, 'T')]
+    return [f'{name} holds a placeholder: {found}' for name, text in texts
+            for found in PLACEHOLDER.findall(re.sub('「[^「」]*」', '', text))]
+
+
+def unserved_gaps(plan, root):
+    """A-3 and B-4: every requirement and scenario is named by a task that is not dropped."""
+    tasks = [row for _, row in rows_of(plan, 'T') if state(row) != 'dropped']
+    named = {name for row in tasks for name in ids('R', requirement(row)) + ids('S', scenario(row))}
+    return [f'{name} is named by no task' for name, row in rows_of(plan, 'RS')
+            if name not in named and state(row) != 'dropped']
+
+
+def two_case_gaps(plan, root):
+    """B-1: a scenario has one 当 (or when)."""
+    gaps = []
+    for name, row in rows_of(plan, 'S'):
+        text = scenario(row)
+        cases = len(re.findall(r'(?i)\bwhen\b', text) if text.lower().startswith('given') else re.findall('，当(?!前)', text))
+        if cases > 1:  # none at all is reported by trace_gaps
+            gaps.append(f'{name} has {cases} cases, not one: a when or 当 for each')
+    return gaps
+
+
+def number_gaps(plan, root):
+    """B-2, for this repository only: a scenario has a number before and after its last 那么."""
+    return [f'{name} has no number before or after its last then' for name in plans.scenarios_without_numbers(plan, PAGE)]
+
+
+def trace_gaps(plan, root):
+    """A-3, B-1, C-1, C-2 and D-1 as far as `check` reads them (wiki.plan_check and plan_trace)."""
+    tables, diagrams, found = wiki.plan_block(plan, PAGE, ROOT)
+    return wiki.plan_check(tables, diagrams, found)[2] + wiki.plan_trace(tables)['missing']
+
+
+def feedback_gaps(plan, root):
+    """D-3: the feedback decision of each landed task and the user's dated consent before anything is loosened."""
+    return plans.feedback_problems(plan, PAGE)
+
+
+def revision_gaps(plan, root):
+    """C-2 and D-2, from the Git history under root: both revisions exist, the failure comes first, and the plan at the
+    failure already held the task's requirements and scenarios, apart from those a feedback row names."""
+    def before(first, second):
+        return git(root, 'merge-base', '--is-ancestor', first, second).returncode == 0
+
+    gaps, early = [], {}
+    fed = {name for _, row in rows_of(plan, 'F') for name in ids('[RS]', row.get('反哺', ''))}
+    for name, row in rows_of(plan, 'T'):
+        found = REVISIONS.search(cell(row, wiki.PLAN_TRACE_COLUMNS['first check']))
+        if not found:
+            continue
+        failed, passed = found.groups()
+        lacking = [revision for revision in (failed, passed)
+                   if revision and git(root, 'cat-file', '-e', revision + '^{commit}').returncode]
+        gaps += [f'{name} names {revision}, which is no commit here' for revision in lacking]
+        if passed and not lacking and (before(passed, failed) or not before(failed, passed)):
+            gaps.append(f'{name} fails at {failed}, which is not before {passed}')
+        if failed in lacking:
+            continue
+        if failed not in early:
+            page = git(root, 'show', f'{failed}:{PAGE}').stdout.decode('utf-8')
+            early[failed] = {known for known, _ in rows_of(plans.the_plan(page), 'RS')}
+        gaps += [f'{name} names {late}, which the plan at {failed} lacks and no feedback row adds'
+                 for late in ids('R', requirement(row)) + ids('S', scenario(row)) if late not in early[failed] | fed]
+    return gaps
+
+
+READERS = {'A-1': (acceptance_gaps,), 'A-2': (placeholder_gaps,), 'A-3': (unserved_gaps, trace_gaps),
+           'B-1': (two_case_gaps, trace_gaps), 'B-2': (number_gaps,), 'B-4': (unserved_gaps,), 'C-1': (trace_gaps,),
+           'C-2': (trace_gaps, revision_gaps), 'D-1': (trace_gaps,), 'D-2': (revision_gaps,), 'D-3': (feedback_gaps,)}
+
+
+def has_history(root):
+    """Whether root is a Git checkout whose whole history is here; a copy without .git or a shallow clone is not."""
+    if not (root / '.git').exists():
+        return False
+    return git(root, 'rev-parse', '--is-shallow-repository').stdout.strip() == b'false'
+
+
+def git(root, *args):
+    return subprocess.run(['git', '-C', str(root), *args], capture_output=True, timeout=60)
+
+
+def machine_gaps(plan, root):
+    """(what the machine finds missing, what it could not look at)."""
+    readers = dict.fromkeys(reader for named in READERS.values() for reader in named)
+    unread = []
+    if root is None or not has_history(root):
+        del readers[revision_gaps]
+        unread.append('the Git history is not here, so no revision was looked up (C-2, D-2)')
+    return list(dict.fromkeys(gap for reader in readers for gap in reader(plan, root))), unread
+
+
+def criteria(plan):
+    """{criterion: who judges it}, the rows of the one table with a 谁查 column."""
+    return {name: row['谁查'] for name, row in rows_of(plan, 'ABCD') if '谁查' in row}
+
+
+def criteria_gaps(plan):
+    """Criteria nobody judges: 谁查 names neither 机器 nor 复审, or it names 机器 and nothing here reads it."""
+    gaps = []
+    for name, judge in criteria(plan).items():
+        if '机器' not in judge and '复审' not in judge:
+            gaps.append(f'{name} names neither 机器 nor 复审 under 谁查')
+        elif '机器' in judge and name not in READERS:
+            gaps.append(f'{name} is left to the machine, and nothing here reads it')
+    return gaps
+
+
+def answer_gaps(plan, before=BEFORE_ANSWERS):
+    """What the table of review answers (复审回答) lacks: a column for each criterion the review judges, a row for each
+    landed task, and 过, or 不适用 with a reason, in each of its cells."""
+    tables, _, _ = wiki.plan_block(plan, PAGE, ROOT)
+    found = [([name.strip() for name in header], rows) for header, rows in tables]
+    found = [(names, rows) for names, rows in found if {'任务', '复审'} <= set(names)]
+    if len(found) != 1:
+        return [f'{len(found)} tables of review answers, not one']
+    names, rows = found[0]
+    twice = sorted({name for name in names if names.count(name) > 1})
+    if twice:
+        return [f"the review answers name a column twice: {'、'.join(twice)}"]
+    asked = [name for name, judge in criteria(plan).items() if '复审' in judge]
+    gaps = [f'the review answers have no column for {name}' for name in asked if name not in names]
+    tasks, numbers, answered = {name for name, _ in rows_of(plan, 'T')}, set(), set()
+    for cells in rows:
+        row = dict(zip(names, ((text or '').strip() for text in cells)))
+        number, task = row['ID'], row['任务']
+        if not re.fullmatch('V-[0-9]+', number):
+            gaps.append(f'{number!r} is not an answer ID such as V-1')
+        if number in numbers:
+            gaps.append(f'{number} is written twice')
+        if task not in tasks:
+            gaps.append(f'{number} names {task}, which this plan lacks')
+        if task in answered:
+            gaps.append(f'{task} is answered twice')
+        numbers.add(number)
+        answered.add(task)
+        if not re.search('#[0-9]', row['复审']):
+            gaps.append(f'{number} names no pull request such as #1')
+        for name in asked:
+            answer = row.get(name, '过')  # a column that is not there was reported above
+            if answer == '不过':
+                gaps.append(f'{task} does not pass {name}')
+            elif answer != '过' and not re.fullmatch('不适用：.+', answer):
+                gaps.append(f'{task} has no answer for {name}')
+    landed = {name for name, reached in plans.trace_problems(plan, PAGE)[0] if reached in LANDED}
+    return gaps + [f'{name} has no review answers' for name in sorted(landed - before - answered)]
+
+
+class ThisPlan(unittest.TestCase):
+    def test_this_plan_meets_the_sbts_criteria(self):
+        """S-16: nothing the machine judges is missing, and the review answered each of its criteria."""
+        plan = plans.the_plan((ROOT / PAGE).read_text(encoding='utf-8'))
+        self.assertGreater(len(criteria(plan)), 10)
+        missing, unread = machine_gaps(plan, ROOT)
+        self.assertEqual(criteria_gaps(plan) + missing + answer_gaps(plan), [])
+        if unread:
+            self.assertNotIn('CI', os.environ, unread)  # CI fetches the whole history
+            self.skipTest('; '.join(unread))
+
+
+FEEDBACK = '''
+| ID | 任务 | 验证中发现 | 反哺 | 使用者 |
+|---|---|---|---|---|
+| F-1 | T-1 | nothing to change | 不反哺 | |
+'''
+CRITERIA = '''
+| 编号 | 步骤 | 标准 | 谁查 |
+|---|---|---|---|
+| A-1 | Spec | acceptance in its form | 机器查形态；复审看结果 |
+| A-4 | Spec | what must not happen | 复审 |
+| B-4 | BDD | a task for each scenario | 机器 |
+'''
+ANSWERS = '''
+| ID | 任务 | 复审 | A-1 | A-4 |
+|---|---|---|---|---|
+| V-1 | T-1 | [#1](https://example.invalid/pull/1) | 过 | 不适用：nothing unwanted can happen |
+'''
+
+
+class Gaps(unittest.TestCase):
+    """Each gap is caught once, on the guide's sample plan (references/page-status.md) with this repository's tables."""
+
+    def setUp(self):
+        guide = (ROOT / 'project-wiki/references/page-status.md').read_text(encoding='utf-8')
+        found = re.search(r'\n(`{3,})markdown\n<!-- pws:plan -->\n([\s\S]*?)\n<!-- /pws:plan -->\n\1\n', guide)
+        self.plan = found.group(2) + '\n' + FEEDBACK + CRITERIA + ANSWERS
+
+    def changed(self, *pairs):
+        plan = self.plan
+        for old, new in pairs:
+            self.assertEqual(plan.count(old), 1, old)
+            plan = plan.replace(old, new)
+        return plan
+
+    def test_the_sample_has_no_gap(self):
+        self.assertEqual(machine_gaps(self.plan, None)[0], [])
+        self.assertEqual(criteria_gaps(self.plan), [])
+        self.assertEqual(answer_gaps(self.plan), [])
+
+    def test_a_gap_in_what_the_machine_judges_is_listed_once(self):
+        acceptance = 'WHEN the page reloads THEN the total shown equals the saved total'
+        last = '| S-2 | R-1 | Given the order was saved here at 42.00'
+        for old, new, gap in (
+                (acceptance, 'The total is right', 'R-1 has an acceptance that is not WHEN … THEN …: The total is right'),
+                (acceptance, 'The total is right. ' + acceptance,
+                 'R-1 has an acceptance that is not WHEN … THEN …: The total is right.'),
+                (acceptance, acceptance + '；WHEN it is empty', 'R-1 has an acceptance that is not WHEN … THEN …: WHEN it is empty'),
+                (acceptance, acceptance + ' THEN it is bold',
+                 f'R-1 has an acceptance that is not WHEN … THEN …: {acceptance} THEN it is bold'),
+                (acceptance, 'WHEN the page reloads THEN；', 'R-1 has an acceptance that is not WHEN … THEN …: WHEN the page reloads THEN'),
+                (acceptance, 'WHEN the page reloads THEN TBD', 'R-1 holds a placeholder: TBD'),
+                ('| R-1 | S-2 |', '| R-9 | S-2 |', 'T-2 names no requirement of this plan'),
+                ('| Totals are read back from storage |', '| 待定 |', 'T-1 holds a placeholder: 待定'),
+                (last, '| S-3 | R-1 | Given 1 order when it is saved then 1 total shows |\n' + last, 'S-3 is named by no task'),
+                (' when this page reloads', ' when this page reloads and when it is idle',
+                 'S-2 has 2 cases, not one: a when or 当 for each'),
+                ('two-tab trial | proposed |', 'two-tab trial | dropped |', 'S-2 is named by no task'),
+                ('then the total shows 42.00 |', 'then the total shows |', 'S-1 has no number before or after its last then'),
+                ('| current stage; gate: tests and review |', '| |', 'T-1 has no stage and gate'),
+                ('| F-1 | T-1 |', '| F-1 | T-2 |', 'T-1 has no feedback decision')):
+            with self.subTest(gap=gap):
+                self.assertEqual(machine_gaps(self.changed((old, new)), None)[0], [gap])
+
+    def test_a_requirement_no_task_serves_is_listed(self):
+        row = '| R-1 | An order total survives a page reload |'
+        plan = self.changed((row, '| R-2 | An order can be printed | WHEN the user prints THEN one page comes out |\n' + row))
+        self.assertEqual(machine_gaps(plan, None)[0], ['R-2 is named by no task'])
+
+    def test_a_placeholder_shown_as_an_example_is_not_one(self):
+        plan = self.changed(('Given the order was saved here at 42.00', 'Given the order was saved here as 「TBD」 at 42.00'))
+        self.assertEqual(machine_gaps(plan, None)[0], [])
+
+    def test_a_range_names_only_its_two_ends(self):
+        """S-95: the scenario between the ends of a range is named by no task."""
+        third = '| S-3 | R-1 | Given 1 order when it is saved then 1 total shows |'
+        plan = self.changed(('| S-2 | R-1 |', third + '\n| S-2 | R-1 |'), ('| R-1 | S-1 |', '| R-1 | S-1 到 S-3 |'),
+                            ('| R-1 | S-2 |', '| R-1 | S-1 |'))
+        self.assertEqual(machine_gaps(plan, None)[0], ['S-2 is named by no task'])
+
+    def test_without_history_the_rest_is_still_read(self):
+        """S-96: 1 scenario without a task is listed, and the revisions are named as not looked at."""
+        missing, unread = machine_gaps(self.changed(('| R-1 | S-2 |', '| R-1 | S-1 |')), None)
+        self.assertEqual(missing, ['S-2 is named by no task'])
+        self.assertEqual(unread, ['the Git history is not here, so no revision was looked up (C-2, D-2)'])
+
+    def test_a_criterion_nobody_judges_is_listed(self):
+        """S-93 and S-94."""
+        row = '| A-4 | Spec | what must not happen | 复审 |'
+        for new, gap in (('| A-4 | Spec | what must not happen | 看情况 |', 'A-4 names neither 机器 nor 复审 under 谁查'),
+                         ('| A-4 | Spec | what must not happen | 机器；复审 |', 'A-4 is left to the machine, and nothing here reads it')):
+            with self.subTest(gap=gap):
+                self.assertEqual(criteria_gaps(self.changed((row, new))), [gap])
+
+    def test_a_missing_or_failed_answer_is_listed(self):
+        """S-90 to S-92."""
+        row = ANSWERS.strip().split('\n')[-1]
+        self.assertEqual(answer_gaps(self.plan.replace(row + '\n', '')), ['T-1 has no review answers'])  # S-90
+        self.assertEqual(answer_gaps(self.plan.replace(row + '\n', ''), before={'T-1'}), [])
+        self.assertEqual(answer_gaps(self.plan.replace(ANSWERS, '')), ['0 tables of review answers, not one'])
+        column = '| A-4 | Spec | what must not happen | 复审 |'
+        for old, new, gap in (
+                ('| 过 | 不适用', '| 不过 | 不适用', 'T-1 does not pass A-1'),  # S-91
+                ('| 过 | 不适用', '| | 不适用', 'T-1 has no answer for A-1'),
+                ('| 过 | 不适用', '| 大概 | 不适用', 'T-1 has no answer for A-1'),
+                ('| 不适用：nothing unwanted can happen |', '| 不适用 |', 'T-1 has no answer for A-4'),
+                (column, column + '\n| A-5 | Spec | another | 复审 |', 'the review answers have no column for A-5'),  # S-92
+                ('| V-1 | T-1 | [#1]', '| banana | T-1 | [#1]', "'banana' is not an answer ID such as V-1"),
+                ('[#1](https://example.invalid/pull/1)', '', 'V-1 names no pull request such as #1'),
+                ('| 复审 | A-1 | A-4 |', '| 复审 | A-4 | A-4 |', 'the review answers name a column twice: A-4')):
+            with self.subTest(new=new):
+                self.assertEqual(answer_gaps(self.changed((old, new))), [gap])
+        self.assertEqual(answer_gaps(self.changed(('| V-1 | T-1 |', '| V-1 | T-9 |'))),
+                         ['V-1 names T-9, which this plan lacks', 'T-1 has no review answers'])
+        twice = self.plan.replace(row, row + '\n' + row)
+        self.assertEqual(answer_gaps(twice), ['V-1 is written twice', 'T-1 is answered twice'])
+
+
+class Revisions(unittest.TestCase):
+    """C-2 and D-2 on a small repository: its first commit holds the plan before the check, the second the change."""
+
+    @classmethod
+    def setUpClass(cls):
+        temp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(temp.cleanup)
+        cls.root = Path(temp.name)
+        guide = (ROOT / 'project-wiki/references/page-status.md').read_text(encoding='utf-8')
+        found = re.search(r'\n(`{3,})markdown\n(<!-- pws:plan -->\n[\s\S]*?\n<!-- /pws:plan -->)\n\1\n', guide)
+        cls.page = '# Orders\n\n' + found.group(2) + '\n'
+        cls.run_git('init', '-q')
+        cls.failed = cls.commit('src/total.py', 'total = None\n', PAGE, cls.page)
+        cls.passed = cls.commit('src/total.py', 'total = 42\n')
+
+    @classmethod
+    def run_git(cls, *args):
+        options = ('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false',
+                   '-c', 'core.autocrlf=false', '-c', 'core.hooksPath=')
+        done = git(cls.root, *options, *args)
+        if done.returncode:
+            raise AssertionError(done.stderr.decode(errors='replace'))
+        return done.stdout.decode().strip()
+
+    @classmethod
+    def commit(cls, *files):
+        for name, text in zip(files[::2], files[1::2]):
+            (cls.root / name).parent.mkdir(parents=True, exist_ok=True)
+            (cls.root / name).write_text(text, encoding='utf-8', newline='\n')
+        cls.run_git('add', '--all')
+        cls.run_git('commit', '-q', '-m', 'change')
+        return cls.run_git('rev-parse', 'HEAD')[:10]
+
+    def gaps(self, failed, passed, *pairs):
+        plan = plans.the_plan(self.page) + FEEDBACK
+        for old, new in (('failed at a1b2c3d, passed at e4f5a6b', f'failed at {failed}, passed at {passed}'), *pairs):
+            self.assertEqual(plan.count(old), 1, old)
+            plan = plan.replace(old, new)
+        missing, unread = machine_gaps(plan, self.root)
+        self.assertEqual(unread, [])
+        return missing
+
+    def test_the_history_is_read_only_where_it_is_whole(self):
+        self.assertTrue(has_history(self.root))
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertFalse(has_history(Path(folder)))
+            shallow = Path(folder) / 'shallow'
+            self.run_git('clone', '-q', '--depth', '1', self.root.as_uri(), str(shallow))
+            self.assertFalse(has_history(shallow))
+
+    def test_revisions_exist_and_the_failure_comes_first(self):
+        self.assertEqual(self.gaps(self.failed, self.passed), [])
+        self.assertEqual(self.gaps(self.failed, '0' * 10), [f"T-1 names {'0' * 10}, which is no commit here"])
+        for failed in (self.failed, self.passed):  # the same commit, and the two the wrong way round
+            with self.subTest(failed=failed):
+                self.assertEqual(self.gaps(failed, self.failed), [f'T-1 fails at {failed}, which is not before {self.failed}'])
+
+    def test_a_scenario_or_requirement_added_after_the_check_needs_a_feedback_row(self):
+        third = '| S-3 | R-1 | Given 1 order when it is saved then 1 total shows |\n'
+        late = (('| S-2 | R-1 | Given', third + '| S-2 | R-1 | Given'), ('| R-1 | S-1 |', '| R-1 | S-1、S-3 |'))
+        self.assertEqual(self.gaps(self.failed, self.passed, *late),
+                         [f'T-1 names S-3, which the plan at {self.failed} lacks and no feedback row adds'])
+        fed = ('| nothing to change | 不反哺 |', '| a case | 补充 S-3 |')
+        self.assertEqual(self.gaps(self.failed, self.passed, *late, fed), [])
+        second = '| R-2 | An order can be printed | WHEN the user prints THEN one page comes out |\n'
+        self.assertEqual(self.gaps(self.failed, self.passed, ('| R-1 | An order', second + '| R-1 | An order'),
+                                   ('| R-1 | S-1 |', '| R-1、R-2 | S-1 |')),
+                         [f'T-1 names R-2, which the plan at {self.failed} lacks and no feedback row adds'])
+
+    def test_a_failure_recorded_before_landing_is_looked_up_too(self):
+        written = ('`test_newer_total_wins`, written first', f"`test_newer_total_wins`: failed at {'0' * 10}")
+        self.assertEqual(self.gaps(self.failed, self.passed, written), [f"T-2 names {'0' * 10}, which is no commit here"])
+
+
+if __name__ == '__main__':
+    unittest.main()
