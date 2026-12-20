@@ -358,6 +358,8 @@ class Gaps(unittest.TestCase):
         last = '| S-2 | R-1 | Given the order was saved here at 42.00'
         for old, new, gap in (
                 (acceptance, 'The total is right', 'R-1 has an acceptance that is not WHEN … THEN …: The total is right'),
+                (acceptance, '「WHEN it reloads THEN it shows」',
+                 'R-1 has an acceptance that is not WHEN … THEN …: 「WHEN it reloads THEN it shows」'),
                 (acceptance, 'The total is right. ' + acceptance,
                  'R-1 has an acceptance that is not WHEN … THEN …: The total is right.'),
                 (acceptance, acceptance + '；WHEN it is empty', 'R-1 has an acceptance that is not WHEN … THEN …: WHEN it is empty'),
@@ -407,16 +409,18 @@ class Gaps(unittest.TestCase):
                                  [f'R-1 has an acceptance that is not WHEN … THEN …: {written}', 'R-1 holds a placeholder: …'])
 
     def test_a_cell_outside_the_plan_subset_is_reported_once(self):
-        """The plan reader leaves such a cell unread and says so; no reader here takes it for an empty one."""
-        for old, new, gaps in (('| Totals are read back from storage |', '| *Totals* are read back |', ['line n: an * (emphasis)']),
-                               ('| T-2 |', '| *T-2* |', ['S-2 is named by no task', 'line n: an * (emphasis)'])):
+        """S-117: the plan reader leaves such a cell unread and says so; no reader here takes it for an empty one."""
+        for old, new in (('| WHEN the page reloads', '| *WHEN* the page reloads'), ('| Given a saved order', '| *Given* a saved order'),
+                         ('| Totals are read', '| *Totals* are read'), ('| T-2 |', '| *T-2* |'), ('| R-1 | S-2 |', '| R-1 | *S-2* |'),
+                         ('| nothing to change |', '| *nothing* to change |')):
             with self.subTest(new=new):
                 found = machine_gaps(self.changed((old, new)), None)[0]
-                self.assertEqual([re.sub('line [0-9]+', 'line n', gap) for gap in found], gaps)
+                self.assertEqual([re.sub('line [0-9]+', 'line n', gap) for gap in found], ['line n: an * (emphasis)'])
 
     def test_what_stands_in_quotes_is_an_example(self):
         for old, new in (('Given the order was saved here at 42.00', 'Given the order was saved here as 「TBD」 at 42.00'),
-                         ('equals the saved total |', 'equals the saved total, as 「WHEN it is empty」 shows |')):
+                         ('equals the saved total |', 'equals the saved total, as 「WHEN it is empty」 shows |'),
+                         ('| WHEN the page reloads', '| 「42.00」 WHEN the page reloads')):  # S-116
             with self.subTest(new=new):
                 self.assertEqual(machine_gaps(self.changed((old, new)), None)[0], [])
 
@@ -666,7 +670,7 @@ class Revisions(unittest.TestCase):
                                  [f'T-1 names R-2, which the plan at {self.failed} lacks'])
 
     def test_a_text_changed_after_the_check_needs_a_feedback_row(self):
-        """S-114."""
+        """S-114 and S-115."""
         shows, equals = 'then the total shows 42.00 |', 'THEN the total shown equals the saved total |'
         for name, *change in (('S-1', shows, 'then the total shows 43.00 |'), ('R-1', equals, 'THEN the total shown is bold |'),
                               ('R-1', '| An order total survives a page reload |', '| An order total is printed |')):
@@ -675,8 +679,10 @@ class Revisions(unittest.TestCase):
                 self.assertEqual(self.gaps(self.failed, self.passed, change), [gap.format(self.failed)])
                 told = TIGHTENED.replace('S-1', name)
                 self.assertEqual(self.gaps(self.failed, self.passed, change, (NO_CHANGE, told)), [])
-                if name == 'S-1':  # the plan at the check already held this row
+                if name == 'S-1':  # the plan at the check already held this row; saying more in it records the change
                     self.assertEqual(self.gaps(self.told, self.passed, change, (NO_CHANGE, told)), [gap.format(self.told)])
+                    more = told.replace('the amount was wrong', 'the amount was wrong twice')
+                    self.assertEqual(self.gaps(self.told, self.passed, change, (NO_CHANGE, more)), [])
         for new in ('then the total shows 「42.00」 |', 'then  the total shows 42.00 |'):  # marks and spaces are no change
             with self.subTest(new=new):
                 self.assertEqual(self.gaps(self.failed, self.passed, (shows, new)), [])
