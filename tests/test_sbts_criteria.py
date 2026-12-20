@@ -123,28 +123,26 @@ def feedback_gaps(plan, root):
 def revision_gaps(plan, root):
     """C-2 and D-2, from the Git history under root: both revisions exist, the failure comes first, and the plan at the
     failure already held the task's requirements and scenarios, apart from those a feedback row names."""
-    def before(first, second):
-        return git(root, 'merge-base', '--is-ancestor', first, second).returncode == 0
-
-    gaps, early = [], {}
+    found = [(name, row, REVISIONS.search(cell(row, wiki.PLAN_TRACE_COLUMNS['first check']))) for name, row in rows_of(plan, 'T')]
+    tasks = [(name, row, *match.groups()) for name, row, match in found if match]
+    named = list(dict.fromkeys(revision for _, _, *pair in tasks for revision in pair if revision))
+    answers = git(root, 'cat-file', '--batch-check=%(objecttype) %(objectname)',
+                  given=''.join(f'{revision}^{{commit}}\n' for revision in named)).stdout.decode().splitlines()
+    commits = {revision: answer.split()[1] for revision, answer in zip(named, answers) if answer.startswith('commit ')}
     fed = {name for _, row in rows_of(plan, 'F') for name in ids('[RS]', row.get('反哺', ''))}
-    for name, row in rows_of(plan, 'T'):
-        found = REVISIONS.search(cell(row, wiki.PLAN_TRACE_COLUMNS['first check']))
-        if not found:
-            continue
-        failed, passed = found.groups()
-        lacking = [revision for revision in (failed, passed)
-                   if revision and git(root, 'cat-file', '-e', revision + '^{commit}').returncode]
+    gaps = []
+    for name, row, failed, passed in tasks:
+        lacking = [revision for revision in (failed, passed) if revision and revision not in commits]
         gaps += [f'{name} names {revision}, which is no commit here' for revision in lacking]
-        if passed and not lacking and (before(passed, failed) or not before(failed, passed)):
+        if passed and not lacking and (commits[failed] == commits[passed] or
+                                       git(root, 'merge-base', '--is-ancestor', failed, passed).returncode):
             gaps.append(f'{name} fails at {failed}, which is not before {passed}')
         if failed in lacking:
             continue
-        if failed not in early:
-            page = git(root, 'show', f'{failed}:{PAGE}').stdout.decode('utf-8')
-            early[failed] = {known for known, _ in rows_of(plans.the_plan(page), 'RS')}
+        page = git(root, 'show', f'{failed}:{PAGE}').stdout.decode('utf-8')
+        early = {known for known, _ in rows_of(plans.the_plan(page), 'RS')} if page else set()
         gaps += [f'{name} names {late}, which the plan at {failed} lacks and no feedback row adds'
-                 for late in ids('R', requirement(row)) + ids('S', scenario(row)) if late not in early[failed] | fed]
+                 for late in ids('R', requirement(row)) + ids('S', scenario(row)) if late not in early | fed]
     return gaps
 
 
@@ -160,8 +158,8 @@ def has_history(root):
     return git(root, 'rev-parse', '--is-shallow-repository').stdout.strip() == b'false'
 
 
-def git(root, *args):
-    return subprocess.run(['git', '-C', str(root), *args], capture_output=True, timeout=60)
+def git(root, *args, given=''):
+    return subprocess.run(['git', '-C', str(root), *args], input=given.encode(), capture_output=True, timeout=60)
 
 
 def machine_gaps(plan, root):
@@ -360,7 +358,8 @@ class Gaps(unittest.TestCase):
 
 
 class Revisions(unittest.TestCase):
-    """C-2 and D-2 on a small repository: its first commit holds the plan before the check, the second the change."""
+    """C-2 and D-2 on a small repository: a commit before there was a plan, one with the plan and the failing check,
+    and one with the change."""
 
     @classmethod
     def setUpClass(cls):
@@ -371,6 +370,7 @@ class Revisions(unittest.TestCase):
         found = re.search(r'\n(`{3,})markdown\n(<!-- pws:plan -->\n[\s\S]*?\n<!-- /pws:plan -->)\n\1\n', guide)
         cls.page = '# Orders\n\n' + found.group(2) + '\n'
         cls.run_git('init', '-q')
+        cls.unplanned = cls.commit('src/total.py', '')
         cls.failed = cls.commit('src/total.py', 'total = None\n', PAGE, cls.page)
         cls.passed = cls.commit('src/total.py', 'total = 42\n')
 
@@ -427,6 +427,11 @@ class Revisions(unittest.TestCase):
         self.assertEqual(self.gaps(self.failed, self.passed, ('| R-1 | An order', second + '| R-1 | An order'),
                                    ('| R-1 | S-1 |', '| R-1、R-2 | S-1 |')),
                          [f'T-1 names R-2, which the plan at {self.failed} lacks and no feedback row adds'])
+
+    def test_a_check_that_failed_before_there_was_a_plan_lacks_all_it_names(self):
+        self.assertEqual(self.gaps(self.unplanned, self.passed),
+                         [f'T-1 names {name}, which the plan at {self.unplanned} lacks and no feedback row adds'
+                          for name in ('R-1', 'S-1')])
 
     def test_a_failure_recorded_before_landing_is_looked_up_too(self):
         written = ('`test_newer_total_wins`, written first', f"`test_newer_total_wins`: failed at {'0' * 10}")
