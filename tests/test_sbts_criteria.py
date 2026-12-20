@@ -25,7 +25,7 @@ PLACEHOLDER = re.compile(r'(?<![A-Za-z])(?i:TBD|TBA|TODO)(?![A-Za-z])|待定|待
 THEN = re.compile(r'(?<![A-Za-z])THEN(?![A-Za-z])')
 CLAUSE = re.compile(r'WHEN\s*[^\s；;].*?' + THEN.pattern + r'\s*[^\s；;].*', re.DOTALL)
 TRIGGER = re.compile('(?<![应适相恰妥])当(?![前作成然])')  # 当 as a word of its own, not in 应当 or 当前
-FIRST_CHECK = re.compile(r'[^\s,]+?(?:, (?:written first|先写)|'
+FIRST_CHECK = re.compile(r'(?:[^\s,:]|::)+(?:, (?:written first|先写)|'
                          r': failed at ([0-9a-f]{7,40})(?:, passed at ([0-9a-f]{7,40}))?)?')
 
 
@@ -73,15 +73,18 @@ def landed(plan):
     return {name for name, row in rows_of(plan, 'T') if state(row) in LANDED}
 
 
-def id_gaps(plan, root):
-    """What would keep a row from every reader below, or mix it up with another: an ID not written as S-1, and one ID on
-    two rows of a table, as when two branches each add a T-9."""
+def table_gaps(plan, root):
+    """What would hide a row or a cell from every reader below: an ID not written as S-1, one ID on two rows of a table,
+    as when two branches each add a T-9, and one name on two columns."""
     gaps = []
     for header, rows in wiki.plan_block(plan, PAGE, ROOT)[0]:
-        if columns(header)[0] in ('id', '编号'):
-            names = [(cells[0] or '').strip() for cells in rows]
-            gaps += [f'{name!r} is not an ID such as S-1' for name in names if not re.fullmatch('[A-Z]-[1-9][0-9]*', name)]
-            gaps += [f'{name} is written twice' for name in dict.fromkeys(names) if names.count(name) > 1]
+        names = columns(header)
+        if names[0] not in ('id', '编号'):
+            continue
+        gaps += [f'a table names its {header[at].strip()} column twice' for at, name in enumerate(names) if name in names[:at]]
+        known = [(cells[0] or '').strip() for cells in rows]
+        gaps += [f'{name!r} is not an ID such as S-1' for name in known if not re.fullmatch('[A-Z]-[1-9][0-9]*', name)]
+        gaps += [f'{name} is written twice' for name in dict.fromkeys(known) if known.count(name) > 1]
     return gaps
 
 
@@ -211,7 +214,7 @@ def plan_at(root, revision):
 
 def machine_gaps(plan, root):
     """(what the machine finds missing, what it could not look at)."""
-    readers = dict.fromkeys([id_gaps] + [reader for named in READERS.values() for reader in named])
+    readers = dict.fromkeys([table_gaps] + [reader for named in READERS.values() for reader in named])
     unread = []
     if root is None or not has_history(root):
         del readers[revision_gaps]
@@ -252,9 +255,6 @@ def answer_gaps(plan, before=()):
     if len(found) != 1:
         return [f'{len(found)} tables of review answers, not one']
     names, rows = found[0]
-    twice = sorted({name for name in names if names.count(name) > 1})
-    if twice:
-        return [f"the review answers name a column twice: {'、'.join(twice)}"]
     asked = [name for name, judge in criteria(plan) if '复审' in judge]
     gaps = [f'the review answers have no column for {name}' for name in asked if name not in names]
     tasks, done, answered = {name for name, _ in rows_of(plan, 'T')}, landed(plan), set()
@@ -287,7 +287,7 @@ class ThisPlan(unittest.TestCase):
         self.assertEqual(criteria_gaps(plan) + missing + untraced_gaps(plan, before) + answer_gaps(plan, before), [])
         if unread:
             self.assertNotIn('CI', os.environ, unread)  # CI fetches the whole history
-            self.skipTest('; '.join(unread))
+            self.skipTest('; '.join(unread) + '; no landed task was asked for its trace and answers')
 
 
 FEEDBACK = '''
@@ -393,7 +393,8 @@ class Gaps(unittest.TestCase):
     def test_a_first_check_record_that_cannot_be_read_is_listed(self):
         """S-102: it is neither taken for a check that has not run yet nor looked up."""
         written = '`test_newer_total_wins`, written first'
-        for record in ('`test_newer_total_wins`', '`test_newer_total_wins`, 先写', '`test_newer_total_wins`: failed at deadbeef'):
+        for record in ('`test_newer_total_wins`', '`test_newer_total_wins`, 先写', '`test_newer_total_wins`: failed at deadbeef',
+                       '`tests/test_orders.py::test_newer_total_wins`: failed at deadbeef'):
             with self.subTest(record=record):
                 self.assertEqual(machine_gaps(self.changed((written, record)), None)[0], [])
         for record in (': failed at deadbeef; first run', ': failed at HEAD', ': fails at deadbeef', ':deadbeef'):
