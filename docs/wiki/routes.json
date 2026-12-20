@@ -3720,6 +3720,9 @@
         "SBTS",
         "开发流程",
         "反哺",
+        "验收标准",
+        "复审回答",
+        "SBTS acceptance criteria",
         "open work"
       ],
       "docs": [
@@ -3727,6 +3730,7 @@
         "docs/wiki/sdd-roadmap.md#0-原则",
         "docs/wiki/sdd-roadmap.md#验收标准",
         "docs/wiki/sdd-roadmap.md#反哺",
+        "docs/wiki/sdd-roadmap.md#复审回答",
         "docs/wiki/sdd-roadmap.md#3-任务",
         "docs/wiki/plan-history/open-items.md#未完成项",
         "docs/wiki/plan-history/reviews-and-retrospectives.md#三步回顾",
@@ -3738,6 +3742,9 @@
         "docs/wiki/plan-history/reviews-and-retrospectives.md#第七次三步回顾",
         "docs/wiki/known-failures.md",
         "docs/wiki/release-approval-handoff.md"
+      ],
+      "tests": [
+        "tests/test_sbts_criteria.py"
       ],
       "plan": {
         "outcomes": [
@@ -3784,6 +3791,10 @@
         {
           "command": "python -m unittest discover -s tests -p test_plan_sections.py -k feedback",
           "scope": "Every landed task with scenarios has a feedback decision in the roadmap; whether the decision is right stays a review."
+        },
+        {
+          "command": "python -m unittest discover -s tests -p test_sbts_criteria.py",
+          "scope": "The roadmap misses none of its own criteria that a machine judges, and each task that landed from T-75 on has an answer to each criterion the review judges; whether an answer is right stays a review. Without the whole Git history the revisions are not looked up and the test is skipped."
         }
       ],
       "interface": {
@@ -3796,7 +3807,7 @@
         "errors": [
           "An item that was never recorded is not found."
         ],
-        "compatibility": "Pages. `check` reads the marked plan in the roadmap, and this repository's plan tests also read its feedback table; no command reads the other pages.",
+        "compatibility": "Pages. `check` reads the marked plan in the roadmap, and this repository's plan tests also read its feedback table, its acceptance criteria and its review answers; no command reads the other pages.",
         "failure_modes": {
           "returned": [
             "A stale row answers with an older state."
