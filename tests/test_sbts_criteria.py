@@ -81,17 +81,31 @@ def said(name, row):
     return bare(requirement(row)), bare(cell(row, wiki.PLAN_COLUMNS['acceptance']) if name.startswith('R') else scenario(row))
 
 
+def numbers_then(now, early):
+    """{ID: the number it had in an earlier plan}, for those of {ID: words} that stand in [(ID, words)] in the same words:
+    one row then for one row now, first the row of the same number, so that a copy was not there before."""
+    left, found = list(early), {}
+    for moved in (False, True):
+        for name in sorted(set(now) - set(found), key=lambda name: int(name[2:])):
+            same = [(other, words) for other, words in left if words == now[name] and (moved or other == name)]
+            if same:
+                left.remove(same[0])
+                found[name] = same[0][0]
+    return found
+
+
 def written_before(now, early):
     """Of the requirements and scenarios of a plan, {ID: row}, the IDs of those an earlier plan, [(ID, row)], already held in
-    the same words, under this number or another: a merge may renumber them."""
-    then = {said(name, row) for name, row in early}
-    numbers = {name: {other for other, old in early if said(other, old) == said(name, row)} for name, row in now.items() if name[0] == 'R'}
-    found = set()
-    for name, row in now.items():
-        of, case = said(name, row)
-        if then & {(number, case) for number in {of, *numbers.get(of, ())}}:
-            found.add(name)
-    return found
+    the same words and, for a scenario, of the same requirement, under this number or another: a merge may renumber them."""
+    rows, then = {}, {}
+    for letter in 'RS':
+        rows[letter] = {name: said(name, row) for name, row in now.items() if name[0] == letter}
+        then[letter] = [(name, said(name, row)) for name, row in early if name[0] == letter]
+    needs = numbers_then(rows['R'], then['R'])
+    taken = set(needs.values())
+    for name, (need, case) in rows['S'].items():  # a requirement in other words is the one it was, unless that has moved
+        rows['S'][name] = needs.get(need, None if need in taken else need), case
+    return set(needs) | set(numbers_then(rows['S'], then['S']))
 
 
 def written_since(rows, early):
