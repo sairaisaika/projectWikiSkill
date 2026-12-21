@@ -1197,8 +1197,8 @@ flowchart LR
 
 
 class FeedbackReport(PlanCase):
-    """R-22 and T-74: `check` lists what the feedback table of a plan lacks without changing its exit code (S-9 and
-    S-123 to S-129 in docs/wiki/sdd-roadmap.md)."""
+    """R-22 and T-74: `check` lists what the feedback table of a plan lacks without changing its exit code (S-9,
+    S-123 to S-125, S-127 to S-129, S-155 to S-157 and S-160 to S-162 in docs/wiki/sdd-roadmap.md)."""
     FIRST = '| F-1 | T-1 | Nobody had thought of an export without orders | add S-2 | |\n'
     UNDECIDED = 'F-2 does not say none, or what it adds, tightens or loosens'
     UNAGREED = 'F-2 loosens R-1 without the day the user agreed'
@@ -1238,7 +1238,7 @@ class FeedbackReport(PlanCase):
                 ('later', '', [self.UNDECIDED]), ('', '', [self.UNDECIDED]), ('add', '', [self.UNDECIDED]),
                 ('add T-1', '', [self.UNDECIDED]), ('add S-2 later', '', [self.UNDECIDED]), ('以后再说', '', [self.UNDECIDED]),
                 ('add s-99', '', [self.UNDECIDED]), ('Tighten r-1', '', [self.UNDECIDED]),  # S-155: an ID has a capital
-                ('ADD S-2', '', []),
+                ('ADD S-2', '', []), ('add  S-2,   R-1', '', []), ('loosen R-1', '2026-12-17   agreed', []),  # GitHub shows one space
                 ('add S-9', '', ['F-2 names a requirement or scenario this plan lacks: S-9']),
                 ('add S-2, R-8, S-9', '', ['F-2 names a requirement or scenario this plan lacks: R-8, S-9'])):
             with self.subTest(decision=decision, user=user):
@@ -1297,14 +1297,15 @@ class FeedbackReport(PlanCase):
                 self.assertEqual(self.trace((old, new))['missing'], missing + ['T-2 has no feedback decision'])
 
     def test_a_column_named_twice_is_listed_and_not_read(self):
+        """S-20 and S-162: the table is read no further, so no task is said to lack a decision either."""
         for old, new, name in (('| Feedback | User |', '| Feedback | 反哺 |', 'feedback'), ('| Task | Finding |', '| Task | 任务 |', 'task'),
-                               ('| Finding | Feedback |', '| Feedback | Feedback |', 'feedback')):
+                               ('| Finding | Feedback |', '| Feedback | Feedback |', 'feedback'),
+                               ('| Feedback | User |', '| Feedback | **Feedback** |', 'feedback'),
+                               ('| Feedback | User |', '| **反哺** | Feedback |', 'feedback'),
+                               ('| Feedback | User |', '| *Feedback* | *Feedback* |', 'feedback')):
             with self.subTest(new=new):
-                missing = self.trace((old, new))['missing']
-                self.assertEqual(missing[0], f'a table names its {name} column twice')
-                # which task the row is for cannot be told, so no task is said to lack one
-                self.assertEqual([item for item in missing if 'has no feedback' in item],
-                                 [] if name == 'task' else ['T-2 has no feedback decision'])
+                code, report = self.check(self.changed((old, new), ('| F-1 | T-1 |', '| F-1 | T-9 |')))
+                self.assertEqual(report['plan_sections']['plans'][0]['trace']['missing'], [f'a table names its {name} column twice'])
 
     def test_a_cell_the_plan_reader_leaves_unread_is_not_also_missing(self):
         """S-129: the plan reader lists the cell; what it would hold cannot be told."""
@@ -1335,10 +1336,21 @@ class FeedbackReport(PlanCase):
         # a column whose name is unread is neither empty nor read, as on a page named under plans (S-152)
         heads, row = '| ID | Task | Finding | Feedback | User |', '| F-2 | T-2 | too strict | tighten R-1 | |\n'
         for name in ('Task', 'Finding', 'Feedback', 'User'):
-            with self.subTest(name=name):
-                code, report = self.check(self.changed((heads, heads.replace(name, f'**{name}**')), (self.FIRST, self.FIRST + row)))
+            for form, problems in (('**{}**', 1), ('[{}](a(b)c)', 1), ('[*{}*](<a b>)', 1), ('**[{} (it)](a(b))**', 1),  # S-160
+                                   ('{}\u200b', 0), ('\u00ad{}', 0)):  # GitHub shows such a name as any other: it is read
+                with self.subTest(name=name, form=form):
+                    code, report = self.check(self.changed((heads, heads.replace(name, form.format(name))),
+                                                           (self.FIRST, self.FIRST + row)))
+                    plan = report['plan_sections']['plans'][0]
+                    self.assertEqual((len(plan['problems']), plan['trace']['missing']), (problems, []))
+        # S-161: a row with a cell too few or too many is named once, and what it decides cannot be told
+        for row in ('| F-2 | T-2 | too strict | tighten R-1 |', '| F-2 | T-2 | too strict | none | | |', '| *F-2* | T-2 |'):
+            with self.subTest(row=row):
+                code, report = self.check(self.changed((self.FIRST, f'{self.FIRST}{row}\n')))
                 plan = report['plan_sections']['plans'][0]
                 self.assertEqual((len(plan['problems']), plan['trace']['missing']), (1, []))
+        code, report = self.check(self.changed((self.FIRST, f'{self.FIRST}| G-2 | T-2 |\n')))
+        self.assertEqual(report['plan_sections']['plans'][0]['trace']['missing'], ['T-2 has no feedback decision'])
         # the same row without its day, and with its task unread: what can be read is still judged
         code, report = self.check(self.changed((self.FIRST, self.FIRST + '| F-2 | *T-2* | too strict | loosen R-1 | |\n')))
         self.assertEqual(report['plan_sections']['plans'][0]['trace']['missing'], [self.UNAGREED])
@@ -1880,6 +1892,21 @@ class DeclaredPlanTrace(NativePlanCase):
         for other in (head.replace('Feedback', '**Fixed**') + rows, head.replace('Feedback', '**Feedback**') + rows.replace('F-', 'G-')):
             with self.subTest(other=other):  # no feedback table, so its header is not named
                 self.assertEqual(self.declared('wiki/stage.md', page + other)['notes'], [])
+        for link in ('[Feedback](a(b)c)', '[Task](<a b>)'):  # S-160
+            with self.subTest(link=link):
+                plan = self.declared('wiki/stage.md', page + head.replace(link[1:link.index(']')], link) + rows)
+                self.assertEqual((plan['trace']['missing'], [note.split(':')[0] for note in plan['notes']]), ([], ['line 34']))
+        plan = self.declared('wiki/stage.md', page + head + rows.replace('| Task 2 | nothing to change | none | |', '| Task 2 |'))  # S-161
+        self.assertEqual((plan['trace']['missing'], plan['notes']), ([], ['line 37: a row needs 5 cells, starting and ending with |']))
+        for name in ('Feed\u200bback', 'Feedback'):  # one shown as the other is read the same
+            plan = self.declared('wiki/stage.md', page + head.replace('Feedback', name) + rows.replace('none', 'later'))
+            self.assertEqual((len(plan['trace']['missing']), plan['notes']), (3, []))
+        # S-159: a table of tasks is read whatever heads its first column, also with a column of that name
+        for first in ('**Task**', 'Task', '**任务**', '**ID**'):
+            for word in ('Feedback', 'Note'):
+                with self.subTest(first=first, word=word):
+                    plan = self.declared('wiki/stage.md', f'| {first} | State | {word} |\n|---|---|---|\n| T-1 | proposed | later |\n')
+                    self.assertEqual((plan['tasks'], plan['trace']['untraced']), (1, ['T-1']))
         # S-153: rows in a quote, list item or footnote are named, in a feedback table only
         none = [f'{name} has no feedback decision' for name in ('Task 1', 'Task 2', '任务 3')]
         table = (head + rows).splitlines()
@@ -1894,7 +1921,8 @@ class DeclaredPlanTrace(NativePlanCase):
                 self.assertEqual(plan['trace']['missing'], none)
                 for old, new in (('Feedback', 'Fixed'), ('F-', 'G-')):
                     self.assertEqual(self.declared('wiki/stage.md', page + inside.replace(old, new))['notes'], [])
-                self.assertEqual(len(self.declared('wiki/stage.md', page + inside.replace('Feedback', '**Feedback**'))['notes']), 3)
+                for name in ('**Feedback**', '[Feedback](a(b)c)'):
+                    self.assertEqual(len(self.declared('wiki/stage.md', page + inside.replace('Feedback', name))['notes']), 3)
         # a table ends at a blank line, and the next one is judged by its own header
         two = '> ' + '\n> '.join([*table, '', *(line.replace('Feedback', 'Fixed') for line in table)]) + '\n'
         self.assertEqual(len(self.declared('wiki/stage.md', page + two)['notes']), 3)
