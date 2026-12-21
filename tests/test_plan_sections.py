@@ -1316,10 +1316,29 @@ class FeedbackReport(PlanCase):
                 code, report = self.check(self.changed((self.FIRST, self.FIRST + row.replace(old, new) + '\n')))
                 plan = report['plan_sections']['plans'][0]
                 self.assertEqual((code, len(plan['problems']), plan['trace']['missing']), (1, 1, []), plan)
-        # an unread first cell stands for a feedback ID only where its column is headed as one
-        reviews = '\n| Reviewer | Task | Feedback |\n|---|---|---|\n| *Ann* | T-2 | fine |\n'
-        code, report = self.check(self.changed((self.FIRST, self.FIRST + reviews)))
-        self.assertEqual(report['plan_sections']['plans'][0]['trace']['missing'], ['T-2 has no feedback decision'])
+        # an unread first cell stands for a feedback ID only where it may show one (S-156), whatever heads it (S-157)
+        for head in ('ID', 'ID (stable)', '编号', 'Reviewer', '*ID*'):
+            for name, missing in (('*Ann*', 1), ('**C-1**', 1), ('**T-1**', 1), ('**意见1**', 1), ('[S-1](a(b)c)', 1),
+                                  ('*F-2*', 0), ('**F-2**', 0), ('F&#45;2', 0), ('[F-2](a(b)c)', 0)):
+                for task in ('T-2', '**T-2**'):
+                    with self.subTest(head=head, name=name, task=task):
+                        reviews = f'\n| {head} | Task | Finding | Feedback |\n|---|---|---|---|\n| {name} | {task} | fine | none |\n'
+                        code, report = self.check(self.changed((self.FIRST, self.FIRST + reviews)))
+                        plan = report['plan_sections']['plans'][0]
+                        self.assertEqual(plan['trace']['missing'], ['T-2 has no feedback decision'] * missing)
+                        self.assertEqual(len(plan['problems']), 1 + task.count('**T') + head.count('*ID'))
+        # a table whose first column is the task holds no feedback rows, also when that name is unread
+        for head in ('Task', '**Task**'):
+            reviews = f'\n| {head} | Feedback |\n|---|---|\n| T-2 | fine |\n| *T-2* | fine |\n'
+            code, report = self.check(self.changed((self.FIRST, self.FIRST + reviews)))
+            self.assertEqual(report['plan_sections']['plans'][0]['trace']['missing'], ['T-2 has no feedback decision'])
+        # a column whose name is unread is neither empty nor read, as on a page named under plans (S-152)
+        heads, row = '| ID | Task | Finding | Feedback | User |', '| F-2 | T-2 | too strict | tighten R-1 | |\n'
+        for name in ('Task', 'Finding', 'Feedback', 'User'):
+            with self.subTest(name=name):
+                code, report = self.check(self.changed((heads, heads.replace(name, f'**{name}**')), (self.FIRST, self.FIRST + row)))
+                plan = report['plan_sections']['plans'][0]
+                self.assertEqual((len(plan['problems']), plan['trace']['missing']), (1, []))
         # the same row without its day, and with its task unread: what can be read is still judged
         code, report = self.check(self.changed((self.FIRST, self.FIRST + '| F-2 | *T-2* | too strict | loosen R-1 | |\n')))
         self.assertEqual(report['plan_sections']['plans'][0]['trace']['missing'], [self.UNAGREED])
@@ -1880,12 +1899,13 @@ class DeclaredPlanTrace(NativePlanCase):
         two = '> ' + '\n> '.join([*(line.replace('Feedback', 'Fixed') for line in table), '', *table]) + '\n'
         self.assertEqual(len(self.declared('wiki/stage.md', page + two)['notes']), 3)
         # S-154: a row whose ID is unread stands for a decision only where it may be F-n
-        for name, notes in (('**C-1**', 0), ('**意见1**', 0), ('*F-9*', 1), ('F&#45;9', 1)):
+        for name, notes, maybe in (('**C-1**', 0, 0), ('**意见1**', 0, 0), ('**T-1**', 1, 0), ('*F-9*', 1, 1), ('F&#45;9', 1, 1),
+                                   ('[F-9](a(b)c)', 1, 1)):  # S-158
             for task, missing in (('Task 2', none[1:2]), ('**all**', none[1:2])):
                 with self.subTest(name=name, task=task):
                     other = f'\n| ID | Task | Feedback |\n|---|---|---|\n| {name} | {task} | rename the helper |\n'
                     plan = self.declared('wiki/stage.md', page + head + rows.replace('Task 2', 'Task 1') + other)
-                    self.assertEqual(plan['trace']['missing'], [] if notes else missing)
+                    self.assertEqual(plan['trace']['missing'], [] if maybe else missing)
                     self.assertEqual(bool(plan['notes']), bool(notes))
         # rows numbered F-1 in a table of something else are not named
         for other in (bare, head + '| F\u200b-1 | Task 1 | nothing to change | none | |\n'):
