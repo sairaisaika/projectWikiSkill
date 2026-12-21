@@ -364,7 +364,7 @@ forms, and compare the number of tasks `check` reports with the page.
 The reader takes these from the page:
 
 - **Tasks.** A heading at the top level that starts with `Task N` or `任务 N`, written
-  with `#` or underlined with `=` or `-`, opens a task. Any text may follow the number,
+  with `#` or underlined with `=` or `-`, opens a task; N may have points, as in `Task 1.2`. Any text may follow the number,
   as in `任务 1实现`, but directly after it a letter that has a capital or small form, any
   Latin letter, a number sign such as `²`, a combining mark or `_`, as in `Task 1a`,
   makes it no task. The task runs to the next heading of its level or above, so a deeper

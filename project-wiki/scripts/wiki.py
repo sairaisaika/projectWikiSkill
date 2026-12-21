@@ -2466,9 +2466,9 @@ PLAN_TRACE_COLUMNS = {'scenario': {'scenario', 'scenarios', '场景'}, 'first ch
 PLAN_TRACE_NAMES = {'scenario': 'scenarios', 'first check': 'first check', 'stage and gate': 'stage and gate'}
 PLAN_FEEDBACK_COLUMNS = {'task': {'task', '任务'}, 'finding': {'finding', '验证中发现'}, 'feedback': {'feedback', '反哺'},
                          'user': {'user', '使用者'}}
-PLAN_FEEDBACK_NAME = re.compile(  # a cell that starts with the name of such a column and no letter goes on with
-    r'(?i)\W*(' + '|'.join(sorted(word for words in PLAN_FEEDBACK_COLUMNS.values() for word in words)) +
-    r')(?![\s/&+,-]*[^\W\d_])')
+PLAN_FEEDBACK_NAME = re.compile(  # what a cell outside the subset shows of such a name: brackets of a link, raised digits
+    r'(?i)[\s\[]*(' + '|'.join(sorted(word for words in PLAN_FEEDBACK_COLUMNS.values() for word in words)) +
+    r')[0-9]*(?:\s*[\[\]$^*][0-9]*)*\s*')
 PLAN_FEEDBACK = re.compile(  # what a feedback row decides: nothing, or what it does to which requirements and scenarios
     r'(?i:none)|不反哺|((?i:add|tighten|loosen)|补充|收紧|放宽) ?([RS]-[0-9]+(?:(?:、|[,，] ?)[RS]-[0-9]+)*)')
 PLAN_AGREED = re.compile(r'(?i)([0-9]{4}-[0-9]{2}-[0-9]{2}) (?:agreed|同意)')
@@ -2478,7 +2478,7 @@ PLAN_CHECK_NAME = re.compile(r'(?!(?i:tbd|tba|todo|none|n/a)(?=[:,]|$))(?=(?:[^A
                              r'[A-Za-z0-9][\w./()-]*(?=[:,]|$)')
 PLAN_RUN = re.compile(r': failed at [0-9a-f]{7,40}, passed at [0-9a-f]{7,40}$')
 PLAN_SCENARIO = re.compile(r'(?is)given .+ when .+ then .+|假如.+当.+那么.+')
-PLAN_TASK_HEADING = re.compile(r'([Tt][Aa][Ss][Kk]|任务)[ \t]*([0-9]+)')
+PLAN_TASK_HEADING = re.compile(r'([Tt][Aa][Ss][Kk]|任务)[ \t]*([0-9]+(?:\.[0-9]+(?![0-9A-Za-z_]))*)')
 PLAN_MAY_HIDE = re.compile(r'[*`~&<\[\\]')  # after a number: formatting, which may hide what it goes on as
 PLAN_TASK_LABEL = re.compile(  # **Label:** value or **Label**: value, the value after white space
     r' {0,3}\*\*([^\s*:：](?:[^*:：]*[^\s*:：])?)(?:([:：])\*\*|\*\*([:：]))(?:[ \t]+(.*?))?[ \t]*$')
@@ -3182,7 +3182,7 @@ def plan_block(text, page=None, root=None, first=1):
                 cells = plan_row(lines[end])
                 if cells is None or len(cells) != len(header):
                     bad(end, f'a row needs {len(header)} cells, starting and ending with |')
-                    if fed and plan_first_id(lines[end], 'F'):
+                    if fed and plan_first_id(lines[end], 'F', True):
                         rows.append([None] * len(header))
                 else:
                     row = []
@@ -3191,7 +3191,7 @@ def plan_block(text, page=None, root=None, first=1):
                         if problem:
                             bad(end, problem)
                         row.append(None if len(row) in hidden else shown)
-                    if fed and row[0] is None and not plan_first_id(lines[end], 'F'):
+                    if fed and row[0] is None and not plan_first_id(lines[end], 'F', True):
                         row[0] = ''
                     rows.append(row)
                 end += 1
@@ -3391,14 +3391,21 @@ def plan_trace(tables, headed=(), left=frozenset()):
 
 
 def plan_left_unread(lines, notes):
-    """The requirement, scenario and task IDs the reader left unread, from the page's lines and what the reader notes on
-    them as line N: ...; T-n stands for a row whose ID cannot be told, Task n for a task heading."""
-    unread = set()
-    for number, note in {int(found.group(1)): note for note in notes for found in [re.match('line ([0-9]+)', note)] if found}.items():
-        unread.add(plan_first_id(lines[number - 1]))
+    """The requirement, scenario and task IDs and the names of task headings the reader may have left unread, from the
+    page's lines and what the reader notes on them as line N: ...: those of the table rows from such a line on, since a
+    header may leave out its whole table. T-n stands for a row whose ID cannot be told, Task n for a heading so."""
+    unread, seen = set(), set()
     for note in notes:
+        line = re.match('line ([0-9]+)', note)
+        at = int(line.group(1)) if line else 0
         found = re.search(r' an? (?:([RST]-(?:[0-9]+|n)) row|task heading) ', note)
-        unread.add((found.group(1) or 'Task n') if found else None)
+        if found:
+            title = PLAN_TASK_HEADING.match(plan_shown_text(plan_unwrapped(lines[at - 1]).lstrip('# \t')).strip())
+            unread.add(found.group(1) or (plan_task_name(title) if title else 'Task n'))
+        while 0 < at <= len(lines) and at not in seen and '|' in lines[at - 1]:
+            seen.add(at)
+            unread.add(plan_first_id(plan_unwrapped(lines[at - 1]), apart=True))
+            at += 1
     return unread - {None}
 
 
@@ -3418,7 +3425,8 @@ def plan_feedback(tables, tasks, landed, known, left=frozenset()):
 
     for names, rows in tables:
         columns, twice = plan_header_columns(names, PLAN_FEEDBACK_COLUMNS)
-        rows = [cells for cells in rows if cells[0] is None or re.fullmatch(r'F-[0-9]+', cells[0].strip())]
+        rows = [cells if cells[0] is None or re.fullmatch(r'F-[0-9]+', cells[0].strip()) else [None, *cells[1:]]
+                for cells in rows if cells[0] is None or re.fullmatch(r'F-[0-9]+', PLAN_IGNORABLE.sub('', cells[0]).strip())]
         if 'feedback' not in columns or not rows:
             continue
         if twice:
@@ -3427,7 +3435,7 @@ def plan_feedback(tables, tasks, landed, known, left=frozenset()):
             continue
         for cells in rows:
             row = {kind: '' if kind not in columns else None if cells[columns[kind]] is None
-                   else ' '.join(cells[columns[kind]].split()) for kind in PLAN_FEEDBACK_COLUMNS}
+                   else ' '.join(PLAN_IGNORABLE.sub('', cells[columns[kind]]).split()) for kind in PLAN_FEEDBACK_COLUMNS}
             task = PLAN_TASK_HEADING.fullmatch(row['task'] or '')
             task = plan_task_name(task) if task else row['task']
             decided.add(task)
@@ -3468,7 +3476,7 @@ def plan_agreed(text):
 
 
 def plan_task_name(heading):
-    """The name of a task written as a heading, from its match of PLAN_TASK_HEADING: Task N or 任务 N."""
+    """The name of a task written as a heading, from its match of PLAN_TASK_HEADING: Task N, Task N.M or 任务 N."""
     return ('Task ' if heading.group(1).lower() == 'task' else '任务 ') + heading.group(2)
 
 
@@ -4307,40 +4315,45 @@ def plan_feedback_names(header):
     a name is outside what the plan subset reads, such as one in bold; empty unless Feedback or 反哺 is among them."""
     names = {}
     for at, cell in enumerate(re.split(r'(?<!\\)\|', header.strip().removeprefix('|'))):
-        name = plan_shown_text(cell).strip()
+        name = plan_shown_text(plan_without_footnotes(cell)).strip()
         if plan_header_columns([name], PLAN_FEEDBACK_COLUMNS)[0]:
             names[at] = name
         elif plan_cell(cell.strip(' \t'))[0] is None:  # such as one with a footnote
-            found = PLAN_FEEDBACK_NAME.match(plan_without_notes(name))
+            found = PLAN_FEEDBACK_NAME.fullmatch(plan_without_notes(name))
             names.update({at: found.group(1)} if found else {})
     return names if 'feedback' in plan_header_columns(names.values(), PLAN_FEEDBACK_COLUMNS)[0] else {}
 
 
-def plan_maybe_id(cell, kinds):
+def plan_maybe_id(cell, kinds, apart=False):
     """The first match of PLAN_MAYBE_ID in the cell, or None, the cell looked through once: where a letter and a mark
-    after it lead to no ID, those further on lead to none either."""
+    after it lead to no ID, those further on lead to none either. apart: no letter or digit may stand before it, as in PDF."""
     digits = [found.end() for found in re.finditer('[0-9]+', cell)]
     maybe, marked = (re.compile(form.format(kinds)) for form in (PLAN_MAYBE_ID, r'(?:[{}]|&#?\w+;)[^\w\s|-]'))
-    for start in re.finditer(rf'[{kinds}&]', cell) if digits else ():
+    for start in re.finditer(rf'(?<![^\W_])[{kinds}&]' if apart else rf'[{kinds}&]', cell) if digits else ():
         found = maybe.match(cell, start.start(), digits[-1])
         if found or marked.match(cell, start.start()):
             return found
     return None
 
 
-def plan_first_id(line, kinds='RST'):
+def plan_without_footnotes(cell):
+    """The cell without the marks of footnotes, such as [^1]; one in code is text."""
+    marks = [*re.finditer(r'(?<!\\)\[\^[^\[\]\s]+\]', plan_without_code(cell))]
+    parts = zip([0, *(mark.end() for mark in marks)], [*(mark.start() for mark in marks), len(cell)])
+    return ''.join(cell[start:end] for start, end in parts).strip()
+
+
+def plan_first_id(line, kinds='RST', apart=False):
     """The requirement, scenario or task ID a table row shows in its first cell, its outer pipe written or not, or
     None; also when the cell is outside what the plan subset reads, such as an ID in bold. A cell that may show an ID
-    through a form the reader does not follow gives the ID as written, or T-n. An ID with a footnote mark counts. kinds holds the letters of the IDs."""
+    through a form the reader does not follow gives the ID as written, or T-n. An ID with a footnote mark counts. apart: as in plan_maybe_id. kinds holds the letters of the IDs."""
     cell = re.split(r'(?<!\\)\|', line.strip().removeprefix('|'))[0].strip()
-    marks = [*re.finditer(r'(?<!\\)\[\^[^\[\]\s]+\]', plan_without_code(cell))]  # of footnotes, none in code
-    parts = zip([0, *(mark.end() for mark in marks)], [*(mark.start() for mark in marks), len(cell)])
-    for text in [cell, ''.join(cell[start:end] for start, end in parts).strip()][:2 if marks else 1]:
+    for text in dict.fromkeys([cell, plan_without_footnotes(cell)]):
         shown = plan_cell(text)[0]
         shown = PLAN_IGNORABLE.sub('', plan_shown_text(text) if shown is None else shown).strip()
         if re.fullmatch(rf'[{kinds}]-[0-9]+', shown):
             return shown
-        maybe = plan_maybe_id(text, kinds) if plan_settled(text)[0] is not None else None
+        maybe = plan_maybe_id(text, kinds, apart) if plan_settled(text)[0] is not None else None
         if maybe:
             return maybe.group(0) if re.fullmatch(rf'[{kinds}]-[0-9]+', maybe.group(0)) else 'T-n'
     return None
