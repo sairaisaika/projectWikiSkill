@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import tempfile
+import time
 import unittest
 import unittest.mock
 
@@ -1306,6 +1307,22 @@ class FeedbackReport(PlanCase):
             with self.subTest(new=new):
                 code, report = self.check(self.changed((old, new), ('| F-1 | T-1 |', '| F-1 | T-9 |')))
                 self.assertEqual(report['plan_sections']['plans'][0]['trace']['missing'], [f'a table names its {name} column twice'])
+        for first in ('Feedback', '**Feedback**', '[反哺](a(b)c)', 'Feed\u200bback', 'Task', '*Task*'):  # also in the first column
+            with self.subTest(first=first):
+                code, report = self.check(self.changed(('| ID | Task | Finding |', f'| {first} | Task | Finding |'),
+                                                       ('| F-1 | T-1 |', '| F-1 | T-9 |')))
+                name = 'task' if 'Task' in first else 'feedback'
+                self.assertEqual(report['plan_sections']['plans'][0]['trace']['missing'], [f'a table names its {name} column twice'])
+
+    def test_a_header_of_many_marks_is_read_in_time(self):
+        """S-163: a cell too long to be a column's name is not searched for one."""
+        for mark in ('<', '<a ', '[a](', '&', '*'):
+            for before, after in (('', ''), ('| Feedback ', '')):
+                with self.subTest(mark=mark, before=before):
+                    table = f'| ID {before}| {mark * (40000 // len(mark))} |\n|---|{"---|" if before else ""}---|\n| T-1 {"| x " if before else ""}| y |\n'
+                    start = time.perf_counter()
+                    wiki.plan_block(table)
+                    self.assertLess(time.perf_counter() - start, 5)
 
     def test_a_cell_the_plan_reader_leaves_unread_is_not_also_missing(self):
         """S-129: the plan reader lists the cell; what it would hold cannot be told."""
@@ -1901,6 +1918,14 @@ class DeclaredPlanTrace(NativePlanCase):
         for name in ('Feed\u200bback', 'Feedback'):  # one shown as the other is read the same
             plan = self.declared('wiki/stage.md', page + head.replace('Feedback', name) + rows.replace('none', 'later'))
             self.assertEqual((len(plan['trace']['missing']), plan['notes']), (3, []))
+        # S-164: an ID in the header is named, also in a quote or list item; in another table F-9 is nothing the reader looks for
+        for first, later, where in (('', '', ''), ('> ', '> ', ' inside a quote'), ('- ', '  ', ' inside a list item')):
+            for word, named in (('Feedback', 1), ('Fixed', 0)):
+                with self.subTest(first=first, word=word):
+                    table = (head.replace('| ID |', '| F-9 |').replace('Feedback', word) + rows).splitlines()
+                    plan = self.declared('wiki/stage.md', page + first + ('\n' + later).join(table) + '\n')
+                    self.assertEqual([note for note in plan['notes'] if 'F-9' in note], [
+                        f'line 34: a F-9 row{where or " in the header of a table"}, which the reader does not read'] * named)
         # S-159: a table of tasks is read whatever heads its first column, also with a column of that name
         for first in ('**Task**', 'Task', '**任务**', '**ID**'):
             for word in ('Feedback', 'Note'):
