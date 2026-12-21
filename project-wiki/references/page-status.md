@@ -126,8 +126,8 @@ The headers may also be written 任务, 验证中发现, 反哺 and 使用者, a
 and 同意. Any table with a column headed Feedback or 反哺 and rows `F-n` is read. `check` adds to
 `missing`: a landed task with a trace that no row names, a row that names no task of the plan, has no
 finding, or says neither `none` nor what it does to which rows, a row that names a requirement or scenario
-the plan lacks or loosens one without that day, a feedback column named twice, and a feedback ID written
-twice. Whether the decision is right, and whether the user did agree, is left to the reader.
+the plan lacks or loosens one without that day, a feedback column named twice (that table is read no
+further), and a feedback ID written twice. Whether the decision is right, and whether the user did agree, is left to the reader.
 
 ````markdown
 <!-- pws:plan -->
@@ -435,7 +435,8 @@ may show something:
   not named, nor is code that goes on after the colon, such as `` `state: done` ``;
 - a label given twice;
 - a label's value, or a cell of a row whose first cell shows an ID, outside the plan subset,
-  or such a cell in the header of a feedback table, whose column is then left unread;
+  or such a cell in the header of a feedback table, whose column Task, Finding, Feedback or
+  User is then left unread;
 - a row that shows an ID in a table that is not a plan table, or in the header of any table;
 - a page that no longer exists, or one that holds a NUL character, which GitHub shows as
   plain text and the reader does not read.

@@ -2504,8 +2504,8 @@ PLAN_OUTSIDE_ROW = ('row in a table outside the plan subset, which the trace lea
                     'each row, its header and divider included, with |')
 PLAN_BREAK = re.compile(r' {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$')  # a thematic break
 PLAN_TASK_LABELS = dict(PLAN_TRACE_COLUMNS, state=PLAN_COLUMNS['state'])
-PLAN_TRACE_SCOPE = ("Each task's scenarios, first check and stage and gate (R-21), and for a task in source with any of "
-                    "them its feedback decision (R-22), reported only: the exit code and ready do not depend on them. "
+PLAN_TRACE_SCOPE = ("Each task's scenarios, first check and stage and gate (R-21), and for a landed task (in source, deployed "
+                    "or verified) with any of them its feedback decision and what a feedback row lacks (R-22), reported only: the exit code and ready do not depend on them. "
                     "Tasks with none of the three are listed as untraced.")
 PLAN_DECLARED_SCOPE = ('Pages the manifest names under plans, read whole without a marker and never changed: tasks '
                        'written as Task N headings or as T-n rows, and their trace. Reported only.')
@@ -3090,8 +3090,9 @@ def plan_image_problem(path_text, page, root):
 def plan_block(text, page=None, root=None, first=1):
     """Read the raw text of a marked plan block against the plan subset (see the plan section rules).
     Returns (tables, diagrams, problems): tables as (header, rows) of shown cell text, problems with page lines. A cell
-    outside the subset is None in a row and '' in a header. In a feedback table a column known only by the name GitHub
-    shows has that name and no cell read, and a first cell is None only where it may show an ID F-n.
+    outside the subset is None in a row and '' in a header. In a feedback table a column but the first that is known
+    only by the name GitHub shows has that name and no cell read, a first cell is None only where it may show an ID
+    F-n, and such a row with another number of cells has none read.
     first is the page line of the block's first line; page and root locate image files."""
     lines, problems, tables, diagrams = plan_lines(text), [], [], 0
     previous = 'blank'  # what the line before was: blank, paragraph, list, heading, table, fence, image
@@ -3166,8 +3167,8 @@ def plan_block(text, page=None, root=None, first=1):
                     bad(index, f'{problem} in the header')
                 names.append(shown or '')
             fed = plan_feedback_names(line)
-            hidden = {at: name for at, name in fed.items() if not names[at]}
-            names = [hidden.get(at, name) for at, name in enumerate(names)]
+            hidden = {at for at in fed if at and not names[at]}  # the first column holds the IDs, whatever its name
+            names = [fed.get(at, name) if at else name for at, name in enumerate(names)]
             while end < len(lines) and lines[end].startswith('|'):
                 if '\t' in lines[end]:
                     bad(end, 'a tab: use spaces')
@@ -3176,6 +3177,8 @@ def plan_block(text, page=None, root=None, first=1):
                 cells = plan_row(lines[end])
                 if cells is None or len(cells) != len(header):
                     bad(end, f'a row needs {len(header)} cells, starting and ending with |')
+                    if fed and plan_first_id(lines[end], 'F'):
+                        rows.append([None] * len(header))
                 else:
                     row = []
                     for cell in cells:
@@ -3367,19 +3370,22 @@ def plan_feedback(tables, tasks, landed, known):
     """What the feedback rows F-n of a plan lack, in tables with a column Feedback or 反哺: each names the task whose check
     showed something and what that was, and says that it changes nothing, or which requirements or scenarios it adds,
     tightens or loosens, the last with the day the user agreed. A landed task no row names has no decision. known holds
-    the plan's requirement and scenario IDs. A cell the plan reader leaves unread, or a column named twice, is neither
-    taken as empty nor read, and a row whose first cell is unread may be F-n (plan_block); while a row's task is unread,
-    no task is said to have no decision."""
+    the plan's requirement and scenario IDs. A table with a column named twice is read no further. A cell the plan
+    reader leaves unread is neither taken as empty nor read, and a row whose first cell is unread may be F-n (plan_block);
+    while a row's task is unread, no task is said to have no decision."""
     missing, numbers, decided = [], [], set()
     for names, rows in tables:
         columns, twice = plan_header_columns(names, PLAN_FEEDBACK_COLUMNS)
         rows = [cells for cells in rows if cells[0] is None or re.fullmatch(r'F-[0-9]+', cells[0].strip())]
         if 'feedback' not in columns or not rows:
             continue
-        missing.extend(f'a table names its {kind} column twice' for kind in sorted(twice))
+        if twice:
+            missing.extend(f'a table names its {kind} column twice' for kind in sorted(twice))
+            decided.add(None)  # which tasks its rows are for is left open
+            continue
         for cells in rows:
-            row = {kind: '' if kind not in columns else None if kind in twice or cells[columns[kind]] is None
-                   else cells[columns[kind]].strip() for kind in PLAN_FEEDBACK_COLUMNS}
+            row = {kind: '' if kind not in columns else None if cells[columns[kind]] is None
+                   else ' '.join(cells[columns[kind]].split()) for kind in PLAN_FEEDBACK_COLUMNS}
             task = PLAN_TASK_HEADING.fullmatch(row['task'] or '')
             task = plan_task_name(task) if task else row['task']
             decided.add(task)
@@ -4228,9 +4234,14 @@ def plan_html_shown(block, inline=False):
 def plan_feedback_names(header):
     """{index: name} for the cells of a table's header line that GitHub shows as a column of a feedback table, also when
     a name is outside what the plan subset reads, such as one in bold; empty unless Feedback or 反哺 is among them."""
-    names = [plan_shown_text(cell).strip() for cell in re.split(r'(?<!\\)\|', header.strip().removeprefix('|'))]
-    columns = plan_header_columns(names, PLAN_FEEDBACK_COLUMNS)[0]
-    return {index: names[index] for index in columns.values()} if 'feedback' in columns else {}
+    names = {}
+    for at, cell in enumerate(re.split(r'(?<!\\)\|', header.strip().removeprefix('|'))):
+        name = plan_shown_text(cell).strip()
+        link = re.fullmatch(r'\[([^\[\]]*)\]\(.*\)', name)  # a link whose target the reader does not follow
+        name = link.group(1).strip() if link else name
+        if plan_header_columns([name], PLAN_FEEDBACK_COLUMNS)[0]:
+            names[at] = name
+    return names if 'feedback' in plan_header_columns(names.values(), PLAN_FEEDBACK_COLUMNS)[0] else {}
 
 
 def plan_first_id(line, kinds='RST'):

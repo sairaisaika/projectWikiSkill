@@ -8,7 +8,7 @@ so the checkout itself is never changed. The plan tests first run on each copy w
 there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED") and every one whose
 piece is no longer in wiki.py ("STALE"), and exits 1 if there is any. The first 100 are the list that ended the review
 of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69), the next 301 the plans a manifest names (T-70), the next 5 a line
-outside a table in a quote or list item (T-79) and the last 58 the feedback table (T-74). When the plan reader changes,
+outside a table in a quote or list item (T-79) and the last 64 the feedback table (T-74). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
 """
 import argparse
@@ -491,8 +491,8 @@ MUTATIONS = [
     ('a row whose ID is unread is no feedback', "if cells[0] is None or re.fullmatch(r'F-[0-9]+', cells[0].strip())]", "if re.fullmatch(r'F-[0-9]+', (cells[0] or '').strip())]"),
     ('any row whose first cell is unread is feedback', "if fed and row[0] is None and not plan_first_id(lines[end], 'F'):", 'if False:'),
     ('a feedback column twice not reported', "        missing.extend(f'a table names its {kind} column twice' for kind in sorted(twice))\n", ''),
-    ('a feedback column twice still read', 'None if kind in twice or cells[columns[kind]] is None', 'None if cells[columns[kind]] is None'),
-    ('an unread feedback cell taken as empty', 'None if kind in twice or cells[columns[kind]] is None\n                   else cells[columns[kind]].strip()', "None if kind in twice\n                   else (cells[columns[kind]] or '').strip()"),
+    ('a feedback column twice still read', '            decided.add(None)  # which tasks its rows are for is left open\n            continue\n', ''),
+    ('an unread feedback cell taken as empty', "None if cells[columns[kind]] is None\n                   else ' '.join(cells[columns[kind]].split())", "' '.join((cells[columns[kind]] or '').split())"),
     ('a feedback task named as its heading not matched', "            task = plan_task_name(task) if task else row['task']\n", "            task = row['task']\n"),
     ('feedback on no task accepted', '            if task is not None and task not in tasks:\n', '            if False:\n'),
     ('an unread feedback task named as unknown', '            if task is not None and task not in tasks:\n', '            if task not in tasks:\n'),
@@ -511,10 +511,16 @@ MUTATIONS = [
     ('a heading in lower case is another task', "    return ('Task ' if heading.group(1).lower() == 'task' else '任务 ') + heading.group(2)", "    return ('Task ' if heading.group(1) == 'Task' else '任务 ') + heading.group(2)"),
     ('feedback rows left out of a named page not named', "        kinds = 'RSTF' if named else 'RST'", "        kinds = 'RST'"),
     ('F rows of any table named', "        kinds = 'RSTF' if named else 'RST'", "        kinds = 'RSTF'"),
-    ('feedback columns known by the text as written', "    names = [plan_shown_text(cell).strip() for cell", '    names = [cell.strip() for cell'),
-    ('any known column makes a feedback table', "for index in columns.values()} if 'feedback' in columns else {}", 'for index in columns.values()}'),
+    ('feedback columns known by the text as written', '        name = plan_shown_text(cell).strip()\n', '        name = cell.strip()\n'),
+    ('any known column makes a feedback table', "    return names if 'feedback' in plan_header_columns(names.values(), PLAN_FEEDBACK_COLUMNS)[0] else {}", '    return names'),
     ('a column whose name is unread is read', 'row.append(None if len(row) in hidden else shown)', 'row.append(shown)'),
-    ('a column whose name is unread is dropped', '            names = [hidden.get(at, name) for at, name in enumerate(names)]\n', ''),
+    ('a column whose name is unread is dropped', '            names = [fed.get(at, name) if at else name for at, name in enumerate(names)]\n', ''),
+    ('the first column of a feedback table hidden too', "hidden = {at for at in fed if at and not names[at]}", "hidden = {at for at in fed if not names[at]}"),
+    ('a feedback column in a link not followed not known', "name = link.group(1).strip() if link else name", "name = name"),
+    ('a feedback row with a cell too few dropped', "                    if fed and plan_first_id(lines[end], 'F'):\n                        rows.append([None] * len(header))\n", ''),
+    ('any row with a cell too few kept in a feedback table', "                    if fed and plan_first_id(lines[end], 'F'):\n", "                    if fed:\n"),
+    ('tasks judged beside a feedback table left unread', '            decided.add(None)  # which tasks its rows are for is left open\n', ''),
+    ('more than one space in a feedback cell not taken for one', "else ' '.join(cells[columns[kind]].split()) for kind", 'else cells[columns[kind]].strip() for kind'),
     ('any unread ID in a feedback table may be F-n', "not plan_first_id(lines[end], 'F'):", "not plan_first_id(lines[end], 'RSTF'):"),
     ('an F ID with a form left open not named', 'PLAN_MAYBE_ID.format(kinds)', "PLAN_MAYBE_ID.format('RST')"),
     ('an F ID with a form left open given as T-n', "rf'[{kinds}]-[0-9]+', maybe.group(0))", "r'[RST]-[0-9]+', maybe.group(0))"),
