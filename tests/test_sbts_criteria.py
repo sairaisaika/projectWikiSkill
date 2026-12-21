@@ -21,7 +21,7 @@ wiki = plans.wiki
 PAGE = 'docs/wiki/sdd-roadmap.md'
 LANDED = ('in source', 'deployed', 'verified')
 ASKED_SINCE = '718e3a3'  # the last merge before T-75, which first asked the review for an answer to each criterion
-PLACEHOLDER = re.compile(r'(?<![A-Za-z])(?i:TBD|TBA|TODO)(?![A-Za-z])|(?<!等)待[定补]|…|\.{3}')
+PLACEHOLDER = re.compile(r'(?<![A-Za-z_])(?i:TBD|TBA|TODO)(?![A-Za-z_]|\.[a-z])|(?<!等)待[定补]|…|\.{3}')
 WHEN, THEN = (re.compile(rf'(?<![A-Za-z]){word}(?![A-Za-z])') for word in ('WHEN', 'THEN'))
 CLAUSE = re.compile(WHEN.pattern + r'\W*\w.*?' + THEN.pattern + r'\W*\w.*', re.DOTALL)  # words after each, not only a …
 FEEDBACK_SAYS = ('任务', '验证中发现', '反哺', '使用者')  # what a feedback row says, besides its number
@@ -82,8 +82,8 @@ def said(name, row):
 
 
 def numbers_then(now, early):
-    """{ID: the number it had in an earlier plan}, for those of {ID: words} that stand in [(ID, words)] in the same words:
-    one row then for one row now, first the row of the same number, so that a copy was not there before."""
+    """({ID: the number it had in an earlier plan}, for those of {ID: words} that stand in [(ID, words)] in the same words;
+    the numbers of the rows left over). One row then is one row now, first that of the same number: a copy was not there."""
     left, found = list(early), {}
     for moved in (False, True):
         for name in sorted(set(now) - set(found), key=lambda name: int(name[2:])):
@@ -91,29 +91,30 @@ def numbers_then(now, early):
             if same:
                 left.remove(same[0])
                 found[name] = same[0][0]
-    return found
+    return found, {name for name, _ in left}
 
 
 def written_before(now, early):
-    """Of the requirements and scenarios of a plan, {ID: row}, the IDs of those an earlier plan, [(ID, row)], already held in
-    the same words and, for a scenario, of the same requirement, under this number or another: a merge may renumber them."""
+    """Of the requirements and scenarios of a plan, {ID: row}: the IDs of those an earlier plan, [(ID, row)], already held in
+    the same words and, for a scenario, of the same requirement, under this number or another, as a merge may renumber them;
+    and the numbers of its other rows, whose words changed since or which are gone."""
     rows, then = {}, {}
     for letter in 'RS':
         rows[letter] = {name: said(name, row) for name, row in now.items() if name[0] == letter}
         then[letter] = [(name, said(name, row)) for name, row in early if name[0] == letter]
-    needs = numbers_then(rows['R'], then['R'])
-    taken = set(needs.values())
+    needs, other_needs = numbers_then(rows['R'], then['R'])
+    taken = set(needs.values()) - other_needs
     for name, (need, case) in rows['S'].items():  # a requirement in other words is the one it was, unless that has moved
         rows['S'][name] = needs.get(need, None if need in taken else need), case
-    return set(needs) | set(numbers_then(rows['S'], then['S']))
+    cases, other_cases = numbers_then(rows['S'], then['S'])
+    return {*needs, *cases}, other_needs | other_cases
 
 
 def written_since(rows, early):
     """The feedback rows that those of an earlier plan do not account for, one for one, by what the cells read then say. A
     row that was only moved, or given another number, was not written since."""
-    left = list(rows)
-    for old in early:
-        then = {name: bare(old[name]) for name in FEEDBACK_SAYS if name in old}
+    left, read = list(rows), [{name: bare(old[name]) for name in FEEDBACK_SAYS if name in old} for old in early]
+    for then in sorted(read, key=len, reverse=True):  # the row that says least may be any of several, so it comes last
         same = [row for row in left if then and all(bare(row[name]) == text for name, text in then.items())]
         if same:
             left.remove(same[0])
@@ -266,15 +267,14 @@ def revision_gaps(plan, root):
         if failed in lacking:
             continue
         early = plan_at(root, *commits[failed])
-        then = rows_of(early, 'RS')
-        same, held = written_before(now, then), {other for other, _ in then}
+        same, reworded = written_before(now, rows_of(early, 'RS'))
         added = {item for told in fed if told['任务'] == name and told['反哺'].startswith('补充') for item in ids('S', told['反哺'])}
         new = written_since(fed, [told for _, told in rows_of(early, 'F')])
         since = {item for told in new for item in ids('[RS]', told['反哺'])}
         for item in ids('R', requirement(row)) + ids('S', scenario(row)):
             if item not in now or item in same:  # trace_gaps and unserved_gaps list what this plan lacks
                 continue
-            if item in held:
+            if item in reworded:
                 if item not in since:
                     gaps.append(f'{name} names {item}, whose text changed after {failed} and no feedback row since then names it')
             elif item.startswith('R'):
