@@ -8,7 +8,7 @@ so the checkout itself is never changed. The plan tests first run on each copy w
 there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED"), every one whose
 piece is no longer in wiki.py ("STALE") and every one that gives no valid Python ("BROKEN"), and exits 1 if there is any. The first 100 are the list that ended the review
 of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69), the next 301 the plans a manifest names (T-70), the next 5 a line
-outside a table in a quote or list item (T-79) and the last 106 the feedback table (T-74). When the plan reader changes,
+outside a table in a quote or list item (T-79) and the last 110 the feedback table (T-74). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
 """
 import argparse
@@ -550,14 +550,18 @@ MUTATIONS = [
     ('a character without room kept in a feedback cell', "else ' '.join(PLAN_IGNORABLE.sub('', cells[columns[kind]]).split()) for kind", "else ' '.join(cells[columns[kind]].split()) for kind"),
     ('a feedback ID with a character without room dropped', "re.fullmatch(r'F-[0-9]+', PLAN_IGNORABLE.sub('', cells[0]).strip())]", "re.fullmatch(r'F-[0-9]+', cells[0].strip())]"),
     ('a feedback ID with a character without room read', "rows = [cells if cells[0] is None or re.fullmatch(r'F-[0-9]+', cells[0].strip()) else [None, *cells[1:]]", 'rows = [cells'),
-    ('the letter after a task number not kept', " + re.match(r'\\w*', shown[title.end():title.end() + 40]).group(0) for title in titles)", ' for title in titles)'),
+    ('the letter after a task number not kept', 'plan_task_name(title) + shown[title.end():end])', 'plan_task_name(title))'),
     ('a task number that goes on taken without its letter too', "            if 'whose number goes on' not in note:", '            if True:'),
     ('a task number before a tag taken only with the word after', "            if 'whose number goes on' not in note:", '            if False:'),
     ('an unread heading whose title is not first taken as it shows', "                unread.add('Task n')\n", '                pass\n'),
-    ('only the first task of an unread line kept', 'titles = [*PLAN_TASK_HEADING.finditer(shown)]', 'titles = [*PLAN_TASK_HEADING.finditer(shown)][:1]'),
+    ('only the first task of an unread line kept', 'for title in PLAN_TASK_HEADING.finditer(shown):', 'for title in [*PLAN_TASK_HEADING.finditer(shown)][:1]:'),
     ('a short row of another table taken for feedback', "                    if fed and plan_first_id(lines[end], 'F', True):\n", "                    if fed and plan_first_id(lines[end], 'F'):\n"),
     ('a raised mark after a feedback name not read past', '[\\[\\]$^*]', '[\\[\\]]'),
     ('an unread table in a quote not looked at', 'plan_first_id(plan_unwrapped(lines[at - 1]), apart=True)', 'plan_first_id(lines[at - 1], apart=True)'),
+    ('a mark after the letter of a task number not kept', "unicodedata.category(shown[end])[0] in 'LMN'", "unicodedata.category(shown[end])[0] in 'LN'"),
+    ('a name inside the word after a task number kept', '                if title.start() < end:  # in the word that goes on from the number before\n                    continue\n', ''),
+    ('a raised mark in a tag taken for a part of the name', "re.sub(r'(?i)<sup>[^<]*</sup>', '', plan_without_footnotes(cell))", 'plan_without_footnotes(cell)'),
+    ('digits right after a feedback name read past', "r')(?:\\s*[\\[\\]$^*][0-9]*)*\\s*')", "r')[0-9]*(?:\\s*[\\[\\]$^*][0-9]*)*\\s*')"),
     ('the > of a tag kept', '            start = at + 1\n', '            start = at\n'),
     ('a > in single quotes ends a tag', '|=\\s*\\\'[^\\\']*\\\'|=(?!\\s*["\\\'])\')  # a part', '|=(?!\\s*["])\')  # a part'),
     ('an ID F-n in the header not named', '        shown = plan_first_id(lines[header - 1], kinds)\n', '        shown = plan_first_id(lines[header - 1])\n'),
