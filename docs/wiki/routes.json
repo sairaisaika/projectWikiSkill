@@ -4444,7 +4444,7 @@
           "role": "implementation",
           "path": "evals/plan_check_mutations.py",
           "symbol": "run",
-          "reason": "Runs the 488 recorded mutations of the plan reader, each on a copy of the checkout, and names every one the plan tests miss or that no longer applies"
+          "reason": "Runs the 491 recorded mutations of the plan reader, each on a copy of the checkout, and names every one the plan tests miss or that no longer applies"
         },
         {
           "id": "native-renderings",
@@ -4524,7 +4524,9 @@
             "shape",
             "check",
             "trace",
-            "feedback"
+            "feedback",
+            "feedback-names",
+            "first-id"
           ],
           "tests": [
             "tests/test_plan_sections.py"

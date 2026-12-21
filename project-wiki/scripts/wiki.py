@@ -2495,7 +2495,7 @@ PLAN_SETTLED = re.compile(  # an escape, code span, link, comment or autolink th
     + PLAN_PLAIN_LINK)
 PLAN_BARE_ADDRESS = re.compile(r'(?i)(?:https?://|ftp://|www\.)[^\s<`\[\\]*[`\[\\]')  # one GitHub links takes these too
 # what may show an ID when a link or tag the reader does not follow parts it, as [T](a_(b))-1 does
-PLAN_MAYBE_ID = re.compile(r'(?:[RST]|&#?\w+;)(?:[^\w\s|-].*?)?(?:-|&#?\w+;)(?:[^\w\s|].*?)?[0-9]+')
+PLAN_MAYBE_ID = r'(?:[{}]|&#?\w+;)(?:[^\w\s|-].*?)?(?:-|&#?\w+;)(?:[^\w\s|].*?)?[0-9]+'  # {}: the letters of the IDs
 PLAN_NUL = 'a NUL character, for which GitHub shows the whole page as plain text; the reader reads nothing on it'
 PLAN_NOTE = 'footnote'  # stands for a footnote among the blocks plan_enter keeps
 PLAN_NEST = 99  # cmark-gfm opens a list item on a line only while fewer blocks than this were opened on it
@@ -3089,7 +3089,9 @@ def plan_image_problem(path_text, page, root):
 
 def plan_block(text, page=None, root=None, first=1):
     """Read the raw text of a marked plan block against the plan subset (see the plan section rules).
-    Returns (tables, diagrams, problems): tables as (header, rows) of shown cell text, problems with page lines.
+    Returns (tables, diagrams, problems): tables as (header, rows) of shown cell text, problems with page lines. A cell
+    outside the subset is None in a row and '' in a header. In a feedback table a column known only by the name GitHub
+    shows has that name and no cell read, and a first cell is None only where it may show an ID F-n.
     first is the page line of the block's first line; page and root locate image files."""
     lines, problems, tables, diagrams = plan_lines(text), [], [], 0
     previous = 'blank'  # what the line before was: blank, paragraph, list, heading, table, fence, image
@@ -3163,6 +3165,9 @@ def plan_block(text, page=None, root=None, first=1):
                 if problem:
                     bad(index, f'{problem} in the header')
                 names.append(shown or '')
+            fed = plan_feedback_names(line)
+            hidden = {at: name for at, name in fed.items() if at and not names[at]}
+            names = [hidden.get(at, name) for at, name in enumerate(names)]
             while end < len(lines) and lines[end].startswith('|'):
                 if '\t' in lines[end]:
                     bad(end, 'a tab: use spaces')
@@ -3177,7 +3182,9 @@ def plan_block(text, page=None, root=None, first=1):
                         shown, problem = plan_cell(cell)
                         if problem:
                             bad(end, problem)
-                        row.append(shown)
+                        row.append(None if len(row) in hidden else shown)
+                    if fed and row[0] is None and not plan_first_id(lines[end], 'F'):
+                        row[0] = ''
                     rows.append(row)
                 end += 1
             tables.append((names, rows))
@@ -3361,12 +3368,12 @@ def plan_feedback(tables, tasks, landed, known):
     showed something and what that was, and says that it changes nothing, or which requirements or scenarios it adds,
     tightens or loosens, the last with the day the user agreed. A landed task no row names has no decision. known holds
     the plan's requirement and scenario IDs. A cell the plan reader leaves unread, or a column named twice, is neither
-    taken as empty nor read; while a row's task is unread, no task is said to have no decision."""
+    taken as empty nor read, and a row whose first cell is unread may be F-n (plan_block); while a row's task is unread,
+    no task is said to have no decision."""
     missing, numbers, decided = [], [], set()
     for names, rows in tables:
         columns, twice = plan_header_columns(names, PLAN_FEEDBACK_COLUMNS)
-        numbered = names[0].strip().lower() in ('id', '编号')
-        rows = [cells for cells in rows if (numbered if cells[0] is None else re.fullmatch(r'F-[0-9]+', cells[0].strip()))]
+        rows = [cells for cells in rows if cells[0] is None or re.fullmatch(r'F-[0-9]+', cells[0].strip())]
         if 'feedback' not in columns or not rows:
             continue
         missing.extend(f'a table names its {kind} column twice' for kind in sorted(twice))
@@ -4235,8 +4242,8 @@ def plan_first_id(line, kinds='RST'):
     shown = PLAN_IGNORABLE.sub('', plan_shown_text(cell) if shown is None else shown).strip()
     if re.fullmatch(rf'[{kinds}]-[0-9]+', shown):
         return shown
-    maybe = PLAN_MAYBE_ID.search(cell) if plan_settled(cell)[0] is not None else None
-    return (maybe.group(0) if re.fullmatch(r'[RST]-[0-9]+', maybe.group(0)) else 'T-n') if maybe else None
+    maybe = re.search(PLAN_MAYBE_ID.format(kinds), cell) if plan_settled(cell)[0] is not None else None
+    return (maybe.group(0) if re.fullmatch(rf'[{kinds}]-[0-9]+', maybe.group(0)) else 'T-n') if maybe else None
 
 
 def declared_plan(root, page):
@@ -4263,13 +4270,8 @@ def declared_plan(root, page):
             shown = [lines[at - 1] if at in block else '' for at in range(1, len(lines) + 1)]
             read, _, found = plan_block('\n'.join(shown) + '\n', page, root)
             if len(read) == 1 and len(read[0][1]) == len(rows):
-                names, shown = read[0]
-                hidden = {index for index in named if not names[index]}  # a column whose name was left unread
-                # a row with an unread cell for its ID is kept only where it may show one
-                kept = [[None if index in hidden else cell for index, cell in enumerate(cells)]
-                        for at, cells in zip(rows, shown) if cells[0] is not None or plan_first_id(lines[at - 1], kinds)]
-                tables.append(([named.get(index, name) for index, name in enumerate(names)], kept))
-                fed = any(re.fullmatch('F-[0-9]+', plan_first_id(lines[at - 1], kinds) or '') for at in rows)
+                tables += read
+                fed = named and any(plan_first_id(lines[at - 1], 'F') for at in rows)
                 # only what bears on what was read: a requirement, scenario or task row with a cell left unread, and the
                 # header of a feedback table
                 notes += [note for note in found for at in [re.match('line ([0-9]+)', note)]
@@ -4277,7 +4279,7 @@ def declared_plan(root, page):
                                      fed and int(at.group(1)) == header)]
                 for at, cells in zip(rows, read[0][1]):
                     shown = plan_first_id(lines[at - 1], kinds)
-                    if shown and cells[0] is not None and cells[0].strip() != shown:
+                    if shown and cells[0] and cells[0].strip() != shown:
                         notes.append(f'line {at}: a {shown} row whose ID is written with a character that takes no '
                                      'room, which the reader does not read')
                 continue
