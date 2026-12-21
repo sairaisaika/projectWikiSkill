@@ -103,7 +103,7 @@ def written_before(now, early):
         rows[letter] = {name: said(name, row) for name, row in now.items() if name[0] == letter}
         then[letter] = [(name, said(name, row)) for name, row in early if name[0] == letter]
     needs, other_needs = numbers_then(rows['R'], then['R'])
-    taken = set(needs.values()) - other_needs
+    taken = set(needs.values())
     for name, (need, case) in rows['S'].items():  # a requirement in other words is the one it was, unless that has moved
         rows['S'][name] = needs.get(need, None if need in taken else need), case
     cases, other_cases = numbers_then(rows['S'], then['S'])
@@ -520,7 +520,7 @@ class Gaps(unittest.TestCase):
             with self.subTest(text=text):
                 plan = self.changed(('| Totals are read back from storage |', f'| {text} |'))
                 self.assertEqual(machine_gaps(plan, None)[0], [])
-        for name in ('`test_a_tbd_cell_is_listed`', '`tests/test_todo_marks.py`', '`tests/todo.py`', '`tbd_cells`'):  # S-151
+        for name in ('`test_a_tbd_cell_is_listed`', '`tests/test_todo_marks.py`', '`tests/todo.py`', '`tbd_cells`', '`test_cell_tbd`'):  # S-151
             with self.subTest(name=name):
                 self.assertEqual(machine_gaps(self.changed(('`test_newer_total_wins`', name)), None)[0], [])
         for text in ('TBD.', 'TBD, after 2 trials', 'later: todo', '(TBA)'):
