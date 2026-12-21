@@ -520,6 +520,12 @@ class Gaps(unittest.TestCase):
             with self.subTest(text=text):
                 plan = self.changed(('| Totals are read back from storage |', f'| {text} |'))
                 self.assertEqual(machine_gaps(plan, None)[0], [])
+        for name in ('`test_a_tbd_cell_is_listed`', '`tests/test_todo_marks.py`', '`tests/todo.py`', '`tbd_cells`'):  # S-151
+            with self.subTest(name=name):
+                self.assertEqual(machine_gaps(self.changed(('`test_newer_total_wins`', name)), None)[0], [])
+        for text in ('TBD.', 'TBD, after 2 trials', 'later: todo', '(TBA)'):
+            with self.subTest(text=text):
+                self.assertEqual(len(machine_gaps(self.changed(('gate: tests and review |', f'gate: {text} |')), None)[0]), 1)
         # S-118: a quotation opens and closes in one cell, so what stands between two cells is no example
         plan = self.changed(('| Totals are read back from storage |', '| Totals are read back as 「 shows |'),
                             ('gate: tests and review |', 'gate: TBD 」 |'))
@@ -579,7 +585,11 @@ class Gaps(unittest.TestCase):
             for text, lacking in (('Given 1 order When it reloads Then it shows 42', False),
                                   ('Given 1 order When it reloads Then it shows the total', True),
                                   ('Given an order When it reloads Then it shows 42', True),
-                                  ('假如 1 条验收写着 THEN 42，当读取，那么列出它', True)):
+                                  ('假如 1 条验收写着 THEN 42，当读取，那么列出它', True),
+                                  ('假如 1 条场景漏了 1 个词，当读取，那么列出 1 条缺「那么」', False),  # S-150
+                                  ('假如一条场景写重了一个词，当读取，那么列出 1 条「那么」写了 2 次', True),
+                                  ('假如 1 条场景写着「那么」，当读取，那么列出它', True),
+                                  ('Given 1 order When it reloads Then it shows 42 and 「then」', False)):
                 with self.subTest(name=name, text=text):
                     plan = self.changed(('| ID | Requirement | Scenario |', f'| ID | Requirement | {name} |'), (case, text))
                     self.assertEqual(machine_gaps(plan, None)[0],
@@ -802,6 +812,9 @@ class Revisions(unittest.TestCase):
         cls.hidden = cls.commit(PAGE, cls.page.replace('\n<!-- /pws:plan -->', '\n' + told.replace('the amount', '*the* amount')))
         told = told.replace('任务 | 验证中发现 | 反哺 | 使用者', 'Task | Finding | Feedback | User')
         cls.renamed = cls.commit(PAGE, cls.page.replace('\n<!-- /pws:plan -->', '\n' + told))
+        told = FEEDBACK.replace(NO_CHANGE, TIGHTENED.replace('the amount', '*the* amount') + '\n| F-2 | T-1 '
+                                + TIGHTENED.replace('the amount', 'the date')) + '\n<!-- /pws:plan -->'
+        cls.paired = cls.commit(PAGE, cls.page.replace('\n<!-- /pws:plan -->', '\n' + told))
         cls.passed = cls.commit('src/total.py', 'total = 42\n')
         cls.run_git('checkout', '-q', '-b', 'aside')
         cls.aside = cls.commit('src/total.py', 'total = 43\n')
@@ -912,11 +925,16 @@ class Revisions(unittest.TestCase):
         row = next(line for line in self.page.split('\n') if line.startswith('| S-1 |'))
         copy, other = row.replace('S-1', 'S-3'), row.replace('shows 42.00 |', 'shows 43.00 |')
         both = '| R-1 | S-1 |', '| R-1 | S-1、S-3 |'
-        for rows, gaps in ((f'{row}\n{copy}', [late]), (f'{copy}\n{row}', [late]), (f'{other}\n{copy}', [changed]),
-                           (f'{copy}\n{other}', [changed]), (f'{row}\n{copy}\n{copy.replace("S-3", "S-4")}', [late])):
+        for rows, gaps in ((f'{row}\n{copy}', [late]), (f'{copy}\n{row}', [late]), (f'{other}\n{copy}', [late.replace('S-3', 'S-1')]),
+                           (f'{copy}\n{other}', [late.replace('S-3', 'S-1')]), (f'{row}\n{copy}\n{copy.replace("S-3", "S-4")}', [late])):
             with self.subTest(rows=rows):
                 served = (('| R-1 | S-2 |', '| R-1 | S-2、S-4 |'),) if 'S-4' in rows else ()
                 self.assertEqual(self.gaps(self.failed, self.passed, (row, rows), both, *served), gaps)
+        # S-148: a new scenario under a number that a renumbered one left free is late; only its own 补充 says so
+        for told, gaps in (('| a case | 收紧 S-1 | |', [late.replace('S-3', 'S-1')]), ('| a case | 补充 S-1 | |', []),
+                           (NO_CHANGE + '\n| F-2 | T-2 | a case | 补充 S-1 | |', [late.replace('S-3', 'S-1')])):
+            with self.subTest(told=told):
+                self.assertEqual(self.gaps(self.failed, self.passed, (row, f'{other}\n{copy}'), both, (NO_CHANGE, told)), gaps)
         # two copies of a row that is gone: one of them is that row, and the other was written later
         self.assertEqual(self.gaps(self.failed, self.passed, (row, f'{copy}\n{copy.replace("S-3", "S-4")}'), ('| R-1 | S-1 |', '| R-1 | S-3、S-4 |')),
                          [late.replace('S-3', 'S-4')])
@@ -944,7 +962,10 @@ class Revisions(unittest.TestCase):
         self.assertEqual(self.gaps(self.printed, self.passed, swapped, *moved, (NO_CHANGE, '| a case | 收紧 S-1 | |')), [])
         # the number went to a requirement the earlier plan did not have
         self.assertEqual(self.gaps(self.failed, self.passed, swapped, *moved),
-                         [f'T-1 names R-1, whose text changed after {self.failed} and no feedback row since then names it',
+                         [f'T-1 names R-1, which the plan at {self.failed} lacks',
+                          f'T-1 names S-1, whose text changed after {self.failed} and no feedback row since then names it'])
+        self.assertEqual(self.gaps(self.failed, self.passed, swapped, *moved, (NO_CHANGE, '| a case | 补充 R-1 | |')),  # S-148
+                         [f'T-1 names R-1, which the plan at {self.failed} lacks',
                           f'T-1 names S-1, whose text changed after {self.failed} and no feedback row since then names it'])
         # a requirement that kept its number and was reworded keeps its scenarios
         self.assertEqual(self.gaps(self.failed, self.passed, ('An order total survives', 'A total survives')),
@@ -981,6 +1002,12 @@ class Revisions(unittest.TestCase):
                     self.assertEqual(self.gaps(self.told, self.passed, change, (NO_CHANGE, more)), [])
                     second = f'{told}\n| F-2 | T-1 {told}'  # the same words again, in a row of their own
                     self.assertEqual(self.gaps(self.told, self.passed, change, (NO_CHANGE, second)), [])
+        # S-149: the cell of the first row that nobody could read then is put right, and the two rows change places
+        change, gap = (shows, 'then the total shows 43.00 |'), 'T-1 names S-1, whose text changed after {} and no feedback row since then names it'
+        first, second = f'| F-1 | T-1 {TIGHTENED}', f'| F-2 | T-1 {TIGHTENED.replace("the amount", "the date")}'
+        for rows in ((first, second), (second, first)):
+            with self.subTest(rows=rows):
+                self.assertEqual(self.gaps(self.paired, self.passed, change, (f'| F-1 | T-1 {NO_CHANGE}', '\n'.join(rows))), [gap.format(self.paired)])
         for new in ('then the total shows 「42.00」 |', 'then  the total shows 42.00 |'):  # marks and spaces are no change
             with self.subTest(new=new):
                 self.assertEqual(self.gaps(self.failed, self.passed, (shows, new)), [])
