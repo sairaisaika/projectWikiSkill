@@ -8,7 +8,7 @@ so the checkout itself is never changed. The plan tests first run on each copy w
 there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED") and every one whose
 piece is no longer in wiki.py ("STALE"), and exits 1 if there is any. The first 100 are the list that ended the review
 of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69), the next 301 the plans a manifest names (T-70), the next 5 a line
-outside a table in a quote or list item (T-79) and the last 43 the feedback table (T-74). When the plan reader changes,
+outside a table in a quote or list item (T-79) and the last 57 the feedback table (T-74). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
 """
 import argparse
@@ -234,7 +234,7 @@ MUTATIONS = [
     ('any first cell an ID', "    if re.fullmatch(rf'[{kinds}]-[0-9]+', shown):\n        return shown\n", '    if shown:\n        return shown\n'),
     ('a table in a paragraph read', '        if own:  # the table alone', '        if True:  # the table alone'),
     ('rows read from a bigger block', '            if len(read) == 1 and len(read[0][1]) == len(rows):', '            if read:'),
-    ('subset notes on every line', '                          if at and plan_first_id(lines[int(at.group(1)) - 1], kinds)]', '                          if at]'),
+    ('subset notes on every line', '                          if at and (plan_first_id(lines[int(at.group(1)) - 1], kinds) or\n                                     fed and int(at.group(1)) == header)]', '                          if at]'),
     ('rows outside the subset not named', "        notes += [f'line {at}: a {plan_first_id(lines[at - 1], kinds)} {PLAN_OUTSIDE_ROW}' for at in rows\n                  if plan_first_id(lines[at - 1], kinds)]\n", ''),
     ('lines in blocks not named', "        notes.append(f'line {number}: {what} inside {where}", "        notes.append(f'line {number}: {what}"),
     ('a stop not said', "                     + ('; ' + PLAN_STOPPED if stop else ''))", '                     )'),
@@ -311,7 +311,7 @@ MUTATIONS = [
     ('a form feed after pre is not raw', "r'<(?:script|pre|style|textarea)(?:[ \\t\\v\\f>]|$)', r'(?ai)", "r'<(?:script|pre|style|textarea)(?:[ \\t>]|$)', r'(?ai)"),
     ('a > in a quoted value ends a tag', 'PLAN_TAG_TEXT = r\'<(?:[^>=]|=\\s*"[^"]*"|=\\s*\\\'[^\\\']*\\\'|=(?!\\s*["\\\']))*>\'', "PLAN_TAG_TEXT = r'<[^>]*>'"),
     ('a comment in HTML text not skipped whole', "    pieces = marks + r'<!--.*?-->|' + PLAN_TAG_TEXT", '    pieces = marks + PLAN_TAG_TEXT'),
-    ('a row without pipes in a block not named', '    shown = plan_first_id(rest) if row else None  # also a row without pipes', "    shown = plan_first_id(rest) if row and '|' in rest else None  # also a row without pipes"),
+    ('a row without pipes in a block not named', '    shown = plan_first_id(rest, kinds) if row else None  # also a row without pipes', "    shown = plan_first_id(rest, kinds) if row and '|' in rest else None  # also a row without pipes"),
     ('a table in a block stays a paragraph', "            plan_table_width(header) == plan_table_width(rest):\n        return 'table'\n", '            plan_table_width(header) == plan_table_width(rest):\n        return True\n'),
     ('a table in a block needs no equal width', "    if was_open is True and '|' in header + rest and PLAN_DELIMITER_LINE.fullmatch(rest) and \\\n            plan_table_width(header) == plan_table_width(rest):", "    if was_open is True and '|' in header + rest and PLAN_DELIMITER_LINE.fullmatch(rest) and \\\n            True:"),
     ('the line above in a block not passed', '    return contained[-2][1] if len(contained) > 1 and contained[-2][0] == contained[-1][0] - 1 and \\', "    return '' if len(contained) > 1 and contained[-2][0] == contained[-1][0] - 1 and \\"),
@@ -460,7 +460,7 @@ MUTATIONS = [
     ('a search tag interrupts a paragraph', '|section|source|', '|search|section|source|'),
     ('a control character not looked past', "                            '\\x01-\\x08\\x0e-\\x1f\\x7f-\\x9f\\ufffe\\uffff]')", "                            ']')"),
     ('a quote anywhere in a tag holds a value', 'PLAN_TAG_TEXT = r\'<(?:[^>=]|=\\s*"[^"]*"|=\\s*\\\'[^\\\']*\\\'|=(?!\\s*["\\\']))*>\'', 'PLAN_TAG_TEXT = r\'<(?:[^>"\\\']|"[^"]*"|\\\'[^\\\']*\\\')*>\''),
-    ('a line outside a table named as a row', '    shown = plan_first_id(rest) if row else None', '    shown = plan_first_id(rest)'),
+    ('a line outside a table named as a row', '    shown = plan_first_id(rest, kinds) if row else None', '    shown = plan_first_id(rest, kinds)'),
     ('a table in a quote not followed', "unread(number, 'a quote', continuing=continuing, table=open_ == 'table')", "unread(number, 'a quote', continuing=continuing, table=False)"),
     ('a table in an item not followed', "unread(number, where, column, continuing=continuing, table=open_ == 'table')", "unread(number, where, column, continuing=continuing, table=False)"),
     ('a header in a quote or item not named', "row = table is not False or bool(inside and PLAN_DELIMITER_LINE.fullmatch(plan_unwrapped(below)))", 'row = table is not False'),
@@ -470,8 +470,10 @@ MUTATIONS = [
     ('feedback task alias dropped', "{'task': {'task', '任务'}", "{'task': {'task'}"),
     ('feedback finding alias dropped', "'finding': {'finding', '验证中发现'}", "'finding': {'finding'}"),
     ('feedback user alias dropped', "'user': {'user', '使用者'}", "'user': {'user'}"),
-    ('feedback decisions in one case only', "    r'(?i)none|不反哺|", "    r'none|不反哺|"),
-    ('no Chinese word for no feedback', 'none|不反哺|(add', 'none|(add'),
+    ('no feedback written in one case only', "    r'(?i:none)|不反哺|", "    r'none|不反哺|"),
+    ('feedback decisions in one case only', '|((?i:add|tighten|loosen)|', '|((?:add|tighten|loosen)|'),
+    ('an ID in lower case is a decision', "    r'(?i:none)|不反哺|", "    r'(?i)none|不反哺|"),
+    ('no Chinese word for no feedback', 'none)|不反哺|((', 'none)|(('),
     ('feedback may name a task', '放宽) ?([RS]-[0-9]+(?:(?:、|[,，] ?)[RS]-[0-9]+)*)', '放宽) ?([RST]-[0-9]+(?:(?:、|[,，] ?)[RS]-[0-9]+)*)'),
     ('feedback names one row only', "(?:(?:、|[,，] ?)[RS]-[0-9]+)*)')", ")')"),
     ('feedback rows joined by one mark only', "(?:(?:、|[,，] ?)[RS]-[0-9]+)*)')", "(?:、[RS]-[0-9]+)*)')"),
@@ -507,8 +509,20 @@ MUTATIONS = [
     ('tasks judged while the task of a row is unread', '    if None not in decided:\n', '    if True:\n'),
     ('a landed task without a decision not listed', "        missing.extend(f'{name} has no feedback decision' for name in landed if name not in decided)\n", '        pass\n'),
     ('a heading in lower case is another task', "    return ('Task ' if heading.group(1).lower() == 'task' else '任务 ') + heading.group(2)", "    return ('Task ' if heading.group(1) == 'Task' else '任务 ') + heading.group(2)"),
-    ('feedback rows left out of a named page not named', "        kinds = 'RSTF' if 'feedback' in named else 'RST'", "        kinds = 'RST'"),
-    ('F rows of any table named', "        kinds = 'RSTF' if 'feedback' in named else 'RST'", "        kinds = 'RSTF'"),
+    ('feedback rows left out of a named page not named', "        kinds = 'RSTF' if named else 'RST'", "        kinds = 'RST'"),
+    ('F rows of any table named', "        kinds = 'RSTF' if named else 'RST'", "        kinds = 'RSTF'"),
+    ('feedback columns known by the text as written', "    names = [plan_shown_text(cell).strip() for cell", '    names = [cell.strip() for cell'),
+    ('any known column makes a feedback table', "for index in columns.values()} if 'feedback' in columns else {}", 'for index in columns.values()}'),
+    ('a column whose name is unread is read', '                hidden = {index for index in named if not names[index]}', '                hidden = set()'),
+    ('a column whose name is unread is dropped', 'tables.append(([named.get(index, name) for index, name in enumerate(names)], kept))', 'tables.append((names, kept))'),
+    ('any row with an unread ID is kept', ' if cells[0] is not None or plan_first_id(lines[at - 1], kinds)]', ']'),
+    ('no row with an unread ID is kept', ' if cells[0] is not None or plan_first_id(lines[at - 1], kinds)]', ' if cells[0] is not None]'),
+    ('the header of a feedback table not named', 'fed and int(at.group(1)) == header)]', 'False)]'),
+    ('the header of any table with those columns named', 'fed and int(at.group(1)) == header)]', 'named and int(at.group(1)) == header)]'),
+    ('feedback rows inside a quote or item not named', "row, 'RSTF' if table and fed[1] else 'RST')", "row, 'RST')"),
+    ('F rows of any table inside a quote or item named', "row, 'RSTF' if table and fed[1] else 'RST')", "row, 'RSTF' if table else 'RST')"),
+    ('only the first feedback row inside a quote named', 'fed[1] if fed[0] == number - 1 else bool(', 'bool('),
+    ('a later table inside a quote judged by the first', 'fed[1] if fed[0] == number - 1 else bool(', 'fed[1] if fed[0] else bool('),
 ]
 
 

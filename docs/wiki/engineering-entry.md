@@ -114,7 +114,7 @@ review rounds each time it was written by reading the format's rules. Before the
    change makes a test fail.
 
 The plan check keeps both in the repository. After changing the plan reader in `wiki.py`, run
-`python -B evals/plan_check_mutations.py`: it applies each of 474 recorded mutations to a copy of
+`python -B evals/plan_check_mutations.py`: it applies each of 488 recorded mutations to a copy of
 the checkout and fails if the plan tests miss one, one no longer applies, or the plan tests already
 fail on the copy without any mutation (about 150 seconds here). Then run
 `python -B evals/plan_render_comparison.py`: it renders 1,500 random plans through GitHub, fails on any

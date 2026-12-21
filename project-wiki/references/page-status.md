@@ -119,7 +119,7 @@ nobody had written down. Write one row or more for each landed task with a trace
 | ID | `F-1`, `F-2`, … stable within the page |
 | Task | the task whose check or trial showed it: `T-1`, or `Task 1` for a task written as a heading |
 | Finding | what it showed |
-| Feedback | `none`, or what that does to which rows: `add S-2`, `tighten R-1`, `loosen R-1, S-2` |
+| Feedback | `none`, or one thing that does to which rows: `add S-2`, `tighten R-1`, `loosen R-1, S-2`; write another row for a second one |
 | User | the day the user agreed, as `2026-01-31 agreed`; only `loosen` needs it |
 
 The headers may also be written 任务, 验证中发现, 反哺 and 使用者, and in the cells 不反哺, 补充, 收紧, 放宽
@@ -410,7 +410,8 @@ start that looks like one and is none.
 may show something:
 
 - a heading, task heading, task label or `T-n` row inside a quote, list item, footnote,
-  HTML, comment or indented code (in a quote, list item or footnote, a `T-n` row only in
+  HTML, comment or indented code, or an `F-n` row of a feedback table inside a quote, list
+  item or footnote (in a quote, list item or footnote, a `T-n` row only in
   a table there or on a line a delimiter row follows: elsewhere a `|`, also one in a link
   target, parts no cells), or a label in a definition or after such a form left
   open in its paragraph; in HTML, a block or a tag in a heading, paragraph, table row,
@@ -433,7 +434,8 @@ may show something:
   after a `<br>`; text such as `First check: x` without formatting is no label and is
   not named, nor is code that goes on after the colon, such as `` `state: done` ``;
 - a label given twice;
-- a label's value, or a cell of a row whose first cell shows an ID, outside the plan subset;
+- a label's value, or a cell of a row whose first cell shows an ID, outside the plan subset,
+  or such a cell in the header of a feedback table, whose column is then left unread;
 - a row that shows an ID in a table that is not a plan table, or in the header of any table;
 - a page that no longer exists, or one that holds a NUL character, which GitHub shows as
   plain text and the reader does not read.
