@@ -760,7 +760,8 @@ class Gaps(unittest.TestCase):
 
 class Revisions(unittest.TestCase):
     """C-2 and D-2 on a small repository: a commit before there was a page, one whose page has no plan, one whose plan holds
-    an ID the plan reader leaves unread, one whose plan holds an ID on two rows, one with the plan and the failing check,
+    an ID the plan reader leaves unread, one whose plan holds an ID on two rows, one whose plan holds a second requirement,
+    one with the plan and the failing check,
     one with a feedback row, one with a cell of that row unread, one with its columns under other names, one with the
     change, and one on a branch that was not merged."""
 
@@ -778,6 +779,9 @@ class Revisions(unittest.TestCase):
         cls.marked = cls.commit(PAGE, cls.page.replace('| S-1 |', '| *S-1* |'))
         row = next(line for line in cls.page.split('\n') if line.startswith('| S-1 |')) + '\n'
         cls.twice = cls.commit(PAGE, cls.page.replace(row, row + row.replace('shows 42.00 |', 'shows 43.00 |')))
+        row = next(line for line in cls.page.split('\n') if line.startswith('| R-1 |'))
+        cls.printed = cls.commit(PAGE, cls.page.replace(
+            row, f'{row}\n| R-2 | An order can be printed | WHEN the user prints THEN one page comes out |'))
         cls.failed = cls.commit('src/total.py', 'total = None\n', PAGE, cls.page)
         told = FEEDBACK.replace(NO_CHANGE, TIGHTENED) + '\n<!-- /pws:plan -->'
         cls.told = cls.commit(PAGE, cls.page.replace('\n<!-- /pws:plan -->', '\n' + told))
@@ -886,6 +890,46 @@ class Revisions(unittest.TestCase):
         self.assertEqual(self.gaps(self.failed, self.passed, ('| R-1 | An order', second), ('| S-1 | R-1 |', '| S-1 | R-2 |'),
                                    ('| R-1 | S-2 |', '| R-1、R-2 | S-2 |')),
                          [f'T-1 names S-1, whose text changed after {self.failed} and no feedback row since then names it'])
+
+    def test_a_row_of_the_earlier_plan_stands_for_one_row_of_this_one(self):
+        """S-146: a copy was not there before, whichever of the two comes first, and whichever kept the words."""
+        late = f'T-1 names S-3, which the plan at {self.failed} lacks and no feedback row of its own adds'
+        changed = f'T-1 names S-1, whose text changed after {self.failed} and no feedback row since then names it'
+        row = next(line for line in self.page.split('\n') if line.startswith('| S-1 |'))
+        copy, other = row.replace('S-1', 'S-3'), row.replace('shows 42.00 |', 'shows 43.00 |')
+        both = '| R-1 | S-1 |', '| R-1 | S-1、S-3 |'
+        for rows, gaps in ((f'{row}\n{copy}', [late]), (f'{copy}\n{row}', [late]), (f'{other}\n{copy}', [changed]),
+                           (f'{copy}\n{other}', [changed]), (f'{row}\n{copy}\n{copy.replace("S-3", "S-4")}', [late])):
+            with self.subTest(rows=rows):
+                served = (('| R-1 | S-2 |', '| R-1 | S-2、S-4 |'),) if 'S-4' in rows else ()
+                self.assertEqual(self.gaps(self.failed, self.passed, (row, rows), both, *served), gaps)
+        # two copies of a row that is gone: one of them is that row, and the other was written later
+        self.assertEqual(self.gaps(self.failed, self.passed, (row, f'{copy}\n{copy.replace("S-3", "S-4")}'), ('| R-1 | S-1 |', '| R-1 | S-3、S-4 |')),
+                         [late.replace('S-3', 'S-4')])
+        # a requirement that was copied: the scenarios of the copy belonged to the first one
+        need = next(line for line in self.page.split('\n') if line.startswith('| R-1 |'))
+        self.assertEqual(self.gaps(self.failed, self.passed, (need, need + '\n' + need.replace('R-1', 'R-2')), ('| S-1 | R-1 |', '| S-1 | R-2 |'),
+                                   ('| R-1 | S-2 |', '| R-1、R-2 | S-2 |')), [changed])
+        # the plan at the failure held S-1 twice, and the merge has since given one of the two another number
+        self.assertEqual(self.gaps(self.twice, self.passed, (row, f'{row}\n{other.replace("S-1", "S-3")}'), both), [])
+
+    def test_a_scenario_keeps_its_requirement_when_the_numbers_move(self):
+        """S-147: a number alone does not say which requirement it was."""
+        need = next(line for line in self.page.split('\n') if line.startswith('| R-1 |'))
+        second = '| R-2 | An order can be printed | WHEN the user prints THEN one page comes out |'
+        swapped = need, need.replace('R-1', 'R-2') + '\n' + second.replace('R-2', 'R-1')
+        moved = ('| S-2 | R-1 |', '| S-2 | R-2 |'), ('| R-1 | S-1 |', '| R-1、R-2 | S-1 |'), ('| R-1 | S-2 |', '| R-2 | S-2 |')
+        self.assertEqual(self.gaps(self.printed, self.passed, swapped, *moved),
+                         [f'T-1 names S-1, whose text changed after {self.printed} and no feedback row since then names it'])
+        self.assertEqual(self.gaps(self.printed, self.passed, swapped, *moved, ('| S-1 | R-1 |', '| S-1 | R-2 |')), [])
+        self.assertEqual(self.gaps(self.printed, self.passed, swapped, *moved, (NO_CHANGE, '| a case | 收紧 S-1 | |')), [])
+        # the number went to a requirement the earlier plan did not have
+        self.assertEqual(self.gaps(self.failed, self.passed, swapped, *moved),
+                         [f'T-1 names R-1, whose text changed after {self.failed} and no feedback row since then names it',
+                          f'T-1 names S-1, whose text changed after {self.failed} and no feedback row since then names it'])
+        # a requirement that kept its number and was reworded keeps its scenarios
+        self.assertEqual(self.gaps(self.failed, self.passed, ('An order total survives', 'A total survives')),
+                         [f'T-1 names R-1, whose text changed after {self.failed} and no feedback row since then names it'])
 
     def test_a_new_column_changes_no_text(self):
         """S-142: a requirement is its words and its acceptance, whatever else the table comes to say of it."""
