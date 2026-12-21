@@ -3392,13 +3392,13 @@ def plan_trace(tables, headed=(), left=frozenset()):
 
 def plan_left_unread(lines, notes):
     """The requirement, scenario and task IDs the reader left unread, from the page's lines and what the reader notes on
-    them as line N: ...; T-n stands for one whose ID or number cannot be told."""
+    them as line N: ...; T-n stands for a row whose ID cannot be told, Task n for a task heading."""
     unread = set()
     for number, note in {int(found.group(1)): note for note in notes for found in [re.match('line ([0-9]+)', note)] if found}.items():
         unread.add(plan_first_id(lines[number - 1]))
     for note in notes:
         found = re.search(r' an? (?:([RST]-(?:[0-9]+|n)) row|task heading) ', note)
-        unread.add((found.group(1) or 'T-n') if found else None)
+        unread.add((found.group(1) or 'Task n') if found else None)
     return unread - {None}
 
 
@@ -3411,6 +3411,11 @@ def plan_feedback(tables, tasks, landed, known, left=frozenset()):
     reader leaves unread is neither taken as empty nor read, and a row whose first cell is unread may be F-n (plan_block);
     while a row's task is unread, no task is said to have no decision."""
     missing, numbers, decided = [], [], set()
+
+    def untold(item):  # whether a line left unread may be this one
+        return item in left or ('T-n' in left if re.fullmatch('[RST]-[0-9]+', item) else
+                                'Task n' in left and PLAN_TASK_HEADING.fullmatch(item))
+
     for names, rows in tables:
         columns, twice = plan_header_columns(names, PLAN_FEEDBACK_COLUMNS)
         rows = [cells for cells in rows if cells[0] is None or re.fullmatch(r'F-[0-9]+', cells[0].strip())]
@@ -3430,7 +3435,7 @@ def plan_feedback(tables, tasks, landed, known, left=frozenset()):
                 continue  # the plan reader names the line
             name = cells[0].strip()
             numbers.append(name)
-            if task is not None and task not in tasks and not {task, 'T-n'} & left:
+            if task is not None and task not in tasks and not untold(task):
                 missing.append(f'{name} names no task of this plan')
             if row['finding'] is not None and not plan_has_content(row['finding']):
                 missing.append(f'{name} has no finding')
@@ -3441,7 +3446,7 @@ def plan_feedback(tables, tasks, landed, known, left=frozenset()):
                 missing.append(f'{name} does not say none, or what it adds, tightens or loosens')
                 continue
             lacking = [item for item in re.findall(r'[RS]-[0-9]+', decision.group(2) or '')
-                       if item not in known and not {item, 'T-n'} & left]
+                       if item not in known and not untold(item)]
             if lacking:
                 missing.append(f'{name} names a requirement or scenario this plan lacks: {", ".join(lacking)}')
             if (decision.group(1) or '').lower() in ('loosen', '放宽') and row['user'] is not None and \
@@ -4326,15 +4331,19 @@ def plan_maybe_id(cell, kinds):
 def plan_first_id(line, kinds='RST'):
     """The requirement, scenario or task ID a table row shows in its first cell, its outer pipe written or not, or
     None; also when the cell is outside what the plan subset reads, such as an ID in bold. A cell that may show an ID
-    through a form the reader does not follow gives the ID as written, or T-n. kinds holds the letters of the IDs."""
+    through a form the reader does not follow gives the ID as written, or T-n. An ID with a footnote mark counts. kinds holds the letters of the IDs."""
     cell = re.split(r'(?<!\\)\|', line.strip().removeprefix('|'))[0].strip()
-    cell = re.sub(r'(?<!\\)\[\^[^\[\]\s]+\]', '', cell).strip()  # a footnote's number is no part of the ID
-    shown = plan_cell(cell)[0]
-    shown = PLAN_IGNORABLE.sub('', plan_shown_text(cell) if shown is None else shown).strip()
-    if re.fullmatch(rf'[{kinds}]-[0-9]+', shown):
-        return shown
-    maybe = plan_maybe_id(cell, kinds) if plan_settled(cell)[0] is not None else None
-    return (maybe.group(0) if re.fullmatch(rf'[{kinds}]-[0-9]+', maybe.group(0)) else 'T-n') if maybe else None
+    marks = [*re.finditer(r'(?<!\\)\[\^[^\[\]\s]+\]', plan_without_code(cell))]  # of footnotes, none in code
+    parts = zip([0, *(mark.end() for mark in marks)], [*(mark.start() for mark in marks), len(cell)])
+    for text in [cell, ''.join(cell[start:end] for start, end in parts).strip()][:2 if marks else 1]:
+        shown = plan_cell(text)[0]
+        shown = PLAN_IGNORABLE.sub('', plan_shown_text(text) if shown is None else shown).strip()
+        if re.fullmatch(rf'[{kinds}]-[0-9]+', shown):
+            return shown
+        maybe = plan_maybe_id(text, kinds) if plan_settled(text)[0] is not None else None
+        if maybe:
+            return maybe.group(0) if re.fullmatch(rf'[{kinds}]-[0-9]+', maybe.group(0)) else 'T-n'
+    return None
 
 
 def declared_plan(root, page):
