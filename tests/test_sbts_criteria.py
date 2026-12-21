@@ -920,6 +920,11 @@ class Revisions(unittest.TestCase):
         # two copies of a row that is gone: one of them is that row, and the other was written later
         self.assertEqual(self.gaps(self.failed, self.passed, (row, f'{copy}\n{copy.replace("S-3", "S-4")}'), ('| R-1 | S-1 |', '| R-1 | S-3、S-4 |')),
                          [late.replace('S-3', 'S-4')])
+        self.assertEqual(self.gaps(self.failed, self.passed, (row, f'{copy.replace("S-3", "S-10")}\n{copy.replace("S-3", "S-9")}'),
+                                   ('| R-1 | S-1 |', '| R-1 | S-9、S-10 |')), [late.replace('S-3', 'S-10')])
+        # the row that kept its number is the one that was there, though S-1 now says the same
+        second = next(line for line in self.page.split('\n') if line.startswith('| S-2 |'))
+        self.assertEqual(self.gaps(self.failed, self.passed, (row, second.replace('S-2', 'S-1'))), [changed])
         # a requirement that was copied: the scenarios of the copy belonged to the first one
         need = next(line for line in self.page.split('\n') if line.startswith('| R-1 |'))
         self.assertEqual(self.gaps(self.failed, self.passed, (need, need + '\n' + need.replace('R-1', 'R-2')), ('| S-1 | R-1 |', '| S-1 | R-2 |'),
