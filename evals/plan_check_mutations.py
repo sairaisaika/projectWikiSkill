@@ -8,7 +8,7 @@ so the checkout itself is never changed. The plan tests first run on each copy w
 there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED") and every one whose
 piece is no longer in wiki.py ("STALE"), and exits 1 if there is any. The first 100 are the list that ended the review
 of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69), the next 301 the plans a manifest names (T-70), the next 5 a line
-outside a table in a quote or list item (T-79) and the last 64 the feedback table (T-74). When the plan reader changes,
+outside a table in a quote or list item (T-79) and the last 69 the feedback table (T-74). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
 """
 import argparse
@@ -416,7 +416,7 @@ MUTATIONS = [
     ('a character reference by a box not read', "    text = re.sub(r'\\\\([\\[\\]])', r'\\1', PLAN_ENTITY.sub(lambda found: html.unescape(found.group(0)), text))", "    text = re.sub(r'\\\\([\\[\\]])', r'\\1', text)"),
     ('code starting an item taken for a box', "PLAN_STEP = re.compile(r'(?![ \\t])' + PLAN_SPACE + r'*\\[(?:' + PLAN_SPACE + r'|[xX])\\]' + PLAN_SPACE + r'+\\S')", "PLAN_STEP = re.compile(r'[ \\t]*' + PLAN_SPACE + r'*\\[(?:' + PLAN_SPACE + r'|[xX])\\]' + PLAN_SPACE + r'+\\S')"),
     ('a fence ended by a line with rare white space', "            not found.group(2).strip(' \\t')\n", '            not found.group(2).strip()\n'),
-    ('an ID in a header not named', '        shown = plan_first_id(lines[header - 1])\n        if shown:\n', '        shown = plan_first_id(lines[header - 1])\n        if False:\n'),
+    ('an ID in a header not named', '        shown = plan_first_id(lines[header - 1], kinds)\n        if shown:\n', '        shown = plan_first_id(lines[header - 1], kinds)\n        if False:\n'),
     ('parentheses of a target without a limit', '            if depth > 32:', '            if False:'),
     ('parentheses of a target one short', '            if depth > 32:', '            if depth > 31:'),
     ('list items opened without a limit', '        if opened >= PLAN_NEST:', '        if False:'),
@@ -463,7 +463,7 @@ MUTATIONS = [
     ('a line outside a table named as a row', '    shown = plan_first_id(rest, kinds) if row else None', '    shown = plan_first_id(rest, kinds)'),
     ('a table in a quote not followed', "unread(number, 'a quote', continuing=continuing, table=open_ == 'table')", "unread(number, 'a quote', continuing=continuing, table=False)"),
     ('a table in an item not followed', "unread(number, where, column, continuing=continuing, table=open_ == 'table')", "unread(number, where, column, continuing=continuing, table=False)"),
-    ('a header in a quote or item not named', "row = table is not False or bool(inside and PLAN_DELIMITER_LINE.fullmatch(plan_unwrapped(below)))", 'row = table is not False'),
+    ('a header in a quote or item not named', 'row, feedback = table is not False or header, header', 'row, feedback = table is not False, header'),
     ('a lazy header not taken for a table', '    if lazies and lazies[-1][0] == contained[-1][0] - 1:\n', '    if False:\n'),
     # T-74: the feedback table (plan_feedback)
     ('feedback header alias dropped', "'feedback': {'feedback', '反哺'}", "'feedback': {'feedback'}"),
@@ -514,20 +514,25 @@ MUTATIONS = [
     ('feedback columns known by the text as written', '        name = plan_shown_text(cell).strip()\n', '        name = cell.strip()\n'),
     ('any known column makes a feedback table', "    return names if 'feedback' in plan_header_columns(names.values(), PLAN_FEEDBACK_COLUMNS)[0] else {}", '    return names'),
     ('a column whose name is unread is read', 'row.append(None if len(row) in hidden else shown)', 'row.append(shown)'),
-    ('a column whose name is unread is dropped', '            names = [fed.get(at, name) if at else name for at, name in enumerate(names)]\n', ''),
+    ('a column whose name is unread is dropped', '            names = [fed.get(at, name) for at, name in enumerate(names)]\n', ''),
     ('the first column of a feedback table hidden too', "hidden = {at for at in fed if at and not names[at]}", "hidden = {at for at in fed if not names[at]}"),
     ('a feedback column in a link not followed not known', "name = link.group(1).strip() if link else name", "name = name"),
     ('a feedback row with a cell too few dropped', "                    if fed and plan_first_id(lines[end], 'F'):\n                        rows.append([None] * len(header))\n", ''),
     ('any row with a cell too few kept in a feedback table', "                    if fed and plan_first_id(lines[end], 'F'):\n", "                    if fed:\n"),
     ('tasks judged beside a feedback table left unread', '            decided.add(None)  # which tasks its rows are for is left open\n', ''),
     ('more than one space in a feedback cell not taken for one', "else ' '.join(cells[columns[kind]].split()) for kind", 'else cells[columns[kind]].strip() for kind'),
+    ('the name of a first column not known', 'names = [fed.get(at, name) for at, name in enumerate(names)]', 'names = [fed.get(at, name) if at else name for at, name in enumerate(names)]'),
+    ('a header cell of any length searched for a name', '        if len(cell) > PLAN_NAME_LIMIT:\n            continue\n', ''),
+    ('an ID F-n in the header not named', '        shown = plan_first_id(lines[header - 1], kinds)\n', '        shown = plan_first_id(lines[header - 1])\n'),
+    ('an ID F-n in a quoted header not named', 'header and not table and plan_feedback_names(plan_unwrapped(lines[number - 1]))', 'False'),
+    ('an ID F-n named in any quoted header', 'header and not table and plan_feedback_names(plan_unwrapped(lines[number - 1]))', 'header'),
     ('any unread ID in a feedback table may be F-n', "not plan_first_id(lines[end], 'F'):", "not plan_first_id(lines[end], 'RSTF'):"),
     ('an F ID with a form left open not named', 'PLAN_MAYBE_ID.format(kinds)', "PLAN_MAYBE_ID.format('RST')"),
     ('an F ID with a form left open given as T-n', "rf'[{kinds}]-[0-9]+', maybe.group(0))", "r'[RST]-[0-9]+', maybe.group(0))"),
     ('the header of a feedback table not named', 'fed and int(at.group(1)) == header)]', 'False)]'),
     ('the header of any table with those columns named', 'fed and int(at.group(1)) == header)]', 'named and int(at.group(1)) == header)]'),
-    ('feedback rows inside a quote or item not named', "row, 'RSTF' if table and fed[1] else 'RST')", "row, 'RST')"),
-    ('F rows of any table inside a quote or item named', "row, 'RSTF' if table and fed[1] else 'RST')", "row, 'RSTF' if table else 'RST')"),
+    ('feedback rows inside a quote or item not named', "row, 'RSTF' if feedback else 'RST')", "row, 'RST')"),
+    ('F rows of any table inside a quote or item named', "row, 'RSTF' if feedback else 'RST')", "row, 'RSTF' if table or feedback else 'RST')"),
     ('only the first feedback row inside a quote named', 'fed[1] if fed[0] == number - 1 else bool(', 'bool('),
     ('a later table inside a quote judged by the first', 'fed[1] if fed[0] == number - 1 else bool(', 'fed[1] if fed[0] else bool('),
 ]

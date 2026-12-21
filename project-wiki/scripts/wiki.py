@@ -2466,6 +2466,7 @@ PLAN_TRACE_COLUMNS = {'scenario': {'scenario', 'scenarios', '场景'}, 'first ch
 PLAN_TRACE_NAMES = {'scenario': 'scenarios', 'first check': 'first check', 'stage and gate': 'stage and gate'}
 PLAN_FEEDBACK_COLUMNS = {'task': {'task', '任务'}, 'finding': {'finding', '验证中发现'}, 'feedback': {'feedback', '反哺'},
                          'user': {'user', '使用者'}}
+PLAN_NAME_LIMIT = 1000  # characters in a header cell that is searched for the name of a feedback column
 PLAN_FEEDBACK = re.compile(  # what a feedback row decides: nothing, or what it does to which requirements and scenarios
     r'(?i:none)|不反哺|((?i:add|tighten|loosen)|补充|收紧|放宽) ?([RS]-[0-9]+(?:(?:、|[,，] ?)[RS]-[0-9]+)*)')
 PLAN_AGREED = re.compile(r'(?i)([0-9]{4}-[0-9]{2}-[0-9]{2}) (?:agreed|同意)')
@@ -3090,8 +3091,8 @@ def plan_image_problem(path_text, page, root):
 def plan_block(text, page=None, root=None, first=1):
     """Read the raw text of a marked plan block against the plan subset (see the plan section rules).
     Returns (tables, diagrams, problems): tables as (header, rows) of shown cell text, problems with page lines. A cell
-    outside the subset is None in a row and '' in a header. In a feedback table a column but the first that is known
-    only by the name GitHub shows has that name and no cell read, a first cell is None only where it may show an ID
+    outside the subset is None in a row and '' in a header. In a feedback table a column known only by the name
+    GitHub shows has that name and, but for the first, no cell read, a first cell is None only where it may show an ID
     F-n, and such a row with another number of cells has none read.
     first is the page line of the block's first line; page and root locate image files."""
     lines, problems, tables, diagrams = plan_lines(text), [], [], 0
@@ -3168,7 +3169,7 @@ def plan_block(text, page=None, root=None, first=1):
                 names.append(shown or '')
             fed = plan_feedback_names(line)
             hidden = {at for at in fed if at and not names[at]}  # the first column holds the IDs, whatever its name
-            names = [fed.get(at, name) if at else name for at, name in enumerate(names)]
+            names = [fed.get(at, name) for at, name in enumerate(names)]
             while end < len(lines) and lines[end].startswith('|'):
                 if '\t' in lines[end]:
                     bad(end, 'a tab: use spaces')
@@ -3571,10 +3572,12 @@ def plan_native(text):
         below = lines[number] if number < len(lines) else ''
         inside = lazy or where == 'a quote' and re.match(r' {0,3}>', below) or where in ('a list item', 'a footnote') and \
             column is not None and plan_indent(below) >= column
-        row = table is not False or bool(inside and PLAN_DELIMITER_LINE.fullmatch(plan_unwrapped(below)))
+        header = bool(inside and PLAN_DELIMITER_LINE.fullmatch(plan_unwrapped(below)))
+        row, feedback = table is not False or header, header and not table and plan_feedback_names(plan_unwrapped(lines[number - 1]))
         if table:  # its first line here is the one under its delimiter row
             fed[:] = number, fed[1] if fed[0] == number - 1 else bool(plan_feedback_names(plan_unwrapped(lines[number - 3])))
-        what = plan_unread_kind(lines[number - 1], below if inside else '', row, 'RSTF' if table and fed[1] else 'RST')
+            feedback = fed[1]
+        what = plan_unread_kind(lines[number - 1], below if inside else '', row, 'RSTF' if feedback else 'RST')
         if continuing and what in PLAN_HEADING_KINDS and plan_unread_kind(lines[number - 1], '') not in PLAN_HEADING_KINDS:
             # the underline makes a heading of the whole paragraph, whose title starts where the paragraph does
             title = ' '.join(plan_unwrapped(text) for text in lines[begun - 1:number])
@@ -4233,9 +4236,12 @@ def plan_html_shown(block, inline=False):
 
 def plan_feedback_names(header):
     """{index: name} for the cells of a table's header line that GitHub shows as a column of a feedback table, also when
-    a name is outside what the plan subset reads, such as one in bold; empty unless Feedback or 反哺 is among them."""
+    a name is outside what the plan subset reads, such as one in bold; empty unless Feedback or 反哺 is among them.
+    A cell of more than PLAN_NAME_LIMIT characters is taken as no such name, so that a long line is read in time."""
     names = {}
     for at, cell in enumerate(re.split(r'(?<!\\)\|', header.strip().removeprefix('|'))):
+        if len(cell) > PLAN_NAME_LIMIT:
+            continue
         name = plan_shown_text(cell).strip()
         link = re.fullmatch(r'\[([^\[\]]*)\]\(.*\)', name)  # a link whose target the reader does not follow
         name = link.group(1).strip() if link else name
@@ -4272,7 +4278,7 @@ def declared_plan(root, page):
     for header, delimiter, rows, own in native['tables']:
         named = plan_feedback_names(lines[header - 1])
         kinds = 'RSTF' if named else 'RST'  # a row F-n is feedback only in a table with that column
-        shown = plan_first_id(lines[header - 1])
+        shown = plan_first_id(lines[header - 1], kinds)
         if shown:
             notes.append(f'line {header}: a {shown} row in the header of a table, which the reader does not read')
         block = [header, delimiter] + rows
