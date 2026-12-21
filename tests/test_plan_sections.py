@@ -1200,7 +1200,7 @@ flowchart LR
 
 class FeedbackReport(PlanCase):
     """R-22 and T-74: `check` lists what the feedback table of a plan lacks without changing its exit code (S-9,
-    S-123 to S-125, S-127 to S-129, S-155 to S-157 and S-160 to S-169 in docs/wiki/sdd-roadmap.md)."""
+    S-123 to S-125, S-127 to S-129, S-155 to S-157 and S-160 to S-170 in docs/wiki/sdd-roadmap.md)."""
     FIRST = '| F-1 | T-1 | Nobody had thought of an export without orders | add S-2 | |\n'
     UNDECIDED = 'F-2 does not say none, or what it adds, tightens or loosens'
     UNAGREED = 'F-2 loosens R-1 without the day the user agreed'
@@ -1356,6 +1356,17 @@ class FeedbackReport(PlanCase):
             cell, kinds = ''.join(draw.choices(pieces, k=draw.randint(0, 12))), draw.choice(('F', 'RST', 'RSTF'))
             found, plain = wiki.plan_maybe_id(cell, kinds), re.search(wiki.PLAN_MAYBE_ID.format(kinds), cell)
             self.assertEqual(found and found.span(), plain and plain.span(), (cell, kinds))
+
+    def test_a_footnote_mark_in_code_is_text(self):
+        """S-171: what looks like a footnote mark inside code, or escaped, is shown as written and belongs to the cell."""
+        for cell, first in (('T-9[^x]', 'T-9'), ('**T-9**[^x]', 'T-9'), ('[^x] T-9 [^y]', 'T-9'), ('`T-9`[^x]', 'T-9'), ('`T-9[^x]`', None),
+                            ('**`T-9[^x]`**', None), ('``T-9[^x]`` [^y]', None), ('T-9\\[^x]', None), ('`T-9[^x]`[^x]', None)):
+            with self.subTest(cell=cell):
+                self.assertEqual(wiki.plan_first_id(f'| {cell} | y |'), first)
+                with tempfile.TemporaryDirectory() as folder:
+                    (Path(folder) / 'p.md').write_text(f'# Notes\n\n| Name | Note |\n|---|---|\n| {cell} | y |\n', encoding='utf-8')
+                    self.assertEqual(adoption.unmarked_plan(wiki, Path(folder), 'p.md') is not None, first is not None)
+                    self.assertEqual(len(wiki.declared_plan(Path(folder), 'p.md')['notes']), 0 if first is None else 1)
 
     def test_a_plain_link_is_the_one_the_older_pattern_found(self):
         """PLAN_PLAIN_LINK takes a run of spaces in one way only, and finds what it found when it took it in every way."""
@@ -2004,6 +2015,19 @@ class DeclaredPlanTrace(NativePlanCase):
             self.assertIn(old, page)
             plan = self.declared('wiki/stage.md', page.replace(old, new) + head + rows)
             self.assertEqual([item for item in plan['trace']['missing'] if item.startswith('F-')], [])
+        # S-170: a task heading left unread may be Task 9, and is no requirement, scenario or row T-n
+        for named, lacking in (('| Task 1 | nothing', []), ('| Task 9 | nothing', []), ('| T-9 | nothing', ['F-1 names no task of this plan']),
+                               ('| the first | nothing', ['F-1 names no task of this plan'])):
+            plan = self.declared('wiki/stage.md', page + '### **Task 9**: later\n\n' + head + rows.replace('| Task 1 | nothing', named, 1))
+            self.assertEqual([item for item in plan['trace']['missing'] if item.startswith('F-1')], lacking, named)
+        for item in ('S-999', 'R-999'):
+            plan = self.declared('wiki/stage.md', page + '### **Task 9**: later\n\n' + head + rows.replace('none', f'add {item}', 1))
+            self.assertEqual([found for found in plan['trace']['missing'] if found.startswith('F-1')],
+                             [f'F-1 names a requirement or scenario this plan lacks: {item}'])
+        # a row whose ID cannot be told may be any of the three, and no Task 9
+        plan = self.declared('wiki/stage.md', page + '| ID | State |\n|---|---|\n| [T](a(b)c)-7 | x |\n\n' + head
+                             + rows.replace('| Task 1 | nothing to change | none', '| Task 9 | nothing to change | add S-999', 1))
+        self.assertEqual([item for item in plan['trace']['missing'] if item.startswith('F-1')], ['F-1 names no task of this plan'])
         for link in ('[Feedback](a(b)c)', '[Task](<a b>)', 'Feedback[^1]', 'Task[^1]'):  # S-160 and S-167
             with self.subTest(link=link):
                 plan = self.declared('wiki/stage.md', page + head.replace(re.search('[A-Z][a-z]+', link).group(0), link) + rows)
