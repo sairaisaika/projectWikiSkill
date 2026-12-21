@@ -1044,8 +1044,9 @@ def scenarios_without_numbers(plan, page):
         for cells in rows:
             if re.fullmatch(r'S-[0-9]+', (cells[0] or '').strip()):
                 text = (cells[at] or '').strip()
-                *given, then = re.split(r'(?i)\bthen\b' if text.lower().startswith('given') else '那么', text)
-                if not (re.search(r'[0-9]', ''.join(given)) and re.search(r'[0-9]', then)):
+                own = re.sub('「[^「」]*」', lambda example: ' ' * len(example.group(0)), text)  # a then in an example divides nothing
+                thens = [0, *(then.end() for then in re.finditer(r'(?i)\bthen\b' if text.lower().startswith('given') else '那么', own))]
+                if not (re.search(r'[0-9]', text[:thens[-1]]) and re.search(r'[0-9]', text[thens[-1]:])):
                     lacking.append(cells[0].strip())
     return lacking
 
