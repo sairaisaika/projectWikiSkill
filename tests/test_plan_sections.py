@@ -1200,7 +1200,7 @@ flowchart LR
 
 class FeedbackReport(PlanCase):
     """R-22 and T-74: `check` lists what the feedback table of a plan lacks without changing its exit code (S-9,
-    S-123 to S-125, S-127 to S-129, S-155 to S-157 and S-160 to S-162 in docs/wiki/sdd-roadmap.md)."""
+    S-123 to S-125, S-127 to S-129, S-155 to S-157 and S-160 to S-169 in docs/wiki/sdd-roadmap.md)."""
     FIRST = '| F-1 | T-1 | Nobody had thought of an export without orders | add S-2 | |\n'
     UNDECIDED = 'F-2 does not say none, or what it adds, tightens or loosens'
     UNAGREED = 'F-2 loosens R-1 without the day the user agreed'
@@ -1317,7 +1317,8 @@ class FeedbackReport(PlanCase):
 
     def test_a_cell_of_many_marks_is_read_in_time(self):
         """S-163 and S-165: what opens nothing is not looked through again from each mark."""
-        for mark in ('<', '<a ', '<!--', '<br ', '<a = ', '[a](', '&', '*', '(', 'F*', 'F*-*'):
+        for mark in ('<', '<a ', '<!--', '<br ', '<a = ', '[a](', '&', '*', '(', 'F*', 'F*-*',
+                     '_www.', '_http://', '[a](' + ' ' * 39990 + 'x', '[a](x' + ' ' * 39990 + 'x', '(' * 39990 + '&#10;)'):
             cell = mark * (40000 // len(mark))
             for table in (f'| ID | {cell} |\n|---|---|\n| T-1 | y |\n',
                           f'| ID | {cell} | Feedback |\n|---|---|---|\n| F-1 | y | none |\n',
@@ -1333,6 +1334,9 @@ class FeedbackReport(PlanCase):
         self.assertLess(time.perf_counter() - start, 5)
         start = time.perf_counter()
         self.assertEqual(wiki.plan_shown_text('<!--' * 30000), '<!--' * 30000)
+        self.assertLess(time.perf_counter() - start, 5)
+        start = time.perf_counter()
+        self.assertEqual(wiki.plan_settled('www.' * 40000), (None, []))
         self.assertLess(time.perf_counter() - start, 5)
 
     def test_tags_left_out_are_those_the_pattern_finds(self):
@@ -1353,10 +1357,45 @@ class FeedbackReport(PlanCase):
             found, plain = wiki.plan_maybe_id(cell, kinds), re.search(wiki.PLAN_MAYBE_ID.format(kinds), cell)
             self.assertEqual(found and found.span(), plain and plain.span(), (cell, kinds))
 
+    def test_a_plain_link_is_the_one_the_older_pattern_found(self):
+        """PLAN_PLAIN_LINK takes a run of spaces in one way only, and finds what it found when it took it in every way."""
+        older = (r'!?' + wiki.PLAN_BRACKETED + r'(?:\([ \t]*[^\s()<>`\\]*(?:[ \t]+"[^"`<\\\n]*")?[ \t]*\)'
+                 r'|\[[^\[\]`<\\\n]*\]|(?![\[(]))')
+        draw = random.Random(74)
+        pieces = ['[a]', '![a]', '(', ')', ' ', ' ', '\t', '"', '"t"', 'b', 'b.md', '[', ']', '\n', '`', '<', '\\']
+        for _ in range(8000):
+            text = '[a](' * draw.randint(0, 1) + ''.join(draw.choices(pieces, k=draw.randint(0, 9)))
+            self.assertEqual([found.span() for found in re.finditer(wiki.PLAN_PLAIN_LINK, text)],
+                             [found.span() for found in re.finditer(older, text)], text)
+
+    def test_a_note_in_a_name_is_left_out(self):
+        """S-169: a note ends where its bracket closes; one that holds an open bracket ends at the last that closes."""
+        for name, shown in (('State', 'State'), ('State (now)', 'State '), ('State (a (b) c)', 'State '), ('状态（甲（乙））', '状态'),
+                            ('(a) State (b) (c)', ' State  '), ('State (a (b)', 'State '), ('State (a', 'State (a'),
+                            ('State ) (a', 'State ) (a'), ('State (a) b) (c', 'State  b) (c'), ('State (a\nb)', 'State ')):
+            with self.subTest(name=name):
+                self.assertEqual(wiki.plan_without_notes(name), shown)
+
+    def test_a_task_in_a_row_left_unread_is_not_said_to_be_lacking(self):
+        """S-168: the reader names the line of the task, requirement or scenario; whether the plan has it cannot be told."""
+        for old, new in (('| T-1 | The', '| **T-1** | The'), ('| T-1 | The', '| T-1[^1] | The'), ('| T-1 | The', '| [T-1](a(b)c) | The'),
+                         ('| T-1 | The', '| [T](a(b)c)-1 | The')):
+            with self.subTest(new=new):
+                code, report = self.check(self.changed((old, new)))
+                plan = report['plan_sections']['plans'][0]
+                self.assertEqual((len(plan['problems']), [item for item in plan['trace']['missing'] if item.startswith('F-')]), (1, []))
+                code, report = self.check(self.changed((old, new), ('| F-1 | T-1 |', '| F-1 | T-9 |')))
+                lacking = [item for item in report['plan_sections']['plans'][0]['trace']['missing'] if item.startswith('F-')]
+                self.assertEqual(lacking, [] if '[T]' in new else ['F-1 names no task of this plan'])
+        for name in ('S-2', 'R-1'):
+            with self.subTest(name=name):
+                code, report = self.check(self.changed((f'\n| {name} |', f'\n| **{name}** |'), (self.FIRST, self.FIRST.replace('add S-2', f'add {name}, S-9'))))
+                self.assertIn('F-1 names a requirement or scenario this plan lacks: S-9', report['plan_sections']['plans'][0]['trace']['missing'])
+
     def test_a_feedback_header_with_a_long_note_is_known(self):
         """S-166: a name is known whatever the length of the note after it."""
         note = 'a' * 1000
-        for name in (f'Feedback ({note})', f'**Feedback** ({note})', f'反哺（{note}）'):
+        for name in (f'Feedback ({note})', f'**Feedback** ({note})', f'反哺（{note}）', 'Feedback (none, or add (see guide))'):
             with self.subTest(name=name[:14]):
                 row = f'\n| ID | Task | {name} |\n|---|---|---|\n| **C-1** | T-2 | unrelated |\n'
                 code, report = self.check(self.changed((self.FIRST, self.FIRST + row)))
@@ -1394,12 +1433,18 @@ class FeedbackReport(PlanCase):
         heads, row = '| ID | Task | Finding | Feedback | User |', '| F-2 | T-2 | too strict | tighten R-1 | |\n'
         for name in ('Task', 'Finding', 'Feedback', 'User'):
             for form, problems in (('**{}**', 1), ('[{}](a(b)c)', 1), ('[*{}*](<a b>)', 1), ('**[{} (it)](a(b))**', 1),  # S-160
+                                   ('{}[^1]', 1), ('**{}**[^1]', 1), ('{}<sup>1</sup>', 1), ('{} ([it](a(b)c))', 1), ('(it) [{}](a(b)c)', 1),  # S-167
                                    ('{}\u200b', 0), ('\u00ad{}', 0)):  # GitHub shows such a name as any other: it is read
                 with self.subTest(name=name, form=form):
                     code, report = self.check(self.changed((heads, heads.replace(name, form.format(name))),
                                                            (self.FIRST, self.FIRST + row)))
                     plan = report['plan_sections']['plans'][0]
                     self.assertEqual((len(plan['problems']), plan['trace']['missing']), (problems, []))
+        # one that only starts with the name is another column
+        for name in ('**User story**', '**Task-list**', '**Finding / place**', '**Users**'):
+            self.assertEqual(wiki.plan_feedback_names(f'| ID | {name} | Task | Feedback |'), {2: 'Task', 3: 'Feedback'})
+        for name in ('Task:', 'Feedback 2', 'User.'):  # one the reader reads is known by its whole name
+            self.assertEqual(wiki.plan_feedback_names(f'| ID | {name} | Task | Feedback |'), {2: 'Task', 3: 'Feedback'})
         # S-161: a row with a cell too few or too many is named once, and what it decides cannot be told
         for row in ('| F-2 | T-2 | too strict | tighten R-1 |', '| F-2 | T-2 | too strict | none | | |', '| *F-2* | T-2 |'):
             with self.subTest(row=row):
@@ -1952,9 +1997,16 @@ class DeclaredPlanTrace(NativePlanCase):
         long = head.replace('Feedback', f'Feedback ({"a" * 1000})')  # S-166
         plan = self.declared('wiki/stage.md', page + long + rows.replace('| F-1 |', '| **F-1** |'))
         self.assertEqual([note for note in plan['notes'] if 'F-1' in note or 'emphasis' in note], ['line 36: an * (emphasis)'])
-        for link in ('[Feedback](a(b)c)', '[Task](<a b>)'):  # S-160
+        for ids in ('F-2[^1]', '**F-2**[^1]'):  # S-167
+            plan = self.declared('wiki/stage.md', page + head + rows.replace('| F-2 |', f'| {ids} |'))
+            self.assertEqual((plan['trace']['missing'], [note.split(':')[0] for note in plan['notes']]), ([], ['line 37']))
+        for old, new in (('### Task 2: ', '### **Task 2**: '), ('### Task 2: ', '> ### Task 2: ')):  # S-168
+            self.assertIn(old, page)
+            plan = self.declared('wiki/stage.md', page.replace(old, new) + head + rows)
+            self.assertEqual([item for item in plan['trace']['missing'] if item.startswith('F-')], [])
+        for link in ('[Feedback](a(b)c)', '[Task](<a b>)', 'Feedback[^1]', 'Task[^1]'):  # S-160 and S-167
             with self.subTest(link=link):
-                plan = self.declared('wiki/stage.md', page + head.replace(link[1:link.index(']')], link) + rows)
+                plan = self.declared('wiki/stage.md', page + head.replace(re.search('[A-Z][a-z]+', link).group(0), link) + rows)
                 self.assertEqual((plan['trace']['missing'], [note.split(':')[0] for note in plan['notes']]), ([], ['line 34']))
         plan = self.declared('wiki/stage.md', page + head + rows.replace('| Task 2 | nothing to change | none | |', '| Task 2 |'))  # S-161
         self.assertEqual((plan['trace']['missing'], plan['notes']), ([], ['line 37: a row needs 5 cells, starting and ending with |']))
