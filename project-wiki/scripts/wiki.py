@@ -2467,7 +2467,7 @@ PLAN_TRACE_NAMES = {'scenario': 'scenarios', 'first check': 'first check', 'stag
 PLAN_FEEDBACK_COLUMNS = {'task': {'task', '任务'}, 'finding': {'finding', '验证中发现'}, 'feedback': {'feedback', '反哺'},
                          'user': {'user', '使用者'}}
 PLAN_FEEDBACK = re.compile(  # what a feedback row decides: nothing, or what it does to which requirements and scenarios
-    r'(?i)none|不反哺|(add|tighten|loosen|补充|收紧|放宽) ?([RS]-[0-9]+(?:(?:、|[,，] ?)[RS]-[0-9]+)*)')
+    r'(?i:none)|不反哺|((?i:add|tighten|loosen)|补充|收紧|放宽) ?([RS]-[0-9]+(?:(?:、|[,，] ?)[RS]-[0-9]+)*)')
 PLAN_AGREED = re.compile(r'(?i)([0-9]{4}-[0-9]{2}-[0-9]{2}) (?:agreed|同意)')
 PLAN_LANDED = ('in source', 'deployed', 'verified')
 # a test, file or command named in one word with two letters or digits; a placeholder is not a name
@@ -3548,6 +3548,7 @@ def plan_native(text):
     stack = []  # the blocks open inside the quote or list item the line is in, as plan_enter keeps them
     lazies = []  # lazies: (number, line) for each line continuing a quoted or listed paragraph lazily
     contained = []  # (line, its text inside the quote or list item, where) for HTML there written over lines
+    fed = [0, False]  # the last line of a table in a quote or list item, and whether it is a feedback table
 
     def unread(number, where, column=None, lazy=False, continuing=False, table=None):
         # the line below underlines this one only if it stays in the same quote or list item, since an underline
@@ -3558,7 +3559,9 @@ def plan_native(text):
         inside = lazy or where == 'a quote' and re.match(r' {0,3}>', below) or where in ('a list item', 'a footnote') and \
             column is not None and plan_indent(below) >= column
         row = table is not False or bool(inside and PLAN_DELIMITER_LINE.fullmatch(plan_unwrapped(below)))
-        what = plan_unread_kind(lines[number - 1], below if inside else '', row)
+        if table:  # its first line here is the one under its delimiter row
+            fed[:] = number, fed[1] if fed[0] == number - 1 else bool(plan_feedback_names(plan_unwrapped(lines[number - 3])))
+        what = plan_unread_kind(lines[number - 1], below if inside else '', row, 'RSTF' if table and fed[1] else 'RST')
         if continuing and what in PLAN_HEADING_KINDS and plan_unread_kind(lines[number - 1], '') not in PLAN_HEADING_KINDS:
             # the underline makes a heading of the whole paragraph, whose title starts where the paragraph does
             title = ' '.join(plan_unwrapped(text) for text in lines[begun - 1:number])
@@ -4119,11 +4122,11 @@ def plan_unwrapped(line):
         rest = rest[prefix.end():].lstrip(' ')
 
 
-def plan_unread_kind(line, below='', row=True):
+def plan_unread_kind(line, below='', row=True, kinds='RST'):
     """'a task heading', 'a heading' or 'a T-n row' (for any requirement, scenario or task ID) when a line looks like
     one under any indent, list markers and quote markers, or is text that the line below underlines, else None. row:
     whether the line may be a table's row, which a pipe parts into cells, also in a link; outside a table a line is no
-    row. Labels are found by plan_marked_label, headings and IDs written in HTML by plan_html_shown. Used on the lines
+    row. kinds holds the letters of the IDs a row may have. Labels are found by plan_marked_label, headings and IDs written in HTML by plan_html_shown. Used on the lines
     the reader does not read, where GitHub may still show one."""
     rest = plan_unwrapped(line)
     if rest.strip() and not PLAN_SETEXT.match(rest) and not PLAN_BREAK.match(rest) and \
@@ -4132,7 +4135,7 @@ def plan_unread_kind(line, below='', row=True):
     atx = re.match(r'#{1,6}(?:[ \t]+(.*)|$)', rest)
     if atx:
         return 'a task heading' if plan_shows_task(atx.group(1) or '') else 'a heading'
-    shown = plan_first_id(rest) if row else None  # also a row without pipes, which a table takes after its divider
+    shown = plan_first_id(rest, kinds) if row else None  # also a row without pipes, which a table takes after its divider
     return f'a {shown} row' if shown else None
 
 
@@ -4215,6 +4218,14 @@ def plan_html_shown(block, inline=False):
     return found
 
 
+def plan_feedback_names(header):
+    """{index: name} for the cells of a table's header line that GitHub shows as a column of a feedback table, also when
+    a name is outside what the plan subset reads, such as one in bold; empty unless Feedback or 反哺 is among them."""
+    names = [plan_shown_text(cell).strip() for cell in re.split(r'(?<!\\)\|', header.strip().removeprefix('|'))]
+    columns = plan_header_columns(names, PLAN_FEEDBACK_COLUMNS)[0]
+    return {index: names[index] for index in columns.values()} if 'feedback' in columns else {}
+
+
 def plan_first_id(line, kinds='RST'):
     """The requirement, scenario or task ID a table row shows in its first cell, its outer pipe written or not, or
     None; also when the cell is outside what the plan subset reads, such as an ID in bold. A cell that may show an ID
@@ -4241,8 +4252,8 @@ def declared_plan(root, page):
     if '\x00' in text:
         notes.append(f'line {len(plan_lines(text.split(chr(0))[0] + chr(0)))}: {PLAN_NUL}')
     for header, delimiter, rows, own in native['tables']:
-        named = plan_header_columns(re.split(r'(?<!\\)\|', lines[header - 1]), PLAN_FEEDBACK_COLUMNS)[0]
-        kinds = 'RSTF' if 'feedback' in named else 'RST'  # a row F-n is feedback only in a table with that column
+        named = plan_feedback_names(lines[header - 1])
+        kinds = 'RSTF' if named else 'RST'  # a row F-n is feedback only in a table with that column
         shown = plan_first_id(lines[header - 1])
         if shown:
             notes.append(f'line {header}: a {shown} row in the header of a table, which the reader does not read')
@@ -4252,10 +4263,18 @@ def declared_plan(root, page):
             shown = [lines[at - 1] if at in block else '' for at in range(1, len(lines) + 1)]
             read, _, found = plan_block('\n'.join(shown) + '\n', page, root)
             if len(read) == 1 and len(read[0][1]) == len(rows):
-                tables += read
-                # only what bears on what was read: a requirement, scenario or task row with a cell left unread
+                names, shown = read[0]
+                hidden = {index for index in named if not names[index]}  # a column whose name was left unread
+                # a row with an unread cell for its ID is kept only where it may show one
+                kept = [[None if index in hidden else cell for index, cell in enumerate(cells)]
+                        for at, cells in zip(rows, shown) if cells[0] is not None or plan_first_id(lines[at - 1], kinds)]
+                tables.append(([named.get(index, name) for index, name in enumerate(names)], kept))
+                fed = any(re.fullmatch('F-[0-9]+', plan_first_id(lines[at - 1], kinds) or '') for at in rows)
+                # only what bears on what was read: a requirement, scenario or task row with a cell left unread, and the
+                # header of a feedback table
                 notes += [note for note in found for at in [re.match('line ([0-9]+)', note)]
-                          if at and plan_first_id(lines[int(at.group(1)) - 1], kinds)]
+                          if at and (plan_first_id(lines[int(at.group(1)) - 1], kinds) or
+                                     fed and int(at.group(1)) == header)]
                 for at, cells in zip(rows, read[0][1]):
                     shown = plan_first_id(lines[at - 1], kinds)
                     if shown and cells[0] is not None and cells[0].strip() != shown:
