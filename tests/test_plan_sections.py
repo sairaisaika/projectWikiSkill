@@ -1200,7 +1200,7 @@ flowchart LR
 
 class FeedbackReport(PlanCase):
     """R-22 and T-74: `check` lists what the feedback table of a plan lacks without changing its exit code (S-9,
-    S-123 to S-125, S-127 to S-129, S-155 to S-157 and S-160 to S-172 and S-174 in docs/wiki/sdd-roadmap.md)."""
+    S-123 to S-125, S-127 to S-129, S-155 to S-157 and S-160 to S-172, S-174 and S-178 in docs/wiki/sdd-roadmap.md)."""
     FIRST = '| F-1 | T-1 | Nobody had thought of an export without orders | add S-2 | |\n'
     UNDECIDED = 'F-2 does not say none, or what it adds, tightens or loosens'
     UNAGREED = 'F-2 loosens R-1 without the day the user agreed'
@@ -1334,6 +1334,9 @@ class FeedbackReport(PlanCase):
         self.assertLess(time.perf_counter() - start, 5)
         start = time.perf_counter()
         self.assertEqual(wiki.plan_shown_text('<!--' * 30000), '<!--' * 30000)
+        self.assertLess(time.perf_counter() - start, 5)
+        start = time.perf_counter()
+        self.assertEqual(len(wiki.plan_left_unread(['### ' + 'Task 1a' * 8000], ['line 1: a task heading whose number goes on'])), 1)
         self.assertLess(time.perf_counter() - start, 5)
         start = time.perf_counter()
         self.assertEqual(wiki.plan_settled('www.' * 40000), (None, []))
@@ -1483,13 +1486,13 @@ class FeedbackReport(PlanCase):
                     plan = report['plan_sections']['plans'][0]
                     self.assertEqual((len(plan['problems']), plan['trace']['missing']), (problems, []))
         # one that only starts with the name is another column
-        for name in ('**User story**', '**Task-list**', '**Finding / place**', '**Users**', '*Task: owner*', "*Task's owner*",  # S-172
+        for name in ('*Task2*', '**Feedback 2**[^1]', '*Task*2', '**User3**<sup>1</sup>', '**User story**', '**Task-list**', '**Finding / place**', '**Users**', '*Task: owner*', "*Task's owner*",  # S-172
                      "**User's role**", '**Feedback — reason**', '**反哺：理由**', '**Finding #2**', '**Feedback 2**', '**Feedback?**',
                      "Task's owner[^1]", 'Task: **owner**', '**Task (x) list**'):
             self.assertEqual(wiki.plan_feedback_names(f'| ID | {name} | Task | Feedback |'), {2: 'Task', 3: 'Feedback'})
-        for name in ('Task[^note]', '**Task** [^1] [^2]', 'Task<sup>12</sup>', '[Task][x]', '[Task (it)](a(b)) (it)', '![i](a.png) *Task*', '**Task**\\*', 'Task$^1$'):
+        for name in ('Task[^note]', '**Task** [^1] [^2]', 'Task<sup>12</sup>', '**Task<sup>a</sup>**', '*Task* <sup>1</sup>', '[Task][x]', '[Task (it)](a(b)) (it)', '![i](a.png) *Task*', '**Task**\\*', 'Task$^1$'):
             self.assertEqual(wiki.plan_feedback_names(f'| ID | {name} | Feedback |'), {1: 'Task', 2: 'Feedback'})
-        for name in ('Task:', 'Task1', 'Feedback 2', 'User.'):  # one the reader reads is known by its whole name
+        for name in ('Task:', 'Task1', 'Task^2', 'Feedback 2', 'User.'):  # one the reader reads is known by its whole name
             self.assertEqual(wiki.plan_feedback_names(f'| ID | {name} | Task | Feedback |'), {2: 'Task', 3: 'Feedback'})
         # S-161: a row with a cell too few or too many is named once, and what it decides cannot be told
         for row in ('| F-2 | T-2 | too strict | tighten R-1 |', '| F-2 | T-2 | too strict | none | | |', '| *F-2* | T-2 |'):
@@ -2072,6 +2075,8 @@ class DeclaredPlanTrace(NativePlanCase):
             self.assertEqual((plan['tasks'], [note.split(',')[0] for note in plan['notes']]), (0, ['line 1: a task heading whose number goes on with a letter']))
         # S-176: a heading left unread is known by its whole name, also one further on in its line
         for heading, named, lacking in (('### Task 3a: x', 'Task 3a', 0), ('### 任务 3a: x', '任务3a', 0), ('### Task **3**a', 'task 3a', 0), ('### Task 1.2a', 'Task 1.2a', 0),
+                                        ('### Task 3a\u0301: x', 'Task 3a\u0301', 0), ('### Task 3a\u0301: x', 'Task 3a', 1),  # and S-179
+                                        ('### Task 3' + 'x' * 41, 'Task 3' + 'x' * 41, 0), ('### Task 3' + 'x' * 41, 'Task 3' + 'x' * 40, 1),
                                         ('### Task 3a: x', 'Task 3', 1), ('### Task 3a: x', 'Task 3b', 1), ('### **Task 3**<br>x', 'Task 3', 0),
                                         ('### [Task 3](t(3).md)', 'Task 3a', 0), ('### [Task 3](t(3).md)', 'the third', 1), ('<h3>Task 8</h3><h3>Task 9</h3>', 'Task 9', 0),
                                         ('Task 1 is above. <h3>Task 9: x</h3>', 'Task 9', 0), ('> **Task 9** and\n> more on Task 8\n> ===', 'Task 9', 0)):
