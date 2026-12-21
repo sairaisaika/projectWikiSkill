@@ -1200,7 +1200,7 @@ flowchart LR
 
 class FeedbackReport(PlanCase):
     """R-22 and T-74: `check` lists what the feedback table of a plan lacks without changing its exit code (S-9,
-    S-123 to S-125, S-127 to S-129, S-155 to S-157 and S-160 to S-170 in docs/wiki/sdd-roadmap.md)."""
+    S-123 to S-125, S-127 to S-129, S-155 to S-157 and S-160 to S-170 and S-172 to S-175 in docs/wiki/sdd-roadmap.md)."""
     FIRST = '| F-1 | T-1 | Nobody had thought of an export without orders | add S-2 | |\n'
     UNDECIDED = 'F-2 does not say none, or what it adds, tightens or loosens'
     UNAGREED = 'F-2 loosens R-1 without the day the user agreed'
@@ -1398,6 +1398,30 @@ class FeedbackReport(PlanCase):
                 code, report = self.check(self.changed((old, new), ('| F-1 | T-1 |', '| F-1 | T-9 |')))
                 lacking = [item for item in report['plan_sections']['plans'][0]['trace']['missing'] if item.startswith('F-')]
                 self.assertEqual(lacking, [] if '[T]' in new else ['F-1 names no task of this plan'])
+        # S-174: a whole table is left unread, by its header, its divider or its rows
+        kept = [item for item in self.changed().splitlines() if item.startswith(('| T-', '| ID | Outcome', '| S-', '| ID | Requirement | Scenario'))]
+        tasks, scenarios = kept[-3], kept[0]
+        for old, new in ((tasks, tasks[:-2]), (tasks + '\n|', tasks + '\n'), (scenarios, scenarios[:-2]), (kept[-2], kept[-2][2:])):
+            with self.subTest(old=old[:20], new=new[-20:]):
+                code, report = self.check(self.changed((old, new)))
+                plan = report['plan_sections']['plans'][0]
+                self.assertTrue(plan['problems'])
+                self.assertEqual([item for item in plan['trace']['missing'] if item.startswith('F-')], [])
+        # an ID only mentioned in a line that is no row, or the end of a word before a link's target, stands for no row
+        for text in ('[^1]: S-3 is the import of an empty file.\n', '> S-3, from [the review](a_(b)).\n', '[^1]: See https://x.org/ISSUES/2026-12-01.\n',
+                     '| Source | Note |\n|---|---|\n| [DNS](https://x.org/DNS_(protocol)#section-2) | names |\n'):
+            with self.subTest(text=text):
+                code, report = self.check(self.changed((self.FIRST, self.FIRST.replace('add S-2', 'add S-3') + '\n' + text)))
+                plan = report['plan_sections']['plans'][0]
+                self.assertTrue(plan['problems'])
+                self.assertIn('F-1 names a requirement or scenario this plan lacks: S-3', plan['trace']['missing'])
+        code, report = self.check(self.changed((self.FIRST, self.FIRST + '\n| Source | Task | Feedback |\n|---|---|---|\n| [Notes PDF](notes_(v2)-2026.pdf) | T-2 | fine |\n')))
+        self.assertEqual(report['plan_sections']['plans'][0]['trace']['missing'], ['T-2 has no feedback decision'])
+        # a character that takes no room is no part of what a cell shows; a row's own ID with one is left unread
+        for old, new, missing in (('| F-1 | T-1 |', '| F-1 | T-1\u200b |', ['T-2 has no feedback decision']), ('| add S-2 |', '| add\u00ad S-2 |', ['T-2 has no feedback decision']),
+                                  ('| F-1 | T-1 |', '| F-1\u200b | T-1 |', ['T-2 has no feedback decision'])):
+            with self.subTest(new=new):
+                self.assertEqual(self.trace((old, new))['missing'], missing)
         for name in ('S-2', 'R-1'):
             with self.subTest(name=name):
                 code, report = self.check(self.changed((f'\n| {name} |', f'\n| **{name}** |'), (self.FIRST, self.FIRST.replace('add S-2', f'add {name}, S-9'))))
@@ -1452,8 +1476,12 @@ class FeedbackReport(PlanCase):
                     plan = report['plan_sections']['plans'][0]
                     self.assertEqual((len(plan['problems']), plan['trace']['missing']), (problems, []))
         # one that only starts with the name is another column
-        for name in ('**User story**', '**Task-list**', '**Finding / place**', '**Users**'):
+        for name in ('**User story**', '**Task-list**', '**Finding / place**', '**Users**', '*Task: owner*', "*Task's owner*",  # S-172
+                     "**User's role**", '**Feedback — reason**', '**反哺：理由**', '**Finding #2**', '**Feedback 2**', '**Feedback?**',
+                     "Task's owner[^1]", 'Task: **owner**', '**Task (x) list**'):
             self.assertEqual(wiki.plan_feedback_names(f'| ID | {name} | Task | Feedback |'), {2: 'Task', 3: 'Feedback'})
+        for name in ('Task[^note]', '**Task** [^1] [^2]', 'Task<sup>12</sup>', '[Task][x]', '[Task (it)](a(b)) (it)', '![i](a.png) *Task*'):
+            self.assertEqual(wiki.plan_feedback_names(f'| ID | {name} | Feedback |'), {1: 'Task', 2: 'Feedback'})
         for name in ('Task:', 'Feedback 2', 'User.'):  # one the reader reads is known by its whole name
             self.assertEqual(wiki.plan_feedback_names(f'| ID | {name} | Task | Feedback |'), {2: 'Task', 3: 'Feedback'})
         # S-161: a row with a cell too few or too many is named once, and what it decides cannot be told
@@ -2016,10 +2044,22 @@ class DeclaredPlanTrace(NativePlanCase):
             plan = self.declared('wiki/stage.md', page.replace(old, new) + head + rows)
             self.assertEqual([item for item in plan['trace']['missing'] if item.startswith('F-')], [])
         # S-170: a task heading left unread may be Task 9, and is no requirement, scenario or row T-n
-        for named, lacking in (('| Task 1 | nothing', []), ('| Task 9 | nothing', []), ('| T-9 | nothing', ['F-1 names no task of this plan']),
+        for named, lacking in (('| Task 1 | nothing', []), ('| Task 9 | nothing', []), ('| Task 8 | nothing', ['F-1 names no task of this plan']), ('| T-9 | nothing', ['F-1 names no task of this plan']),
                                ('| the first | nothing', ['F-1 names no task of this plan'])):
             plan = self.declared('wiki/stage.md', page + '### **Task 9**: later\n\n' + head + rows.replace('| Task 1 | nothing', named, 1))
             self.assertEqual([item for item in plan['trace']['missing'] if item.startswith('F-1')], lacking, named)
+        # S-173: one whose number shows, wherever it stands, is that task only; one whose number does not show may be any
+        for heading, lacking in (('### [Task 3](t(3).md)', []), ('### Task `9`', []), ('### [Task 3](t3.md): x', 1), ('> ### Task 3: x', 1), ('- ### Task 3: x', 1),
+                                 ('### Task 3a: x', 1), ('<h3>Task 3: x</h3>', 1), ('> ### Task 9: x', [])):
+            plan = self.declared('wiki/stage.md', page + heading + '\n\n' + head + rows.replace('| Task 1 | nothing', '| Task 9 | nothing', 1))
+            self.assertEqual([item for item in plan['trace']['missing'] if item.startswith('F-1')],
+                             ['F-1 names no task of this plan'] if lacking else [], heading)
+        # S-175: a number with points is the task's whole number
+        plan = self.declared('wiki/stage.md', page.replace('Task 1:', 'Task 1.1:').replace('Task 2:', 'Task 1.2:') + head
+                             + '| F-1 | Task 1.1 | nothing to change | none | |\n')
+        self.assertEqual((plan['trace']['missing'], plan['notes']), (['Task 1.2 has no feedback decision', '任务 3 has no feedback decision'], []))
+        for title, name in (('Task 1.1.2 x', 'Task 1.1.2'), ('任务 1.2实现', '任务 1.2'), ('Task 1. Two', 'Task 1'), ('Task 1.2a', 'Task 1'), ('Task 1.25b', 'Task 1')):
+            self.assertEqual(self.declared('wiki/stage.md', f'### {title}\n')['trace']['untraced'], [name])
         for item in ('S-999', 'R-999'):
             plan = self.declared('wiki/stage.md', page + '### **Task 9**: later\n\n' + head + rows.replace('none', f'add {item}', 1))
             self.assertEqual([found for found in plan['trace']['missing'] if found.startswith('F-1')],
