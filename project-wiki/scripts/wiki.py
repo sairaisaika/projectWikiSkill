@@ -2478,7 +2478,7 @@ PLAN_CHECK_NAME = re.compile(r'(?!(?i:tbd|tba|todo|none|n/a)(?=[:,]|$))(?=(?:[^A
                              r'[A-Za-z0-9][\w./()-]*(?=[:,]|$)')
 PLAN_RUN = re.compile(r': failed at [0-9a-f]{7,40}, passed at [0-9a-f]{7,40}$')
 PLAN_SCENARIO = re.compile(r'(?is)given .+ when .+ then .+|假如.+当.+那么.+')
-PLAN_TASK_HEADING = re.compile(r'([Tt][Aa][Ss][Kk]|任务)[ \t]*([0-9]+(?:\.[0-9]+(?![0-9A-Za-z_]))*)')
+PLAN_TASK_HEADING = re.compile(r'([Tt][Aa][Ss][Kk]|任务)[ \t]*([0-9]+(?:\.[0-9]+)*)')
 PLAN_MAY_HIDE = re.compile(r'[*`~&<\[\\]')  # after a number: formatting, which may hide what it goes on as
 PLAN_TASK_LABEL = re.compile(  # **Label:** value or **Label**: value, the value after white space
     r' {0,3}\*\*([^\s*:：](?:[^*:：]*[^\s*:：])?)(?:([:：])\*\*|\*\*([:：]))(?:[ \t]+(.*?))?[ \t]*$')
@@ -3399,9 +3399,16 @@ def plan_left_unread(lines, notes):
         line = re.match('line ([0-9]+)', note)
         at = int(line.group(1)) if line else 0
         found = re.search(r' an? (?:([RST]-(?:[0-9]+|n)) row|task heading) ', note)
-        if found:
-            title = PLAN_TASK_HEADING.match(plan_shown_text(plan_unwrapped(lines[at - 1]).lstrip('# \t')).strip())
-            unread.add(found.group(1) or (plan_task_name(title) if title else 'Task n'))
+        if found and found.group(1):
+            unread.add(found.group(1))
+        elif found:
+            shown = plan_shown_text(plan_unwrapped(lines[at - 1]).lstrip('# \t')).strip()
+            titles = [*PLAN_TASK_HEADING.finditer(shown)]
+            unread.update(plan_task_name(title) + re.match(r'\w*', shown[title.end():title.end() + 40]).group(0) for title in titles)
+            if 'whose number goes on' not in note:  # else the number may only seem to, as before a <br>
+                unread.update(map(plan_task_name, titles))
+            if not PLAN_TASK_HEADING.match(shown):  # the title may start on a line before
+                unread.add('Task n')
         while 0 < at <= len(lines) and at not in seen and '|' in lines[at - 1]:
             seen.add(at)
             unread.add(plan_first_id(plan_unwrapped(lines[at - 1]), apart=True))
@@ -3421,7 +3428,7 @@ def plan_feedback(tables, tasks, landed, known, left=frozenset()):
 
     def untold(item):  # whether a line left unread may be this one
         return item in left or ('T-n' in left if re.fullmatch('[RST]-[0-9]+', item) else
-                                'Task n' in left and PLAN_TASK_HEADING.fullmatch(item))
+                                'Task n' in left and PLAN_TASK_HEADING.match(item))
 
     for names, rows in tables:
         columns, twice = plan_header_columns(names, PLAN_FEEDBACK_COLUMNS)
@@ -3436,8 +3443,8 @@ def plan_feedback(tables, tasks, landed, known, left=frozenset()):
         for cells in rows:
             row = {kind: '' if kind not in columns else None if cells[columns[kind]] is None
                    else ' '.join(PLAN_IGNORABLE.sub('', cells[columns[kind]]).split()) for kind in PLAN_FEEDBACK_COLUMNS}
-            task = PLAN_TASK_HEADING.fullmatch(row['task'] or '')
-            task = plan_task_name(task) if task else row['task']
+            task = PLAN_TASK_HEADING.match(row['task'] or '')
+            task = plan_task_name(task) + row['task'][task.end():] if task else row['task']
             decided.add(task)
             if cells[0] is None:
                 continue  # the plan reader names the line
