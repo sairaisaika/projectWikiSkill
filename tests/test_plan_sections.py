@@ -7,6 +7,7 @@ import io
 import json
 import os
 from pathlib import Path
+import random
 import re
 import tempfile
 import time
@@ -1314,15 +1315,54 @@ class FeedbackReport(PlanCase):
                 name = 'task' if 'Task' in first else 'feedback'
                 self.assertEqual(report['plan_sections']['plans'][0]['trace']['missing'], [f'a table names its {name} column twice'])
 
-    def test_a_header_of_many_marks_is_read_in_time(self):
-        """S-163: a cell too long to be a column's name is not searched for one."""
-        for mark in ('<', '<a ', '[a](', '&', '*'):
-            for before, after in (('', ''), ('| Feedback ', '')):
-                with self.subTest(mark=mark, before=before):
-                    table = f'| ID {before}| {mark * (40000 // len(mark))} |\n|---|{"---|" if before else ""}---|\n| T-1 {"| x " if before else ""}| y |\n'
-                    start = time.perf_counter()
-                    wiki.plan_block(table)
-                    self.assertLess(time.perf_counter() - start, 5)
+    def test_a_cell_of_many_marks_is_read_in_time(self):
+        """S-163 and S-165: what opens nothing is not looked through again from each mark."""
+        for mark in ('<', '<a ', '<!--', '<br ', '<a = ', '[a](', '&', '*', '(', 'F*', 'F*-*'):
+            cell = mark * (40000 // len(mark))
+            for table in (f'| ID | {cell} |\n|---|---|\n| T-1 | y |\n',
+                          f'| ID | {cell} | Feedback |\n|---|---|---|\n| F-1 | y | none |\n',
+                          f'| ID | Task | Feedback |\n|---|---|---|\n| {cell} | T-1 | none |\n',
+                          f'| ID | Task | Feedback |\n|---|---|---|\n| 1{cell}1 | T-1 | none |\n',
+                          f'| ID | Task | Feedback |\n|---|---|---|\n| [a](b(c)d){cell} | T-1 | none |\n',
+                          f'| ID | Task | Feedback |\n|---|---|---|\n| -[a](b(c)d){cell}1 | T-1 | none |\n'):
+                start = time.perf_counter()
+                wiki.plan_block(table)
+                self.assertLess(time.perf_counter() - start, 5, (mark, table.replace(cell, '...')))  # the first one too slow ends the test
+        start = time.perf_counter()
+        self.assertEqual(wiki.plan_header_columns(['(' * 80000, 'State (now) (', 'Evidence (a) b (c)']), ({}, set()))
+        self.assertLess(time.perf_counter() - start, 5)
+        start = time.perf_counter()
+        self.assertEqual(wiki.plan_shown_text('<!--' * 30000), '<!--' * 30000)
+        self.assertLess(time.perf_counter() - start, 5)
+
+    def test_tags_left_out_are_those_the_pattern_finds(self):
+        """plan_without_tags reads a text once and leaves out what PLAN_TAG_TEXT would."""
+        draw = random.Random(74)
+        pieces = ['<', '>', '=', '"', "'", ' ', 'a', '<a', '</a>', '="', "='", '= ', '="x"', '\n', '<!--', '-->']
+        texts = ['', '<a>', 'x<a b="c>d">y', "<a b='>' c>z", '<a ="<b>', '<a =<b>', '< a > b', '<<a>', '<a = "b" <c>', "<a ='<b> <c"]
+        texts += [''.join(draw.choices(pieces, k=draw.randint(1, 14))) for _ in range(3000)]
+        for text in texts:
+            self.assertEqual(wiki.plan_without_tags(text), re.sub(wiki.PLAN_TAG_TEXT, '', text), text)
+
+    def test_an_id_that_may_show_is_the_one_the_pattern_finds(self):
+        """plan_maybe_id reads a cell once and finds what PLAN_MAYBE_ID would."""
+        draw = random.Random(74)
+        pieces = ['F', 'T', 'R', '-', '*', '1', '23', ' ', 'a', '&#45;', '&R;', '&', ';', '_', '|', '[', ']', '(', '反']
+        for _ in range(6000):
+            cell, kinds = ''.join(draw.choices(pieces, k=draw.randint(0, 12))), draw.choice(('F', 'RST', 'RSTF'))
+            found, plain = wiki.plan_maybe_id(cell, kinds), re.search(wiki.PLAN_MAYBE_ID.format(kinds), cell)
+            self.assertEqual(found and found.span(), plain and plain.span(), (cell, kinds))
+
+    def test_a_feedback_header_with_a_long_note_is_known(self):
+        """S-166: a name is known whatever the length of the note after it."""
+        note = 'a' * 1000
+        for name in (f'Feedback ({note})', f'**Feedback** ({note})', f'反哺（{note}）'):
+            with self.subTest(name=name[:14]):
+                row = f'\n| ID | Task | {name} |\n|---|---|---|\n| **C-1** | T-2 | unrelated |\n'
+                code, report = self.check(self.changed((self.FIRST, self.FIRST + row)))
+                self.assertEqual(report['plan_sections']['plans'][0]['trace']['missing'], ['T-2 has no feedback decision'])
+                code, report = self.check(self.changed(('| Feedback | User |', f'| {name} | User |'), ('| F-1 | T-1 |', '| F-1 | T-9 |')))
+                self.assertEqual(report['plan_sections']['plans'][0]['trace']['missing'][0], 'F-1 names no task of this plan')
 
     def test_a_cell_the_plan_reader_leaves_unread_is_not_also_missing(self):
         """S-129: the plan reader lists the cell; what it would hold cannot be told."""
@@ -1909,6 +1949,9 @@ class DeclaredPlanTrace(NativePlanCase):
         for other in (head.replace('Feedback', '**Fixed**') + rows, head.replace('Feedback', '**Feedback**') + rows.replace('F-', 'G-')):
             with self.subTest(other=other):  # no feedback table, so its header is not named
                 self.assertEqual(self.declared('wiki/stage.md', page + other)['notes'], [])
+        long = head.replace('Feedback', f'Feedback ({"a" * 1000})')  # S-166
+        plan = self.declared('wiki/stage.md', page + long + rows.replace('| F-1 |', '| **F-1** |'))
+        self.assertEqual([note for note in plan['notes'] if 'F-1' in note or 'emphasis' in note], ['line 36: an * (emphasis)'])
         for link in ('[Feedback](a(b)c)', '[Task](<a b>)'):  # S-160
             with self.subTest(link=link):
                 plan = self.declared('wiki/stage.md', page + head.replace(link[1:link.index(']')], link) + rows)

@@ -28,8 +28,8 @@ RECORD = json.loads((ROOT / 'evals/plan-render-comparison.json').read_text(encod
 class MutationListTest(unittest.TestCase):
     def test_every_mutation_still_applies_once_to_the_plan_reader(self):
         source = (ROOT / 'project-wiki/scripts/wiki.py').read_text(encoding='utf-8')
-        self.assertEqual(len(mutations.MUTATIONS), 500)
-        self.assertEqual(len({name for name, _, _ in mutations.MUTATIONS}), 500)
+        self.assertEqual(len(mutations.MUTATIONS), 506)
+        self.assertEqual(len({name for name, _, _ in mutations.MUTATIONS}), 506)
         self.assertEqual(mutations.stale(source), [])
         for name, old, new in mutations.MUTATIONS:
             self.assertNotEqual(old, new, name)
@@ -62,6 +62,14 @@ class MutationListTest(unittest.TestCase):
         self.assertEqual(found['caught'], [])
         self.assertIsNotNone(found['baseline_failure'])
         self.assertEqual(mutations.verdict(found), 1)
+
+    def test_a_mutation_that_is_no_python_is_reported_and_not_caught(self):
+        with unittest.mock.patch.object(mutations, '_plan_tests', return_value=(0, '')):
+            found = mutations.run(ROOT, [('broken', 'def plan_check(', 'def plan_check(:'),
+                                         ('missed', 'def plan_check(', '# a comment\ndef plan_check(')], workers=1)
+        self.assertEqual((found['broken'], found['caught'], found['survived']), (['broken'], [], ['missed']))
+        self.assertEqual(mutations.verdict({**found, 'survived': []}), 1)
+        self.assertEqual(mutations.verdict({**found, 'survived': [], 'broken': []}), 0)
 
     def test_a_mutation_that_no_longer_applies_is_reported(self):
         found = mutations.run(ROOT, [('gone', 'text that is not in wiki.py', 'x')], workers=1)
