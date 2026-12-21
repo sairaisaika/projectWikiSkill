@@ -1237,6 +1237,8 @@ class FeedbackReport(PlanCase):
                 ('loosen R-1', '2026-99-99 agreed', [self.UNAGREED]), ('loosen R-1', 'not 2026-12-17 agreed', [self.UNAGREED]),
                 ('later', '', [self.UNDECIDED]), ('', '', [self.UNDECIDED]), ('add', '', [self.UNDECIDED]),
                 ('add T-1', '', [self.UNDECIDED]), ('add S-2 later', '', [self.UNDECIDED]), ('以后再说', '', [self.UNDECIDED]),
+                ('add s-99', '', [self.UNDECIDED]), ('Tighten r-1', '', [self.UNDECIDED]),  # S-155: an ID has a capital
+                ('ADD S-2', '', []),
                 ('add S-9', '', ['F-2 names a requirement or scenario this plan lacks: S-9']),
                 ('add S-2, R-8, S-9', '', ['F-2 names a requirement or scenario this plan lacks: R-8, S-9'])):
             with self.subTest(decision=decision, user=user):
@@ -1840,6 +1842,51 @@ class DeclaredPlanTrace(NativePlanCase):
         plan = self.declared('wiki/stage.md', page + head + '| F\u200b-1 | Task 1 | nothing to change | none | |\n')
         self.assertEqual(plan['notes'], ['line 36: a F-1 row whose ID is written with a character that takes no room, '
                                          'which the reader does not read'])
+        # S-152: a column is known by the name GitHub shows, and one whose name is unread is neither empty nor read
+        rows = ''.join(f'| F-{number} | {name} | nothing to change | none | |\n' for number, name in
+                       enumerate(('Task 1', 'Task 2', '任务 3'), 1))
+        for old, new, missing in (
+                ('| Feedback |', '| **Feedback** |', []), ('| Feedback |', '| *反哺* |', []), ('| Task |', '| **Task** |', []),
+                ('| Finding |', '| _Finding_ |', []), ('| User |', '| **User** |', []),
+                ('| Task | Finding | Feedback |', '| **Task** | **Finding** | **Feedback** |', [])):
+            with self.subTest(new=new):
+                plan = self.declared('wiki/stage.md', page + head.replace(old, new) + rows)
+                self.assertEqual(plan['trace']['missing'], missing)
+                self.assertEqual({note.split(':')[0] for note in plan['notes']}, {'line 34'})
+                self.assertIn('in the header', plan['notes'][0])
+        plan = self.declared('wiki/stage.md', page + head.replace('| User |', '| **User** |') + rows.replace('none', 'loosen R-1', 1))
+        self.assertEqual(plan['trace']['missing'], [])
+        for other in (head.replace('Feedback', '**Fixed**') + rows, head.replace('Feedback', '**Feedback**') + rows.replace('F-', 'G-')):
+            with self.subTest(other=other):  # no feedback table, so its header is not named
+                self.assertEqual(self.declared('wiki/stage.md', page + other)['notes'], [])
+        # S-153: rows in a quote, list item or footnote are named, in a feedback table only
+        none = [f'{name} has no feedback decision' for name in ('Task 1', 'Task 2', '任务 3')]
+        table = (head + rows).splitlines()
+        for first, later, where in (('> ', '> ', 'a quote'), ('- ', '  ', 'a list item'), ('[^1]: ', '    ', 'a footnote'),
+                                    ('> - ', '>   ', 'a quote'), ('- text\n\n  ', '  ', 'a list item')):
+            inside = first + ('\n' + later).join(table) + '\n'
+            at = 36 + first.count('\n')
+            with self.subTest(first=first):
+                plan = self.declared('wiki/stage.md', page + inside)
+                self.assertEqual(plan['notes'], [f'line {at + step}: a F-{step + 1} row inside {where}, which the reader does not read'
+                                                 for step in range(3)])
+                self.assertEqual(plan['trace']['missing'], none)
+                for old, new in (('Feedback', 'Fixed'), ('F-', 'G-')):
+                    self.assertEqual(self.declared('wiki/stage.md', page + inside.replace(old, new))['notes'], [])
+                self.assertEqual(len(self.declared('wiki/stage.md', page + inside.replace('Feedback', '**Feedback**'))['notes']), 3)
+        # a table ends at a blank line, and the next one is judged by its own header
+        two = '> ' + '\n> '.join([*table, '', *(line.replace('Feedback', 'Fixed') for line in table)]) + '\n'
+        self.assertEqual(len(self.declared('wiki/stage.md', page + two)['notes']), 3)
+        two = '> ' + '\n> '.join([*(line.replace('Feedback', 'Fixed') for line in table), '', *table]) + '\n'
+        self.assertEqual(len(self.declared('wiki/stage.md', page + two)['notes']), 3)
+        # S-154: a row whose ID is unread stands for a decision only where it may be F-n
+        for name, notes in (('**C-1**', 0), ('**意见1**', 0), ('*F-9*', 1), ('F&#45;9', 1)):
+            for task, missing in (('Task 2', none[1:2]), ('**all**', none[1:2])):
+                with self.subTest(name=name, task=task):
+                    other = f'\n| ID | Task | Feedback |\n|---|---|---|\n| {name} | {task} | rename the helper |\n'
+                    plan = self.declared('wiki/stage.md', page + head + rows.replace('Task 2', 'Task 1') + other)
+                    self.assertEqual(plan['trace']['missing'], [] if notes else missing)
+                    self.assertEqual(bool(plan['notes']), bool(notes))
         # rows numbered F-1 in a table of something else are not named
         for other in (bare, head + '| F\u200b-1 | Task 1 | nothing to change | none | |\n'):
             plan = self.declared('wiki/stage.md', page + other.replace('Feedback', 'Fixed'))
