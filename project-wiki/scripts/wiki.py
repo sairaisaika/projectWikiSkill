@@ -2466,7 +2466,6 @@ PLAN_TRACE_COLUMNS = {'scenario': {'scenario', 'scenarios', '场景'}, 'first ch
 PLAN_TRACE_NAMES = {'scenario': 'scenarios', 'first check': 'first check', 'stage and gate': 'stage and gate'}
 PLAN_FEEDBACK_COLUMNS = {'task': {'task', '任务'}, 'finding': {'finding', '验证中发现'}, 'feedback': {'feedback', '反哺'},
                          'user': {'user', '使用者'}}
-PLAN_NAME_LIMIT = 1000  # characters in a header cell that is searched for the name of a feedback column
 PLAN_FEEDBACK = re.compile(  # what a feedback row decides: nothing, or what it does to which requirements and scenarios
     r'(?i:none)|不反哺|((?i:add|tighten|loosen)|补充|收紧|放宽) ?([RS]-[0-9]+(?:(?:、|[,，] ?)[RS]-[0-9]+)*)')
 PLAN_AGREED = re.compile(r'(?i)([0-9]{4}-[0-9]{2}-[0-9]{2}) (?:agreed|同意)')
@@ -2484,6 +2483,7 @@ PLAN_LABEL_START = re.compile(r'([^:：]{1,40}?) ?[:：]')  # what a line shows,
 PLAN_FOOTNOTE = re.compile(r' {0,3}\[\^[^\] \t\r\n\x00]+\]:[ \t]*')  # [^name]: which GitHub shows at the page's end
 PLAN_NATIVE_ITEM = re.compile(r' {0,3}([-+*]|[0-9]{1,9}[.)])(?=[ \t]|$)')  # a list item's marker
 PLAN_TAG_TEXT = r'<(?:[^>=]|=\s*"[^"]*"|=\s*\'[^\']*\'|=(?!\s*["\']))*>'  # a tag, a > in a quoted value, after =, not ending it
+PLAN_TAG_PART = re.compile(r'<|[^<>=]+|=\s*"[^"]*"|=\s*\'[^\']*\'|=(?!\s*["\'])')  # a part of a tag before its >
 PLAN_LINE_BREAK = re.compile(r'(?i)<br(?=[\s/>])' + PLAN_TAG_TEXT[1:])
 PLAN_HEADING_KINDS = ('a heading', 'a task heading')
 PLAN_STOPPED = ('no label or step after it is read up to the next heading of its level or above, or the next task '
@@ -3239,7 +3239,8 @@ def plan_header_columns(names, kinds=dict(PLAN_COLUMNS, requirements=PLAN_REQUIR
     """Semantic columns of a table header: kind -> index, and the kinds named more than once."""
     columns, twice = {}, set()
     for index, name in enumerate(names):
-        name = re.sub(r'[(（].*?[)）]', '', name).strip().lower()
+        closed = max(name.rfind(')'), name.rfind('）')) + 1  # a ( after the last ) opens no note
+        name = (re.sub(r'[(（].*?[)）]', '', name[:closed]) + name[closed:]).strip().lower()
         for kind, words in kinds.items():
             if name in words:
                 if kind in columns:
@@ -4002,13 +4003,37 @@ def plan_shown_text(text):
     are undone. A character in code that would be markup outside it is given as a full stop. Any white space but a
     line's end is given as a space, and a character that takes no room is left out.
     For a text plan_settled finds something left open in, it may be wrong."""
-    text = re.sub(r'<!--.*?-->', '', plan_without_code(text), flags=re.S)
+    text = plan_without_code(text)
+    closed = text.rfind('-->') + 3 if '-->' in text else 0  # a <!-- after the last --> opens no comment
+    text = re.sub(r'<!--.*?-->', '', text[:closed], flags=re.S) + text[closed:]
     text = re.sub(r'(?<!\\)' + PLAN_PLAIN_LINK,
                   lambda link: '' if link.group(0).startswith('!') else link.group(1), text)
-    text = re.sub(PLAN_TAG_TEXT, '', text)
+    text = plan_without_tags(text)
     text = re.sub(r'(?<!\\)[*_`~]', '', text)
     text = re.sub(r'(?<!\\)' + PLAN_ENTITY.pattern, lambda found: html.unescape(found.group(0)), text)
     return re.sub(r'[^\S\n]', ' ', PLAN_IGNORABLE.sub('', re.sub(r'\\(.)', r'\1', text)))
+
+
+def plan_without_tags(text):
+    """The text without what PLAN_TAG_TEXT finds, each part of it looked through once: a < that opens no tag is not
+    followed again from the next one, as the pattern alone would do."""
+    kept, start, unclosed = [], 0, set()  # unclosed: places from which no > ends a tag
+    for opening in re.finditer('<', text):
+        if opening.start() < start:
+            continue
+        at, passed = opening.end(), [opening.start()]
+        while at not in unclosed:
+            part = PLAN_TAG_PART.match(text, at)
+            if not part:
+                break
+            passed.append(at)
+            at = part.end()
+        if text[at:at + 1] == '>' and at not in unclosed:
+            kept.append(text[start:opening.start()])
+            start = at + 1
+        else:
+            unclosed.update(passed)
+    return ''.join(kept) + text[start:]
 
 
 def plan_settled(text):
@@ -4236,18 +4261,27 @@ def plan_html_shown(block, inline=False):
 
 def plan_feedback_names(header):
     """{index: name} for the cells of a table's header line that GitHub shows as a column of a feedback table, also when
-    a name is outside what the plan subset reads, such as one in bold; empty unless Feedback or 反哺 is among them.
-    A cell of more than PLAN_NAME_LIMIT characters is taken as no such name, so that a long line is read in time."""
+    a name is outside what the plan subset reads, such as one in bold; empty unless Feedback or 反哺 is among them."""
     names = {}
     for at, cell in enumerate(re.split(r'(?<!\\)\|', header.strip().removeprefix('|'))):
-        if len(cell) > PLAN_NAME_LIMIT:
-            continue
         name = plan_shown_text(cell).strip()
         link = re.fullmatch(r'\[([^\[\]]*)\]\(.*\)', name)  # a link whose target the reader does not follow
         name = link.group(1).strip() if link else name
         if plan_header_columns([name], PLAN_FEEDBACK_COLUMNS)[0]:
             names[at] = name
     return names if 'feedback' in plan_header_columns(names.values(), PLAN_FEEDBACK_COLUMNS)[0] else {}
+
+
+def plan_maybe_id(cell, kinds):
+    """The first match of PLAN_MAYBE_ID in the cell, or None, the cell looked through once: where a letter and a mark
+    after it lead to no ID, those further on lead to none either."""
+    digits = [found.end() for found in re.finditer('[0-9]+', cell)]
+    maybe, marked = (re.compile(form.format(kinds)) for form in (PLAN_MAYBE_ID, r'(?:[{}]|&#?\w+;)[^\w\s|-]'))
+    for start in re.finditer(rf'[{kinds}&]', cell) if digits else ():
+        found = maybe.match(cell, start.start(), digits[-1])
+        if found or marked.match(cell, start.start()):
+            return found
+    return None
 
 
 def plan_first_id(line, kinds='RST'):
@@ -4259,7 +4293,7 @@ def plan_first_id(line, kinds='RST'):
     shown = PLAN_IGNORABLE.sub('', plan_shown_text(cell) if shown is None else shown).strip()
     if re.fullmatch(rf'[{kinds}]-[0-9]+', shown):
         return shown
-    maybe = re.search(PLAN_MAYBE_ID.format(kinds), cell) if plan_settled(cell)[0] is not None else None
+    maybe = plan_maybe_id(cell, kinds) if plan_settled(cell)[0] is not None else None
     return (maybe.group(0) if re.fullmatch(rf'[{kinds}]-[0-9]+', maybe.group(0)) else 'T-n') if maybe else None
 
 

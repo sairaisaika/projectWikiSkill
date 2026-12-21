@@ -5,10 +5,10 @@ usage: python -B evals/plan_check_mutations.py [--root CHECKOUT] [--workers N]
 Each mutation replaces one piece of wiki.py that occurs exactly once. The runner copies the checkout (without .git)
 once per worker into a temporary folder, applies one mutation at a time to the copy and runs the plan tests there,
 so the checkout itself is never changed. The plan tests first run on each copy without a mutation; if they fail
-there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED") and every one whose
-piece is no longer in wiki.py ("STALE"), and exits 1 if there is any. The first 100 are the list that ended the review
+there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED"), every one whose
+piece is no longer in wiki.py ("STALE") and every one that gives no valid Python ("BROKEN"), and exits 1 if there is any. The first 100 are the list that ended the review
 of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69), the next 301 the plans a manifest names (T-70), the next 5 a line
-outside a table in a quote or list item (T-79) and the last 69 the feedback table (T-74). When the plan reader changes,
+outside a table in a quote or list item (T-79) and the last 75 the feedback table (T-74). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
 """
 import argparse
@@ -135,7 +135,7 @@ MUTATIONS = [
     # T-69: the trace report (plan_trace)
     ('trace header aliases dropped', "PLAN_TRACE_COLUMNS = {'scenario': {'scenario', 'scenarios', '场景'}", "PLAN_TRACE_COLUMNS = {'scenario': {'scenario', 'scenarios'}"),
     ('only the scenario column read', '        columns, twice = plan_header_columns(names, PLAN_TRACE_COLUMNS)\n', "        columns, twice = plan_header_columns(names, {'scenario': {'scenario', 'scenarios', '场景'}})\n"),
-    ('trace column twice not reported', "            missing.append(f'a table names its {PLAN_TRACE_NAMES.get(kind, kind)} column twice')\n", ""),
+    ('trace column twice not reported', "            missing.append(f'a table names its {PLAN_TRACE_NAMES.get(kind, kind)} column twice')\n", '            pass\n'),
     ('trace column twice still read', "            row = {kind: None if cells[index] is None or kind in twice else cells[index].strip()", "            row = {kind: None if cells[index] is None else cells[index].strip()"),
     ('a repeated scenario not reported', "    missing.extend(f'{name} is written twice' for name in sorted(set(named), key=named.index) if named.count(name) > 1)\n", ''),
     ('a later scenario hides an earlier one', "                scenarios.append((found.group(0), row))  # every row, so a repeated ID hides none", "                scenarios[:] = [item for item in scenarios if item[0] != found.group(0)] + [(found.group(0), row)]"),
@@ -268,7 +268,7 @@ MUTATIONS = [
     ('character references kept', "    text = re.sub(r'(?<!\\\\)' + PLAN_ENTITY.pattern, lambda found: html.unescape(found.group(0)), text)\n", ''),
     ('indented code continues a table', '            if not blank and not plan_opener(line) and plan_item_column(line) is None and \\\n                    plan_indent(line) < 4:', '            if not blank and not plan_opener(line) and plan_item_column(line) is None:'),
     ('a fence-shaped line ends a paragraph', '    return bool(PLAN_ATX.match(line) or PLAN_BREAK.match(line) or plan_fence_after(line, None)', "    return bool(PLAN_ATX.match(line) or PLAN_BREAK.match(line) or PLAN_FENCE.match(line.lstrip(' '))"),
-    ('a comment ends at its first >', "    text = re.sub(r'<!--.*?-->', '', plan_without_code(text), flags=re.S)\n", '    text = plan_without_code(text)\n'),
+    ('a comment ends at its first >', "    text = re.sub(r'<!--.*?-->', '', text[:closed], flags=re.S) + text[closed:]\n", ''),
     ('HTML blocks not looked over', '        for offset, what in plan_html_shown(block):', '        for offset, what in []:'),
     ('an HTML heading over lines not named', "r'(.*?)(?:</h\\1\\s*>|(?=<h[1-6](?=[\\s/>]|$))|\\Z)', re.I | re.S)", "r'(.*?)(?:</h\\1\\s*>|(?=<h[1-6](?=[\\s/>]|$))|\\Z)', re.I)"),
     ('an HTML block keeps its first line only', "                if region[2] == 'HTML':\n                    html_blocks[-1][1] = number", '                if False:\n                    html_blocks[-1][1] = number'),
@@ -336,8 +336,8 @@ MUTATIONS = [
     ('a backtick in a link title settled', '"[^"`<\\\\\\n]*"', '"[^"<\\\\\\n]*"'),
     ('a [text] before ( settled', "|(?![\\[(]))')  # [text]", "|)')  # [text]"),
     ('a heading with a form left open not named', "                or plan_settled(text)[0] is not None and re.search('[0-9]', text))", '                )'),
-    ('an ID with a form left open not named', '    maybe = re.search(PLAN_MAYBE_ID.format(kinds), cell) if plan_settled(cell)[0] is not None else None', '    maybe = None'),
-    ('any cell may hold an ID', 're.search(PLAN_MAYBE_ID.format(kinds), cell) if plan_settled(cell)[0] is not None else None', 're.search(PLAN_MAYBE_ID.format(kinds), cell)'),
+    ('an ID with a form left open not named', '    maybe = plan_maybe_id(cell, kinds) if plan_settled(cell)[0] is not None else None', '    maybe = None'),
+    ('any cell may hold an ID', 'plan_maybe_id(cell, kinds) if plan_settled(cell)[0] is not None else None', 'plan_maybe_id(cell, kinds)'),
     ('an image shows its description', "lambda link: '' if link.group(0).startswith('!') else link.group(1), text)", 'lambda link: link.group(1), text)'),
     ('white space other than ASCII ends a destination', 'ord(text[end]) > 0x20:  # only', 'not text[end].isspace() and ord(text[end]) > 0x1f:  # only'),
     ('a title ends at a backslash before a line ending', 'r\'"(?:[^"\\\\]|\\\\[\\s\\S])*"|', 'r\'"(?:[^"\\\\]|\\\\.)*"|'),
@@ -380,7 +380,7 @@ MUTATIONS = [
     ('emphasis marks in code taken for emphasis', "re.sub(r'[<>&*_~", "re.sub(r'[<>&"),
     ('brackets in code taken for a link', "\\\\\\[\\]]', '.', text[start:end])", "\\\\]', '.', text[start:end])"),
     ("code in a link's text taken for markup", "                code += [(index + span.start(), index + span.end()) for span in re.finditer('`[^`]+`', found.group(0))]", '                pass'),
-    ('code in a heading taken for markup', "'', plan_without_code(text), flags=re.S)", "'', text, flags=re.S)"),
+    ('code in a heading taken for markup', '    text = plan_without_code(text)\n    closed = ', '    closed = '),
     ('a heading tag in code gives a level', 'plan_stop_level(lines, number, written.get(number, lines[number - 1]))', 'plan_stop_level(lines, number, lines[number - 1])'),
     ('a backtick in HTML hides a heading level', 'plan_stop_level(lines, number, written.get(number, lines[number - 1]))', 'plan_stop_level(lines, number, plan_without_code(lines[number - 1]))'),
     ('a line break in code taken for one', "    text = plan_without_code('\\n'.join(held))", "    text = '\\n'.join(held)"),
@@ -490,7 +490,7 @@ MUTATIONS = [
     ('rows with other IDs are feedback', "if cells[0] is None or re.fullmatch(r'F-[0-9]+', cells[0].strip())]", "if cells[0] is None or re.fullmatch(r'[A-Z]-[0-9]+', cells[0].strip())]"),
     ('a row whose ID is unread is no feedback', "if cells[0] is None or re.fullmatch(r'F-[0-9]+', cells[0].strip())]", "if re.fullmatch(r'F-[0-9]+', (cells[0] or '').strip())]"),
     ('any row whose first cell is unread is feedback', "if fed and row[0] is None and not plan_first_id(lines[end], 'F'):", 'if False:'),
-    ('a feedback column twice not reported', "        missing.extend(f'a table names its {kind} column twice' for kind in sorted(twice))\n", ''),
+    ('a feedback column twice not reported', "            missing.extend(f'a table names its {kind} column twice' for kind in sorted(twice))\n", ''),
     ('a feedback column twice still read', '            decided.add(None)  # which tasks its rows are for is left open\n            continue\n', ''),
     ('an unread feedback cell taken as empty', "None if cells[columns[kind]] is None\n                   else ' '.join(cells[columns[kind]].split())", "' '.join((cells[columns[kind]] or '').split())"),
     ('a feedback task named as its heading not matched', "            task = plan_task_name(task) if task else row['task']\n", "            task = row['task']\n"),
@@ -522,12 +522,18 @@ MUTATIONS = [
     ('tasks judged beside a feedback table left unread', '            decided.add(None)  # which tasks its rows are for is left open\n', ''),
     ('more than one space in a feedback cell not taken for one', "else ' '.join(cells[columns[kind]].split()) for kind", 'else cells[columns[kind]].strip() for kind'),
     ('the name of a first column not known', 'names = [fed.get(at, name) for at, name in enumerate(names)]', 'names = [fed.get(at, name) if at else name for at, name in enumerate(names)]'),
-    ('a header cell of any length searched for a name', '        if len(cell) > PLAN_NAME_LIMIT:\n            continue\n', ''),
+    ('a long header cell not searched for a name', '        name = plan_shown_text(cell).strip()\n', '        if len(cell) > 1000:\n            continue\n        name = plan_shown_text(cell).strip()\n'),
+    ('a tag looked for again from each <', '    text = plan_without_tags(text)\n', "    text = re.sub(PLAN_TAG_TEXT, '', text)\n"),
+    ('a comment looked for again from each <!--', "if '-->' in text else 0  #", "if '-->' in text else len(text)  #"),
+    ('a note looked for again from each (', "        closed = max(name.rfind(')'), name.rfind('）')) + 1  #", '        closed = len(name)  #'),
+    ('an ID looked for again from each letter', 'if found or marked.match(cell, start.start()):', 'if found:'),
+    ('the > of a tag kept', '            start = at + 1\n', '            start = at\n'),
+    ('a > in single quotes ends a tag', '|=\\s*\\\'[^\\\']*\\\'|=(?!\\s*["\\\'])\')  # a part', '|=(?!\\s*["])\')  # a part'),
     ('an ID F-n in the header not named', '        shown = plan_first_id(lines[header - 1], kinds)\n', '        shown = plan_first_id(lines[header - 1])\n'),
     ('an ID F-n in a quoted header not named', 'header and not table and plan_feedback_names(plan_unwrapped(lines[number - 1]))', 'False'),
     ('an ID F-n named in any quoted header', 'header and not table and plan_feedback_names(plan_unwrapped(lines[number - 1]))', 'header'),
     ('any unread ID in a feedback table may be F-n', "not plan_first_id(lines[end], 'F'):", "not plan_first_id(lines[end], 'RSTF'):"),
-    ('an F ID with a form left open not named', 'PLAN_MAYBE_ID.format(kinds)', "PLAN_MAYBE_ID.format('RST')"),
+    ('an F ID with a form left open not named', 'maybe = plan_maybe_id(cell, kinds)', "maybe = plan_maybe_id(cell, 'RST')"),
     ('an F ID with a form left open given as T-n', "rf'[{kinds}]-[0-9]+', maybe.group(0))", "r'[RST]-[0-9]+', maybe.group(0))"),
     ('the header of a feedback table not named', 'fed and int(at.group(1)) == header)]', 'False)]'),
     ('the header of any table with those columns named', 'fed and int(at.group(1)) == header)]', 'named and int(at.group(1)) == header)]'),
@@ -558,7 +564,8 @@ def _plan_tests(copy):
 def run(root, mutations=None, workers=None):
     """Apply each mutation to a copy of ROOT and run the plan tests.
 
-    Returns {'caught': [...], 'survived': [...], 'stale': [...], 'baseline_failure': None}. The plan tests first run
+    Returns {'caught': [...], 'survived': [...], 'stale': [...], 'broken': [...], 'baseline_failure': None}; broken are
+    the mutations that give no valid Python, for which a failure would say nothing about the tests. The plan tests first run
     on every copy without a mutation; if they fail there, no mutation is run, nothing counts as caught and
     'baseline_failure' holds their exit code and the end of their output, because a failure would then say nothing about a mutation."""
     root = Path(root)
@@ -575,24 +582,31 @@ def run(root, mutations=None, workers=None):
             baseline = list(pool.map(_plan_tests, copies))
         failed = next((f'exit code {code}\n{output}' for code, output in baseline if code != 0), None)
         if failed is not None:
-            return {'caught': [], 'survived': [], 'stale': [name for name in names if name in gone],
+            return {'caught': [], 'survived': [], 'stale': [name for name in names if name in gone], 'broken': [],
                     'baseline_failure': failed}
 
         def work(index):
             copy = copies[index]
             for name, old, new in todo[index::workers]:
-                (copy / TARGET).write_text(original.replace(old, new), encoding='utf-8', newline='\n')
+                changed = original.replace(old, new)
+                try:
+                    compile(changed, TARGET, 'exec')
+                except SyntaxError:
+                    outcome[name] = 'broken'
+                    continue
+                (copy / TARGET).write_text(changed, encoding='utf-8', newline='\n')
                 outcome[name] = _plan_tests(copy)[0] != 0
             (copy / TARGET).write_text(original, encoding='utf-8', newline='\n')
         with concurrent.futures.ThreadPoolExecutor(workers) as pool:
             list(pool.map(work, range(workers)))
     return {'caught': [name for name in names if outcome.get(name) is True],
             'survived': [name for name in names if outcome.get(name) is False],
-            'stale': [name for name in names if name in gone], 'baseline_failure': None}
+            'stale': [name for name in names if name in gone],
+            'broken': [name for name in names if outcome.get(name) == 'broken'], 'baseline_failure': None}
 
 
 def verdict(found):
-    return 1 if found['survived'] or found['stale'] or found['baseline_failure'] is not None else 0
+    return 1 if found['survived'] or found['stale'] or found['broken'] or found['baseline_failure'] is not None else 0
 
 
 def main(argv=None):
@@ -606,9 +620,11 @@ def main(argv=None):
         print(found['baseline_failure'])
     for name in found['stale']:
         print('STALE', name)
+    for name in found['broken']:
+        print('BROKEN', name)
     for name in found['survived']:
         print('SURVIVED', name)
-    print(f"{len(found['caught'])}/{len(MUTATIONS)} caught, {len(found['survived'])} survived, {len(found['stale'])} stale")
+    print(f"{len(found['caught'])}/{len(MUTATIONS)} caught, {len(found['survived'])} survived, {len(found['stale'])} stale, {len(found['broken'])} broken")
     return verdict(found)
 
 
