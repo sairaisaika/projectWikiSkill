@@ -8,7 +8,7 @@ so the checkout itself is never changed. The plan tests first run on each copy w
 there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED") and every one whose
 piece is no longer in wiki.py ("STALE"), and exits 1 if there is any. The first 100 are the list that ended the review
 of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69), the next 301 the plans a manifest names (T-70), the next 5 a line
-outside a table in a quote or list item (T-79) and the last 60 the feedback table (T-74). When the plan reader changes,
+outside a table in a quote or list item (T-79) and the last 58 the feedback table (T-74). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
 """
 import argparse
@@ -515,11 +515,9 @@ MUTATIONS = [
     ('any known column makes a feedback table', "for index in columns.values()} if 'feedback' in columns else {}", 'for index in columns.values()}'),
     ('a column whose name is unread is read', 'row.append(None if len(row) in hidden else shown)', 'row.append(shown)'),
     ('a column whose name is unread is dropped', '            names = [hidden.get(at, name) for at, name in enumerate(names)]\n', ''),
-    ('a first column whose name is unread is no ID', "for at, name in fed.items() if at and not names[at]}", "for at, name in fed.items() if not names[at]}"),
     ('any unread ID in a feedback table may be F-n', "not plan_first_id(lines[end], 'F'):", "not plan_first_id(lines[end], 'RSTF'):"),
     ('an F ID with a form left open not named', 'PLAN_MAYBE_ID.format(kinds)', "PLAN_MAYBE_ID.format('RST')"),
     ('an F ID with a form left open given as T-n', "rf'[{kinds}]-[0-9]+', maybe.group(0))", "r'[RST]-[0-9]+', maybe.group(0))"),
-    ('unread first cells of any table judged as feedback IDs', "if fed and row[0] is None and not plan_first_id", "if row[0] is None and not plan_first_id"),
     ('the header of a feedback table not named', 'fed and int(at.group(1)) == header)]', 'False)]'),
     ('the header of any table with those columns named', 'fed and int(at.group(1)) == header)]', 'named and int(at.group(1)) == header)]'),
     ('feedback rows inside a quote or item not named', "row, 'RSTF' if table and fed[1] else 'RST')", "row, 'RST')"),

@@ -3166,7 +3166,7 @@ def plan_block(text, page=None, root=None, first=1):
                     bad(index, f'{problem} in the header')
                 names.append(shown or '')
             fed = plan_feedback_names(line)
-            hidden = {at: name for at, name in fed.items() if at and not names[at]}
+            hidden = {at: name for at, name in fed.items() if not names[at]}
             names = [hidden.get(at, name) for at, name in enumerate(names)]
             while end < len(lines) and lines[end].startswith('|'):
                 if '\t' in lines[end]:

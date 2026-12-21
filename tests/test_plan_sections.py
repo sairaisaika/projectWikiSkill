@@ -1856,6 +1856,8 @@ class DeclaredPlanTrace(NativePlanCase):
         bare = 'ID | Task | Finding | Feedback\n---|---|---|---\nF-1 | Task 1 | nothing to change | none\n'
         plan = self.declared('wiki/stage.md', page + bare)
         self.assertEqual(plan['notes'], [f'line 36: a F-1 {wiki.PLAN_OUTSIDE_ROW}'])
+        linked = self.declared('wiki/stage.md', page + bare.replace('F-1', '[F-1](a(b)c)'))  # S-158
+        self.assertEqual(linked['notes'], plan['notes'])
         self.assertEqual(plan['trace']['missing'], [f'{name} has no feedback decision' for name in ('Task 1', 'Task 2', '任务 3')])
         # an ID that only looks like F-1 is named as well
         plan = self.declared('wiki/stage.md', page + head + '| F\u200b-1 | Task 1 | nothing to change | none | |\n')
