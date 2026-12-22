@@ -4094,6 +4094,7 @@ class DeclaredGaps(NativePlanCase):
         self.assertEqual(code, 0, report)
         self.assertNotIn('gaps', json.dumps(report))
         self.assertNotIn('gaps', wiki.declared_plan(self.root, 'wiki/stage.md'))
+        self.assertEqual(sorted(wiki.declared_plan(self.root, 'wiki/gone.md')), ['notes', 'page', 'tasks', 'trace'])  # nor for a page that is gone
 
     def test_a_column_name_left_unread_is_noted_with_its_header(self):
         """S-214: the header line of a table with task rows is noted when a column's name is outside the subset, and

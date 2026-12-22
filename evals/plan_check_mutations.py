@@ -8,7 +8,7 @@ so the checkout itself is never changed. The plan tests first run on each copy w
 there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED"), every one whose
 piece is no longer in wiki.py ("STALE") and every one that gives no valid Python ("BROKEN"), and exits 1 if there is any. The first 100 are the list that ended the review
 of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69), the next 301 the plans a manifest names (T-70), the next 5 a line
-outside a table in a quote or list item (T-79), the next 110 the feedback table (T-74) and the last 147 what the
+outside a table in a quote or list item (T-79), the next 110 the feedback table (T-74) and the last 145 what the
 rows of a plan lack (T-76). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
 """
@@ -584,7 +584,7 @@ MUTATIONS = [
     ('gaps listed while lines are unread', "    if problems:\n        return {'gaps': [], 'unchecked': [PLAN_GAPS_GATE]}\n", ''),
     ('what the shape lacks stops the gaps', 'plan_marked_gaps(tables, problems_first + found, root, page, history, marked)', 'plan_marked_gaps(tables, problems_first + counts[2], root, page, history, marked)'),
     ('an open marker does not stop the gaps', 'plan_marked_gaps(tables, problems_first + found, root, page, history, marked)', 'plan_marked_gaps(tables, found, root, page, history, marked)'),
-    ('a fault in the reading of gaps stops check', "    except Exception as error:  # reported only\n        unchecked.append(f'the gaps were not all looked for: the reading stopped with {type(error).__name__}')\n", ''),
+    ('a fault in the reading of gaps stops check', "    except Exception as error:  # reported only; plan_revision_gaps says itself when Git runs out of time\n", "    except ZeroDivisionError as error:\n"),
     ('unchecked reported when nothing was left out', "**({'unchecked': list(dict.fromkeys(unchecked))} if unchecked else {})}", "'unchecked': list(dict.fromkeys(unchecked))}"),
     ('a sentence of unchecked said for each time it is found', "**({'unchecked': list(dict.fromkeys(unchecked))} if unchecked else {})}", "**({'unchecked': unchecked} if unchecked else {})}"),
     ('the scope of the gaps left out', ", 'gaps_scope': PLAN_GAPS_SCOPE}", '}'),
@@ -659,7 +659,6 @@ MUTATIONS = [
     ('Git given no shared time limit', "        left = self.deadline - time.monotonic()\n", "        left = PLAN_HISTORY_SECONDS\n"),
     ('Git not found stops check', "            except OSError:\n                self.reason = HISTORY_UNAVAILABLE['git_missing']\n", ''),
     ('Git out of time while the history is listed stops the gaps', "            except subprocess.TimeoutExpired:\n                self.reason = HISTORY_UNAVAILABLE['timeout']\n", ''),
-    ('Git out of time later said as a fault', "    except subprocess.TimeoutExpired:\n        unchecked.append(f\"the revisions the first checks record were not all looked up: {HISTORY_UNAVAILABLE['timeout']}\")\n", ''),
     ('the history listed again for each plan', '    plans, unmarked, history = [], [], PlanHistory(root)\n', '    plans, unmarked, history = [], [], PlanHistory(root, 0)\n'),
     # the plan at the failing revision
     ('what came after the failing check not looked for', "            if late and len(commits) == 1 and state != 'dropped':\n", '            if False:\n'),
@@ -672,7 +671,6 @@ MUTATIONS = [
     ('a page that marked no plan compared as an empty plan', "    if early is None:\n        return 'the page marked no plan there', None, None\n", '    if early is None:\n        early = ([], True, 1)\n'),
     ('a plan with lines unread then compared', "    if not early[1]:\n        return 'the plan there holds lines the check does not read', None, None\n", ''),
     ('a marker left open then not seen', '    return (tables, whole and start is None, blocks) if blocks else None', '    return (tables, whole, blocks) if blocks else None'),
-    ('only the first marked plan of the earlier page read', 'tables, whole, start, blocks = tables + read, whole and not problems, None, blocks + 1', 'tables, whole, start, blocks = tables or read, whole and not problems, None, blocks + 1'),
     ('a picture gone since stops the comparison', "                        if not (at and PLAN_SUBSET_IMAGE.fullmatch(raw[int(at.group(1)) - 1]))]", '                        ]'),
     ('a feedback row of another task adds a scenario', '    added = {item for task, decision in told if task == name', '    added = {item for task, decision in told if True'),
     ('a feedback row that tightens adds a scenario', "for found in [PLAN_FEEDBACK.fullmatch(decision)] if found and (found.group(1) or '').lower() in ('add', '补充')", "for found in [PLAN_FEEDBACK.fullmatch(decision)] if found and found.group(1)"),

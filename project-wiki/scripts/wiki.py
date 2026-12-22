@@ -4962,9 +4962,7 @@ def plan_reported_gaps(read, history, page):
         if records:
             found, more = plan_revision_gaps(records, history, page, late)
             gaps, unchecked = gaps + found, unchecked + more
-    except subprocess.TimeoutExpired:
-        unchecked.append(f"the revisions the first checks record were not all looked up: {HISTORY_UNAVAILABLE['timeout']}")
-    except Exception as error:  # reported only
+    except Exception as error:  # reported only; plan_revision_gaps says itself when Git runs out of time
         unchecked.append(f'the gaps were not all looked for: the reading stopped with {type(error).__name__}')
     return {'gaps': list(dict.fromkeys(gaps)), **({'unchecked': list(dict.fromkeys(unchecked))} if unchecked else {})}
 
