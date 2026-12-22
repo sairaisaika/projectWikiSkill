@@ -165,12 +165,15 @@ A plan of the right shape can still leave things open. `check` lists them under 
 
 - an acceptance with a clause that is neither `WHEN … THEN …`, one of each with words
   after it, nor `WHEN … THE … SHALL …`, all written in capitals. A second `WHEN` starts
-  another clause, and each clause is asked by itself. Before the first `WHEN`, a number,
-  a letter or an ID that counts the clause, as in `1.`, `(a)` or `AC-1`, and words that
-  end in a colon are no clause; other words there are one;
-- a placeholder left in any cell of a row with an ID, a feedback row included: TBD, TBA
-  or TODO in capitals, 待定 or 待补 with no letter, digit or character right after it, or
-  an ellipsis (`…` or three dots) that is all the cell holds. Other forms are left to the
+  another clause, and each clause is asked by itself. Before the first `WHEN`, words up
+  to a colon are no clause, and neither is what only counts the clause after them: one
+  letter, a Roman numeral of up to four letters, or a word with a digit or a numeral of
+  any script in it and at most four letters, as in `1.`, `(a)`, `AC-1.2`, `①`, `一、` and
+  `Acceptance: 1.`. Any other word there is a clause;
+- a placeholder left in any cell of a row with an ID `R-n`, `S-n` or `T-n`, or of a
+  feedback row `F-n`: TBD, TBA or TODO in capitals, 待定 or 待补 with no letter, digit or
+  character right after it, or an ellipsis (`…` or three dots) in a cell that holds
+  nothing but ellipses and dots, as `……` does. Other forms are left to the
   reader: an ellipsis among other words mostly shortens a text or joins the ends of a
   range, `3 todo` counts tests, 待定项 names a thing, and a mark that is one part of a
   name, path or date, as in `tests/todo2.py`, is none. A mark inside a code span is
@@ -182,8 +185,8 @@ A plan of the right shape can still leave things open. `check` lists them under 
   so its row is not asked for. A dropped task names nothing, and
   a range such as `S-1 to S-3` names only its two ends, so write each ID. Requirements are
   asked for only where every task row has its requirements read, scenarios only where a
-  task has a scenarios cell and none of those is left unread or under a column named
-  twice;
+  task, dropped or not, has a scenarios cell and none of those of a task that is not
+  dropped is left unread or under a column named twice;
 - a scenario that writes `when` more or less than once, or one in Chinese that writes 假如
   or 那么 more or less than once. 当 is not counted: it is also part of words such as 当前;
 - a revision of a first check that no commit in the history of the checked-out commit
@@ -198,21 +201,27 @@ A plan of the right shape can still leave things open. `check` lists them under 
   the reader, and a dropped task is not asked, nor one whose state may say dropped. The
   two plans are compared only where that
   is sure, and `unchecked` says when they were not: the page marked one plan then, read
-  whole, and marks one now; that plan held the task, under its number or with the same
-  words in its second cell, unless that cell stands under a column the plan is read by,
-  such as the state; and every scenario it held is still a row, by its words or
-  under its number. Where one is gone, a scenario under a new number may be that one in
-  other words.
+  whole, and marks one now, counted as `check` reports them (a marker left open is a
+  plan, one opened again inside a plan is none); that plan held the task, under its
+  number or with the same words in its second cell, unless that cell stands under a
+  column the plan is read by, such as the state, or another task of either plan has the
+  same words there, as an owner would be; it shares at least one requirement or scenario
+  with the plan of today, word for word, since a task of that number is in many plans;
+  and every scenario it held is still a row, by its words or under its number. A scenario is the one it was by its words, whatever
+  requirement it stands under now. Where one is gone, a scenario under a new number may
+  be that one in other words.
 
 Text between 「 and 」 is an example and is not read: write 「TBD」 to show the word, not to
 leave it. `unchecked` appears only when something was not looked at, and says what and
 why. No gap is listed while a marked plan holds lines outside the subset (its `problems`),
 a picture whose file is missing among them: what a row that was not read lacks cannot be
 told. Revisions are looked up only when a task records one, and then only in a Git
-checkout that holds its whole history and whose checked-out commit holds the page. Git is
-the program a folder of `PATH` holds, started by its whole path: a program of that name
-in the folder `check` runs in is not started. One run of `check` gives Git 15 seconds for
-all of it, the walks that ask which commit is before which included. What was found
+checkout that holds its whole history and whose checked-out commit holds the page; when
+Git does not list what that commit holds, none is looked up either. Git is the program a
+folder of `PATH` holds, started by its whole path, which on Windows names its drive: a
+program of that name in the folder `check` runs in is not started unless `PATH` names that
+folder so. One run of `check` gives Git 15 seconds for all of it, the walks that ask
+which commit is before which and the questions that ask why Git refused included. What was found
 before they ran out stays listed, and a Git that does not hand back its answer is given
 up on a second later. The page at each failing revision costs two questions: a plan in
 which 150 tasks each record another one took 10 seconds on Windows. `gaps` and

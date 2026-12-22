@@ -1818,10 +1818,10 @@ class AcceptanceGaps(PlanCase):
         failed = self.commit(both)
         self.assertEqual(self.told(self.recorded(f'failed at {failed}', late, names)),
                          ([], [sentence.format(failed, 'the page marked 2 plans there')]))
-        # a marker left open then
+        # a second marker left open then: check reported 2 plans of that page
         failed = self.commit(self.PLAN + '\n## More\n<!-- pws:plan -->\n')
         self.assertEqual(self.told(self.recorded(f'failed at {failed}', late, names)),
-                         ([], [sentence.format(failed, 'the plan there holds lines the check does not read')]))
+                         ([], [sentence.format(failed, 'the page marked 2 plans there')]))
 
     def test_a_reworded_or_renumbered_scenario_did_not_come_late(self):
         """S-197: a scenario whose words changed after the failing check is left to the review, and one that was only
@@ -1832,12 +1832,11 @@ class AcceptanceGaps(PlanCase):
         renumbered = self.recorded(f'failed at {failed}', ('| S-1 | R-1 |', '| S-7 | R-1 |')).replace(
             '| R-1 | S-1 | `test_rows`', '| R-1 | S-7 | `test_rows`')
         self.assertEqual(self.told(renumbered), ([], None))
-        # the same words under a requirement that was not there then may be another scenario or the one that is gone
+        # the same words under a requirement that was not there then: the plan held them, so it did not come late (S-245)
         moved = self.recorded(f'failed at {failed}', ('| S-1 | R-1 |', '| S-7 | R-2 |'), (
             '| R-1 | The report holds every order |', self.SECOND + '| R-1 | The report holds every order |')).replace(
             '| R-1 | S-1 | `test_rows`', '| R-1, R-2 | S-7 | `test_rows`')
-        self.assertEqual(self.told(moved), ([], [f'what T-1 names was not compared with the plan at {failed}: the plan there held S-1, '
-                                                 'in no row now, which S-7 may be in other words']))
+        self.assertEqual(self.told(moved), ([], None))
         # a scenario the plan lacks now is the trace's to report
         lost = self.recorded(f'failed at {failed}').replace('| R-1 | S-1 | `test_rows`', '| R-1 | S-1, S-9 | `test_rows`')
         self.assertEqual(self.told(lost), ([], None))
@@ -2111,6 +2110,11 @@ class AcceptanceGaps(PlanCase):
             with self.subTest(words=words):
                 self.assertEqual(self.gaps(self.changed((then, f'{words} {then}'))),
                                  [f'R-1 has an acceptance that is not WHEN … THEN …: {words}'])
+        # as the scenario writes it: 2 requirements, 1 numbered and 1 with words before its WHEN
+        both = self.changed((then, f'1. {then}'), ('| R-1 | The report holds every order |', self.SECOND.replace(
+            'WHEN the user prints', '导出要快 WHEN the user prints') + '| R-1 | The report holds every order |'),
+            ('| R-1 | S-2 | `test_header`', '| R-2 | S-2 | `test_header`'))
+        self.assertEqual(self.gaps(both), ['R-2 has an acceptance that is not WHEN … THEN …: 导出要快'])
 
     def test_a_state_that_may_say_dropped_is_asked_for_no_task(self):
         """S-223: a state that starts as a known one and goes on in a way that is not read may be any state, so its
@@ -2152,14 +2156,17 @@ class AcceptanceGaps(PlanCase):
                                ('| S-2 | R-1 |', f'| S-3 | R-1 | {case} |\n| S-2 | R-1 |'),
                                ('| R-1 | S-2 | `test_header`', '| R-1 | S-2, S-3 | `test_header`'))
         self.assertEqual(self.told(copied), ([], None))
+        # the task whose check failed names the new number too
+        self.assertEqual(self.told(copied.replace('| R-1 | S-1 | `test_rows`', '| R-1 | S-1, S-3 | `test_rows`')), ([], None))
         # S-225: another number and one letter changed: it may be the row that is gone
         touched = self.recorded(f'failed at {failed}', (f'| S-1 | R-1 | {case}', f'| S-7 | R-1 | {case.replace("orders", "Orders")}')).replace(
             '| R-1 | S-1 | `test_rows`', '| R-1 | S-7 | `test_rows`')
         self.assertEqual(self.told(touched), ([], [sentence + 'the plan there held S-1, in no row now, which S-7 may be in other words']))
-        # the requirement has another number and one more word, the scenario another number and the same words
+        # the requirement has another number and one more word, the scenario another number and the same words: it
+        # is the scenario it was (S-245)
         page = self.recorded(f'failed at {failed}').replace('R-1', 'R-2').replace('holds each order |', 'holds each order once |').replace(
             '| S-1 | R-2 |', '| S-7 | R-2 |').replace('| R-2 | S-1 | `test_rows`', '| R-2 | S-7 | `test_rows`')
-        self.assertEqual(self.told(page), ([], [sentence + 'the plan there held S-1, in no row now, which S-7 may be in other words']))
+        self.assertEqual(self.told(page), ([], None))
         # a row reworded under its number is no row that is gone: a new scenario beside it came late
         late = ('| S-1 | R-1 |', self.THIRD.replace('R-2', 'R-1') + '| S-1 | R-1 |')
         names = ('| R-1 | S-1 | `test_rows`', '| R-1 | S-1, S-3 | `test_rows`')
@@ -2179,7 +2186,8 @@ class AcceptanceGaps(PlanCase):
             f'what T-1 names was not compared with the plan at {other}: the plan there held no T-1, by its number or by what it says']))
         # a second cell under a column the plan is read by, here the requirements, is not what a task says
         turned = (('| ID | Outcome | Requirements |', '| ID | Requirements | Outcome |'), ('| T-1 | The rows are written | R-1 |', '| T-1 | R-1 | The rows are written |'),
-                  ('| T-2 | An empty export keeps its header | R-1 |', '| T-2 | R-1 | An empty export keeps its header |'))
+                  ('| T-2 | An empty export keeps its header | R-1 |', '| T-2 | R-1, R-2 | An empty export keeps its header |'),  # no 2 tasks say the same there
+                  ('| R-1 | The report holds every order |', self.SECOND + '| R-1 | The report holds every order |'))
         other = self.commit(self.changed(*turned).replace('| T-1 | R-1 | The rows are written |', '| T-9 | R-1 | The file is printed |').replace(
             '| F-1 | T-1 |', '| F-1 | T-9 |'))
         page = self.recorded(f'failed at {other}', late, names)
@@ -2214,7 +2222,7 @@ class AcceptanceGaps(PlanCase):
 
     def test_the_time_given_to_git_holds_for_the_whole_run(self):
         """S-230, S-231, S-239, S-240: what was found before the time ran out stays listed; asking which commit is
-        before which counts against the same time; a file named HEAD beside the manifest hides no commit; and a
+        before which counts against the same time; a file named HEAD in the folder that is checked hides no commit; and a
         repository Git will not read is not said to be none."""
         failed = self.commit(self.PLAN)
         page = self.recorded(f'failed at {failed}', (
@@ -2289,6 +2297,210 @@ class AcceptanceGaps(PlanCase):
         failed = self.commit(self.PLAN)
         self.assertEqual(self.told(self.recorded(f'failed at 0000000; `test_more`: failed at {failed}')), ([], [
             'T-1 says where its first check failed in a form that is not read, so its revisions were not looked up']))
+
+    def test_scenarios_are_asked_for_when_every_task_that_names_them_is_dropped(self):
+        """S-242: with both tasks dropped, the 2 scenarios they named are named by no task, as the requirement is."""
+        row = '`{}`, written first | current stage; gate: tests | {} |'
+        both = self.changed(*((row.format(name, 'accepted'), row.format(name, 'dropped')) for name in ('test_rows', 'test_header')))
+        self.assertEqual(self.gaps(both), ['R-1 is named by no task', 'S-1 is named by no task', 'S-2 is named by no task'])
+
+    def test_a_counter_of_any_script_and_a_label_before_it_are_no_clause(self):
+        """S-243: a number that counts the clause in another script, and a label with a number after it, are no clause
+        before the first WHEN; words that say something are one still."""
+        then, more = 'WHEN the export ends THEN the file holds each order', 'WHEN no order exists THEN the file holds its header'
+        for cell in (f'① {then} ② {more}', f'１． {then}', f'一、{then}', f'（一）{then}', f'Ⅰ. {then}', f'⑴ {then}', f'α. {then}',
+                     f'第一条 {then}', f'Acceptance: 1. {then}; 2. {more}', f'AC: (a) {then}', f'验收：1. {then}', f'1. (a) {then}',
+                     f'1a. {then}', f'ii. {then}', f'IV) {then}', f'AC-1.2.3 {then}', f'R-12.3.4.5 {then}'):
+            with self.subTest(cell=cell):
+                self.assertEqual(self.gaps(self.changed((then, cell))), [])
+        for words in ('Acceptance: fast', '导出要快', 'at 10:30 the export', 'Export2', 'fix', '1. Rows'):
+            with self.subTest(words=words):
+                self.assertEqual(self.gaps(self.changed((then, f'{words} {then}'))),
+                                 [f'R-1 has an acceptance that is not WHEN … THEN …: {words}'])
+
+    def test_a_cell_of_only_ellipses_is_listed(self):
+        """S-244: a cell that holds 2 ellipses or 6 dots and nothing else is a placeholder like one ellipsis."""
+        for cell, marks in (('……', ['…']), ('......', ['...']), ('… …', ['…']), ('....', ['...']), ('… ...', ['…', '...']),
+                            ('……。', []), ('见上……', []), ('1 …… 9', [])):
+            with self.subTest(cell=cell):
+                page = self.changed(('| An empty export keeps its header |', f'| {cell} |'))
+                self.assertEqual(self.gaps(page), [f'T-2 holds a placeholder: {mark}' for mark in marks])
+
+    def test_a_scenario_kept_in_its_words_under_another_requirement_did_not_come_late(self):
+        """S-245: a scenario that stands word for word under a new number and another requirement, while a new row took
+        its old number, was in the plan at the failing revision."""
+        failed = self.commit(self.PLAN)
+        case = 'Given 2 orders when the export ends then the file holds 2 rows'
+        names = ('| R-1 | S-1 | `test_rows`', '| R-1, R-2 | S-1, S-3 | `test_rows`')
+        second = ('| R-1 | The report holds every order |', self.SECOND + '| R-1 | The report holds every order |')
+        moved = self.recorded(f'failed at {failed}', second, names, (
+            f'| S-1 | R-1 | {case} |', f'| S-1 | R-2 | Given 1 order when the user prints then 1 page comes out |\n| S-3 | R-2 | {case} |'))
+        self.assertEqual(self.told(moved), ([], None))
+        # the table had no requirement column then
+        bare = self.commit(self.PLAN.replace('| ID | Requirement | Scenario |\n|---|---|---|', '| ID | Scenario |\n|---|---|')
+                           .replace('| S-1 | R-1 |', '| S-1 |').replace('| S-2 | R-1 |', '| S-2 |'))
+        shifted = self.recorded(f'failed at {bare}', ('| R-1 | S-1 | `test_rows`', '| R-1 | S-1, S-3 | `test_rows`'), (
+            f'| S-1 | R-1 | {case} |', f'| S-1 | R-1 | Given 3 orders when the export ends then the file holds 3 rows |\n| S-3 | R-1 | {case} |'))
+        self.assertEqual(self.told(shifted), ([], None))
+        # of 2 rows in the same words, the one under the requirement the row had then is the one that was there
+        third = 'Given 1 order when the user prints then 1 page comes out'
+        both = self.commit(self.changed(second, ('| S-1 | R-1 |', f'| S-5 | R-2 | {third} |\n| S-1 | R-1 |'),
+                                        ('| R-1 | S-2 | `test_header`', '| R-1, R-2 | S-2, S-5 | `test_header`')))
+        pair = self.recorded(f'failed at {both}', second, ('| S-1 | R-1 |', f'| S-4 | R-1 | {third} |\n| S-6 | R-2 | {third} |\n| S-1 | R-1 |'),
+                             ('| R-1 | S-1 | `test_rows`', '| R-1, R-2 | S-1, S-4, S-6 | `test_rows`'))
+        self.assertEqual(self.told(pair), ([f'T-1 names S-4, which the plan at {both} lacks and no feedback row of its own adds'], None))
+        # a copy beside the row that stays was not there, under whatever requirement
+        copy = self.recorded(f'failed at {failed}', second, names, (f'| S-1 | R-1 | {case} |', f'| S-1 | R-1 | {case} |\n| S-3 | R-2 | {case} |'))
+        self.assertEqual(self.told(copy), ([f'T-1 names S-3, which the plan at {failed} lacks and no feedback row of its own adds'], None))
+
+    def test_the_plans_of_a_page_are_counted_as_check_reports_them(self):
+        """S-246: a plan whose marker was not closed at the failing revision is a plan there, and a marker opened twice
+        opens 1 plan: the sentences say what check reports of the page."""
+        late = ('| S-1 | R-1 |', self.THIRD.replace('R-2', 'R-1') + '| S-1 | R-1 |')
+        names = ('| R-1 | S-1 | `test_rows`', '| R-1 | S-1, S-3 | `test_rows`')
+        sentence = 'what T-1 names was not compared with the plan at {}: {}'
+        unclosed = self.commit(self.PLAN.replace('<!-- /pws:plan -->\n', ''))
+        self.assertEqual(self.told(self.recorded(f'failed at {unclosed}', late, names)),
+                         ([], [sentence.format(unclosed, 'the plan there holds lines the check does not read')]))
+        twice = ('\n## More\n<!-- pws:plan -->\n\n<!-- pws:plan -->\n| ID | Requirement | Scenario |\n|---|---|---|\n'
+                 '| S-3 | R-1 | Given 1 order when the user prints then 1 page comes out |\n<!-- /pws:plan -->\n')
+        failed = self.commit(self.PLAN)
+        code, report = self.check(self.recorded(f'failed at {failed}', late, names) + twice)
+        plans = report['plan_sections']['plans']
+        self.assertEqual((len(plans), plans[0]['gaps'], plans[0]['unchecked']),
+                         (2, [], [sentence.format(failed, 'the page marks 2 plans now')]))
+        # a closing marker without an opening one is reported as a plan too
+        code, report = self.check(self.recorded(f'failed at {failed}', late, names) + '\n## More\n<!-- /pws:plan -->\n')
+        plans = report['plan_sections']['plans']
+        self.assertEqual((len(plans), plans[0]['unchecked']), (2, [sentence.format(failed, 'the page marks 2 plans now')]))
+        then = self.commit(self.PLAN + twice.replace('<!-- /pws:plan -->\n', ''))
+        self.assertEqual(self.told(self.recorded(f'failed at {then}', late, names)),
+                         ([], [sentence.format(then, 'the page marked 2 plans there')]))
+
+    def test_the_questions_after_a_refusal_share_the_time_too(self):
+        """S-247: when Git refuses the first query, the 2 questions that ask why are given what is left of the one
+        limit, and the second is not asked once the time is out."""
+        asked = []
+
+        def refusing(root, *args, safe=True, timeout=15, raw=False):
+            asked.append((args[0], timeout))
+            if safe:
+                return 129, ''
+            if args[0] == 'rev-parse':
+                time.sleep(0.3)
+                return 0, 'true\n'
+            return 0, 'git version 2.30.0\n'
+        history = wiki.PlanHistory(self.root)
+        with unittest.mock.patch.object(wiki, 'history_git', side_effect=refusing):
+            self.assertEqual(history.load(), wiki.HISTORY_UNAVAILABLE['git_too_old'])
+        self.assertEqual([name for name, _ in asked], ['rev-parse', 'rev-parse', '--version'])
+        self.assertLess(asked[2][1], asked[1][1] - 0.25)
+        del asked[:]
+        history = wiki.PlanHistory(self.root, seconds=0.2)
+        with unittest.mock.patch.object(wiki, 'history_git', side_effect=refusing):
+            self.assertEqual(history.load(), wiki.HISTORY_UNAVAILABLE['timeout'])
+        self.assertEqual([name for name, _ in asked], ['rev-parse', 'rev-parse'])
+
+    def test_a_path_folder_without_its_drive_is_passed_over(self):
+        """S-248: on Windows a folder of PATH written without its drive is not a whole path, whatever Python runs."""
+        for found, windows, whole in (('C:\\Git\\cmd\\git.exe', True, True), ('C:/Git/cmd/git.exe', True, True),
+                                      ('\\\\files\\share\\git.exe', True, True), ('\\Git\\cmd\\git.exe', True, False),
+                                      ('/Git/cmd/git.exe', True, False), ('C:cmd\\git.exe', True, False), ('cmd\\git.exe', True, False),
+                                      ('/usr/bin/git', False, True), ('bin/git', False, False), ('./git', False, False)):
+            with self.subTest(found=found, windows=windows):
+                self.assertEqual(wiki.whole_path(found, windows), whole)
+        if os.name == 'nt':
+            self.put('bin/git.exe', '')
+            before = os.getcwd()
+            self.addCleanup(os.chdir, before)
+            os.chdir(self.root)
+            with unittest.mock.patch.dict(os.environ, {'PATH': os.path.splitdrive(str(self.root / 'bin'))[1]}), \
+                    self.assertRaises(FileNotFoundError):
+                wiki.git_program()
+
+    def test_revisions_are_not_looked_up_when_git_does_not_list_what_head_holds(self):
+        """S-249: when Git fails to list what the checked-out commit holds, no revision is looked up, and it is said."""
+        self.commit(self.PLAN)
+        real = wiki.history_git
+
+        def unlisted(root, *args, **options):
+            if args[0] == 'ls-tree':
+                return 128, b''
+            return real(root, *args, **options)
+        self.assertEqual(self.told(self.recorded('failed at 0000000')), (['T-1 names 0000000, which is not in this history'], None))
+        with unittest.mock.patch.object(wiki, 'history_git', side_effect=unlisted):
+            self.assertEqual(self.told(self.recorded('failed at 0000000')), ([], [
+                'the revisions the first checks record were not looked up: Git did not list what the commit HEAD names holds']))
+
+    def test_another_plan_with_a_task_of_the_same_number_is_not_compared(self):
+        """S-251: the page marked another plan at the failing revision, with 1 requirement and 2 scenarios in other
+        words and a T-1 of its own: nothing is said to have come late, and it is said why."""
+        late = ('| S-1 | R-1 |', self.THIRD.replace('R-2', 'R-1') + '| S-1 | R-1 |')
+        names = ('| R-1 | S-1 | `test_rows`', '| R-1 | S-1, S-3 | `test_rows`')
+        other = self.commit(self.changed(
+            ('The report holds every order | WHEN the export ends THEN the file holds each order',
+             'The file can be printed | WHEN the user prints THEN 1 page comes out'),
+            ('Given 2 orders when the export ends then the file holds 2 rows', 'Given 2 pages when the user prints then 2 sheets come out'),
+            ('Given 0 orders when the export ends then the file holds only its header, 1 line', 'Given 0 orders when the user prints then 0 pages come out')))
+        self.assertEqual(self.told(self.recorded(f'failed at {other}', late, names)), ([], [
+            f'what T-1 names was not compared with the plan at {other}: the plan there shares no requirement or scenario with this one']))
+        # one scenario in the same words is enough to take it for this plan
+        one = self.commit(self.changed(
+            ('The report holds every order | WHEN the export ends THEN the file holds each order',
+             'The file can be printed | WHEN the user prints THEN 1 page comes out'),
+            ('Given 0 orders when the export ends then the file holds only its header, 1 line', 'Given 0 orders when the user prints then 0 pages come out')))
+        self.assertEqual(self.told(self.recorded(f'failed at {one}', late, names)),
+                         ([f'T-1 names S-3, which the plan at {one} lacks and no feedback row of its own adds'], None))
+        # and so is the requirement alone
+        need = self.commit(self.changed(
+            ('Given 2 orders when the export ends then the file holds 2 rows', 'Given 2 pages when the user prints then 2 sheets come out'),
+            ('Given 0 orders when the export ends then the file holds only its header, 1 line', 'Given 0 orders when the user prints then 0 pages come out')))
+        self.assertEqual(self.told(self.recorded(f'failed at {need}', late, names)),
+                         ([f'T-1 names S-3, which the plan at {need} lacks and no feedback row of its own adds'], None))
+
+    def test_words_that_several_tasks_say_tell_no_task_apart(self):
+        """S-250: a second cell that 2 tasks of the plan fill with the same words is not what one task says, so a plan
+        that held another task with those words is not taken for this one."""
+        late = ('| S-1 | R-1 |', self.THIRD.replace('R-2', 'R-1') + '| S-1 | R-1 |')
+        names = ('| R-1 | S-1 | `test_rows`', '| R-1 | S-1, S-3 | `test_rows`')
+        owned = (('| ID | Outcome | Requirements |', '| ID | Owner | Outcome | Requirements |'),
+                 ('|---|---|---|---|---|---|---|---|', '|---|---|---|---|---|---|---|---|---|'),
+                 ('| T-1 | The rows are written |', '| T-1 | export team | The rows are written |'),
+                 ('| T-2 | An empty export keeps its header |', '| T-2 | export team | An empty export keeps its header |'))
+        other = self.commit(self.changed(*owned).replace('| T-1 | export team | The rows are written |', '| T-9 | export team | The file is printed |')
+                            .replace('| T-2 | export team |', '| T-2 | print team |').replace('| F-1 | T-1 |', '| F-1 | T-9 |'))
+        page = self.recorded(f'failed at {other}', late, names)
+        for old, new in owned:
+            self.assertEqual(page.count(old), 1, old)
+            page = page.replace(old, new)
+        code, report = self.check(page)
+        plan = report['plan_sections']['plans'][0]
+        self.assertEqual((plan['gaps'], plan.get('unchecked')), ([], [
+            f'what T-1 names was not compared with the plan at {other}: the plan there held no T-1, by its number or by what it says']))
+        # a second cell that tells the tasks apart and is still no outcome, as a priority: the plan then shares no
+        # requirement or scenario with this one, so it is not taken for it
+        ranked = [(old, new.replace('export team', f'P{at - 1}')) for at, (old, new) in enumerate(owned)]
+        apart = self.PLAN
+        for old, new in (*ranked, ('The report holds every order | WHEN the export ends THEN the file holds each order',
+                                   'The file can be printed | WHEN the user prints THEN 1 page comes out'),
+                         ('Given 2 orders when the export ends then the file holds 2 rows', 'Given 2 pages when the user prints then 2 sheets come out'),
+                         ('Given 0 orders when the export ends then the file holds only its header, 1 line', 'Given 0 orders when the user prints then 0 pages come out'),
+                         ('| T-1 | P1 | The rows are written |', '| T-9 | P1 | The file is printed |'), ('| F-1 | T-1 |', '| F-1 | T-9 |')):
+            self.assertEqual(apart.count(old), 1, old)
+            apart = apart.replace(old, new)
+        apart = self.commit(apart)
+        page = self.recorded(f'failed at {apart}', late, names)
+        for old, new in ranked:
+            page = page.replace(old, new)
+        code, report = self.check(page)
+        plan = report['plan_sections']['plans'][0]
+        self.assertEqual((plan['gaps'], plan.get('unchecked')), ([], [
+            f'what T-1 names was not compared with the plan at {apart}: the plan there shares no requirement or scenario with this one']))
+        # words that 2 tasks said then tell none apart either
+        both = self.commit(self.changed(('| T-1 | The rows are written |', '| T-8 | The rows are written |'),
+                                        ('| T-2 | An empty export keeps its header |', '| T-9 | The rows are written |'), ('| F-1 | T-1 |', '| F-1 | T-9 |')))
+        self.assertEqual(self.told(self.recorded(f'failed at {both}', late, names)), ([], [
+            f'what T-1 names was not compared with the plan at {both}: the plan there held no T-1, by its number or by what it says']))
 
 
 class TracedPlanSample(unittest.TestCase):
@@ -4138,6 +4350,10 @@ class DeclaredGaps(NativePlanCase):
         # the label of a dropped task is not asked about, so it leaves nothing unasked
         self.assertEqual(self.told(self.NEEDS + self.CASES + '### Task 1\n\n**State:** dropped\n**Scenarios:** S-1,\nS-2\n\n'
                                    '### Task 2\n\n**Scenarios:** S-1\n'), (['S-2 is named by no task'], None))
+        # S-242: the only task with a Scenarios label is dropped: its scenarios are named by no task
+        self.assertEqual(self.told(self.NEEDS + self.CASES + '### Task 1\n\n**State:** dropped\n**Scenarios:** S-1\n\n'
+                                   '### Task 2\n\n**First check:** `test_header`, written first\n'),
+                         (['S-1 is named by no task', 'S-2 is named by no task'], None))
         # with every scenario named, or none on the page, there is nothing left unsaid
         self.assertEqual(self.told(self.NEEDS + '### Task 1\n\n**Scenarios:** S-1,\nS-2\n'), ([], None))
 
