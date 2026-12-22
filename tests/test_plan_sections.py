@@ -931,7 +931,7 @@ def task_dependencies(plan, page='docs/wiki/sdd-roadmap.md'):
     assert not problems, problems
     depends = {}
     for header, rows in tables:
-        names = [re.sub(r'[(（].*?[)）]', '', name).strip().lower() for name in header]  # as plan_header_columns
+        names = [wiki.plan_without_notes(name).strip().lower() for name in header]  # as plan_header_columns
         columns = [index for index, name in enumerate(names) if name in ('依赖', 'depends on')]
         if len(columns) > 1:  # one would be read and the other ignored
             raise ValueError(f'a task table with {len(columns)} dependency columns')
@@ -1039,7 +1039,7 @@ def scenarios_without_numbers(plan, page):
     tables, _, _ = wiki.plan_block(plan, page, ROOT)
     lacking = []
     for header, rows in tables:
-        names = [re.sub(r'[(（].*?[)）]', '', name).strip().lower() for name in header]
+        names = [wiki.plan_without_notes(name).strip().lower() for name in header]
         at = next((index for index, name in enumerate(names) if name in wiki.PLAN_TRACE_COLUMNS['scenario']), None)
         if at is None:
             continue
@@ -1062,7 +1062,7 @@ def trace_problems(plan, page):
     traced, untraced = [], {}
     for header, rows in tables:
         columns = wiki.plan_header_columns(header)[0]
-        names = [re.sub(r'[(（].*?[)）]', '', name).strip().lower() for name in header]
+        names = [wiki.plan_without_notes(name).strip().lower() for name in header]
         outcome = next((index for index, name in enumerate(names) if name in ('outcome', '结果')), None)
         for cells in rows:
             name = (cells[0] or '').strip()

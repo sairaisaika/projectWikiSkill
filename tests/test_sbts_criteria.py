@@ -37,7 +37,7 @@ FIRST_CHECK = re.compile(r'(?:[^\s,:]|::)+(?:, (?:written first|先写)|'
 
 def columns(header):
     """A table's column names as `check` matches them: without a note in brackets, in lower case."""
-    return [re.sub(r'[(（].*?[)）]', '', name).strip().lower() for name in header]
+    return [wiki.plan_without_notes(name).strip().lower() for name in header]
 
 
 def rows_of(plan, letters):

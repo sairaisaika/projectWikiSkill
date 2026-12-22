@@ -2466,9 +2466,9 @@ PLAN_TRACE_COLUMNS = {'scenario': {'scenario', 'scenarios', '场景'}, 'first ch
 PLAN_TRACE_NAMES = {'scenario': 'scenarios', 'first check': 'first check', 'stage and gate': 'stage and gate'}
 PLAN_FEEDBACK_COLUMNS = {'task': {'task', '任务'}, 'finding': {'finding', '验证中发现'}, 'feedback': {'feedback', '反哺'},
                          'user': {'user', '使用者'}}
-PLAN_FEEDBACK_NAME = re.compile(  # what a cell outside the subset shows of such a name: brackets of a link, marks of math
+PLAN_FEEDBACK_NAME = re.compile(  # what a cell outside the subset shows of such a name, with brackets of a link, a mark * and a number that math raises
     r'(?i)[\s\[]*(' + '|'.join(sorted(word for words in PLAN_FEEDBACK_COLUMNS.values() for word in words)) +
-    r')(?:\s*[\[\]$^*][0-9]*)*\s*')
+    r')(?:\s*(?:[\[\]*]|\$\^\{?\w*\}?\$))*\s*')
 PLAN_FEEDBACK = re.compile(  # what a feedback row decides: nothing, or what it does to which requirements and scenarios
     r'(?i:none)|不反哺|((?i:add|tighten|loosen)|补充|收紧|放宽) ?([RS]-[0-9]+(?:(?:、|[,，] ?)[RS]-[0-9]+)*)')
 PLAN_AGREED = re.compile(r'(?i)([0-9]{4}-[0-9]{2}-[0-9]{2}) (?:agreed|同意)')
@@ -3402,11 +3402,10 @@ def plan_left_unread(lines, notes):
         if found and found.group(1):
             unread.add(found.group(1))
         elif found:
-            shown = plan_shown_text(plan_unwrapped(lines[at - 1]).lstrip('# \t')).strip()
+            apart = re.sub(r'(?i)<!--|-->|</?(?:h[1-6]|br|p|div|li|t[dh])\b[^<>]*>', ' ', plan_unwrapped(lines[at - 1]))
+            shown = plan_shown_text(apart.lstrip('# \t')).strip()  # what such a tag parts is no one word
             end = 0
             for title in PLAN_TASK_HEADING.finditer(shown):
-                if 'whose number goes on' not in note:  # the number may only seem to go on, as before a <br>
-                    unread.add(plan_task_name(title))
                 if title.start() < end:  # in the word that goes on from the number before
                     continue
                 end = title.end()
@@ -4331,7 +4330,7 @@ def plan_feedback_names(header):
         name = plan_shown_text(plan_without_footnotes(cell)).strip()
         if plan_header_columns([name], PLAN_FEEDBACK_COLUMNS)[0]:
             names[at] = name
-        elif plan_cell(cell.strip(' \t'))[0] is None:  # such as one with a footnote
+        else:  # such as one with a footnote, which the subset does not read
             raised = plan_shown_text(re.sub(r'(?i)<sup>[^<]*</sup>', '', plan_without_footnotes(cell)))
             found = PLAN_FEEDBACK_NAME.fullmatch(plan_without_notes(raised))
             names.update({at: found.group(1)} if found else {})
