@@ -2339,18 +2339,28 @@ class AcceptanceGaps(PlanCase):
 
     def test_a_counter_is_made_of_short_parts(self):
         """S-255: a Chinese number beside a short word counts a clause as a digit does, and so does an ID of several
-        parts; 5 letters before a number, or 2 Chinese characters before it and 1 after, say something."""
+        parts; 5 letters before a number, 2 words before one, or 2 letters after one say something."""
         then = 'WHEN the export ends THEN the file holds each order'
         for cell in ('步骤一', '场景一', '第一步', '第三点', '其一，', '方案二、', '第一條', '第1步', '步骤1', 'R1-AC1', 'R-1.AC1', 'R-1.AC-1',
                      'US-12.AC-3', '1.ii', '1.a', '2-b', 'A.1.a', 'Step1', 'Step-1', 'Step 1: 1.', 'Acceptance 1: (a)', 'REQ-001a', 'R1a',
                      '验收一', '条款-1'):
             with self.subTest(cell=cell):
                 self.assertEqual(self.gaps(self.changed((then, f'{cell} {then}'))), [])
-        for words in ('Order5', 'ORDER-12', '导出订单的1', '每天 ９：００', 'abc-def-1', '1.2.Rows', 'AC-x1y2z', '订单数为0', '订单数为0时',
-                      '失败3次', '温度低于-5度', '导出订单-1', 'AC1bc', '9 a.m.', 'e.g.', 'a-b'):
+        for words in ('Order5', 'ORDER-12', '导出订单的1', '每天 ９：００', 'abc-def-1', '1.2.Rows', 'AC-x1y2z', 'AC1bc', '9 a.m.', 'e.g.',
+                      'a-b', 'REQ-SEC-1', 'ORDER-A-1', 'AC-1.Rows', '1ab-2'):
             with self.subTest(words=words):
                 self.assertEqual(self.gaps(self.changed((then, f'{words} {then}'))),
                                  [f'R-1 has an acceptance that is not WHEN … THEN …: {words}'])
+
+    def test_what_has_the_shape_of_a_counter_is_passed_over(self):
+        """S-257: a label of up to 4 characters before a number with 1 letter after it, a label of 4 Chinese characters,
+        and a label with a letter or Roman numeral between it and its number are counters; so is a short condition
+        of the same shape, which check cannot tell from one."""
+        then = 'WHEN the export ends THEN the file holds each order'
+        for cell in ('AC1a', 'TC001a', 'REQ1a', '步骤1a', '验收标准1', '验收标准-1', 'ケース1', '시나리오1', '需求R-1', '附录A.1', 'AC-A-1',
+                     'AC-A.1', 'AC-i.1', 'REQ-A-001', 'UC-B.3', 'US-b.2.a', '订单数为0', '失败3次', '温度低于-5度'):
+            with self.subTest(cell=cell):
+                self.assertEqual(self.gaps(self.changed((then, f'{cell} {then}'))), [])
 
     def test_a_cell_of_only_ellipses_is_listed(self):
         """S-244: a cell that holds 2 ellipses or 6 dots and nothing else is a placeholder like one ellipsis."""

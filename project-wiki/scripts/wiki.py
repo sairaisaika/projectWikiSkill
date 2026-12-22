@@ -4544,30 +4544,31 @@ def plan_placeholders(text):
 
 def plan_counter(word):
     """Whether a run of letters and digits joined by . or - counts a clause and says nothing. Each part of it is one
-    character, a Roman numeral of up to 4 letters, a number with at most 4 letters before it, as in 12, AC1, 第1 and
-    步骤一, a number with at most 1 character before and 1 after it, as in 1a and 第三条, or at most 4 letters right
-    before such a part, as AC is in AC-1; joined parts hold a number among them. A wide character, as of Chinese,
-    is a word more often than a letter and takes the room of 2. In 1.Rows a word follows the counter, ORDER-12
-    names something, and 失败3次 and 订单数为0 say something. A digit is a character Unicode calls a number, so ①
-    and １ are and the 参 of 参数 is not, or one of 零一二三四五六七八九十百."""
+    character, a Roman numeral of up to 4 letters, a number with at most 4 characters before it and 1 after it, as
+    in 12, AC1, 1a, 第三条 and 步骤一, or a label of at most 4 characters without a digit whose number follows, with
+    nothing between them but parts of one character and Roman numerals, as AC is in AC-1 and in AC-A-1; joined
+    parts hold a number among them. In 1.Rows a word follows the counter and ORDER-12 names something. A short
+    condition with a number in it, as 失败3次, has the shape of a counter and is taken for one. A digit is a
+    character Unicode calls a number, so ① and １ are and the 参 of 参数 is not, or one of 零一二三四五六七八九十百."""
     def digit(char):
         return unicodedata.category(char)[0] == 'N' or char in '零一二三四五六七八九十百'
-
-    def room(text):
-        return sum(2 if unicodedata.east_asian_width(char) in 'WF' else 1 for char in text)
 
     def number(piece):
         start = next((at for at, char in enumerate(piece) if digit(char)), len(piece))
         end = next((at for at in range(start, len(piece)) if not digit(piece[at])), len(piece))
-        return end > start and (end == len(piece) and room(piece[:start]) <= 4 or start <= 1 and len(piece) - end <= 1)
+        return start <= 4 and end > start and len(piece) - end <= 1
+
+    def short(piece):
+        return len(piece) == 1 or bool(PLAN_ROMAN.fullmatch(piece))
 
     pieces = re.split('[.-]', word)
     if len(pieces) > 1 and not any(map(digit, word)):  # e.g and a.m
         return False
     for at, piece in enumerate(pieces):
-        if len(piece) == 1 or PLAN_ROMAN.fullmatch(piece) or number(piece):
+        if short(piece) or number(piece):
             continue
-        if room(piece) > 4 or not number(''.join(pieces[at + 1:at + 2])):
+        after = [later for later in pieces[at + 1:] if number(later) or not short(later)]
+        if len(piece) > 4 or any(map(digit, piece)) or not number(''.join(after[:1])):
             return False
     return True
 
