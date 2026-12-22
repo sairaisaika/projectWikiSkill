@@ -4462,7 +4462,7 @@
           "role": "implementation",
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "plan_held_then",
-          "reason": "Tells which scenarios an earlier plan held, by their words under whatever requirement, which numbers it used, which of its scenarios no row has word for word now and whether the two plans share a row that says something"
+          "reason": "Tells which scenarios an earlier plan held, by their words under whatever requirement, which numbers it used, which of its scenarios no row has word for word now and which rows of today it held word for word"
         },
         {
           "id": "tasks-said",
@@ -4470,6 +4470,20 @@
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "plan_tasks_said",
           "reason": "Gives what each task of a plan says in its second cell, and nothing where several tasks say the same"
+        },
+        {
+          "id": "rows-telling",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "plan_telling",
+          "reason": "Names the requirement and scenario rows that say something, read as written, so that an example is no placeholder"
+        },
+        {
+          "id": "clause-counter",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "plan_counter",
+          "reason": "Decides whether a word before the first WHEN only counts the clause"
         },
         {
           "id": "marked-count",
@@ -4546,7 +4560,7 @@
           "role": "implementation",
           "path": "evals/plan_check_mutations.py",
           "symbol": "run",
-          "reason": "Runs the 718 recorded mutations of the plan reader, each on a copy of the checkout, and names every one the plan tests miss or that no longer applies"
+          "reason": "Runs the 724 recorded mutations of the plan reader, each on a copy of the checkout, and names every one the plan tests miss or that no longer applies"
         },
         {
           "id": "native-renderings",
@@ -4915,6 +4929,8 @@
             "late-reader",
             "held-then",
             "tasks-said",
+            "rows-telling",
+            "clause-counter",
             "marked-count",
             "history",
             "feedback",

@@ -2337,6 +2337,21 @@ class AcceptanceGaps(PlanCase):
             with self.subTest(cell=cell):
                 self.assertEqual(self.gaps(self.changed((then, cell))), [])
 
+    def test_a_counter_is_made_of_short_parts(self):
+        """S-255: a Chinese number beside a short word counts a clause as a digit does, and so does an ID of several
+        parts; 5 letters before a number, or 2 Chinese characters before it and 1 after, say something."""
+        then = 'WHEN the export ends THEN the file holds each order'
+        for cell in ('步骤一', '场景一', '第一步', '第三点', '其一，', '方案二、', '第一條', '第1步', '步骤1', 'R1-AC1', 'R-1.AC1', 'R-1.AC-1',
+                     'US-12.AC-3', '1.ii', '1.a', '2-b', 'A.1.a', 'Step1', 'Step-1', 'Step 1: 1.', 'Acceptance 1: (a)', 'REQ-001a', 'R1a',
+                     '验收一', '条款-1'):
+            with self.subTest(cell=cell):
+                self.assertEqual(self.gaps(self.changed((then, f'{cell} {then}'))), [])
+        for words in ('Order5', 'ORDER-12', '导出订单的1', '每天 ９：００', 'abc-def-1', '1.2.Rows', 'AC-x1y2z', '订单数为0', '订单数为0时',
+                      '失败3次', '温度低于-5度', '导出订单-1', 'AC1bc', '9 a.m.', 'e.g.', 'a-b'):
+            with self.subTest(words=words):
+                self.assertEqual(self.gaps(self.changed((then, f'{words} {then}'))),
+                                 [f'R-1 has an acceptance that is not WHEN … THEN …: {words}'])
+
     def test_a_cell_of_only_ellipses_is_listed(self):
         """S-244: a cell that holds 2 ellipses or 6 dots and nothing else is a placeholder like one ellipsis."""
         for cell, marks in (('……', ['…']), ('......', ['...']), ('… …', ['…']), ('....', ['...']), ('… ...', ['…', '...']),
@@ -2498,6 +2513,38 @@ class AcceptanceGaps(PlanCase):
         plan = report['plan_sections']['plans'][0]
         self.assertEqual((code, plan['problems'], plan['gaps'], plan.get('unchecked')), (0, [], ['S-2 holds a placeholder: TBD'], [
             f'what T-1 names was not compared with the plan at {other}: the plan there shares no requirement or scenario with this one']))
+        # a placeholder with a word after it says as little
+        other = self.commit(self.changed(*prints, (last, 'TBD later')))
+        code, report = self.check(self.recorded(f'failed at {other}', late, names, (last, 'TBD later')))
+        plan = report['plan_sections']['plans'][0]
+        self.assertEqual((code, plan['problems'], plan['gaps'], plan.get('unchecked')), (0, [], ['S-2 holds a placeholder: TBD'], [
+            f'what T-1 names was not compared with the plan at {other}: the plan there shares no requirement or scenario with this one']))
+        # nor a dash
+        other = self.commit(self.changed(*prints, (last, '—')))
+        code, report = self.check(self.recorded(f'failed at {other}', late, names, (last, '—')))
+        plan = report['plan_sections']['plans'][0]
+        self.assertEqual((code, plan['problems'], plan.get('unchecked')), (0, [], [
+            f'what T-1 names was not compared with the plan at {other}: the plan there shares no requirement or scenario with this one']))
+        # nor does a requirement of TBD that the 2 plans share
+        need = ('The report holds every order | WHEN the export ends THEN the file holds each order', 'TBD | TBD')
+        other = self.commit(self.changed(need, prints[1], (last, 'Given 0 orders when the user prints then 0 pages come out')))
+        code, report = self.check(self.recorded(f'failed at {other}', late, names, need))
+        plan = report['plan_sections']['plans'][0]
+        self.assertEqual((code, plan['problems'], plan.get('unchecked')), (0, [], [
+            f'what T-1 names was not compared with the plan at {other}: the plan there shares no requirement or scenario with this one']))
+        # S-256: a mark shown as an example is no placeholder: both scenarios say something, and the plan is this one
+        shown = ((last, '假如 1 张订单的备注写着「TBD」，当导出结束，那么文件里这 1 行的备注是「TBD」'),
+                 ('Given 2 orders when the export ends then the file holds 2 rows', '假如 1 张订单的备注写着「待定」，当导出结束，那么文件里这 1 行的备注是「待定」'))
+        quoted = self.commit(self.changed(prints[0], *shown))
+        self.assertEqual(self.told(self.recorded(f'failed at {quoted}', late, names, *shown)),
+                         ([f'T-1 names S-3, which the plan at {quoted} lacks and no feedback row of its own adds'], None))
+        # a scenario whose cell was empty then is no row of now, also when a new row with an empty cell could be it
+        empty = self.commit(self.changed((last, '')))
+        code, report = self.check(self.recorded(f'failed at {empty}', ('| S-1 | R-1 |', '| S-3 | R-1 | |\n| S-1 | R-1 |'), names))
+        plan = report['plan_sections']['plans'][0]
+        self.assertEqual((code, plan['problems'], plan.get('unchecked')), (0, [], [
+            f'what T-1 names was not compared with the plan at {empty}: the plan there held S-2 in words no row has now, '
+            'which S-3 may be in other words']))
         # this plan with its scenario column under a name not read, then and now: what a scenario said then is not
         # known, so a new number may be a row of then
         same = self.commit(self.changed(header))

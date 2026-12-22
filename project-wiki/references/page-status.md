@@ -167,12 +167,16 @@ A plan of the right shape can still leave things open. `check` lists them under 
   after it, nor `WHEN … THE … SHALL …`, all written in capitals. A second `WHEN` starts
   another clause, and each clause is asked by itself. Before the first `WHEN`, words up
   to a colon are no clause (the colon of a time or ratio, as in `10:30`, ends none), and
-  neither is what only counts the clause after them: one character, a Roman numeral of
-  up to four letters, a Chinese number as in `一、` or `第三条`, or a number with at most
-  four letters before it and one after it, as in `1.`, `(a)`, `AC1`, `1a` and `①`, with
-  further numbers joined to it by dots or hyphens, as in `AC-1.2` and `Acceptance: 1.`.
-  Any other word there is a clause, also one that holds a numeral, as 同一用户 does, and
-  one written right after its counter, as in `1.Rows`;
+  neither is what only counts the clause after them. A counter is made of parts joined
+  by dots or hyphens, with a number among them where there are several. Each part is one
+  character, a Roman numeral of up to four letters, a number with at most four letters
+  before it, a number with at most one character before and one after it, or at most
+  four letters right before such a part: `1.`, `(a)`, `①`, `AC1`, `1a`, `AC-1.2`,
+  `R1-AC1`, `一、`, `第三条`, `步骤一` and `Acceptance: 1.` are counters. 零 and 一 to 十 and
+  百 count as numbers, and a wide character, as of Chinese, takes the room of two
+  letters. Any other word there is a clause: one that holds a numeral, as 同一用户 does,
+  one written right after its counter, as in `1.Rows`, a longer name such as
+  `ORDER-12`, and a measure or condition such as `200ms` or 失败3次;
 - a placeholder left in any cell of a row with an ID `R-n`, `S-n` or `T-n`, or of a
   feedback row `F-n`: TBD, TBA or TODO in capitals, 待定 or 待补 with no letter, digit or
   character right after it, or an ellipsis (`…` or three dots) in a cell that holds
@@ -210,7 +214,8 @@ A plan of the right shape can still leave things open. `check` lists them under 
   column the plan is read by, such as the state, or another task of either plan has the
   same words there, as an owner would be; it shares at least one requirement or scenario
   with the plan of today, word for word and in a row that says something, which an empty
-  cell or a TBD does not, since a task of that number is in many plans; and every
+  cell, a dash or a cell with TBD in it does not (TBD shown as an example, in 「 and 」, is
+  no placeholder), since a task of that number is in many plans; and every
   scenario it held stands in a row today, word for word. A scenario is the one it was by
   its words, whatever number or requirement it stands under now. Where one of then is in
   no row word for word, a scenario under a new number may be that one in other words,
