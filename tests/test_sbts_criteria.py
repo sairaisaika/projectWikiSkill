@@ -21,7 +21,9 @@ wiki = plans.wiki
 PAGE = 'docs/wiki/sdd-roadmap.md'
 LANDED = ('in source', 'deployed', 'verified')
 ASKED_SINCE = '718e3a3'  # the last merge before T-75, which first asked the review for an answer to each criterion
-PLACEHOLDER = re.compile(r'(?<![A-Za-z_])(?i:TBD|TBA|TODO)(?![A-Za-z_]|\.[a-z])|(?<!等)待[定补]|…|\.{3}')
+MARK = re.compile('(?i:TBD|TBA|TODO)')  # a word that stands for an answer still to come
+WORDS = re.compile(  # a mark of its own, or words that . / and - join into one name, path or date
+    r'(?<!等)待[定补]|…|[A-Za-z0-9_]+(?:[./-]+[A-Za-z0-9_]+)*|\.{3}')
 WHEN, THEN = (re.compile(rf'(?<![A-Za-z]){word}(?![A-Za-z])') for word in ('WHEN', 'THEN'))
 CLAUSE = re.compile(WHEN.pattern + r'\W*\w.*?' + THEN.pattern + r'\W*\w.*', re.DOTALL)  # words after each, not only a …
 FEEDBACK_SAYS = ('任务', '验证中发现', '反哺', '使用者')  # what a feedback row says, besides its number
@@ -111,14 +113,32 @@ def written_before(now, early):
 
 
 def written_since(rows, early):
-    """The feedback rows that those of an earlier plan do not account for, one for one, by what the cells read then say. A
-    row that was only moved, or given another number, was not written since."""
-    left, read = list(rows), [{name: bare(old[name]) for name in FEEDBACK_SAYS if name in old} for old in early]
-    for then in sorted(read, key=len, reverse=True):  # the row that says least may be any of several, so it comes last
-        same = [row for row in left if then and all(bare(row[name]) == text for name, text in then.items())]
-        if same:
-            left.remove(same[0])
-    return left
+    """The feedback rows that those of an earlier plan need not account for, by what the cells read then say. A row that
+    was only moved, or given another number, was not written since: one earlier row stands for one row of now, and as
+    many are paired as can be. A row is left out only if every such pairing needs it, so the order of the rows decides
+    nothing."""
+    read = [{name: bare(old[name]) for name in FEEDBACK_SAYS if name in old} for old in early]
+    fits = [[at for at, row in enumerate(rows) if all(bare(row[name]) == text for name, text in then.items())] if then else []
+            for then in read]
+
+    def paired(without=None):
+        stands = {}  # the row of now each earlier row stands for, an earlier row giving way to another that has no other
+
+        def pair(then, tried):
+            for at in fits[then]:
+                if at != without and at not in tried:
+                    tried.add(at)
+                    if at not in stands or pair(stands[at], tried):
+                        stands[at] = then
+                        return True
+            return False
+
+        for then in range(len(fits)):
+            pair(then, set())
+        return stands
+
+    most = paired()
+    return [row for at, row in enumerate(rows) if len(paired(at)) == len(most)]
 
 
 def ids(letter, text):
@@ -181,7 +201,20 @@ def acceptance_gaps(plan, root):
 def placeholder_gaps(plan, root):
     """A-2: no TBD, TBA, TODO, 待定, 待补 or … left in any cell of a row with an ID, unless it is shown as an example."""
     return [f'{name} holds a placeholder: {found}' for name, row in rows_of(plan, 'A-Z')
-            for text in row.values() for found in PLACEHOLDER.findall(outside(text))]
+            for text in row.values() for found in placeholders(outside(text))]
+
+
+def placeholders(text):
+    """The marks in a cell's text that stand for an answer still to come, in their order. A mark that is one part of a name or
+    path, as todo is in tests/todo2.py, is none: a name has another part with a letter in it, which a date has not."""
+    found = []
+    for words in WORDS.finditer(text):
+        parts = [part for part in re.split('[./-]+', words.group(0)) if part]
+        if not re.search('[A-Za-z0-9_]', words.group(0)):
+            found.append(words.group(0))
+        elif not any(re.search('[A-Za-z]', part) and not MARK.fullmatch(part) for part in parts):
+            found += [part for part in parts if MARK.fullmatch(part)]
+    return found
 
 
 def unserved_gaps(plan, root):
