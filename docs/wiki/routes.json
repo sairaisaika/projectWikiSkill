@@ -4384,6 +4384,55 @@
           "reason": "Finds the columns of a feedback table by the names GitHub shows, also one the plan subset does not read"
         },
         {
+          "id": "gaps",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "plan_row_gaps",
+          "reason": "Lists what the rows read lack beyond their shape: acceptance clauses, placeholders, rows no task names and how often a scenario writes its words; reported only"
+        },
+        {
+          "id": "marked-gaps",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "plan_marked_gaps",
+          "reason": "Lists no gap while a marked plan holds lines outside the subset, and has the plan at a failing revision compared"
+        },
+        {
+          "id": "declared-gaps",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "plan_declared_gaps",
+          "reason": "Asks a page named under plans only of its table rows and of the revisions its tasks record"
+        },
+        {
+          "id": "reported-gaps",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "plan_reported_gaps",
+          "reason": "Puts what was not looked at under unchecked, so that nothing in this reading stops check"
+        },
+        {
+          "id": "revision-gaps",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "plan_revision_gaps",
+          "reason": "Lists a revision that is not in the history of HEAD, one several commits start with, and a failure not before its pass"
+        },
+        {
+          "id": "late-scenarios",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "plan_late_scenarios",
+          "reason": "Finds the scenarios a task names that the marked plan at its failing revision lacked and no feedback row of the task adds"
+        },
+        {
+          "id": "history",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "PlanHistory",
+          "reason": "Asks Git once in a run of check, within one time limit, for the commits HEAD reaches and the pages they hold"
+        },
+        {
           "id": "task-sections",
           "role": "implementation",
           "path": "project-wiki/scripts/wiki.py",
@@ -4444,7 +4493,7 @@
           "role": "implementation",
           "path": "evals/plan_check_mutations.py",
           "symbol": "run",
-          "reason": "Runs the 541 recorded mutations of the plan reader, each on a copy of the checkout, and names every one the plan tests miss or that no longer applies"
+          "reason": "Runs the 645 recorded mutations of the plan reader, each on a copy of the checkout, and names every one the plan tests miss or that no longer applies"
         },
         {
           "id": "native-renderings",
@@ -4477,7 +4526,8 @@
       ],
       "docs": [
         "project-wiki/references/page-status.md#mark-the-plan-so-check-reads-it",
-        "project-wiki/references/page-status.md#a-plan-kept-in-the-projects-own-wiki"
+        "project-wiki/references/page-status.md#a-plan-kept-in-the-projects-own-wiki",
+        "project-wiki/references/page-status.md#what-the-rows-of-a-plan-lack"
       ],
       "tests": [
         "tests/test_plan_sections.py",
@@ -4493,7 +4543,8 @@
           "Markdown pages that a route's docs cite; a plan block between <!-- pws:plan --> and <!-- /pws:plan -->"
         ],
         "outputs": [
-          "check output plan_sections: per plan its page, line, counts of requirements, tasks and diagrams, and problems; unmarked plan headings"
+          "check output plan_sections: per plan its page, line, counts of requirements, tasks and diagrams, and problems; unmarked plan headings",
+          "check output plan_sections: per marked plan and per page named under plans, gaps (what its rows lack beyond their shape) and, only where something was not looked at, unchecked; gaps_scope says what is read"
         ],
         "errors": [
           "None raised: an unreadable byte is replaced, a missing page is skipped"
@@ -4794,6 +4845,29 @@
               ],
               "repository_url": null
             }
+          }
+        },
+        {
+          "id": "plan-gaps-reported-only",
+          "statement": "check lists under gaps, for each marked plan and each page the manifest names under plans, what the rows it read lack beyond their shape, only where it is sure: an acceptance clause that is neither WHEN … THEN … nor WHEN … THE … SHALL …, a placeholder left in a cell, a requirement or scenario no task names, a scenario that writes when, 假如 or 那么 more or less than once, a first-check revision that no commit in the history of HEAD starts with or that several start with, a failure not before its pass, and in a marked plan a scenario that came after the failing check without a feedback row of the task that adds it; text between 「 and 」 is not read. Under unchecked it says what it did not look at and why. Neither changes ready, the exit code or trace. No gap is listed while a marked plan holds lines outside the subset. Git is asked only when a task records a revision, once in a run and within one time limit, is never handed a revision a plan writes, and adopt never asks it; revisions are looked up only in a checkout that holds its whole history and whose HEAD holds the page. A page named under plans is asked only of its table rows and of the revisions its tasks record.",
+          "source_ids": [
+            "sections",
+            "declared",
+            "gaps",
+            "marked-gaps",
+            "declared-gaps",
+            "reported-gaps",
+            "revision-gaps",
+            "late-scenarios",
+            "history",
+            "feedback",
+            "block"
+          ],
+          "tests": [
+            "tests/test_plan_sections.py"
+          ],
+          "review": {
+            "section": "project-wiki/references/page-status.md#what-the-rows-of-a-plan-lack"
           }
         }
       ],

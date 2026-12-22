@@ -20,11 +20,6 @@ spec.loader.exec_module(plans)
 wiki = plans.wiki
 PAGE = 'docs/wiki/sdd-roadmap.md'
 ASKED_SINCE = '718e3a3'  # the last merge before T-75, which first asked the review for an answer to each criterion
-MARK = re.compile('(?i:TBD|TBA|TODO)')  # a word that stands for an answer still to come
-WORDS = re.compile(  # a mark of its own, or words that . / and - join into one name, path or date
-    r'(?<!等)待[定补]|…|[A-Za-z0-9_]+(?:[./-]+[A-Za-z0-9_]+)*|\.{3}')
-WHEN, THEN = (re.compile(rf'(?<![A-Za-z]){word}(?![A-Za-z])') for word in ('WHEN', 'THEN'))
-CLAUSE = re.compile(WHEN.pattern + r'\W*\w.*?' + THEN.pattern + r'\W*\w.*', re.DOTALL)  # words after each, not only a …
 NEEDED = {  # by the letter of a table's rows, the columns the readers look up by name
     'R': {'requirement': wiki.PLAN_REQUIREMENTS_NAMES, 'acceptance': wiki.PLAN_COLUMNS['acceptance']},
     'S': {'requirement': wiki.PLAN_TRACE_COLUMNS['requirement'], 'scenario': wiki.PLAN_TRACE_COLUMNS['scenario']},
@@ -59,9 +54,7 @@ def cell(row, names):
     return next((row[name] for name in row if name in names), '')
 
 
-def outside(text):
-    """The text with every example, which stands between 「 and 」, blanked out; the rest keeps its place."""
-    return re.sub('「[^「」]*」', lambda example: ' ' * len(example.group(0)), text)
+outside = wiki.plan_outside_examples  # the text with every example, which stands between 「 and 」, blanked out
 
 
 def requirement(row):
@@ -72,9 +65,7 @@ def scenario(row):
     return cell(row, wiki.PLAN_TRACE_COLUMNS['scenario'])
 
 
-def bare(text):
-    """What a text says: white space and the marks of an example are no part of it."""
-    return re.sub(r'[\s「」]', '', text)
+bare = wiki.plan_bare  # what a text says: white space and the marks of an example are no part of it
 
 
 def said(name, row):
@@ -82,33 +73,16 @@ def said(name, row):
     return bare(requirement(row)), bare(cell(row, wiki.PLAN_COLUMNS['acceptance']) if name.startswith('R') else scenario(row))
 
 
-def numbers_then(now, early):
-    """({ID: the number it had in an earlier plan}, for those of {ID: words} that stand in [(ID, words)] in the same words;
-    the numbers of the rows left over). One row then is one row now, first that of the same number: a copy was not there."""
-    left, found = list(early), {}
-    for moved in (False, True):
-        for name in sorted(set(now) - set(found), key=lambda name: int(name[2:])):
-            same = [(other, words) for other, words in left if words == now[name] and (moved or other == name)]
-            if same:
-                left.remove(same[0])
-                found[name] = same[0][0]
-    return found, {name for name, _ in left}
-
-
 def written_before(now, early):
     """Of the requirements and scenarios of a plan, {ID: row}: the IDs of those an earlier plan, [(ID, row)], already held in
     the same words and, for a scenario, of the same requirement, under this number or another, as a merge may renumber them;
-    and the numbers of its other rows, whose words changed since or which are gone."""
+    and the numbers of its other rows, whose words changed since or which are gone. `check` pairs them the same way
+    (wiki.plan_written_before)."""
     rows, then = {}, {}
     for letter in 'RS':
         rows[letter] = {name: said(name, row) for name, row in now.items() if name[0] == letter}
         then[letter] = [(name, said(name, row)) for name, row in early if name[0] == letter]
-    needs, other_needs = numbers_then(rows['R'], then['R'])
-    taken = set(needs.values())
-    for name, (need, case) in rows['S'].items():  # a requirement in other words is the one it was, unless that has moved
-        rows['S'][name] = needs.get(need, None if need in taken else need), case
-    cases, other_cases = numbers_then(rows['S'], then['S'])
-    return {*needs, *cases}, other_needs | other_cases
+    return wiki.plan_written_before(rows['R'], rows['S'], then['R'], then['S'])
 
 
 def written_since(rows, early):
@@ -141,9 +115,7 @@ def written_since(rows, early):
     return [row for at, row in enumerate(rows) if len(paired(at)) == len(most)]
 
 
-def ids(letter, text):
-    """The IDs `check` reads in a cell; a range such as S-1 到 S-3 names only its two ends."""
-    return re.findall(rf'(?<![\w-]){letter}-[0-9]+(?![\w-])', text)
+ids = wiki.plan_named  # the IDs `check` reads in a cell; a range such as S-1 到 S-3 names only its two ends
 
 
 def state(row):
@@ -181,39 +153,29 @@ def hidden_gaps(plan):
 
 
 def acceptance_gaps(plan, root):
-    """A-1: an acceptance is one or more WHEN … THEN … clauses, each with one trigger and one result."""
+    """A-1: an acceptance is one or more WHEN … THEN … clauses, each with one trigger and one result. `check` reads the
+    clauses the same way (wiki.plan_acceptance_clauses) and also takes WHEN … THE … SHALL …, which this plan does not write."""
     gaps = []
     for name, row in rows_of(plan, 'R'):
         written = cell(row, wiki.PLAN_COLUMNS['acceptance'])
         if not wiki.plan_has_content(written):
             continue  # reported by trace_gaps
-        text = outside(written)
-        starts = [when.start() for when in WHEN.finditer(text)]
-        if not starts or re.search(r'\w', text[:starts[0]]):  # something other than an example comes first
-            starts.insert(0, 0)
-        gaps += [f"{name} has an acceptance that is not WHEN … THEN …: {written[start:end].strip(' ；;')}"
-                 for start, end in zip(starts, starts[1:] + [len(text)])
-                 if not CLAUSE.fullmatch(text[start:end]) or len(THEN.findall(text[start:end])) != 1]
+        gaps += [f'{name} has an acceptance that is not WHEN … THEN …: {clause}'
+                 for clause, kind in wiki.plan_acceptance_clauses(written) if kind != 'then']
     return gaps
 
 
 def placeholder_gaps(plan, root):
     """A-2: no TBD, TBA, TODO, 待定, 待补 or … left in any cell of a row with an ID, unless it is shown as an example."""
     return [f'{name} holds a placeholder: {found}' for name, row in rows_of(plan, 'A-Z')
-            for text in row.values() for found in placeholders(outside(text))]
+            for text in row.values() for found in placeholders(text)]
 
 
 def placeholders(text):
-    """The marks in a cell's text that stand for an answer still to come, in their order. A mark that is one part of a name or
-    path, as todo is in tests/todo2.py, is none: a name has another part with a letter in it, which a date has not."""
-    found = []
-    for words in WORDS.finditer(text):
-        parts = [part for part in re.split('[./-]+', words.group(0)) if part]
-        if not re.search('[A-Za-z0-9_]', words.group(0)):
-            found.append(words.group(0))
-        elif not any(re.search('[A-Za-z]', part) and not MARK.fullmatch(part) for part in parts):
-            found += [part for part in parts if MARK.fullmatch(part)]
-    return found
+    """The marks in a cell's text that stand for an answer still to come, outside its examples and in their order
+    (wiki.plan_placeholders). An ellipsis that touches other text counts here too, which `check` leaves out: in this plan
+    nothing is shortened with one."""
+    return [mark for mark, _ in wiki.plan_placeholders(text)]
 
 
 def unserved_gaps(plan, root):
@@ -240,14 +202,10 @@ def case_gaps(plan, root):
     for name, row in rows_of(plan, 'S'):
         if not wiki.PLAN_SCENARIO.fullmatch(scenario(row)):
             continue  # reported by trace_gaps
-        text = outside(scenario(row))
-        english = text.lower().startswith('given')
-        counts = {'when': len(re.findall(r'(?i)\bwhen\b', text))} if english else {
-            word: text.count(word) for word in ('假如', '当', '那么')}
-        wrong = ' and '.join(f'{word} {count} times' for word, count in counts.items() if count != 1)
+        wrong = wiki.plan_case_gap(name, scenario(row), ('when', '假如', '当', '那么'))  # `check` does not count 当
         if wrong:
-            gaps.append(f'{name} writes {wrong} outside 「」, not once')
-        elif not wiki.PLAN_SCENARIO.fullmatch(text):
+            gaps.append(wrong)
+        elif not wiki.PLAN_SCENARIO.fullmatch(outside(scenario(row))):
             gaps.append(f'{name} is not one Given … when … then … case outside 「」')
     return gaps
 
@@ -428,6 +386,17 @@ class ThisPlan(unittest.TestCase):
             self.assertNotIn('CI', os.environ, unread)  # CI fetches the whole history
             self.skipTest('; '.join(unread) + '; no landed task was asked for its trace and answers')
 
+    def test_check_lists_no_gap_in_this_plan(self):
+        """S-210: `check` lists no gap in this plan and, with the whole history here, leaves nothing unlooked at."""
+        found = wiki.plan_sections(ROOT, {'routes': [{'docs': [PAGE]}]})['plans']
+        self.assertEqual([(plan['page'], plan['problems'], plan['gaps']) for plan in found], [(PAGE, [], [])])
+        if has_history(ROOT):
+            self.assertNotIn('unchecked', found[0])
+        else:
+            self.assertNotIn('CI', os.environ)  # CI fetches the whole history
+            self.assertEqual(len(found[0]['unchecked']), 1, found[0])
+            self.assertTrue(found[0]['unchecked'][0].startswith('the revisions the first checks record were not looked up: '))
+
 
 def sample():
     """The guide's sample plan between its markers, and the feedback table that closes it."""
@@ -495,6 +464,13 @@ class Gaps(unittest.TestCase):
             self.assertEqual(machine_gaps(plan, None)[0], [])
             self.assertEqual(criteria_gaps(plan), [])
             self.assertEqual(answer_gaps(plan), [])
+
+    def test_this_plan_writes_its_acceptances_with_then(self):
+        """S-211: WHEN … THE … SHALL …, which `check` takes for an acceptance, is listed here: this plan writes THEN."""
+        acceptance = 'WHEN the page reloads THEN the total shown equals the saved total'
+        plan = self.changed((acceptance, 'WHEN a THE SYSTEM SHALL b'))
+        self.assertEqual(machine_gaps(plan, None)[0], ['R-1 has an acceptance that is not WHEN … THEN …: WHEN a THE SYSTEM SHALL b'])
+        self.assertEqual(wiki.plan_row_gaps(wiki.plan_gap_rows(wiki.plan_block(plan, PAGE, ROOT)[0]))[0], [])
 
     def test_a_gap_in_what_the_machine_judges_is_listed_once(self):
         acceptance = 'WHEN the page reloads THEN the total shown equals the saved total'

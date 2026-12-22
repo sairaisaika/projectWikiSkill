@@ -29,6 +29,7 @@ import runpy
 import sys
 import subprocess
 import tempfile
+import time
 from types import SimpleNamespace
 from urllib.parse import quote, unquote, urlsplit
 
@@ -1859,11 +1860,22 @@ SQUASH_SUFFIX = re.compile(r'\s*\(#(\d+)\)\s*$')
 COMMIT_TRAILER = re.compile(r'[A-Za-z][A-Za-z-]*: \S')
 
 
-def history_git(root, *args, safe=True):
-    """One fixed read-only Git query as (exit code, text). A failed query is an answer, not an error."""
+def history_git(root, *args, safe=True, timeout=15, raw=False):
+    """One fixed read-only Git query as (exit code, text), or with raw its output as bytes. A failed query is an answer,
+    not an error."""
     result = subprocess.run(['git', *(GIT_SAFE if safe else ()), '--literal-pathspecs', '-C', str(root), *args],
-                            capture_output=True, check=False, timeout=15, env=git_environment())
-    return result.returncode, result.stdout.decode('utf-8', errors='replace').replace('\r\n', '\n')
+                            capture_output=True, check=False, timeout=timeout, env=git_environment())
+    return result.returncode, result.stdout if raw else result.stdout.decode('utf-8', errors='replace').replace('\r\n', '\n')
+
+
+def history_refusal(root, timeout=15):
+    """Why Git refused the safe query that asks whether root is in a work tree, as a key of HISTORY_UNAVAILABLE."""
+    if history_git(root, 'rev-parse', '--is-inside-work-tree', safe=False, timeout=timeout)[0]:
+        return 'not_a_repository'
+    # The repository answers without the safe options: say "too old" only when the version says so.
+    version = re.search(r'git version (\d+)\.(\d+)', history_git(root, '--version', safe=False, timeout=timeout)[1])
+    old = version is not None and (int(version.group(1)), int(version.group(2))) < (2, 45)
+    return 'git_too_old' if old else 'git_refused'
 
 
 def quoted_author_text(value, limit):
@@ -1898,12 +1910,7 @@ def file_history(root, names, count, all_commits=False):
     report = {'status': 'ok', 'mode': 'all commits' if all_commits else 'first-parent', 'note': HISTORY_NOTE, 'files': []}
     try:
         if history_git(root, 'rev-parse', '--is-inside-work-tree')[0]:
-            if history_git(root, 'rev-parse', '--is-inside-work-tree', safe=False)[0]:
-                return dict(report, status='unavailable', reason='not_a_repository')
-            # The repository answers without the safe options: say "too old" only when the version says so.
-            version = re.search(r'git version (\d+)\.(\d+)', history_git(root, '--version', safe=False)[1])
-            old = version is not None and (int(version.group(1)), int(version.group(2))) < (2, 45)
-            return dict(report, status='unavailable', reason='git_too_old' if old else 'git_refused')
+            return dict(report, status='unavailable', reason=history_refusal(root))
         report['shallow'] = history_git(root, 'rev-parse', '--is-shallow-repository')[1].strip() == 'true'
         for name in names[:HISTORY_FILE_LIMIT]:
             # -z ends each commit with NUL, which a message cannot contain; the hash and date come first,
@@ -2907,6 +2914,10 @@ def plan_page(text):
 
 
 PLAN_REQUIREMENTS_NAMES = {'requirements', 'requirement', 'reqs', '需求', '关联需求'}
+PLAN_COLUMN_NAME = re.compile(PLAN_FEEDBACK_NAME.pattern.replace(  # the same for the columns a plan's other tables are read by
+    '|'.join(sorted(word for words in PLAN_FEEDBACK_COLUMNS.values() for word in words)),
+    '|'.join(sorted({word for words in (PLAN_REQUIREMENTS_NAMES, *PLAN_COLUMNS.values(), *PLAN_TRACE_COLUMNS.values())
+                     for word in words}))))
 PLAN_SUBSET_DELIMITER = re.compile(r'\|(?:[ ]*:?-+:?[ ]*\|)+[ ]*')  # a delimiter row of the subset: pipes at both ends
 PLAN_ANY_DELIMITER = re.compile(r'[ ]*\|?(?:[ ]*:?-+:?[ ]*\|)*[ ]*:?-+:?[ ]*\|?[ ]*')  # one GitHub may read as a delimiter
 PLAN_SUBSET_FENCE = re.compile(r'(`{3,})([^`]*)')
@@ -3097,7 +3108,8 @@ def plan_block(text, page=None, root=None, first=1):
     Returns (tables, diagrams, problems): tables as (header, rows) of shown cell text, problems with page lines. A cell
     outside the subset is None in a row and '' in a header. In a feedback table a column known only by the name
     GitHub shows has that name and, but for the first, no cell read, a first cell is None only where it may show an ID
-    F-n, and such a row with another number of cells has none read.
+    F-n, and such a row with another number of cells has none read. In any other table such a column's name stays ''
+    and the header, a PlanHeader, says what GitHub shows of it.
     first is the page line of the block's first line; page and root locate image files."""
     lines, problems, tables, diagrams = plan_lines(text), [], [], 0
     previous = 'blank'  # what the line before was: blank, paragraph, list, heading, table, fence, image
@@ -3174,6 +3186,9 @@ def plan_block(text, page=None, root=None, first=1):
             fed = plan_feedback_names(line)
             hidden = {at for at in fed if at and not names[at]}  # the first column holds the IDs, whatever its name
             names = [fed.get(at, name) for at, name in enumerate(names)]
+            veiled = {at: name for at, name in plan_shown_names(line, PLAN_COLUMN_NAME).items()
+                      if at < len(names) and not names[at]}
+            names = PlanHeader(names, veiled) if veiled else names
             while end < len(lines) and lines[end].startswith('|'):
                 if '\t' in lines[end]:
                     bad(end, 'a tab: use spaces')
@@ -3326,20 +3341,23 @@ def plan_trace(tables, headed=(), left=frozenset()):
     Given/when/then case, task cells for scenarios, the check written first (with where it failed and passed once in
     source) and the stage and gate, and feedback rows F-n (plan_feedback). Reported only, as {traced, untraced, missing}.
     A cell the plan reader leaves unread (outside the subset, reported there) is neither taken as empty nor read; a
-    column named twice is reported and not read. headed holds the tasks written as headings, as (name, row, state text),
+    column named twice is reported and not read, and neither is one whose name the reader left unread while GitHub shows
+    it (PlanHeader). headed holds the tasks written as headings, as (name, row, state text),
     from plan_task_sections, and left the IDs plan_left_unread gives."""
     requirements, scenarios, tasks, missing = set(), [], [], []
     for names, rows in tables:
+        state_at = plan_header_columns(names)[0].get('state')
+        names, veiled = plan_veiled(names)
         columns, twice = plan_header_columns(names, PLAN_TRACE_COLUMNS)
         for kind in sorted(twice):
             missing.append(f'a table names its {PLAN_TRACE_NAMES.get(kind, kind)} column twice')
-        state_at = plan_header_columns(names)[0].get('state')
         for cells in rows:
             found = re.fullmatch(r'([RST])-[0-9]+', (cells[0] or '').strip())
             if not found:
                 continue
             row = {kind: None if cells[index] is None or kind in twice else cells[index].strip()
                    for kind, index in columns.items()}  # a column named twice is not read
+            row.update((kind, None) for kind, index in columns.items() if index in veiled)  # nor one with its name unread
             if found.group(1) == 'R':
                 requirements.add(found.group(0))
             elif found.group(1) == 'S':
@@ -3421,14 +3439,15 @@ def plan_left_unread(lines, notes):
     return unread - {None}
 
 
-def plan_feedback(tables, tasks, landed, known, left=frozenset()):
+def plan_feedback(tables, tasks, landed, known, left=frozenset(), told=None):
     """What the feedback rows F-n of a plan lack, in tables with a column Feedback or 反哺: each names the task whose check
     showed something and what that was, and says that it changes nothing, or which requirements or scenarios it adds,
     tightens or loosens, the last with the day the user agreed. A landed task no row names has no decision. known holds
     the plan's requirement and scenario IDs, left those in lines the reader left unread (plan_left_unread), which no
     row is said to name in vain. A table with a column named twice is read no further. A cell the plan
     reader leaves unread is neither taken as empty nor read, and a row whose first cell is unread may be F-n (plan_block);
-    while a row's task is unread, no task is said to have no decision."""
+    while a row's task is unread, no task is said to have no decision. told, a list, is given (task, decision) for each
+    row as read here, None for what is unread, and (None, None) for a table read no further."""
     missing, numbers, decided = [], [], set()
 
     def untold(item):  # whether a line left unread may be this one
@@ -3443,6 +3462,8 @@ def plan_feedback(tables, tasks, landed, known, left=frozenset()):
             continue
         if twice:
             missing.extend(f'a table names its {kind} column twice' for kind in sorted(twice))
+            if told is not None:
+                told.append((None, None))
             decided.add(None)  # which tasks its rows are for is left open
             continue
         for cells in rows:
@@ -3451,6 +3472,8 @@ def plan_feedback(tables, tasks, landed, known, left=frozenset()):
             task = PLAN_TASK_HEADING.match(row['task'] or '')
             task = plan_task_name(task) + row['task'][task.end():] if task else row['task']
             decided.add(task)
+            if told is not None:
+                told.append((task, row['feedback']))
             if cells[0] is None:
                 continue  # the plan reader names the line
             name = cells[0].strip()
@@ -4293,8 +4316,9 @@ def plan_html_shown(block, inline=False):
     heading_tag = r'<h([1-6])(?=[\s/>])' + PLAN_TAG_TEXT[1:]  # its attributes, a > in a quoted value ending none
     heading = re.compile(heading_tag + r'(.*?)(?:</h\1\s*>|(?=<h[1-6](?=[\s/>]|$))|\Z)', re.I | re.S)
     # a heading left unclosed ends where the next one starts; looked for again with no tag in a comment or a quoted value
+    closed = block.rfind('>') + 1  # a comment and a tag end with >: after the last one none is looked for
     plain = re.sub(r'(?s)<!--.*?-->|' + PLAN_TAG_TEXT, lambda tag: tag.group(0)[0] + re.sub(
-        '<', ' ', tag.group(0)[1:]) if not tag.group(0).startswith('<!--') else ' ' * len(tag.group(0)), block)
+        '<', ' ', tag.group(0)[1:]) if not tag.group(0).startswith('<!--') else ' ' * len(tag.group(0)), block[:closed]) + block[closed:]
     for heading in [*heading.finditer(block), *(heading.finditer(plain) if plain != block else [])]:
         titles = [' '.join(plan_shown_text(PLAN_LINE_BREAK.sub(' ', title)).split())  # HTML ends a number without ;
                   for title in (heading.group(2), html.unescape(heading.group(2)))]
@@ -4322,15 +4346,37 @@ def plan_html_shown(block, inline=False):
     return found
 
 
-def plan_feedback_names(header):
-    """{index: name} for the cells of a table's header line that GitHub shows as a column of a feedback table, also when
-    a name is outside what the plan subset reads, such as one in bold; empty unless Feedback or 反哺 is among them."""
+def plan_shown_names(header, known):
+    """{index: name} for the cells of a table's header line that GitHub shows as a name the pattern known finds, also
+    when a name is outside what the plan subset reads, such as one in bold."""
     names = {}
     for at, cell in enumerate(re.split(r'(?<!\\)\|', header.strip().removeprefix('|'))):
         raised = plan_shown_text(re.sub(r'(?i)<sup>[^<]*</sup>', '', plan_without_footnotes(cell)))  # a footnote's mark is none of it
-        found = PLAN_FEEDBACK_NAME.fullmatch(plan_without_notes(raised))
+        found = known.fullmatch(plan_without_notes(raised))
         names.update({at: found.group(1)} if found else {})
+    return names
+
+
+def plan_feedback_names(header):
+    """{index: name} for the cells of a table's header line that GitHub shows as a column of a feedback table, also when
+    a name is outside what the plan subset reads, such as one in bold; empty unless Feedback or 反哺 is among them."""
+    names = plan_shown_names(header, PLAN_FEEDBACK_NAME)
     return names if 'feedback' in plan_header_columns(names.values(), PLAN_FEEDBACK_COLUMNS)[0] else {}
+
+
+class PlanHeader(list):
+    """A table's column names as plan_block gives them, with veiled: {index: name} for the cells outside the subset, ''
+    in the list, that GitHub shows as the name of a column the plan is read by. Such a column is there and not read."""
+
+    def __init__(self, names, veiled):
+        super().__init__(names)
+        self.veiled = veiled
+
+
+def plan_veiled(names):
+    """(the names with those GitHub shows of a column whose header cell is outside the subset, the places of these)."""
+    veiled = getattr(names, 'veiled', {})
+    return [veiled.get(at, name) for at, name in enumerate(names)], set(veiled)
 
 
 def plan_maybe_id(cell, kinds, apart=False):
@@ -4368,10 +4414,451 @@ def plan_first_id(line, kinds='RST', apart=False):
     return None
 
 
-def declared_plan(root, page):
+PLAN_RECORD = re.compile(r': failed at ([0-9a-f]{7,40})(?:, passed at ([0-9a-f]{7,40}))?$')  # where a first check ran
+PLAN_MARK = re.compile('(?i:TBD|TBA|TODO)')  # a word that stands for an answer still to come
+PLAN_MARK_WORDS = re.compile(  # a mark of its own, or words that . / and - join into one name, path or date
+    r'(?<!等)待[定补]|…|[A-Za-z0-9_]+(?:[./-]+[A-Za-z0-9_]+)*|\.{3}')
+PLAN_WHEN, PLAN_THEN, PLAN_THE, PLAN_SHALL = (re.compile(rf'(?<![A-Za-z]){word}(?![A-Za-z])')
+                                              for word in ('WHEN', 'THEN', 'THE', 'SHALL'))
+PLAN_CLAUSE = re.compile(PLAN_WHEN.pattern + r'\W*\w.*?' + PLAN_THEN.pattern + r'\W*\w.*', re.DOTALL)  # words after each
+PLAN_GAP_COLUMNS = dict(PLAN_COLUMNS, requirements=PLAN_REQUIREMENTS_NAMES, **PLAN_TRACE_COLUMNS)
+PLAN_HISTORY_SECONDS = 15  # for all the questions one run of check asks Git about the revisions plans record
+PLAN_GAPS_SCOPE = ('What the rows of a plan lack that their shape does not show (R-23), under gaps: an acceptance that is '
+                   'not WHEN … THEN … or WHEN … THE … SHALL …, a placeholder left in a cell, a requirement or scenario no '
+                   'task names, a scenario that writes its when or its 假如 or 那么 more or less than once, a revision of a '
+                   'first check that is not in the history of HEAD, a failure not before its pass, and in a marked plan a '
+                   'scenario that came after the failing check without a feedback row of the task that adds it. Text '
+                   'between 「 and 」 is an example and is not read. Reported only: the exit code and ready do not depend '
+                   'on them. unchecked says what was not looked at and why. A named page is asked no more than its rows '
+                   'and the revisions show.')
+PLAN_GAPS_GATE = ('no gap is listed while the plan holds lines the check does not read (problems): put those right first, '
+                  'then the rest is looked at')
+PLAN_GAPS_NOTES = ('whether a task names each requirement and scenario was not asked: the page holds lines the reader '
+                   'left unread (notes)')
+
+
+def plan_outside_examples(text):
+    """The text with every example, which stands between 「 and 」, blanked out; the rest keeps its place."""
+    return re.sub('「[^「」]*」', lambda example: ' ' * len(example.group(0)), text)
+
+
+def plan_bare(text):
+    """What a text says: white space and the marks of an example are no part of it."""
+    return re.sub(r'[\s「」]', '', text)
+
+
+def plan_named(letter, text):
+    """The IDs of one letter a cell names; a range such as S-1 to S-3 names only its two ends."""
+    return re.findall(rf'(?<![\w-]){letter}-[0-9]+(?![\w-])', text)
+
+
+def plan_placeholders(text):
+    """The marks in a cell's text that stand for an answer still to come, outside its examples and in their order, as
+    [(mark, whether it surely stands for one)]: TBD, TBA, TODO, 待定, 待补, … and three dots. A mark that is one part
+    of a name or path, as todo is in tests/todo2.py, is none: a name has another part with a letter in it, which a
+    date has not. Sure are only an ellipsis that is all the cell holds outside its examples (elsewhere it shortens a
+    text or stands between the ends of a range), a Latin mark in capitals (3 todo counts tests) and 待定 or 待补 that
+    no letter, digit or character goes on after (待定项 names a thing). Measured on the tables of two projects, the
+    other forms were mostly not placeholders (docs/wiki/sdd-roadmap.md, F-39)."""
+    found, shown = [], plan_outside_examples(text)
+    for words in PLAN_MARK_WORDS.finditer(shown):
+        whole = words.group(0)
+        parts = [part for part in re.split('[./-]+', whole) if part]
+        if whole[0] == '待':
+            found.append((whole, not re.match(r'\w', shown[words.end():words.end() + 1])))
+        elif not re.search('[A-Za-z0-9_]', whole):
+            found.append((whole, shown.strip() == whole))
+        elif not any(re.search('[A-Za-z]', part) and not PLAN_MARK.fullmatch(part) for part in parts):
+            found += [(part, part.isupper()) for part in parts if PLAN_MARK.fullmatch(part)]
+    return found
+
+
+def plan_shall(clause):
+    """Whether a clause reads WHEN … THE … SHALL …, with a word after each, as EARS writes an event."""
+    when = PLAN_WHEN.match(clause)
+    at = when.end() if when else None
+    for word in (PLAN_THE, PLAN_SHALL, None):
+        said = re.compile(r'\w').search(clause, at) if at is not None else None
+        if not said:
+            return False
+        found = word.search(clause, said.start() + 1) if word else said
+        at = found.end() if found else None
+    return True
+
+
+def plan_acceptance_clauses(text):
+    """An acceptance outside its examples, cut before each WHEN, as [(clause as written, kind)]: then for one WHEN and
+    one THEN with words after each, shall for WHEN … THE … SHALL … without a THEN, neither for any other."""
+    shown = plan_outside_examples(text)
+    starts = [when.start() for when in PLAN_WHEN.finditer(shown)]
+    if not starts or re.search(r'\w', shown[:starts[0]]):  # something other than an example comes first
+        starts.insert(0, 0)
+    found = []
+    for start, end in zip(starts, starts[1:] + [len(shown)]):
+        clause = shown[start:end]
+        thens = sum(1 for _ in PLAN_THEN.finditer(clause))
+        kind = ('then' if thens == 1 and PLAN_CLAUSE.fullmatch(clause) else
+                'shall' if not thens and plan_shall(clause) else 'neither')
+        found.append((text[start:end].strip(' ；;'), kind))
+    return found
+
+
+def plan_case_counts(text):
+    """How often a scenario writes, outside its examples, the word that opens each of its parts: when for one in
+    English, as its then may also mean afterwards, and 假如, 当 and 那么 for one in Chinese."""
+    shown = plan_outside_examples(text)
+    if shown.lower().startswith('given'):
+        return {'when': len(re.findall(r'(?i)\bwhen\b', shown))}
+    return {word: shown.count(word) for word in ('假如', '当', '那么')}
+
+
+def plan_case_gap(name, text, words=('when', '假如', '那么')):
+    """What a scenario lacks that writes one of words more or less than once outside its examples, or None. 当 is not
+    among them unless asked for: it is also part of words such as 当前, which cannot be told from a second trigger."""
+    wrong = ' and '.join(f'{word} {count} times' for word, count in plan_case_counts(text).items()
+                         if count != 1 and word in words)
+    return f'{name} writes {wrong} outside 「」, not once' if wrong else None
+
+
+def plan_id_order(name):
+    """A key that sorts IDs such as S-12 by their number, however long it is."""
+    digits = name[2:].lstrip('0')
+    return len(digits), digits
+
+
+def plan_numbers_then(now, early):
+    """({ID: the number it had in an earlier plan}, for those of {ID: words} that stand in [(ID, words)] in the same
+    words; the numbers of the rows left over). One row then is one row now, first that of the same number: a copy was
+    not there."""
+    left, found, order = {}, {}, sorted(now, key=plan_id_order)
+    for other, words in early:
+        left.setdefault(words, []).append(other)
+    for name in order:
+        if name in left.get(now[name], ()):
+            left[now[name]].remove(name)
+            found[name] = name
+    for name in order:
+        if name not in found and left.get(now[name]):
+            found[name] = left[now[name]].pop(0)
+    return found, {name for names in left.values() for name in names}
+
+
+def plan_written_before(needs, cases, needs_then, cases_then):
+    """Of a plan's requirements, {ID: words}, and scenarios, {ID: (requirement, words)}: the IDs of those an earlier
+    plan, [(ID, the same)], already held in the same words and, for a scenario, of the same requirement, under this
+    number or another, as a merge may renumber them; and the numbers of its other rows, whose words changed since or
+    which are gone."""
+    same, other_needs = plan_numbers_then(needs, needs_then)
+    taken = set(same.values())
+    # a requirement in other words is the one it was, unless that has moved
+    cases = {name: (same.get(need, None if need in taken else need), case) for name, (need, case) in cases.items()}
+    found, other_cases = plan_numbers_then(cases, cases_then)
+    return {*same, *found}, other_needs | other_cases
+
+
+def plan_state_name(text):
+    """The state a cell names, '' for none of the known ones and None for a cell left unread."""
+    if text is None:
+        return None
+    found = PLAN_STATE.match(text.strip().lower())
+    return PLAN_STATES[found.group(1)] if found else ''
+
+
+def plan_gap_rows(tables):
+    """The rows a plan's gaps are looked for in: those with an ID R-n, S-n or T-n and, in a table with a feedback
+    column, F-n, as [(ID, {kind of PLAN_GAP_COLUMNS: text}, the cells read)]. A kind is None where the cell is unread,
+    the table names the column twice, or the reader left the column's name unread (PlanHeader)."""
+    found = []
+    for names, rows in tables:
+        shown, veiled = plan_veiled(names)
+        columns, twice = plan_header_columns(shown, PLAN_GAP_COLUMNS)
+        letters = 'RSTF' if 'feedback' in plan_header_columns(shown, PLAN_FEEDBACK_COLUMNS)[0] else 'RST'
+        for cells in rows:
+            name = (cells[0] or '').strip()
+            if re.fullmatch(f'[{letters}]-[0-9]+', name):
+                row = {kind: None if cells[at] is None or kind in twice or at in veiled else cells[at].strip()
+                       for kind, at in columns.items()}
+                found.append((name, row, [cell for cell in cells if cell is not None]))
+    return found
+
+
+def plan_row_gaps(rows, headed=(), cross=True):
+    """What the rows of plan_gap_rows and the tasks written as headings lack, as (gaps, records, unread): only what is
+    sure. An acceptance with a clause that is neither WHEN … THEN … nor WHEN … THE … SHALL …; a placeholder in a cell
+    read, of a table row; with cross, a requirement and a scenario that no task names which is not dropped, unless it
+    is dropped or the scenario's requirement is; a scenario that writes when, 假如 or 那么 more or less than once.
+    Requirements are asked for only where every task is a table row with its requirements read, scenarios only where
+    a task has a scenarios cell and none of them is unread. records holds (task, row, failing revision, passing
+    revision or None) for each first check that says where it ran, unread the tasks whose first check says so in a
+    form that is not read."""
+    acceptance, marks, unserved, cases, records, unread = [], [], [], [], [], []
+    tasks = [(name, row, row.get('state', '')) for name, row, _ in rows if name[0] == 'T']
+    live = [(name, row) for name, row, state in (*tasks, *headed) if plan_state_name(state) != 'dropped']
+    asked = {'R': cross and bool(tasks) and not headed and
+             all(isinstance(row.get('requirements'), str) for _, row, _ in tasks),
+             'S': cross and all(row.get('scenario', '') is not None for _, row in live) and
+             any(isinstance(row.get('scenario'), str) for _, row in live)}
+    named = {name for _, row in live for letter, kind in (('R', 'requirements'), ('S', 'scenario'))
+             for name in plan_named(letter, row.get(kind) or '')}
+    dropped = {name for name, row, _ in rows if name[0] in 'RS' and plan_state_name(row.get('state', '')) == 'dropped'}
+    for name, row, cells in rows:
+        marks += [f'{name} holds a placeholder: {mark}' for cell in cells for mark, sure in plan_placeholders(cell) if sure]
+        if name[0] == 'R' and plan_has_content(row.get('acceptance') or ''):
+            acceptance += [f'{name} has an acceptance that is not WHEN … THEN …: {clause}'
+                           for clause, kind in plan_acceptance_clauses(row['acceptance']) if kind == 'neither']
+        need, state = row.get('requirements', ''), plan_state_name(row.get('state', ''))
+        if name[0] in 'RS' and asked[name[0]] and ('acceptance' if name[0] == 'R' else 'scenario') in row and \
+                name not in named and state not in (None, 'dropped') and need is not None and \
+                not (name[0] == 'S' and dropped & set(plan_named('R', need))):
+            unserved.append(f'{name} is named by no task')
+        if name[0] == 'S' and row.get('scenario') and PLAN_SCENARIO.fullmatch(row['scenario']):
+            cases += [gap for gap in [plan_case_gap(name, row['scenario'])] if gap]
+    for name, row, _ in (*tasks, *headed):
+        record = PLAN_RECORD.search(row.get('first check') or '')
+        if record:
+            records.append((name, row, *record.groups()))
+        elif 'failed at' in (row.get('first check') or ''):
+            unread.append(name)
+    return acceptance + marks + unserved + cases, records, unread
+
+
+class PlanHistory:
+    """The commits HEAD reaches and the pages they hold, asked of Git at most once in a run of check and only when a
+    plan records a revision. Every question shares one time limit. A revision a plan writes is never handed to Git:
+    it is looked up among the full names Git listed."""
+
+    def __init__(self, root, seconds=None):
+        self.root, self.seconds, self.deadline = root, seconds, None
+        self.loaded, self.reason, self.prefix = False, None, ''
+        self.order, self.parents, self.short, self.pages = {}, {}, {}, {}
+
+    def ask(self, *args, raw=False):
+        if self.deadline is None:
+            self.deadline = time.monotonic() + (PLAN_HISTORY_SECONDS if self.seconds is None else self.seconds)
+        left = self.deadline - time.monotonic()
+        if left <= 0:
+            raise subprocess.TimeoutExpired('git', 0)
+        return history_git(self.root, *args, timeout=left, raw=raw)
+
+    def load(self):
+        """Why the history cannot be read, or None once it is."""
+        if not self.loaded:
+            self.loaded = True
+            try:
+                self.reason = self.read()
+            except subprocess.TimeoutExpired:
+                self.reason = HISTORY_UNAVAILABLE['timeout']
+            except OSError:
+                self.reason = HISTORY_UNAVAILABLE['git_missing']
+        return self.reason
+
+    def read(self):
+        code, inside = self.ask('rev-parse', '--is-inside-work-tree')
+        if code:
+            return HISTORY_UNAVAILABLE[history_refusal(self.root, max(0.1, self.deadline - time.monotonic()))]
+        if inside.strip() != 'true':
+            return HISTORY_UNAVAILABLE['not_a_repository']
+        if self.ask('rev-parse', '--is-shallow-repository')[1].strip() != 'false':
+            return 'the clone is shallow, so its history is not whole'
+        code, prefix = self.ask('rev-parse', '--show-prefix')
+        code, listing = self.ask('rev-list', '--topo-order', '--parents', 'HEAD') if not code else (code, '')
+        if code:
+            return 'HEAD names no commit that Git lists'
+        for at, line in enumerate(listing.split('\n')):
+            names = line.split()
+            if not all(re.fullmatch('[0-9a-f]{40}|[0-9a-f]{64}', name) for name in names):
+                return 'Git listed a commit in a form that is not read'
+            if names:
+                self.order[names[0]], self.parents[names[0]] = at, names[1:]
+                self.short.setdefault(names[0][:7], []).append(names[0])
+        self.prefix = prefix.strip('\n')
+        return None
+
+    def commits(self, revision):
+        """The commits of the history whose full name starts with the revision a plan writes."""
+        return [name for name in self.short.get(revision[:7], ()) if name.startswith(revision)]
+
+    def before(self, early, late):
+        """Whether the commit early is an ancestor of the commit late, and not late itself."""
+        limit, seen, todo, steps = self.order[early], {late}, [late], 0
+        while todo:
+            for parent in self.parents.get(todo.pop(), ()):
+                if parent == early:
+                    return True
+                if parent not in seen and self.order.get(parent, limit) < limit:  # an ancestor is listed after
+                    seen.add(parent)
+                    todo.append(parent)
+            steps += 1
+            if not steps % 4096 and time.monotonic() > self.deadline:
+                raise subprocess.TimeoutExpired('git', 0)
+        return False
+
+    def page_at(self, commit, page):
+        """(the text a commit of the history holds of a page, None), or (None, why it was not read)."""
+        if (commit, page) not in self.pages:
+            self.pages[commit, page] = self.read_page(commit, page)
+        return self.pages[commit, page]
+
+    def listed(self, commit, page):
+        """(the name of the object a commit of the history holds as the page, None), or (None, why there is none)."""
+        code, listed = self.ask('ls-tree', '--full-tree', '-z', commit, '--', self.prefix + page, raw=True)
+        entries = [entry for entry in listed.split(b'\0') if entry]
+        if code:
+            return None, 'Git did not list the page there'
+        if not entries:
+            return None, 'the page was not there'
+        kind = entries[0].split(b'\t', 1)[0].split()
+        if len(entries) != 1 or len(kind) != 3 or kind[0] not in (b'100644', b'100755') or kind[1] != b'blob' or \
+                not re.fullmatch(b'[0-9a-f]{40}|[0-9a-f]{64}', kind[2]):
+            return None, 'the page was not a file there'
+        return kind[2].decode('ascii'), None
+
+    def read_page(self, commit, page):
+        name, reason = self.listed(commit, page)
+        if reason:
+            return None, reason
+        code, content = self.ask('cat-file', 'blob', name, raw=True)
+        if code:
+            return None, 'what the page held there is not in this clone'
+        try:
+            return content.decode('utf-8-sig'), None
+        except UnicodeDecodeError:
+            return None, 'the page was not UTF-8 there'
+
+    def holds(self, page):
+        """Whether the commit HEAD names holds the page: only then is its history that of the plan."""
+        return bool(self.order) and self.listed(next(iter(self.order)), page)[1] != 'the page was not there'
+
+
+def plan_marked_tables(text, page, root):
+    """(the tables of all the marked plans in a page's text, whether each was read whole), or None where the text
+    marks none. An image is not looked up: what an earlier text showed is no longer on disk."""
+    raw, start, tables, whole, blocks = plan_lines(text), None, [], True, 0
+    for number, line, kind in plan_page(text)[0]:
+        if kind != 'marker':
+            continue
+        if line == PLAN_OPEN:
+            start, whole = (number, whole) if start is None else (start, False)
+        elif start is None:
+            whole = False
+        else:
+            read, _, problems = plan_block('\n'.join(raw[start:number - 1]) + '\n', page, root, start + 1)
+            problems = [at for problem in problems for at in [re.match('line ([0-9]+)', problem)]
+                        if not (at and PLAN_SUBSET_IMAGE.fullmatch(raw[int(at.group(1)) - 1]))]
+            tables, whole, start, blocks = tables + read, whole and not problems, None, blocks + 1
+    return (tables, whole and start is None) if blocks else None
+
+
+def plan_said(rows):
+    """What a plan's requirement and scenario rows say, for plan_written_before: ([(ID, (words, acceptance))],
+    [(ID, (requirement, case))]), or None where a cell that says it is not read."""
+    needs, cases = [], []
+    for name, row, _ in rows:
+        said = (row.get('requirements', ''), row.get('acceptance' if name[0] == 'R' else 'scenario', ''))
+        if name[0] in 'RS' and None in said:
+            return None
+        if name[0] in 'RS':
+            (needs if name[0] == 'R' else cases).append((name, tuple(map(plan_bare, said))))
+    return needs, cases
+
+
+def plan_late_scenarios(name, row, tables, early):
+    """For a task whose first check failed at a revision: (the scenarios it names that the marked plan then, early from
+    plan_marked_tables, lacked in any words and under any number, and that no feedback row of the task adds; why
+    this was not compared, or None). A scenario whose words changed since is left to the review."""
+    if early is None:
+        return [], 'the page marked no plan there'
+    if not early[1]:
+        return [], 'the plan there holds lines the check does not read'
+    told = []
+    plan_feedback(tables, set(), [], set(), told=told)
+    now, then = plan_said(plan_gap_rows(tables)), plan_said(plan_gap_rows(early[0]))
+    if now is None or then is None or row.get('scenario', '') is None or \
+            any(task in (None, name) and decision is None for task, decision in told):
+        return [], 'a requirement, scenario or feedback row is not read whole'
+    same, reworded = plan_written_before(dict(now[0]), dict(now[1]), *then)
+    added = {item for task, decision in told if task == name
+             for found in [PLAN_FEEDBACK.fullmatch(decision)] if found and (found.group(1) or '').lower() in ('add', '补充')
+             for item in re.findall('[RS]-[0-9]+', found.group(2))}
+    cases = dict(now[1])
+    return [item for item in dict.fromkeys(plan_named('S', row.get('scenario', '')))
+            if item in cases and item not in same | reworded | added], None
+
+
+def plan_revision_gaps(records, history, page, late=None):
+    """What the first checks that say where they ran lack in the Git history, as (gaps, unchecked): a revision that
+    no commit HEAD reaches starts with, or that several do, and a failure that is not before its pass. late, given
+    for a marked plan, compares the plan at a failing revision (plan_late_scenarios)."""
+    reason = history.load()
+    if reason is None and not history.holds(page):
+        reason = 'the commit HEAD names does not hold this page'
+    if reason:
+        return [], [f'the revisions the first checks record were not looked up: {reason}']
+    gaps, unchecked = [], []
+    for name, row, failed, passed in records:
+        commits = {revision: history.commits(revision) for revision in (failed, passed) if revision}
+        for revision, found in commits.items():
+            if len(found) != 1:
+                gaps.append(f'{name} names {revision}, which ' + (f'{len(found)} commits of this history start with'
+                                                                 if found else 'is not in this history'))
+        if passed and all(len(found) == 1 for found in commits.values()) and \
+                not history.before(commits[failed][0], commits[passed][0]):
+            gaps.append(f'{name} fails at {failed}, which is not before {passed}')
+        if late and len(commits[failed]) == 1:
+            text, reason = history.page_at(commits[failed][0], page)
+            items, reason = late(name, row, text) if reason is None else ([], reason)
+            gaps += [f'{name} names {item}, which the plan at {failed} lacks and no feedback row of its own adds'
+                     for item in items]
+            if reason:
+                unchecked.append(f'what {name} names was not compared with the plan at {failed}: {reason}')
+    return gaps, unchecked
+
+
+def plan_reported_gaps(read, history, page):
+    """{'gaps': [...]} and, where something was not looked at, 'unchecked': [...], from read(), which gives (gaps,
+    records, unread) as plan_row_gaps does and the reader of late scenarios or None. Reported only: nothing that
+    goes wrong in this reading stops check, it is said under unchecked."""
+    gaps, unchecked = [], []
+    try:
+        gaps, records, unread, late = read()
+        unchecked += [f'{name} says where its first check failed in a form that is not read, so its revisions were '
+                      'not looked up' for name in unread]
+        if records:
+            found, more = plan_revision_gaps(records, history, page, late)
+            gaps, unchecked = gaps + found, unchecked + more
+    except subprocess.TimeoutExpired:
+        unchecked.append(f"the revisions the first checks record were not all looked up: {HISTORY_UNAVAILABLE['timeout']}")
+    except Exception as error:  # reported only
+        unchecked.append(f'the gaps were not all looked for: the reading stopped with {type(error).__name__}')
+    return {'gaps': list(dict.fromkeys(gaps)), **({'unchecked': list(dict.fromkeys(unchecked))} if unchecked else {})}
+
+
+def plan_marked_gaps(tables, problems, root, page, history):
+    """The gaps of a marked plan (plan_reported_gaps). While the plan holds lines the check does not read, none is
+    listed: what a hidden row or cell lacks cannot be told."""
+    if problems:
+        return {'gaps': [], 'unchecked': [PLAN_GAPS_GATE]}
+    return plan_reported_gaps(lambda: (*plan_row_gaps(plan_gap_rows(tables)), lambda name, row, text: plan_late_scenarios(
+        name, row, tables, plan_marked_tables(text, page, root))), history, page)
+
+
+def plan_declared_gaps(tables, headed, notes, page, history):
+    """The gaps of a page the manifest names under plans (plan_reported_gaps): what its table rows lack and whether
+    the revisions are in the history. Whether a task names each requirement and scenario is asked only where the
+    reader left no line unread, and never whether a scenario came after its check."""
+    report = plan_reported_gaps(lambda: (*plan_row_gaps(plan_gap_rows(tables), headed, not notes), None), history, page)
+    try:
+        asks = notes and any(name[0] in 'RS' for name, _, _ in plan_gap_rows(tables))
+    except Exception:  # said above
+        asks = False
+    return dict(report, unchecked=[PLAN_GAPS_NOTES] + report.get('unchecked', [])) if asks else report
+
+
+def declared_plan(root, page, history=None):
     """A page the manifest names under plans, read at its top level: its task headings and the T-n rows of its tables
     in the plan subset, with their trace. Reported only; the plan section shape that a marker asks for is not
-    checked. What the reader leaves out that GitHub may show as a heading, a label or a task row is named in notes."""
+    checked. What the reader leaves out that GitHub may show as a heading, a label or a task row is named in notes.
+    With history, a PlanHistory, as check gives it, the page's gaps are reported too (plan_declared_gaps)."""
     path = local(root, page)
     if not path.is_file():
         return {'page': page, 'tasks': 0, 'notes': ['the page does not exist'],
@@ -4395,10 +4882,13 @@ def declared_plan(root, page):
                 tables += read
                 fed = named and any(plan_first_id(lines[at - 1], 'F') for at in rows)
                 # only what bears on what was read: a requirement, scenario or task row with a cell left unread, and the
-                # header of a feedback table
+                # header of a feedback table or of one with such rows where it leaves the name of a column of theirs unread
                 notes += [note for note in found for at in [re.match('line ([0-9]+)', note)]
                           if at and (plan_first_id(lines[int(at.group(1)) - 1], kinds) or
                                      fed and int(at.group(1)) == header)]
+                if getattr(read[0][0], 'veiled', None) and not fed and not plan_first_id(lines[header - 1], kinds) and \
+                        any(plan_first_id(lines[at - 1]) for at in rows):
+                    notes += [note for note in found if note.startswith(f'line {header}:')]
                 for at, cells in zip(rows, read[0][1]):
                     shown = plan_first_id(lines[at - 1], kinds)
                     if shown and cells[0] and cells[0].strip() != shown:
@@ -4414,19 +4904,20 @@ def declared_plan(root, page):
         notes.append(f'line {number}: {what} inside {where}, which the reader does not read'
                      + ('; ' + PLAN_STOPPED if stop else ''))
     trace = plan_trace(tables, headed, plan_left_unread(lines, notes))
+    gaps = plan_declared_gaps(tables, headed, notes, page, history) if history is not None else {}
     if any(kind == 'marker' for _, _, kind in plan_page(text)[0]):
         notes = notes + ['the page also marks a plan section, which check reads as a marked plan where a route cites '
                          'the page']
     return {'page': page, 'tasks': trace['traced'] + len(trace['untraced']), 'notes': sorted(
         notes, key=lambda note: int(re.match('line ([0-9]+)', note).group(1)) if note.startswith('line ') else 10 ** 9),
-        'trace': trace}
+        'trace': trace, **gaps}
 
 
 def plan_sections(root, manifest):
     """Marked plan sections on the Markdown pages routes cite, and plan-like headings whose section holds no marker."""
     pages = sorted({doc.split('#', 1)[0] for row in manifest['routes'] for doc in row.get('docs', [])
                     if isinstance(doc, str) and doc.split('#', 1)[0].lower().endswith('.md')})
-    plans, unmarked = [], []
+    plans, unmarked, history = [], [], PlanHistory(root)
     for page in pages:
         path = root / page
         if not path.is_file():
@@ -4453,6 +4944,7 @@ def plan_sections(root, manifest):
             plans.append({'page': page, 'line': start, 'requirements': counts[0], 'tasks': counts[1],
                           'diagrams': diagrams, 'problems': problems_first + counts[2],
                           'trace': plan_trace(tables, left=plan_left_unread(raw, found))})
+            plans[-1].update(plan_marked_gaps(tables, problems_first + found, root, page, history))
 
         for number, line, kind in entries:
             if kind == 'marker' and line == PLAN_OPEN:
@@ -4529,12 +5021,12 @@ def plan_sections(root, manifest):
                 after_blank = blank
         plans.sort(key=lambda plan: (plan['page'], plan['line']))
     unmarked.sort(key=lambda entry: (entry['page'], entry['line']))
-    declared = [declared_plan(root, entry['page']) for entry in manifest.get('plans', [])]
+    declared = [declared_plan(root, entry['page'], history) for entry in manifest.get('plans', [])]
     if not plans and not unmarked and not declared:
         return None
     return {'ready': all(not plan['problems'] for plan in plans), 'plans': plans, 'unmarked': unmarked,
             **({'declared': declared, 'declared_scope': PLAN_DECLARED_SCOPE} if declared else {}),
-            'scope': PLAN_SCOPE, 'trace_scope': PLAN_TRACE_SCOPE}
+            'scope': PLAN_SCOPE, 'trace_scope': PLAN_TRACE_SCOPE, 'gaps_scope': PLAN_GAPS_SCOPE}
 
 
 def record_review(root, manifest, route_id, rule_id, revision, repository_url=None, diagram=None):

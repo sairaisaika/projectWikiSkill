@@ -156,6 +156,47 @@ flowchart LR
 <!-- /pws:plan -->
 ````
 
+### What the rows of a plan lack
+
+A plan of the right shape can still leave things open. `check` lists them under each plan's
+`gaps`, one line each, and only where it is sure:
+
+- an acceptance with a clause that is neither `WHEN … THEN …`, one of each with words
+  after it, nor `WHEN … THE … SHALL …`, all written in capitals. A second `WHEN` starts
+  another clause, and each clause is asked by itself;
+- a placeholder left in any cell of a row with an ID, a feedback row included: TBD, TBA
+  or TODO in capitals, 待定 or 待补 with no letter, digit or character right after it, or
+  an ellipsis (`…` or three dots) that is all the cell holds. Other forms are left to the
+  reader: an ellipsis among other words mostly shortens a text or joins the ends of a
+  range, `3 todo` counts tests, 待定项 names a thing, and a mark that is one part of a
+  name, path or date, as in `tests/todo2.py`, is none. A mark inside a code span is
+  listed like any other;
+- a requirement in a table with an acceptance column, or a scenario, that no task names,
+  unless it is dropped or the scenario's requirement is. A dropped task names nothing, and
+  a range such as `S-1 to S-3` names only its two ends, so write each ID. Requirements are
+  asked for only where every task row has its requirements read, scenarios only where a
+  task has a scenarios cell and none of those is left unread or under a column named
+  twice;
+- a scenario that writes `when` more or less than once, or one in Chinese that writes 假如
+  or 那么 more or less than once. 当 is not counted: it is also part of words such as 当前;
+- a revision of a first check that no commit in the history of the checked-out commit
+  starts with, or that several start with, and a failure that is not before its pass. A
+  commit left on a branch that was squashed or never merged is not in that history, so
+  record the revisions as the checked-out branch holds them;
+- in a marked plan, a scenario a task names that the plan at the task's failing revision
+  did not hold, in any words and under any number, unless a feedback row of that task
+  adds it (`add S-3`). A scenario whose words changed since then is left to the reader.
+
+Text between 「 and 」 is an example and is not read: write 「TBD」 to show the word, not to
+leave it. `unchecked` appears only when something was not looked at, and says what and
+why. No gap is listed while a marked plan holds lines outside the subset (its `problems`):
+what a row that was not read lacks cannot be told. Revisions are looked up only when a
+task records one, and then only in a Git checkout that holds its whole history and whose
+checked-out commit holds the page; one run of `check` gives Git 15 seconds for all of
+it. The plan at a failing revision is compared only where the page then marked a plan
+that was read whole. `gaps` and `unchecked` only report: `ready` and the exit code do not
+depend on them.
+
 ### Mark the plan so `check` reads it
 
 Put `<!-- pws:plan -->` before the plan and `<!-- /pws:plan -->` after it, on a page a
@@ -467,6 +508,14 @@ rows, are not. Markdown has forms no test holds, and outside the ordinary forms 
 reader promises nothing about them. It only reports: `ready` and the exit code do not depend on it, and the shape a marker asks
 for (acceptance criteria, a diagram) is not checked there. To have the shape checked,
 mark the plan on a page a route cites.
+
+`check` lists a named page's `gaps` too (see What the rows of a plan lack), from the rows
+of its tables and from the revisions its tasks record, tasks written as headings
+included. It asks less than of a marked plan. Whether a task names each requirement and
+scenario is asked only where the reader left no line of the page unread, which
+`unchecked` says otherwise, and each requirement only where every task is a table row. A
+label under a task heading is not searched for placeholders, and the page at a failing
+revision is not compared. `adopt` lists no gaps and does not ask Git.
 
 `wiki.py adopt` lists, under its item `plans`, the pages in the documentation
 directories it reads (`--docs DIR` names others, such as `specs`) that hold a plan the
