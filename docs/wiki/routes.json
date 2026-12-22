@@ -188,6 +188,20 @@
           "reason": "Recent changes to requested files, asked of Git at query time with fixed read-only queries"
         },
         {
+          "id": "git-query",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "history_git",
+          "reason": "Runs one fixed read-only Git query and gives up on it a second after its time at the latest"
+        },
+        {
+          "id": "git-program",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "git_program",
+          "reason": "Finds Git in a folder of PATH given by its whole path, never in the folder the helper runs in"
+        },
+        {
           "id": "observer",
           "role": "implementation",
           "path": "project-wiki/scripts/context_report.py",
@@ -563,9 +577,11 @@
         },
         {
           "id": "history-is-read-not-stored",
-          "statement": "File history is read from Git only when --history is given, with fixed read-only queries, and is never stored; author-written text is labelled as unverified and capped. check asks Git through the same guarded call, and only about the revisions a plan records (plan-sections, plan-gaps-reported-only).",
+          "statement": "File history is read from Git only when --history is given, with fixed read-only queries to the Git a folder of PATH holds, started by its whole path and given up on a second after its time at the latest, and is never stored; author-written text is labelled as unverified and capped. check asks Git through the same guarded call, and only about the revisions a plan records (plan-sections, plan-gaps-reported-only).",
           "source_ids": [
-            "file-history"
+            "file-history",
+            "git-query",
+            "git-program"
           ],
           "tests": [
             "tests/test_file_history.py",
@@ -4424,14 +4440,28 @@
           "role": "implementation",
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "plan_late_scenarios",
-          "reason": "Finds the scenarios a task names that the marked plan at its failing revision lacked and no feedback row of the task adds"
+          "reason": "Finds the scenarios a task names that the marked plan at its failing revision lacked and no feedback row of the task adds, and says where the two plans cannot be compared for sure"
+        },
+        {
+          "id": "late-reader",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "plan_late_reader",
+          "reason": "Reads what the plan says today once and each earlier text of the page once, however many tasks failed there"
+        },
+        {
+          "id": "held-then",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "plan_held_then",
+          "reason": "Tells which scenarios an earlier plan held, which numbers it used and which of its scenarios are no row now"
         },
         {
           "id": "history",
           "role": "implementation",
           "path": "project-wiki/scripts/wiki.py",
           "symbol": "PlanHistory",
-          "reason": "Asks Git once in a run of check, within one time limit, for the commits HEAD reaches and the pages they hold"
+          "reason": "Asks Git once in a run of check, within one time limit that the walks between commits count against, for the commits HEAD reaches and the pages they hold"
         },
         {
           "id": "task-sections",
@@ -4494,7 +4524,7 @@
           "role": "implementation",
           "path": "evals/plan_check_mutations.py",
           "symbol": "run",
-          "reason": "Runs the 645 recorded mutations of the plan reader, each on a copy of the checkout, and names every one the plan tests miss or that no longer applies"
+          "reason": "Runs the 688 recorded mutations of the plan reader, each on a copy of the checkout, and names every one the plan tests miss or that no longer applies"
         },
         {
           "id": "native-renderings",
@@ -4850,7 +4880,7 @@
         },
         {
           "id": "plan-gaps-reported-only",
-          "statement": "check lists under gaps, for each marked plan and each page the manifest names under plans, what the rows it read lack beyond their shape, only where it is sure: an acceptance clause that is neither WHEN … THEN … nor WHEN … THE … SHALL …, a placeholder left in a cell, a requirement or scenario no task names, a scenario that writes when, 假如 or 那么 more or less than once, a first-check revision that no commit in the history of HEAD starts with or that several start with, a failure not before its pass, and in a marked plan a scenario that came after the failing check without a feedback row of the task that adds it; text between 「 and 」 is not read. Under unchecked it says what it did not look at and why. Neither changes ready, the exit code or trace. No gap is listed while a marked plan holds lines outside the subset. Git is asked only when a task records a revision, once in a run and within one time limit, is never handed a revision a plan writes, and adopt never asks it; revisions are looked up only in a checkout that holds its whole history and whose HEAD holds the page. A page named under plans is asked only of its table rows and of the revisions its tasks record.",
+          "statement": "check lists under gaps, for each marked plan and each page the manifest names under plans, what the rows it read lack beyond their shape, only where it is sure: an acceptance clause that is neither WHEN … THEN … nor WHEN … THE … SHALL …, a placeholder left in a cell, a requirement or scenario no task names, a scenario that writes when, 假如 or 那么 more or less than once, a first-check revision that no commit in the history of HEAD starts with or that several start with, a failure not before its pass, and in a marked plan a scenario that came after the failing check without a feedback row of the task that adds it, said only where the plan then is the one plan of the page, held the task and has every scenario it held still in a row; text between 「 and 」 is not read. Under unchecked it says what it did not look at and why. Neither changes ready, the exit code or trace. No gap is listed while a marked plan holds lines outside the subset. Git is asked only when a task records a revision, once in a run and within one time limit, is started by its whole path from a folder of PATH and never from the folder check runs in, is never handed a revision a plan writes, and adopt starts no Git process for this; revisions are looked up only in a checkout that holds its whole history and whose HEAD holds the page. A page named under plans is asked only of its table rows and of the revisions its tasks record.",
           "source_ids": [
             "sections",
             "declared",
@@ -4860,6 +4890,8 @@
             "reported-gaps",
             "revision-gaps",
             "late-scenarios",
+            "late-reader",
+            "held-then",
             "history",
             "feedback",
             "block"

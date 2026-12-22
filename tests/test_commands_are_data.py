@@ -3,6 +3,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -83,7 +84,9 @@ class CommandsAreDataTests(unittest.TestCase):
         # The marker does not depend on which API started a process: if the canary ran by any
         # route, the file exists. The patches above additionally catch a start that failed to run it.
         self.assertFalse(self.marker.exists(), 'a recorded check command was executed')
-        self.assertTrue(all(isinstance(argv, list) and argv[:1] == ['git'] for argv in spawned), spawned)
+        # Git by its whole path, as PATH gives it: a program of that name in the folder the helper runs in is not started.
+        self.assertTrue(all(isinstance(argv, list) and os.path.isabs(argv[0]) and Path(argv[0]).stem == 'git'
+                            for argv in spawned), spawned)
         # Only the helper's fixed read-only queries: each call names exactly one of these Git commands.
         queries = {'rev-parse', 'log', 'ls-files', 'show', 'cat-file'}
         self.assertTrue(all(len([part for part in argv if part in queries]) == 1 for argv in spawned), spawned)

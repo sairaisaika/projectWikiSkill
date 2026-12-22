@@ -3,6 +3,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -329,7 +330,7 @@ class FileHistoryTests(unittest.TestCase):
         self.assertTrue(spawned)
         allowed = {'rev-parse', 'log', 'ls-files'}
         for argv in spawned:
-            self.assertEqual(argv[0], 'git', argv)
+            self.assertTrue(os.path.isabs(argv[0]) and Path(argv[0]).stem == 'git', argv)  # by its whole path, from PATH
             verbs = [part for part in argv if part in allowed]
             self.assertEqual(len(verbs), 1, argv)
 
