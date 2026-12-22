@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import random
 import re
+import subprocess
 import tempfile
 import time
 import unittest
@@ -1506,6 +1507,94 @@ class FeedbackReport(PlanCase):
         # the same row without its day, and with its task unread: what can be read is still judged
         code, report = self.check(self.changed((self.FIRST, self.FIRST + '| F-2 | *T-2* | too strict | loosen R-1 | |\n')))
         self.assertEqual(report['plan_sections']['plans'][0]['trace']['missing'], [self.UNAGREED])
+
+
+class AcceptanceGaps(PlanCase):
+    """R-23 and T-76: `check` lists under each plan's `gaps` what a machine can tell is missing by the SBTS acceptance
+    criteria, and under `unchecked` what it could not look at and why, without changing `ready` or its exit code
+    (S-11 to S-15 and S-184 to S-216 in docs/wiki/sdd-roadmap.md)."""
+    PAGE = 'docs/wiki/orders.md'
+    # two tasks not yet landed, so that no revision is looked up unless a test writes one
+    PLAN = (LANDED_PLAN.replace(': failed at a1b2c3d, passed at e4f5a6b', ', written first')
+            .replace(': failed at b2c3d4e, passed at f5a6b7c', ', written first')
+            .replace('| in source | e4f5a6b |', '| accepted | |').replace('| in source | f5a6b7c |', '| accepted | |'))
+    SECOND = '| R-2 | The file can be printed | WHEN the user prints THEN 1 page comes out |\n'
+    THIRD = '| S-3 | R-2 | Given 1 order when the user prints then 1 page comes out |\n'
+
+    def setUp(self):
+        super().setUp()
+        # Git asks no folder above the fixture, so the result does not depend on where the temporary folder lies
+        ceiling = unittest.mock.patch.dict(os.environ, {'GIT_CEILING_DIRECTORIES': str(self.root.parent)})
+        ceiling.start()
+        self.addCleanup(ceiling.stop)
+
+    def changed(self, *pairs, page=None):
+        page = self.PLAN if page is None else page
+        for old, new in pairs:
+            self.assertEqual(page.count(old), 1, old)
+            page = page.replace(old, new)
+        return page
+
+    def git(self, *args):
+        options = ('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false',
+                   '-c', 'core.autocrlf=false', '-c', 'core.hooksPath=')
+        done = subprocess.run(['git', '-C', str(self.root), *options, *args], stdin=subprocess.DEVNULL,
+                              capture_output=True, timeout=60, env=wiki.git_environment())
+        self.assertEqual(done.returncode, 0, done.stderr.decode(errors='replace'))
+        return done.stdout.decode().strip()
+
+    def commit(self, page=None, name=None):
+        """One more commit, with the page as given or else only a changed source file; its first 10 digits."""
+        if not (self.root / '.git').exists():
+            self.git('init', '-q')
+        if page is None:
+            page, name = (self.root / 'src/orders.py').read_text(encoding='utf-8') + '# changed\n', 'src/orders.py'
+        self.put(name or self.PAGE, page)
+        self.git('add', '--all')
+        self.git('commit', '-q', '-m', 'change')
+        return self.git('rev-parse', 'HEAD')[:10]
+
+    def plan(self, page):
+        """The report of the page's one plan, which passes whatever it lists: it is reported only."""
+        code, report = self.check(page)
+        self.assertEqual(code, 0, report)
+        self.assertTrue(report['valid'], report)
+        self.assertTrue(report['plan_sections']['ready'], report)
+        plan = report['plan_sections']['plans'][0]
+        self.assertEqual(plan['problems'], [])
+        return plan
+
+    def gaps(self, page):
+        return self.plan(page).get('gaps')
+
+    def test_check_lists_sbts_acceptance_gaps(self):
+        plan = self.plan(self.PLAN)
+        self.assertEqual((plan.get('gaps'), 'unchecked' in plan), ([], False))
+        # S-11: of 2 requirements, each named by a task, 1 has an acceptance of only TBD
+        added = ('| R-1 | The report holds every order |', self.SECOND + '| R-1 | The report holds every order |')
+        page = self.changed(added, ('| R-1 | S-2 | `test_header`', '| R-2 | S-2 | `test_header`'))
+        self.assertEqual(self.gaps(page), [])
+        self.assertEqual(self.gaps(self.changed(('WHEN the user prints THEN 1 page comes out', 'TBD'), page=page)),
+                         ['R-2 has an acceptance that is not WHEN … THEN …: TBD', 'R-2 holds a placeholder: TBD'])
+        # S-12: of 2 requirements and 3 scenarios, 1 requirement and 1 scenario are named by no task
+        page = self.changed(added, ('| S-1 | R-1 |', self.THIRD + '| S-1 | R-1 |'))
+        self.assertEqual(self.gaps(page), ['R-2 is named by no task', 'S-3 is named by no task'])
+        # S-13: a landed task whose failing revision is in the history and whose passing revision is in no commit
+        failed = self.commit(self.PLAN)
+        landed = ('| S-1 | `test_rows`, written first | current stage; gate: tests | accepted | |',
+                  f'| S-1 | `test_rows`: failed at {failed}, passed at e4f5a6b | current stage; gate: tests | in source | e4f5a6b |')
+        plan = self.plan(self.changed(landed))
+        self.assertEqual((plan.get('gaps'), 'unchecked' in plan),
+                         (['T-1 names e4f5a6b, which is not in this history'], False))
+        # S-14: a task names 2 scenarios, the plan at its failing revision held 1, and no feedback row of its own adds the other
+        late = self.changed(('| S-1 | `test_rows`, written first |', f'| S-1, S-3 | `test_rows`: failed at {failed} |'),
+                            ('| S-1 | R-1 |', self.THIRD.replace('R-2', 'R-1') + '| S-1 | R-1 |'))
+        plan = self.plan(late)
+        self.assertEqual((plan.get('gaps'), 'unchecked' in plan),
+                         ([f'T-1 names S-3, which the plan at {failed} lacks and no feedback row of its own adds'], False))
+        # S-15: the task's own feedback row adds it
+        plan = self.plan(self.changed(('| add S-2 |', '| add S-3 |'), page=late))
+        self.assertEqual((plan.get('gaps'), 'unchecked' in plan), ([], False))
 
 
 class TracedPlanSample(unittest.TestCase):
