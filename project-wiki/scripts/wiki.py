@@ -4564,12 +4564,14 @@ def plan_counter(word):
     pieces = re.split('[.-]', word)
     if len(pieces) > 1 and not any(map(digit, word)):  # e.g and a.m
         return False
-    for at, piece in enumerate(pieces):
-        if short(piece) or number(piece):
-            continue
-        after = [later for later in pieces[at + 1:] if number(later) or not short(later)]
-        if len(piece) > 4 or any(map(digit, piece)) or not number(''.join(after[:1])):
-            return False
+    follows = False  # whether a number comes next, with nothing before it but short parts
+    for piece in reversed(pieces):
+        if number(piece):
+            follows = True
+        elif not short(piece):
+            if len(piece) > 4 or any(map(digit, piece)) or not follows:
+                return False
+            follows = False
     return True
 
 
@@ -4894,23 +4896,54 @@ class PlanHistory:
         """None where the commit HEAD names holds the page, else why its history is not taken for that of the plan."""
         reason = self.listed(next(iter(self.order)), page)[1] if self.order else 'the page was not there'
         return {'the page was not there': 'the commit HEAD names does not hold this page',
+                'the page was not a file there': "what the commit HEAD names holds at this page's path is not a file",
                 'Git did not list the page there': 'Git did not list what the commit HEAD names holds'}.get(reason)
 
 
-def plan_marked_count(entries):
-    """How many plans check reports for a page read as entries (plan_page): one for each marker that stands outside
-    a plan, an opening one or a closing one without its opening. A marker opened again inside a plan opens none."""
+def plan_unread_markers(raw, entries):
+    """The numbers of the lines that hold a plan marker the reader did not take for one, for plan_sections, which
+    reports each as a plan. None is reported in a code block that opens after a blank line and that both the reader
+    and a plain fence scan see: the reader may have misread the page (a comment, an HTML block, a code span across
+    lines), the plain scan does not know comments, and an HTML block that ends at a blank line can hold what looks
+    like a fence."""
+    read, fence, found = {number for number, _, kind in entries if kind == 'marker'}, None, []
+    code = {number for number, _, kind in entries if kind == 'code'}
+    shown_as_code, after_blank, indented = False, True, False  # the page start counts as a blank line
+    for number, line in enumerate(raw, 1):
+        run = re.match(r' {0,3}(`{3,}(?=[^`]*$)|~{3,})', line)
+        blank = not line.strip(' \t')
+        depth = len(line.expandtabs(4)) - len(line.expandtabs(4).lstrip(' '))
+        if fence is not None and run and run.group(1)[0] == fence[0] and \
+                len(run.group(1)) >= min(len(fence), 255) and not line[run.end():].strip(' \t'):
+            fence = None
+        elif fence is None and run:
+            fence, shown_as_code = run.group(1), after_blank  # HTML that ends at a blank line cannot hold it
+        elif fence is None and not blank:
+            indented = depth >= 4 and (after_blank or indented)  # indented code; after text it continues the text
+        if line.strip(' \t') in (PLAN_OPEN, PLAN_CLOSE) and number not in read and not run and \
+                not (fence is not None and shown_as_code and number in code) and not (fence is None and indented):
+            found.append(number)
+        if fence is None:
+            after_blank = blank
+    return found
+
+
+def plan_marked_count(entries, raw):
+    """How many plans check reports for a page of the lines raw, read as entries (plan_page): one for each marker
+    that stands outside a plan, an opening one or a closing one without its opening, and one for each marker line
+    that is not read (plan_unread_markers). A marker opened again inside a plan opens none."""
     count, inside = 0, False
     for _, line, kind in entries:
         if kind == 'marker':
             count, inside = count + (not inside), line == PLAN_OPEN
-    return count
+    return count + len(plan_unread_markers(raw, entries))
 
 
 def plan_marked_tables(text, page, root):
     """(the tables of the marked plans in a page's text that are closed, whether every plan was read whole, how many
-    it marks as plan_marked_count counts them), or None where the text marks none. An image is not looked up: what an
-    earlier text showed is no longer on disk."""
+    it marks as plan_marked_count counts them, whether a line that is a plan marker is not read as one), or None
+    where the text marks none. An image is not looked up: what an earlier text showed is no longer on disk. A marker
+    line in code, or indented as code is, may mark a plan where the page is shown: in a list item it is no code."""
     raw, start, tables, whole, entries = plan_lines(text), None, [], True, plan_page(text)[0]
     for number, line, kind in entries:
         if kind != 'marker':
@@ -4924,8 +4957,9 @@ def plan_marked_tables(text, page, root):
             problems = [at for problem in problems for at in [re.match('line ([0-9]+)', problem)]
                         if not (at and PLAN_SUBSET_IMAGE.fullmatch(raw[int(at.group(1)) - 1]))]
             tables, whole, start = tables + read, whole and not problems, None
-    count = plan_marked_count(entries)
-    return (tables, whole and start is None, count) if count else None
+    count, read = plan_marked_count(entries, raw), {number for number, _, kind in entries if kind == 'marker'}
+    veiled = any(line.strip(' \t') in (PLAN_OPEN, PLAN_CLOSE) and number not in read for number, line in enumerate(raw, 1))
+    return (tables, whole and start is None, count, veiled) if count else None
 
 
 def plan_said(rows):
@@ -4957,6 +4991,8 @@ def plan_then(text, page, root):
         return 'the page marked no plan there', None, None
     if early[2] != 1:  # which of them a task of today belonged to is not told
         return f'the page marked {early[2]} plans there', None, None
+    if early[3]:
+        return 'the page there holds a line that is a plan marker and is not read as one', None, None
     if not early[1]:
         return 'the plan there holds lines the check does not read', None, None
     rows = plan_gap_rows(early[0])
@@ -5179,7 +5215,7 @@ def plan_sections(root, manifest):
         text = path.read_text(encoding='utf-8-sig', errors='replace')
         entries, _ = plan_page(text)
         raw = plan_lines(text)
-        marked = plan_marked_count(entries)
+        marked = plan_marked_count(entries, raw)
         block, start, extra, pending, paragraph, table = None, None, [], [], [], False
 
         def finish(problems_first, end):
@@ -5210,8 +5246,9 @@ def plan_sections(root, manifest):
                 continue
             if kind == 'marker':
                 if block is None:
+                    problems = ['closing plan marker without an opening one']
                     plans.append({'page': page, 'line': number, 'requirements': 0, 'tasks': 0, 'diagrams': 0,
-                                  'problems': ['closing plan marker without an opening one']})
+                                  'problems': problems, **plan_marked_gaps([], problems, root, page, history)})
                 else:
                     finish(extra, number)
                     block = None
@@ -5248,32 +5285,11 @@ def plan_sections(root, manifest):
         unmarked.extend(entry for entry, _ in pending)
         if block is not None:
             finish(['plan marker is not closed'] + extra, len(raw) + 1)
-        # A marker line the reader did not take for a marker is reported unless it is in a code block that opens after
-        # a blank line and that both the reader and a plain fence scan see: the reader may have misread the page (a
-        # comment, an HTML block, a code span across lines), the plain scan does not know comments, and an HTML block
-        # that ends at a blank line can hold what looks like a fence.
-        read, fence = {number for number, _, kind in entries if kind == 'marker'}, None
-        code = {number for number, _, kind in entries if kind == 'code'}
-        shown_as_code, after_blank, indented = False, True, False  # the page start counts as a blank line
-        for number, line in enumerate(raw, 1):
-            run = re.match(r' {0,3}(`{3,}(?=[^`]*$)|~{3,})', line)
-            blank = not line.strip(' \t')
-            depth = len(line.expandtabs(4)) - len(line.expandtabs(4).lstrip(' '))
-            if fence is not None and run and run.group(1)[0] == fence[0] and \
-                    len(run.group(1)) >= min(len(fence), 255) and not line[run.end():].strip(' \t'):
-                fence = None
-            elif fence is None and run:
-                fence, shown_as_code = run.group(1), after_blank  # HTML that ends at a blank line cannot hold it
-            elif fence is None and not blank:
-                indented = depth >= 4 and (after_blank or indented)  # indented code; after text it continues the text
-            if line.strip(' \t') in (PLAN_OPEN, PLAN_CLOSE) and number not in read and not run and \
-                    not (fence is not None and shown_as_code and number in code) and not (fence is None and indented):
-                plans.append({'page': page, 'line': number, 'requirements': 0, 'tasks': 0, 'diagrams': 0,
-                              'problems': [f'line {number}: a plan marker the check cannot read: it reads the '
-                                           'line as inside a comment or HTML, or in code that does not follow a '
-                                           'blank line']})
-            if fence is None:
-                after_blank = blank
+        for number in plan_unread_markers(raw, entries):
+            problems = [f'line {number}: a plan marker the check cannot read: it reads the line as inside a comment or '
+                        'HTML, or in code that does not follow a blank line']
+            plans.append({'page': page, 'line': number, 'requirements': 0, 'tasks': 0, 'diagrams': 0, 'problems': problems,
+                          **plan_marked_gaps([], problems, root, page, history)})
         plans.sort(key=lambda plan: (plan['page'], plan['line']))
     unmarked.sort(key=lambda entry: (entry['page'], entry['line']))
     declared = [declared_plan(root, entry['page'], history) for entry in manifest.get('plans', [])]

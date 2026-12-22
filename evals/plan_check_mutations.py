@@ -8,7 +8,7 @@ so the checkout itself is never changed. The plan tests first run on each copy w
 there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED"), every one whose
 piece is no longer in wiki.py ("STALE") and every one that gives no valid Python ("BROKEN"), and exits 1 if there is any. The first 100 are the list that ended the review
 of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69), the next 301 the plans a manifest names (T-70), the next 5 a line
-outside a table in a quote or list item (T-79), the next 110 the feedback table (T-74) and the last 185 what the
+outside a table in a quote or list item (T-79), the next 110 the feedback table (T-74) and the last 193 what the
 rows of a plan lack (T-76). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
 """
@@ -112,13 +112,13 @@ MUTATIONS = [
     ('html block folds unicode', "|track|ul)(?:[ \\t\\v\\f>]|/>|$)', re.I | re.A)", "|track|ul)(?:[ \\t\\v\\f>]|/>|$)', re.I)"),
     ('items may not start with code', "re.compile(r'#{1,6}(?:[ ]|$)|[>|<]|`{3,}|~{3,}|", "re.compile(r'#{1,6}(?:[ ]|$)|[>|<`~]|`{3,}|~{3,}|"),
     ('items may start with a heading', "re.compile(r'#{1,6}(?:[ ]|$)|[>|<]|`{3,}|", "re.compile(r'[>|<]|`{3,}|"),
-    ('unread markers ignored', "                plans.append({'page': page, 'line': number, 'requirements': 0, 'tasks': 0, 'diagrams': 0,\n                              'problems': [f'line {number}: a plan marker the check cannot read", "                pass\n                ({'page': page, 'line': number, 'requirements': 0, 'tasks': 0, 'diagrams': 0,\n                              'problems': [f'line {number}: a plan marker the check cannot read"),
-    ('fences not tracked for unread markers', "            elif fence is None and run:\n                fence, shown_as_code", "            elif False:\n                fence, shown_as_code"),
+    ('unread markers ignored', '            found.append(number)\n', '            pass\n'),
+    ('fences not tracked for unread markers', '        elif fence is None and run:\n            fence, shown_as_code', '        elif False:\n            fence, shown_as_code'),
     ('fence after text hides markers', "fence, shown_as_code = run.group(1), after_blank  # HTML", "fence, shown_as_code = run.group(1), True  # HTML"),
     ('indented after text hides markers', "indented = depth >= 4 and (after_blank or indented)", "indented = depth >= 4"),
     ('indented code not exempt', "and not (fence is None and indented):", ":"),
     ('page start not blank', "shown_as_code, after_blank, indented = False, True, False", "shown_as_code, after_blank, indented = False, False, False"),
-    ('unread-marker fence closes at any run', "            if fence is not None and run and run.group(1)[0] == fence[0] and \\", "            if fence is not None and run and \\"),
+    ('unread-marker fence closes at any run', "    for number, line in enumerate(raw, 1):\n        run = re.match(r' {0,3}(`{3,}(?=[^`]*$)|~{3,})', line)\n        blank = not line.strip(' \\t')\n        depth = len(line.expandtabs(4)) - len(line.expandtabs(4).lstrip(' '))\n        if fence is not None and run and run.group(1)[0] == fence[0] and \\", "    for number, line in enumerate(raw, 1):\n        run = re.match(r' {0,3}(`{3,}(?=[^`]*$)|~{3,})', line)\n        blank = not line.strip(' \\t')\n        depth = len(line.expandtabs(4)) - len(line.expandtabs(4).lstrip(' '))\n        if fence is not None and run and \\"),
     ('plain fence alone exempts', "not (fence is not None and shown_as_code and number in code)", "not (fence is not None and shown_as_code)"),
     ('wide tables allowed', "            if len(header) > 100:", "            if len(header) > 101:"),
     ('page folder not normalized', "    for name in Path(page).parent.parts:  # the page's folder by name", "    for name in []:  # the page's folder by name"),
@@ -670,7 +670,7 @@ MUTATIONS = [
     ('content that is not in the clone read as the page', "        if code:\n            return None, 'what the page held there is not in this clone'\n", ''),
     ('a page that marked no plan compared as an empty plan', "    if early is None:\n        return 'the page marked no plan there', None, None\n", '    if early is None:\n        early = ([], True, 1)\n'),
     ('a plan with lines unread then compared', "    if not early[1]:\n        return 'the plan there holds lines the check does not read', None, None\n", ''),
-    ('a marker left open then not seen', '    return (tables, whole and start is None, count) if count else None', '    return (tables, whole, count) if count else None'),
+    ('a marker left open then not seen', '    return (tables, whole and start is None, count, veiled) if count else None', '    return (tables, whole, count, veiled) if count else None'),
     ('a picture gone since stops the comparison', "                        if not (at and PLAN_SUBSET_IMAGE.fullmatch(raw[int(at.group(1)) - 1]))]", '                        ]'),
     ('a feedback row of another task adds a scenario', '    added = {item for task, decision in told if task == name', '    added = {item for task, decision in told if True'),
     ('a feedback row that tightens adds a scenario', "for found in [PLAN_FEEDBACK.fullmatch(decision)] if found and (found.group(1) or '').lower() in ('add', '补充')", "for found in [PLAN_FEEDBACK.fullmatch(decision)] if found and found.group(1)"),
@@ -698,7 +698,7 @@ MUTATIONS = [
     ('a number before the first WHEN is a clause', ' and not plan_counts_only(shown[:starts[0]]):', ':'),
     ('words that end in a colon before the first WHEN are a clause', 'PLAN_COUNTER_WORD.findall(PLAN_LABEL_END.split(text)[-1])', 'PLAN_COUNTER_WORD.findall(text)'),
     ('a letter before the first WHEN is a clause', 'return len(piece) == 1 or bool(PLAN_ROMAN', 'return bool(PLAN_ROMAN'),
-    ('an ID before the first WHEN is a clause', "        if len(piece) > 4 or any(map(digit, piece)) or not number(''.join(after[:1])):\n            return False\n", '        return False\n'),
+    ('an ID before the first WHEN is a clause', '            if len(piece) > 4 or any(map(digit, piece)) or not follows:\n                return False\n', '            return False\n'),
     ('a state that goes on unread taken for none of the known', "else None if text.strip().lower().startswith(tuple(PLAN_STATES)) else ''", "else ''"),
     ('a requirement whose state may say dropped leaves its scenario asked', "plan_state_name(row.get('state', '')) in ('dropped', None)}", "plan_state_name(row.get('state', '')) == 'dropped'}"),
     ('a state searched for placeholders', 'if cell is not None and at not in states]))', 'if cell is not None]))'),
@@ -710,7 +710,7 @@ MUTATIONS = [
     ('a task under another number not taken for the same', 'task == name or words and other == words', 'task == name'),
     ('a page that marked two plans then compared', "    if early[2] != 1:  # which of them a task of today belonged to is not told\n        return f'the page marked {early[2]} plans there', None, None\n", ''),
     ('a page that marks two plans now compared', "    if reason is None and marked != 1:\n        reason = f'the page marks {marked} plans now'\n", ''),
-    ('the markers of a page not counted', '        marked = plan_marked_count(entries)\n', '        marked = 1\n'),
+    ('the markers of a page not counted', '        marked = plan_marked_count(entries, raw)\n', '        marked = 1\n'),
     ('what the plan says now read again for each task', '        if not now:\n            told = []', '        if True:\n            del now[:]\n            told = []'),
     ('an earlier text read again for each task', '        if text not in then:\n', '        if True:\n'),
     ('a dropped task compared with the plan then', "if late and len(commits) == 1 and state != 'dropped':", 'if late and len(commits) == 1:'),
@@ -741,7 +741,7 @@ MUTATIONS = [
     ('a copy under another requirement taken for the row that was there', '[(name, case) for name, (_, case) in cases_then if name in left])', '[(name, case) for name, (_, case) in cases_then])'),
     ('a marker opened again inside a plan counted as a plan', '            count, inside = count + (not inside), line == PLAN_OPEN', '            count, inside = count + (line == PLAN_OPEN or not inside), line == PLAN_OPEN'),
     ('a closing marker without its opening not counted as a plan', '            count, inside = count + (not inside), line == PLAN_OPEN', '            count, inside = count + (line == PLAN_OPEN and not inside), line == PLAN_OPEN'),
-    ('a plan left open then taken for no plan', '    return (tables, whole and start is None, count) if count else None', '    return (tables, whole and start is None, count) if count and tables else None'),
+    ('a plan left open then taken for no plan', '    return (tables, whole and start is None, count, veiled) if count else None', '    return (tables, whole and start is None, count, veiled) if count and tables else None'),
     ('the questions after a refusal each given the time that was left before them', '            refusal = history_refusal(self.root, self.left)\n', '            refusal = history_refusal(self.root, self.left())\n'),
     ('a path without its drive taken for whole', "    return bool(drive) and rest[:1] in ('\\\\', '/')", "    return rest[:1] in ('\\\\', '/')"),
     ('a path from the current folder of a drive taken for whole', "    return bool(drive) and rest[:1] in ('\\\\', '/')", '    return bool(drive)'),
@@ -759,7 +759,7 @@ MUTATIONS = [
     ('a scenario of TBD in both plans taken for a row they share', ' and not any(sure for _, sure in plan_placeholders(text))', ''),
     ('rows that say nothing taken for a row 2 plans share', "return bool(re.search(r'\\w', text)) and", 'return True and'),
     ('a character with a numeric value taken for a digit', "return unicodedata.category(char)[0] == 'N'", 'return unicodedata.numeric(char, None) is not None'),
-    ('a word written after its counter taken for part of it', " or not number(''.join(after[:1]))", ''),
+    ('a word written after its counter taken for part of it', ' or not follows', ''),
     ('the colon of a time taken for the end of a label', "PLAN_LABEL_END = re.compile(r'(?<!\\d)[:：]|[:：](?!\\d)')", "PLAN_LABEL_END = re.compile('[:：]')"),
     ('a Chinese number before the first WHEN is a clause', " or char in '零一二三四五六七八九十百'", ''),
     ('a measure with 2 letters after its number counts a clause', 'len(piece) - end <= 1', 'len(piece) - end <= 4'),
@@ -772,9 +772,18 @@ MUTATIONS = [
     ('a requirement that says something not counted as a row 2 plans share', "(('requirements', 'acceptance') if name[0] == 'R' else ('scenario',))", "('scenario',)"),
     # what a fifth look found: IDs with a letter after the number, long labels, a letter between label and number (T-76)
     ('a label with a digit in it counts a clause', ' or any(map(digit, piece))', ''),
-    ('a label before another label and a number counts a clause', ' or not short(later)]', ']'),
-    ('a letter between a label and its number makes a clause of them', 'if number(later) or not short(later)]', ']'),
-    ('a number of 1 digit after a label not taken for its number', 'number(later) or not short(later)', 'not short(later)'),
+    ('a label before another label and a number counts a clause', '                return False\n            follows = False\n', '                return False\n'),
+    ('a letter between a label and its number makes a clause of them', '        elif not short(piece):\n            if len(piece) > 4', '        else:\n            if len(piece) > 4'),
+    ('a number of 1 digit after a label not taken for its number', '        if number(piece):\n            follows = True\n        elif not short(piece):\n', '        if short(piece):\n            continue\n        if number(piece):\n            follows = True\n        else:\n'),
+    # what the first review found: markers that are not read, a long counter, a folder where the page is (T-76)
+    ('a long counter read again for each of its parts', '    for piece in reversed(pieces):\n        if number(piece):', '    for piece in reversed(pieces):\n        sum(map(number, pieces))\n        if number(piece):'),
+    ('a marker that is not read not counted among the plans of a page', 'return count + len(plan_unread_markers(raw, entries))', 'return count'),
+    ('a marker that is not read reported without gaps', "'problems': problems,\n                          **plan_marked_gaps([], problems, root, page, history)})", "'problems': problems})"),
+    ('a closing marker without its opening reported without gaps', "'problems': problems, **plan_marked_gaps([], problems, root, page, history)})", "'problems': problems})"),
+    ('a folder where the page is in HEAD taken for the page', '                \'the page was not a file there\': "what the commit HEAD names holds at this page\'s path is not a file",\n', ''),
+    ('the steps of a walk counted from 0 for each pair of commits', '        limit, seen, todo = self.order[early], {late}, [late]\n', '        limit, seen, todo, self.steps = self.order[early], {late}, [late], 0\n'),
+    ('a marker line that is not read as one taken for no plan of then', "    if early[3]:\n        return 'the page there holds a line that is a plan marker and is not read as one', None, None\n", ''),
+    ('an indented marker line not looked for in the page of then', "line.strip(' \\t') in (PLAN_OPEN, PLAN_CLOSE) and number not in read for", 'line in (PLAN_OPEN, PLAN_CLOSE) and number not in read for'),
 ]
 
 

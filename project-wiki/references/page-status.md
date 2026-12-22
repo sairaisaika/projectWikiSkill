@@ -211,7 +211,10 @@ A plan of the right shape can still leave things open. `check` lists them under 
   two plans are compared only where that
   is sure, and `unchecked` says when they were not: the page marked one plan then, read
   whole, and marks one now, counted as `check` reports them (a marker left open is a
-  plan, one opened again inside a plan is none); that plan held the task, under its
+  plan, so is a marker line `check` cannot read, and one opened again inside a plan is
+  none); every line of the page then that is a plan marker was read as one, since one in
+  a code block, or indented as code is, may still mark a plan where the page is shown;
+  that plan held the task, under its
   number or with the same words in its second cell, unless that cell stands under a
   column the plan is read by, such as the state, or another task of either plan has the
   same words there, as an owner would be; it shares at least one requirement or scenario
@@ -227,9 +230,11 @@ Text between 「 and 」 is an example and is not read: write 「TBD」 to show 
 leave it. `unchecked` appears only when something was not looked at, and says what and
 why. No gap is listed while a marked plan holds lines outside the subset (its `problems`),
 a picture whose file is missing among them: what a row that was not read lacks cannot be
-told. Revisions are looked up only when a task records one, and then only in a Git
-checkout that holds its whole history and whose checked-out commit holds the page; when
-Git does not list what that commit holds, none is looked up either. Git is the program a
+told. The entry `check` reports for a marker line it cannot read, or for a closing marker
+without its opening one, has `gaps` and `unchecked` in the same way. Revisions are looked
+up only when a task records one, and then only in a Git checkout that holds its whole
+history and whose checked-out commit holds the page as a file, not a folder of that name;
+when Git does not list what that commit holds, none is looked up either. Git is the program a
 folder of `PATH` holds, started by its whole path, which on Windows names its drive: a
 program of that name in the folder `check` runs in is not started unless `PATH` names that
 folder so. One run of `check` gives Git 15 seconds for all of it, the walks that ask

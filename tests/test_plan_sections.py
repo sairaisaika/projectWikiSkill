@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import random
 import re
+import shutil
 import subprocess
 import tempfile
 import time
@@ -2338,8 +2339,8 @@ class AcceptanceGaps(PlanCase):
                 self.assertEqual(self.gaps(self.changed((then, cell))), [])
 
     def test_a_counter_is_made_of_short_parts(self):
-        """S-255: a Chinese number beside a short word counts a clause as a digit does, and so does an ID of several
-        parts; 5 letters before a number, 2 words before one, or 2 letters after one say something."""
+        """S-255, S-264, S-265: a Chinese number beside a short word counts a clause as a digit does, and so does an ID of
+        several parts; 5 letters before a number, 2 words before one, or 2 letters after one say something."""
         then = 'WHEN the export ends THEN the file holds each order'
         for cell in ('步骤一', '场景一', '第一步', '第三点', '其一，', '方案二、', '第一條', '第1步', '步骤1', 'R1-AC1', 'R-1.AC1', 'R-1.AC-1',
                      'US-12.AC-3', '1.ii', '1.a', '2-b', 'A.1.a', 'Step1', 'Step-1', 'Step 1: 1.', 'Acceptance 1: (a)', 'REQ-001a', 'R1a',
@@ -2361,6 +2362,82 @@ class AcceptanceGaps(PlanCase):
                      'AC-A.1', 'AC-i.1', 'REQ-A-001', 'UC-B.3', 'US-b.2.a', '订单数为0', '失败3次', '温度低于-5度'):
             with self.subTest(cell=cell):
                 self.assertEqual(self.gaps(self.changed((then, f'{cell} {then}'))), [])
+
+    def test_a_marker_the_check_cannot_read_is_a_plan_of_the_page(self):
+        """S-258, S-259, S-260, S-261, S-266: a marker line the check cannot read is 1 more plan of the page, then and now, so a
+        task is not said to name a late scenario; its entry in the report has gaps and says why none is listed, and so
+        has that of a closing marker without its opening one."""
+        unread = '\n<div>\n<!-- pws:plan -->\n</div>\n'
+        names = ('| S-1 | `test_rows`, written first |', '| S-1, S-3 | `test_rows`: failed at {} |')
+        third = ('| S-1 | R-1 |', self.THIRD.replace('R-2', 'R-1') + '| S-1 | R-1 |')
+        failed = self.commit(self.PLAN + unread)
+        self.assertEqual(self.told(self.changed((names[0], names[1].format(failed)), third)), ([], [
+            f'what T-1 names was not compared with the plan at {failed}: the page marked 2 plans there']))
+        whole = self.commit(self.PLAN)
+        late = self.changed((names[0], names[1].format(whole)), third)
+        self.assertEqual(self.told(late), ([f'T-1 names S-3, which the plan at {whole} lacks and no feedback row of its own adds'], None))
+        code, report = self.check(late + unread)
+        plans = report['plan_sections']['plans']
+        self.assertEqual([(plan['problems'][:1], plan['gaps'], plan.get('unchecked')) for plan in plans], [
+            ([], [], [f'what T-1 names was not compared with the plan at {whole}: the page marks 2 plans now']),
+            ([f'line {len(late.splitlines()) + 3}: a plan marker the check cannot read: it reads the line as inside a comment or '
+              'HTML, or in code that does not follow a blank line'], [], [wiki.PLAN_GAPS_GATE])])
+        # S-266: a line that is a marker and is not read as one, then: the page may have held another plan
+        veiled = (self.PLAN + '\n1. More of the plan:\n\n    <!-- pws:plan -->\n    | ID | Requirement | Scenario |\n    |---|---|---|\n'
+                  '    | S-3 | R-1 | Given 1 order when the user prints then 1 page comes out |\n    <!-- /pws:plan -->\n',
+                  self.PLAN + '\n- More of the plan:\n  - a nested item\n\n  ```\n  an example\n<!-- pws:plan -->\n'
+                  '| ID | Requirement | Scenario |\n|---|---|---|\n| S-3 | R-1 | Given 1 order when the user prints then 1 page comes out |\n'
+                  '<!-- /pws:plan -->\n',
+                  self.changed(('## Plan\n<!-- pws:plan -->\n', '## Plan\n\n<div>\n<!-- pws:plan -->\n</div>\n\n'),
+                               ('| add S-2 | |\n<!-- /pws:plan -->\n', '| add S-2 | |\n')))
+        for page in veiled:
+            with self.subTest(page=page[-120:]):
+                failed = self.commit(page)
+                self.assertEqual(self.told(self.changed((names[0], names[1].format(failed)), third)), ([], [
+                    f'what T-1 names was not compared with the plan at {failed}: the page there holds a line that is a plan '
+                    'marker and is not read as one']))
+        # a closing marker without its opening one
+        code, report = self.check('# Orders\n\n<!-- /pws:plan -->\n')
+        self.assertEqual([(plan['problems'], plan['gaps'], plan.get('unchecked')) for plan in report['plan_sections']['plans']],
+                         [(['closing plan marker without an opening one'], [], [wiki.PLAN_GAPS_GATE])])
+
+    def test_a_long_counter_is_read_in_time(self):
+        """S-262: 4000 labels, each before its number, in front of the first WHEN are read in under 5 seconds."""
+        then = 'WHEN the export ends THEN the file holds each order'
+        page = self.changed((then, 'AC-1-' * 4000 + f'1 {then}'))
+        started = time.monotonic()
+        self.assertEqual(self.gaps(page), [])
+        self.assertLess(time.monotonic() - started, 5)
+
+    def test_a_folder_at_the_page_in_head_is_not_the_history_of_the_page(self):
+        """S-263: the commit HEAD names holds a folder where the page is, and the page itself is not committed: no
+        revision is looked up in that history."""
+        self.commit('kept\n', self.PAGE + '/kept.txt')
+        shutil.rmtree(self.root / self.PAGE)
+        self.assertEqual(self.told(self.recorded('failed at bbbbbbb')), ([], [
+            "the revisions the first checks record were not looked up: what the commit HEAD names holds at this page's path is not a file"]))
+
+    def test_the_time_that_ran_out_stops_the_order_of_commits(self):
+        """S-231: with 3000 commits and the time used up once the history is listed, 2 pairs of revisions are not both
+        put in order: check stops and says so."""
+        names = [f'{at:07x}' + '0' * 33 for at in range(3000)]
+        listing = ''.join(f'{name} {parent}\n' for name, parent in zip(names, names[1:])) + names[-1] + '\n'
+        held = wiki.PlanHistory.held
+
+        def used_up(history, page):
+            reason = held(history, page)
+            history.deadline = time.monotonic() - 1
+            return reason
+        page = self.recorded(f'failed at {names[-1][:7]}, passed at {names[0][:7]}', (
+            '| S-2 | `test_header`, written first | current stage; gate: tests | accepted | |',
+            f'| S-2 | `test_header`: failed at {names[-2][:7]}, passed at {names[0][:7]} | current stage; gate: tests | dropped | |'),
+            state='dropped')
+        unnamed = [f'{name} is named by no task' for name in ('R-1', 'S-1', 'S-2')]  # a dropped task names nothing
+        with self.fake_git(listing):
+            self.assertEqual(self.told(page), (unnamed, None))
+        with self.fake_git(listing), unittest.mock.patch.object(wiki.PlanHistory, 'held', used_up):
+            self.assertEqual(self.told(page), (unnamed, [
+                'the revisions the first checks record were not all looked up: the 15 seconds one run gives Git ran out']))
 
     def test_a_cell_of_only_ellipses_is_listed(self):
         """S-244: a cell that holds 2 ellipses or 6 dots and nothing else is a placeholder like one ellipsis."""

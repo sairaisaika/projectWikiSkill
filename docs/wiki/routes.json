@@ -4493,6 +4493,13 @@
           "reason": "Counts the plans of a page as check reports them, for today's page and for its earlier texts alike"
         },
         {
+          "id": "unread-markers",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "plan_unread_markers",
+          "reason": "Finds the marker lines the reader did not take for markers, which check reports and counts as plans"
+        },
+        {
           "id": "history",
           "role": "implementation",
           "path": "project-wiki/scripts/wiki.py",
@@ -4560,7 +4567,7 @@
           "role": "implementation",
           "path": "evals/plan_check_mutations.py",
           "symbol": "run",
-          "reason": "Runs the 726 recorded mutations of the plan reader, each on a copy of the checkout, and names every one the plan tests miss or that no longer applies"
+          "reason": "Runs the 734 recorded mutations of the plan reader, each on a copy of the checkout, and names every one the plan tests miss or that no longer applies"
         },
         {
           "id": "native-renderings",
@@ -4916,7 +4923,7 @@
         },
         {
           "id": "plan-gaps-reported-only",
-          "statement": "check lists under gaps, for each marked plan and each page the manifest names under plans, what the rows it read lack beyond their shape, only where it is sure: an acceptance clause that is neither WHEN … THEN … nor WHEN … THE … SHALL …, a placeholder left in a cell, a requirement or scenario no task names, a scenario that writes when, 假如 or 那么 more or less than once, a first-check revision that no commit in the history of HEAD starts with or that several start with, a failure not before its pass, and in a marked plan a scenario that came after the failing check without a feedback row of the task that adds it, said only where the plan then is the one plan of the page, held the task, known by its number or by words no other task says, shares a requirement or scenario that says something with the plan of today in the same words, and has every scenario it held in a row of today word for word, the plans of a page counted as check reports them; text between 「 and 」 is not read. Under unchecked it says what it did not look at and why. Neither changes ready, the exit code or trace. No gap is listed while a marked plan holds lines outside the subset. Git is asked only when a task records a revision, once in a run and within one time limit, is started by its whole path from a folder of PATH, which names its drive on Windows, is never handed a revision a plan writes, and adopt starts no Git process for this; revisions are looked up only in a checkout that holds its whole history and whose HEAD holds the page. A page named under plans is asked only of its table rows and of the revisions its tasks record.",
+          "statement": "check lists under gaps, for each marked plan and each page the manifest names under plans, what the rows it read lack beyond their shape, only where it is sure: an acceptance clause that is neither WHEN … THEN … nor WHEN … THE … SHALL …, a placeholder left in a cell, a requirement or scenario no task names, a scenario that writes when, 假如 or 那么 more or less than once, a first-check revision that no commit in the history of HEAD starts with or that several start with, a failure not before its pass, and in a marked plan a scenario that came after the failing check without a feedback row of the task that adds it, said only where the plan then is the one plan of the page, with every marker line of that page read as one, held the task, known by its number or by words no other task says, shares a requirement or scenario that says something with the plan of today in the same words, and has every scenario it held in a row of today word for word, the plans of a page counted as check reports them, a marker line that is not read among them; text between 「 and 」 is not read. Under unchecked it says what it did not look at and why. Neither changes ready, the exit code or trace. No gap is listed while a marked plan holds lines outside the subset. Git is asked only when a task records a revision, once in a run and within one time limit, is started by its whole path from a folder of PATH, which names its drive on Windows, is never handed a revision a plan writes, and adopt starts no Git process for this; revisions are looked up only in a checkout that holds its whole history and whose HEAD holds the page as a file. A page named under plans is asked only of its table rows and of the revisions its tasks record.",
           "source_ids": [
             "sections",
             "declared",
@@ -4932,6 +4939,7 @@
             "rows-telling",
             "clause-counter",
             "marked-count",
+            "unread-markers",
             "history",
             "feedback",
             "block"
