@@ -4327,13 +4327,9 @@ def plan_feedback_names(header):
     a name is outside what the plan subset reads, such as one in bold; empty unless Feedback or 反哺 is among them."""
     names = {}
     for at, cell in enumerate(re.split(r'(?<!\\)\|', header.strip().removeprefix('|'))):
-        name = plan_shown_text(plan_without_footnotes(cell)).strip()
-        if plan_header_columns([name], PLAN_FEEDBACK_COLUMNS)[0]:
-            names[at] = name
-        else:  # such as one with a footnote, which the subset does not read
-            raised = plan_shown_text(re.sub(r'(?i)<sup>[^<]*</sup>', '', plan_without_footnotes(cell)))
-            found = PLAN_FEEDBACK_NAME.fullmatch(plan_without_notes(raised))
-            names.update({at: found.group(1)} if found else {})
+        raised = plan_shown_text(re.sub(r'(?i)<sup>[^<]*</sup>', '', plan_without_footnotes(cell)))  # a footnote's mark is none of it
+        found = PLAN_FEEDBACK_NAME.fullmatch(plan_without_notes(raised))
+        names.update({at: found.group(1)} if found else {})
     return names if 'feedback' in plan_header_columns(names.values(), PLAN_FEEDBACK_COLUMNS)[0] else {}
 
 
