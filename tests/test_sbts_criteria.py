@@ -520,6 +520,11 @@ class Gaps(unittest.TestCase):
                                     (second, f'{second} {written} |'), ('| R-1 | S-2 |', '| R-1 | S-1 |'))
                 self.assertEqual(machine_gaps(plan, None)[0], gaps)
 
+    def test_a_note_within_a_note_is_no_part_of_a_column_name(self):
+        """The readers here take a column's name as `check` does."""
+        self.assertEqual(columns(['Feedback (decision (see guide))', '反哺（无（或补充））', 'Task (it)']), ['feedback', '反哺', 'task'])
+        self.assertEqual(columns(['State (a']), [wiki.plan_without_notes('State (a').lower()])
+
     def test_a_cell_still_to_fill_is_listed(self):
         """S-110 and S-111: each mark that stands for an answer, and no word that only holds one, as mastodon holds todo."""
         for mark in ('TBD', 'tbd', 'TBA', 'TODO', '待定', '待补', '…', '...'):

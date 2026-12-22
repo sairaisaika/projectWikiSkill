@@ -1487,7 +1487,7 @@ class FeedbackReport(PlanCase):
                     plan = report['plan_sections']['plans'][0]
                     self.assertEqual((len(plan['problems']), plan['trace']['missing']), (problems, []))
         # one that only starts with the name is another column
-        for name in ('*Task2*', '**Feedback 2**[^1]', '*Task*2', '**User3**<sup>1</sup>', '**User story**', '**Task-list**', '**Finding / place**', '**Users**', '*Task: owner*', "*Task's owner*",  # S-172
+        for name in ('*Task^2*', '*Task$2*', '**Task$2$**', '*Task* [2]', '*Task2*', '**Feedback 2**[^1]', '*Task*2', '**User3**<sup>1</sup>', '**User story**', '**Task-list**', '**Finding / place**', '**Users**', '*Task: owner*', "*Task's owner*",  # S-172
                      "**User's role**", '**Feedback — reason**', '**反哺：理由**', '**Finding #2**', '**Feedback 2**', '**Feedback?**',
                      "Task's owner[^1]", 'Task: **owner**', '**Task (x) list**'):
             self.assertEqual(wiki.plan_feedback_names(f'| ID | {name} | Task | Feedback |'), {2: 'Task', 3: 'Feedback'})
@@ -2078,7 +2078,8 @@ class DeclaredPlanTrace(NativePlanCase):
         for heading, named, lacking in (('### Task 3a: x', 'Task 3a', 0), ('### 任务 3a: x', '任务3a', 0), ('### Task **3**a', 'task 3a', 0), ('### Task 1.2a', 'Task 1.2a', 0),
                                         ('### Task 3a\u0301: x', 'Task 3a\u0301', 0), ('### Task 3a\u0301: x', 'Task 3a', 1),  # and S-179
                                         ('### Task 3' + 'x' * 41, 'Task 3' + 'x' * 41, 0), ('### Task 3' + 'x' * 41, 'Task 3' + 'x' * 40, 1),
-                                        ('### Task 3a: x', 'Task 3', 1), ('### Task 3a: x', 'Task 3b', 1), ('### **Task 3**<br>x', 'Task 3', 0),
+                                        ('### Task 3a: x', 'Task 3', 1), ('### Task **3**a', 'Task 3', 1), ('### **Task 3aTask9**', 'Task 9', 1),  # S-183
+                                        ('### Task 3<b>a</b>', 'Task 3', 1), ('### **Task 3**<p>x', 'Task 3', 0), ('### **Task 3** <!-- a -->x', 'Task 3', 0), ('### Task 3a: x', 'Task 3b', 1), ('### **Task 3**<br>x', 'Task 3', 0),
                                         ('### [Task 3](t(3).md)', 'Task 3a', 0), ('### [Task 3](t(3).md)', 'the third', 1), ('<h3>Task 8</h3><h3>Task 9</h3>', 'Task 9', 0),
                                         ('Task 1 is above. <h3>Task 9: x</h3>', 'Task 9', 0), ('> **Task 9** and\n> more on Task 8\n> ===', 'Task 9', 0)):
             plan = self.declared('wiki/stage.md', page + heading + '\n\n' + head + rows.replace('| Task 1 | nothing', f'| {named} | nothing', 1))
