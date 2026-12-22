@@ -563,12 +563,13 @@
         },
         {
           "id": "history-is-read-not-stored",
-          "statement": "File history is read from Git only when --history is given, with fixed read-only queries, and is never stored; author-written text is labelled as unverified and capped.",
+          "statement": "File history is read from Git only when --history is given, with fixed read-only queries, and is never stored; author-written text is labelled as unverified and capped. check asks Git through the same guarded call, and only about the revisions a plan records (plan-sections, plan-gaps-reported-only).",
           "source_ids": [
             "file-history"
           ],
           "tests": [
-            "tests/test_file_history.py"
+            "tests/test_file_history.py",
+            "tests/test_plan_sections.py"
           ]
         },
         {
