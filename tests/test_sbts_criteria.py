@@ -20,7 +20,9 @@ spec.loader.exec_module(plans)
 wiki = plans.wiki
 PAGE = 'docs/wiki/sdd-roadmap.md'
 ASKED_SINCE = '718e3a3'  # the last merge before T-75, which first asked the review for an answer to each criterion
-PLACEHOLDER = re.compile(r'(?<![A-Za-z_])(?i:TBD|TBA|TODO)(?![A-Za-z_]|\.[a-z])|(?<!等)待[定补]|…|\.{3}')
+MARK = re.compile('(?i:TBD|TBA|TODO)')  # a word that stands for an answer still to come
+WORDS = re.compile(  # a mark of its own, or words that . / and - join into one name, path or date
+    r'(?<!等)待[定补]|…|[A-Za-z0-9_]+(?:[./-]+[A-Za-z0-9_]+)*|\.{3}')
 WHEN, THEN = (re.compile(rf'(?<![A-Za-z]){word}(?![A-Za-z])') for word in ('WHEN', 'THEN'))
 CLAUSE = re.compile(WHEN.pattern + r'\W*\w.*?' + THEN.pattern + r'\W*\w.*', re.DOTALL)  # words after each, not only a …
 NEEDED = {  # by the letter of a table's rows, the columns the readers look up by name
@@ -110,16 +112,33 @@ def written_before(now, early):
 
 
 def written_since(rows, early):
-    """The feedback rows that those of an earlier plan do not account for, one for one, by what the cells read then say. A
-    row that was only moved, or given another number, was not written since."""
-    left = list(rows)
+    """The feedback rows that those of an earlier plan need not account for, by what the cells read then say. A row that
+    was only moved, or given another number, was not written since: one earlier row stands for one row of now, and as
+    many are paired as can be. A row is left out only if every such pairing needs it, so the order of the rows decides
+    nothing."""
     read = [{kind: bare(cell(old, words)) for kind, words in wiki.PLAN_FEEDBACK_COLUMNS.items() if words & set(old)} for old in early]
-    for then in sorted(read, key=len, reverse=True):  # the row that says least may be any of several, so it comes last
-        same = [row for row in left if then and
-                all(bare(cell(row, wiki.PLAN_FEEDBACK_COLUMNS[kind])) == text for kind, text in then.items())]
-        if same:
-            left.remove(same[0])
-    return left
+    fits = [[at for at, row in enumerate(rows)
+             if all(bare(cell(row, wiki.PLAN_FEEDBACK_COLUMNS[kind])) == text for kind, text in then.items())] if then else []
+            for then in read]
+
+    def paired(without=None):
+        stands = {}  # the row of now each earlier row stands for, an earlier row giving way to another that has no other
+
+        def pair(then, tried):
+            for at in fits[then]:
+                if at != without and at not in tried:
+                    tried.add(at)
+                    if at not in stands or pair(stands[at], tried):
+                        stands[at] = then
+                        return True
+            return False
+
+        for then in range(len(fits)):
+            pair(then, set())
+        return stands
+
+    most = paired()
+    return [row for at, row in enumerate(rows) if len(paired(at)) == len(most)]
 
 
 def ids(letter, text):
@@ -181,7 +200,20 @@ def acceptance_gaps(plan, root):
 def placeholder_gaps(plan, root):
     """A-2: no TBD, TBA, TODO, 待定, 待补 or … left in any cell of a row with an ID, unless it is shown as an example."""
     return [f'{name} holds a placeholder: {found}' for name, row in rows_of(plan, 'A-Z')
-            for text in row.values() for found in PLACEHOLDER.findall(outside(text))]
+            for text in row.values() for found in placeholders(outside(text))]
+
+
+def placeholders(text):
+    """The marks in a cell's text that stand for an answer still to come, in their order. A mark that is one part of a name or
+    path, as todo is in tests/todo2.py, is none: a name has another part with a letter in it, which a date has not."""
+    found = []
+    for words in WORDS.finditer(text):
+        parts = [part for part in re.split('[./-]+', words.group(0)) if part]
+        if not re.search('[A-Za-z0-9_]', words.group(0)):
+            found.append(words.group(0))
+        elif not any(re.search('[A-Za-z]', part) and not MARK.fullmatch(part) for part in parts):
+            found += [part for part in parts if MARK.fullmatch(part)]
+    return found
 
 
 def unserved_gaps(plan, root):
@@ -535,12 +567,17 @@ class Gaps(unittest.TestCase):
             with self.subTest(text=text):
                 plan = self.changed(('| Totals are read back from storage |', f'| {text} |'))
                 self.assertEqual(machine_gaps(plan, None)[0], [])
-        for name in ('`test_a_tbd_cell_is_listed`', '`tests/test_todo_marks.py`', '`tests/todo.py`', '`tbd_cells`', '`test_cell_tbd`'):  # S-151
+        for name in ('`test_a_tbd_cell_is_listed`', '`tests/test_todo_marks.py`', '`tests/todo.py`', '`tbd_cells`', '`test_cell_tbd`',  # S-151
+                     '`tests/todo2.py`', '`tests/TODO.PY`', '`test2todo`', 'tests/todo2.py', 'tests/TODO.PY', 'test2todo', '`todo-list.md`',  # S-181
+                     '`tests/todo/test_x.py`', 'tests/todo/x.py', '`tests/.../test_x.py`', 'todo-list.md', '`v2/TBD`', 'todo.md'):
             with self.subTest(name=name):
                 self.assertEqual(machine_gaps(self.changed(('`test_newer_total_wins`', name)), None)[0], [])
-        for text in ('TBD.', 'TBD, after 2 trials', 'later: todo', '(TBA)'):
+        for text in ('TBD.', 'TBD, after 2 trials', 'later: todo', '(TBA)', '`TBD`', '`tests and TBD`', '2026-12-TBD', '`2026-12-TBD`', '2026/TBD',
+                     'tests ...', 'tests...', '`...`', 'TBD.2', '-TBD-'):
             with self.subTest(text=text):
                 self.assertEqual(len(machine_gaps(self.changed(('gate: tests and review |', f'gate: {text} |')), None)[0]), 1)
+        self.assertEqual(machine_gaps(self.changed(('gate: tests and review |', 'gate: TBD/tba |')), None)[0],
+                         ['T-1 holds a placeholder: TBD', 'T-1 holds a placeholder: tba'])
         # S-118: a quotation opens and closes in one cell, so what stands between two cells is no example
         plan = self.changed(('| Totals are read back from storage |', '| Totals are read back as 「 shows |'),
                             ('gate: tests and review |', 'gate: TBD 」 |'))
@@ -833,6 +870,10 @@ class Revisions(unittest.TestCase):
         told = FEEDBACK.replace(NO_CHANGE, TIGHTENED.replace('the amount', '*the* amount') + '\n| F-2 | T-1 '
                                 + TIGHTENED.replace('the amount', 'the date')) + '\n<!-- /pws:plan -->'
         cls.paired = cls.commit(PAGE, cls.page.replace('\n<!-- /pws:plan -->', '\n' + told))
+        rows = '| T-1 | *second* | 收紧 S-1 | |\n| F-2 | *T-1* | first | 收紧 S-1 | |'
+        cls.halved = cls.commit(PAGE, cls.page.replace('\n<!-- /pws:plan -->', '\n' + FEEDBACK.replace('| T-1 ' + NO_CHANGE, rows) + '\n<!-- /pws:plan -->'))
+        rows = '| T-1 | the amount was wrong | *收紧* S-1 | |'
+        cls.vague = cls.commit(PAGE, cls.page.replace('\n<!-- /pws:plan -->', '\n' + FEEDBACK.replace('| T-1 ' + NO_CHANGE, rows) + '\n<!-- /pws:plan -->'))
         cls.passed = cls.commit('src/total.py', 'total = 42\n')
         cls.run_git('checkout', '-q', '-b', 'aside')
         cls.aside = cls.commit('src/total.py', 'total = 43\n')
@@ -1029,6 +1070,19 @@ class Revisions(unittest.TestCase):
         for rows in ((first, second), (second, first)):
             with self.subTest(rows=rows):
                 self.assertEqual(self.gaps(self.paired, self.passed, change, (f'| F-1 | T-1 {NO_CHANGE}', '\n'.join(rows))), [gap.format(self.paired)])
+        # S-180: each of the two rows had a cell nobody could read; one row then stands for one row now, in any order
+        first, second = '| F-1 | T-1 | second | 收紧 S-1 | |', '| F-2 | T-1 | first | 收紧 S-1 | |'
+        for rows in ((first, second), (second, first)):
+            with self.subTest(rows=rows):
+                self.assertEqual(self.gaps(self.halved, self.passed, change, (f'| F-1 | T-1 {NO_CHANGE}', '\n'.join(rows))), [gap.format(self.halved)])
+        # the one earlier row, whose decision nobody could read, may stand for either row of now: either may be the new one
+        first, second = f'| F-1 | T-1 {TIGHTENED}', '| F-2 | T-1 | the amount was wrong | 收紧 R-1 | |'
+        for rows in ((first, second), (second, first)):
+            with self.subTest(rows=rows):
+                self.assertEqual(self.gaps(self.vague, self.passed, change, (f'| F-1 | T-1 {NO_CHANGE}', '\n'.join(rows))), [])
+        first, second = '| F-1 | T-1 | second | 收紧 S-1 | |', '| F-2 | T-1 | first | 收紧 S-1 | |'
+        more = '\n'.join((first, second, '| F-3 | T-1 | third | 收紧 S-1 | |'))  # a third row was written since
+        self.assertEqual(self.gaps(self.halved, self.passed, change, (f'| F-1 | T-1 {NO_CHANGE}', more)), [])
         for new in ('then the total shows 「42.00」 |', 'then  the total shows 42.00 |'):  # marks and spaces are no change
             with self.subTest(new=new):
                 self.assertEqual(self.gaps(self.failed, self.passed, (shows, new)), [])
