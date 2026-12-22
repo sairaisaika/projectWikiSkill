@@ -4498,6 +4498,8 @@ PLAN_GAPS_GATE = ('no gap is listed while the plan holds lines outside the plan 
                   'then the rest is looked at')
 PLAN_COUNTER_WORD = re.compile(r'[^\W_]+(?:[.-][^\W_]+)*')  # a run of letters and digits, joined by . or -
 PLAN_ROMAN = re.compile('[ivxlc]{1,4}|[IVXLC]{1,4}')
+PLAN_ORDINAL = re.compile('第?[〇零一二三四五六七八九十百]{1,4}[条项款则]?')  # 一, 十二, 第三条
+PLAN_LABEL_END = re.compile('(?<![0-9])[:：]|[:：](?![0-9])')  # a colon, but not the one in 10:30
 PLAN_NO_REPOSITORY = 'Git finds no repository here that it will read'  # there is none, or Git refuses the one there
 PLAN_GAPS_NOTES = ('whether a task names each requirement and scenario was not asked: the page holds lines the reader '
                    'left unread (notes)')
@@ -4541,17 +4543,34 @@ def plan_placeholders(text):
     return found
 
 
+def plan_counter(word):
+    """Whether a run of letters and digits joined by . or - counts a clause and says nothing: one character, a Roman
+    numeral of up to 4 letters, a Chinese number as in 一, 十二 or 第三条, or a number with at most 4 letters before
+    it and 1 after it, as in 12, AC1 and 1a. After a . or - only a number or 1 character goes on, as in AC-1.2 and
+    1.a: in 1.Rows a word follows the counter. A digit is a character Unicode calls a number, so ① and １ are and
+    the 参 of 参数 is not."""
+    def digit(char):
+        return unicodedata.category(char)[0] == 'N'
+
+    def number(piece, lead):
+        start = next((at for at, char in enumerate(piece) if digit(char)), len(piece))
+        end = next((at for at in range(start, len(piece)) if not digit(piece[at])), len(piece))
+        return start <= lead and end > start and len(piece) - end <= 1
+
+    first, *rest = re.split('[.-]', word)
+    if not all(len(piece) == 1 or number(piece, 0) for piece in rest):
+        return False
+    if len(first) == 1 or PLAN_ROMAN.fullmatch(first) or PLAN_ORDINAL.fullmatch(first) or number(first, 4):
+        return True
+    return len(first) <= 4 and any(digit(char) for piece in rest for char in piece)  # AC-1
+
+
 def plan_counts_only(text):
     """Whether what stands before the first WHEN of an acceptance only introduces or counts the clause: words up to a
-    colon, and after them nothing but counters. A counter is one letter, a Roman numeral of up to 4 letters, or a
-    word with a digit or a numeral of any script in it and at most 4 letters, as in 1., (a), AC-1.2, ①, 一、 and
-    第一条. Any other word says something, and that is a clause."""
-    for word in PLAN_COUNTER_WORD.findall(re.split('[:：]', text)[-1]):
-        numerals = sum(1 for char in word if unicodedata.numeric(char, None) is not None)
-        letters = sum(1 for char in word if char.isalpha() and unicodedata.numeric(char, None) is None)
-        if not (len(word) == 1 or PLAN_ROMAN.fullmatch(word) or numerals and letters <= 4):
-            return False
-    return True
+    colon, and after them nothing but counters (plan_counter), as in 1., (a), AC-1.2, ①, 一、, 第一条 and
+    Acceptance: 1. The colon of a time or ratio, with a digit on each side, ends no label. Any other word says
+    something, and that is a clause."""
+    return all(map(plan_counter, PLAN_COUNTER_WORD.findall(PLAN_LABEL_END.split(text)[-1])))
 
 
 def plan_shall(clause):
@@ -4645,18 +4664,26 @@ def plan_written_before(needs, cases, needs_then, cases_then):
     return {*same, *found}, other_needs | other_cases
 
 
+def plan_says(words):
+    """Whether the words of a row say something that tells it from another: a letter or digit, and no mark that
+    surely stands for an answer still to come."""
+    return bool(re.search(r'\w', words)) and not any(sure for _, sure in plan_placeholders(words))
+
+
 def plan_held_then(needs, cases, needs_then, cases_then):
-    """The same pairing, for what check may say of a scenario: (the IDs of the scenarios the earlier plan held, as
-    plan_written_before finds them; the numbers that plan gave a scenario; those of them that are no row now, neither
-    by their words nor, in other words, under their number). Where one is gone, a scenario under a new number may be
-    it in other words. For this a row left over is also the one it was by its words alone: its requirement may have
-    another number or other words since, or the table had no requirement column. Last, whether the two plans share
-    a requirement or a scenario in the same words: one that shares none may be another plan."""
+    """For what check may say of a scenario: (the IDs of the scenarios the earlier plan held word for word; the
+    numbers that plan gave a scenario; those of them no row has word for word now; whether the 2 plans share a
+    requirement or scenario that says something). A scenario is the one it was by its words, as plan_written_before
+    pairs them, and a row left over by its words alone: its requirement may have another number or other words
+    since, or the table had no requirement column. A row of then whose words are not read is in no row now. Where
+    a row of then is left over, a scenario under a new number may be it in other words, whether or not its old number
+    is a row now: a new row may have taken that. A plan that shares no row may be another plan."""
     (same, _), (found, left) = plan_scenarios_then(needs, cases, needs_then, cases_then)
     more, left = plan_numbers_then({name: case for name, (_, case) in cases.items() if name not in found},
                                    [(name, case) for name, (_, case) in cases_then if name in left])
     found = {*found, *more}
-    return found, {name for name, _ in cases_then}, left - (set(cases) - found), bool(same or found)
+    shared = any(plan_says(part) for name in same for part in needs[name]) or any(plan_says(cases[name][1]) for name in found)
+    return found, {name for name, _ in cases_then}, left | {name for name, said in cases_then if not said[1]}, shared
 
 
 def plan_state_name(text):
@@ -4929,8 +4956,8 @@ def plan_late_scenarios(name, row, now, told, then, marked=1, says=()):
     plans the page marks today, says plan_tasks_said of its tasks. Only what is sure: the plan then must be the one
     plan of the page, hold the task, under its number or saying the same in words no other task of either plan
     says, and share a requirement or scenario with the plan of today in the same words; a scenario whose number
-    stood then, in whatever words, is left to the
-    review; and where a scenario of that plan is no row now, one under a new number may be it in other words."""
+    stood then, in whatever words, is left to the review; and where a scenario of that plan stands in no row word
+    for word now, one under a new number may be it in other words."""
     reason, said, tasks = then
     if reason is None and marked != 1:
         reason = f'the page marks {marked} plans now'
@@ -4952,7 +4979,7 @@ def plan_late_scenarios(name, row, now, told, then, marked=1, says=()):
     late = [item for item in dict.fromkeys(plan_named('S', row.get('scenario', '')))
             if item in cases and item not in same | stood | added]
     if late and gone:
-        return [], (f'the plan there held {", ".join(sorted(gone, key=plan_id_order))}, in no row now, which '
+        return [], (f'the plan there held {", ".join(sorted(gone, key=plan_id_order))} in words no row has now, which '
                     f'{", ".join(late)} may be in other words')
     return late, None
 

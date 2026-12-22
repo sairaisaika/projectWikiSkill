@@ -8,7 +8,7 @@ so the checkout itself is never changed. The plan tests first run on each copy w
 there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED"), every one whose
 piece is no longer in wiki.py ("STALE") and every one that gives no valid Python ("BROKEN"), and exits 1 if there is any. The first 100 are the list that ended the review
 of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69), the next 301 the plans a manifest names (T-70), the next 5 a line
-outside a table in a quote or list item (T-79), the next 110 the feedback table (T-74) and the last 168 what the
+outside a table in a quote or list item (T-79), the next 110 the feedback table (T-74) and the last 177 what the
 rows of a plan lack (T-76). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
 """
@@ -696,9 +696,9 @@ MUTATIONS = [
     ('a heading after the Scenarios label taken as its next line', "PLAN_TASK_LABEL.match(after.lstrip(' \\t')) or PLAN_ATX.match(after))", "PLAN_TASK_LABEL.match(after.lstrip(' \\t')))"),
     ('a blank line after the Scenarios label taken as its next line', 'or bool(after.strip()) and not (', 'or not ('),
     ('a number before the first WHEN is a clause', ' and not plan_counts_only(shown[:starts[0]]):', ':'),
-    ('words that end in a colon before the first WHEN are a clause', "PLAN_COUNTER_WORD.findall(re.split('[:：]', text)[-1])", 'PLAN_COUNTER_WORD.findall(text)'),
-    ('a letter before the first WHEN is a clause', 'if not (len(word) == 1 or PLAN_ROMAN', 'if not (PLAN_ROMAN'),
-    ('an ID before the first WHEN is a clause', 'numerals and letters <= 4', 'numerals and not letters'),
+    ('words that end in a colon before the first WHEN are a clause', 'PLAN_COUNTER_WORD.findall(PLAN_LABEL_END.split(text)[-1])', 'PLAN_COUNTER_WORD.findall(text)'),
+    ('a letter before the first WHEN is a clause', '    if len(first) == 1 or PLAN_ROMAN', '    if PLAN_ROMAN'),
+    ('an ID before the first WHEN is a clause', 'return len(first) <= 4 and any(digit(char) for piece in rest for char in piece)', 'return False'),
     ('a state that goes on unread taken for none of the known', "else None if text.strip().lower().startswith(tuple(PLAN_STATES)) else ''", "else ''"),
     ('a requirement whose state may say dropped leaves its scenario asked', "plan_state_name(row.get('state', '')) in ('dropped', None)}", "plan_state_name(row.get('state', '')) == 'dropped'}"),
     ('a state searched for placeholders', 'if cell is not None and at not in states]))', 'if cell is not None]))'),
@@ -706,7 +706,6 @@ MUTATIONS = [
     ('a second cell under a column the plan is read by taken for what a task says', "cells[1] is not None and 1 not in {*columns.values(), *veiled} else None", "cells[1] is not None else None"),
     ('a first check that says twice where it failed read by its last', "if record and 'failed at' not in check[:record.start()]:", 'if record:'),
     ('a scenario of the plan then that is gone not looked for', '    if late and gone:\n', '    if False:\n'),
-    ('a row reworded under its number taken for one that is gone', 'left - (set(cases) - found)', 'left'),
     ('a plan that held no such task compared', "    if not any(task == name or words and other == words for task, other in tasks):\n        return [], f'the plan there held no {name}, by its number or by what it says'\n", ''),
     ('a task under another number not taken for the same', 'task == name or words and other == words', 'task == name'),
     ('a page that marked two plans then compared', "    if early[2] != 1:  # which of them a task of today belonged to is not told\n        return f'the page marked {early[2]} plans there', None, None\n", ''),
@@ -733,11 +732,10 @@ MUTATIONS = [
     ('that scenarios were not asked said on a page without one', "elif loose and any(name[0] == 'S' and 'scenario' in row for name, row, _ in rows):", 'elif loose:'),
     # what the second round before review found: counters, ellipses, the plan then by its words, Git by its drive (T-76)
     ('scenarios not asked for when every task that names them is dropped', 'for _, row, _ in (*tasks, *headed))}', 'for _, row in live)}'),
-    ('a numeral of another script before the first WHEN is a clause', 'if unicodedata.numeric(char, None) is not None)', "if char in '0123456789')"),
-    ('a label with a counter after it before the first WHEN is a clause', "    for word in PLAN_COUNTER_WORD.findall(re.split('[:：]', text)[-1]):", "    for word in PLAN_COUNTER_WORD.findall(text if re.search(r'[:：].*\\w', text, re.DOTALL) else re.split('[:：]', text)[-1]):"),
-    ('a Roman numeral before the first WHEN is a clause', ' or PLAN_ROMAN.fullmatch(word)', ''),
-    ('a word with a digit and many letters counts a clause', 'numerals and letters <= 4', 'numerals'),
-    ('the dots and hyphens of an ID counted as its letters', 'if char.isalpha() and unicodedata.numeric(char, None) is None)', 'if unicodedata.numeric(char, None) is None)'),
+    ('a numeral of another script before the first WHEN is a clause', "return unicodedata.category(char)[0] == 'N'", "return char in '0123456789'"),
+    ('a label with a counter after it before the first WHEN is a clause', 'PLAN_LABEL_END.split(text)[-1]', "(text if re.search(r'[:：].*\\w', text, re.DOTALL) else PLAN_LABEL_END.split(text)[-1])"),
+    ('a Roman numeral before the first WHEN is a clause', ' or PLAN_ROMAN.fullmatch(first)', ''),
+    ('a word with a digit and many letters counts a clause', 'number(first, 4)', 'number(first, 9)'),
     ('a cell of two ellipses passed over', "    alone = not re.sub(r'[….\\s]', '', shown)", "    alone = shown.strip() in ('…', '...')"),
     ('a scenario kept in its words under another requirement taken for late', '    more, left = plan_numbers_then({name: case for name, (_, case) in cases.items() if name not in found},\n                                   [(name, case) for name, (_, case) in cases_then if name in left])\n', '    more = {}\n'),
     ('a copy under another requirement taken for the row that was there', '[(name, case) for name, (_, case) in cases_then if name in left])', '[(name, case) for name, (_, case) in cases_then])'),
@@ -753,8 +751,20 @@ MUTATIONS = [
     ('words that several tasks said then taken for what one said', '    return None, plan_said(rows), plan_tasks_said(rows)', "    return None, plan_said(rows), [(name, plan_bare(row['said'] or '') or None) for name, row, _ in rows if name[0] == 'T']"),
     ('words that several tasks say now taken for what one says', 'now.extend((plan_said(rows), told, plan_tasks_said(rows)))', "now.extend((plan_said(rows), told, [(name, plan_bare(row['said'] or '') or None) for name, row, _ in rows if name[0] == 'T']))"),
     ('another plan with a task of the same number compared', "    if not shared:  # a task of the same number or words is in many plans\n        return [], 'the plan there shares no requirement or scenario with this one'\n", ''),
-    ('a plan that shares only a scenario taken for another plan', 'bool(same or found)', 'bool(same)'),
-    ('a plan that shares only a requirement taken for another plan', 'bool(same or found)', 'bool(found)'),
+    ('a plan that shares only a scenario taken for another plan', ' or any(plan_says(cases[name][1]) for name in found)', ''),
+    ('a plan that shares only a requirement taken for another plan', 'any(plan_says(part) for name in same for part in needs[name]) or ', ''),
+    # what the third check before review found: rows that say nothing, numbers taken again, words with a numeral (T-76)
+    ('a row reworded under its number taken for the row it was', 'left | {name for name, said in cases_then if not said[1]}', 'left - (set(cases) - found) | {name for name, said in cases_then if not said[1]}'),
+    ('a row of then whose words are not read taken for a row of now', ' | {name for name, said in cases_then if not said[1]}', ''),
+    ('a scenario of TBD in both plans taken for a row they share', ' and not any(sure for _, sure in plan_placeholders(words))', ''),
+    ('rows that say nothing taken for a row 2 plans share', "return bool(re.search(r'\\w', words)) and", 'return True and'),
+    ('a character with a numeric value taken for a digit', "return unicodedata.category(char)[0] == 'N'", 'return unicodedata.numeric(char, None) is not None'),
+    ('a word written after its counter taken for part of it', '    if not all(len(piece) == 1 or number(piece, 0) for piece in rest):\n        return False\n', ''),
+    ('the colon of a time taken for the end of a label', "PLAN_LABEL_END = re.compile('(?<![0-9])[:：]|[:：](?![0-9])')", "PLAN_LABEL_END = re.compile('[:：]')"),
+    ('a Chinese number before the first WHEN is a clause', ' or PLAN_ORDINAL.fullmatch(first)', ''),
+    ('a word that starts with a Chinese number counts a clause', 'PLAN_ORDINAL.fullmatch(first)', 'PLAN_ORDINAL.match(first)'),
+    ('a measure with 2 letters after its number counts a clause', 'len(piece) - end <= 1', 'len(piece) - end <= 4'),
+    ('a short word without a number counts a clause', 'end > start and ', ''),
 ]
 
 

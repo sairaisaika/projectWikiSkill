@@ -2161,17 +2161,23 @@ class AcceptanceGaps(PlanCase):
         # S-225: another number and one letter changed: it may be the row that is gone
         touched = self.recorded(f'failed at {failed}', (f'| S-1 | R-1 | {case}', f'| S-7 | R-1 | {case.replace("orders", "Orders")}')).replace(
             '| R-1 | S-1 | `test_rows`', '| R-1 | S-7 | `test_rows`')
-        self.assertEqual(self.told(touched), ([], [sentence + 'the plan there held S-1, in no row now, which S-7 may be in other words']))
+        self.assertEqual(self.told(touched), ([], [sentence + 'the plan there held S-1 in words no row has now, which S-7 may be in other words']))
         # the requirement has another number and one more word, the scenario another number and the same words: it
         # is the scenario it was (S-245)
         page = self.recorded(f'failed at {failed}').replace('R-1', 'R-2').replace('holds each order |', 'holds each order once |').replace(
             '| S-1 | R-2 |', '| S-7 | R-2 |').replace('| R-2 | S-1 | `test_rows`', '| R-2 | S-7 | `test_rows`')
         self.assertEqual(self.told(page), ([], None))
-        # a row reworded under its number is no row that is gone: a new scenario beside it came late
+        # S-253: a row reworded under its number may also be a new row that took the number, with the row it was
+        # under the new number: which of the 2 came late is not told
         late = ('| S-1 | R-1 |', self.THIRD.replace('R-2', 'R-1') + '| S-1 | R-1 |')
         names = ('| R-1 | S-1 | `test_rows`', '| R-1 | S-1, S-3 | `test_rows`')
         beside = self.recorded(f'failed at {failed}', late, names, ('its header, 1 line |', 'its header, 1 line and no more |'))
-        self.assertEqual(self.told(beside), ([line.format('S-3', failed)], None))
+        self.assertEqual(self.told(beside), ([], [sentence + 'the plan there held S-2 in words no row has now, which S-3 may be in other words']))
+        taken = self.recorded(f'failed at {failed}', names, (f'| S-1 | R-1 | {case} |', (
+            f'| S-1 | R-1 | Given 3 orders when the export ends then the file holds 3 rows |\n| S-3 | R-1 | {case} and 1 header |')))
+        self.assertEqual(self.told(taken), ([], [sentence + 'the plan there held S-1 in words no row has now, which S-3 may be in other words']))
+        # with every row of then still there word for word, the new one came late
+        self.assertEqual(self.told(self.recorded(f'failed at {failed}', late, names)), ([line.format('S-3', failed)], None))
         # S-226: a dropped task names nothing, so nothing it names came late
         dropped = self.recorded(f'failed at {failed}', late, state='dropped').replace('| R-1 | S-1 | `test_rows`', '| R-1 | S-3 | `test_rows`').replace(
             '| R-1 | S-2 | `test_header`', '| R-1 | S-1, S-2 | `test_header`').replace('| F-1 | T-1 |', '| F-1 | T-2 |')
@@ -2310,13 +2316,26 @@ class AcceptanceGaps(PlanCase):
         then, more = 'WHEN the export ends THEN the file holds each order', 'WHEN no order exists THEN the file holds its header'
         for cell in (f'① {then} ② {more}', f'１． {then}', f'一、{then}', f'（一）{then}', f'Ⅰ. {then}', f'⑴ {then}', f'α. {then}',
                      f'第一条 {then}', f'Acceptance: 1. {then}; 2. {more}', f'AC: (a) {then}', f'验收：1. {then}', f'1. (a) {then}',
-                     f'1a. {then}', f'ii. {then}', f'IV) {then}', f'AC-1.2.3 {then}', f'R-12.3.4.5 {then}'):
+                     f'1a. {then}', f'ii. {then}', f'IV) {then}', f'AC-1.2.3 {then}', f'R-12.3.4 {then}', f'AC1 {then}', f'1.2a {then}', f'１２. {then}'):
             with self.subTest(cell=cell):
                 self.assertEqual(self.gaps(self.changed((then, cell))), [])
         for words in ('Acceptance: fast', '导出要快', 'at 10:30 the export', 'Export2', 'fix', '1. Rows'):
             with self.subTest(words=words):
                 self.assertEqual(self.gaps(self.changed((then, f'{words} {then}'))),
                                  [f'R-1 has an acceptance that is not WHEN … THEN …: {words}'])
+
+    def test_a_word_with_a_numeral_in_it_is_still_a_clause(self):
+        """S-252: before the first WHEN, 4 characters that say a condition and hold a character Unicode gives a number
+        to, a word written right after its counter, and a time are each a clause; they are no counters."""
+        then = 'WHEN the export ends THEN the file holds each order'
+        for words in ('参数为空，', '漏洞存在，', '漏洞', '参数', '同一用户，', '万一失败', '零订单', '第三方登录', '1.导出成功', '1.Rows', 'At 10:30',
+                      '比例为 1:2', '每天 9：00', '200ms', 'v2.beta'):
+            with self.subTest(words=words):
+                self.assertEqual(self.gaps(self.changed((then, f'{words} {then}'))),
+                                 [f'R-1 has an acceptance that is not WHEN … THEN …: {words}'])
+        for cell in (f'二、{then}', f'第十二条 {then}', f'二十一. {then}', f'验收：一、{then}', f'3) {then}'):
+            with self.subTest(cell=cell):
+                self.assertEqual(self.gaps(self.changed((then, cell))), [])
 
     def test_a_cell_of_only_ellipses_is_listed(self):
         """S-244: a cell that holds 2 ellipses or 6 dots and nothing else is a placeholder like one ellipsis."""
@@ -2444,19 +2463,49 @@ class AcceptanceGaps(PlanCase):
             ('Given 0 orders when the export ends then the file holds only its header, 1 line', 'Given 0 orders when the user prints then 0 pages come out')))
         self.assertEqual(self.told(self.recorded(f'failed at {other}', late, names)), ([], [
             f'what T-1 names was not compared with the plan at {other}: the plan there shares no requirement or scenario with this one']))
-        # one scenario in the same words is enough to take it for this plan
+        # the scenarios in the same words are enough to take it for this plan
         one = self.commit(self.changed(
             ('The report holds every order | WHEN the export ends THEN the file holds each order',
-             'The file can be printed | WHEN the user prints THEN 1 page comes out'),
-            ('Given 0 orders when the export ends then the file holds only its header, 1 line', 'Given 0 orders when the user prints then 0 pages come out')))
+             'The file can be printed | WHEN the user prints THEN 1 page comes out')))
         self.assertEqual(self.told(self.recorded(f'failed at {one}', late, names)),
                          ([f'T-1 names S-3, which the plan at {one} lacks and no feedback row of its own adds'], None))
-        # and so is the requirement alone
+        # and so is the requirement alone: it is this plan, whose 2 scenarios of then are in no row now
         need = self.commit(self.changed(
             ('Given 2 orders when the export ends then the file holds 2 rows', 'Given 2 pages when the user prints then 2 sheets come out'),
             ('Given 0 orders when the export ends then the file holds only its header, 1 line', 'Given 0 orders when the user prints then 0 pages come out')))
-        self.assertEqual(self.told(self.recorded(f'failed at {need}', late, names)),
-                         ([f'T-1 names S-3, which the plan at {need} lacks and no feedback row of its own adds'], None))
+        self.assertEqual(self.told(self.recorded(f'failed at {need}', late, names)), ([], [
+            f'what T-1 names was not compared with the plan at {need}: the plan there held S-1, S-2 in words no row has now, '
+            'which S-3 may be in other words']))
+
+    def test_rows_that_say_nothing_make_no_plan_the_same(self):
+        """S-254: another plan at the failing revision whose scenario column has a name that is not read, as this plan's
+        has, or that shares only a scenario of TBD with it, shares no row with this plan: nothing came late."""
+        late = ('| S-1 | R-1 |', self.THIRD.replace('R-2', 'R-1') + '| S-1 | R-1 |')
+        names = ('| R-1 | S-1 | `test_rows`', '| R-1 | S-1, S-3 | `test_rows`')
+        prints = (('The report holds every order | WHEN the export ends THEN the file holds each order',
+                   'The file can be printed | WHEN the user prints THEN 1 page comes out'),
+                  ('Given 2 orders when the export ends then the file holds 2 rows', 'Given 2 pages when the user prints then 2 sheets come out'))
+        last = 'Given 0 orders when the export ends then the file holds only its header, 1 line'
+        header = ('| ID | Requirement | Scenario |', '| ID | Requirement | Example |')
+        other = self.commit(self.changed(*prints, (last, 'Given 0 orders when the user prints then 0 pages come out'), header))
+        code, report = self.check(self.recorded(f'failed at {other}', late, names, header))
+        plan = report['plan_sections']['plans'][0]
+        self.assertEqual((code, plan['problems'], plan['gaps'], plan.get('unchecked')), (0, [], [], [
+            f'what T-1 names was not compared with the plan at {other}: the plan there shares no requirement or scenario with this one']))
+        # a scenario of TBD in both
+        other = self.commit(self.changed(*prints, (last, 'TBD')))
+        code, report = self.check(self.recorded(f'failed at {other}', late, names, (last, 'TBD')))
+        plan = report['plan_sections']['plans'][0]
+        self.assertEqual((code, plan['problems'], plan['gaps'], plan.get('unchecked')), (0, [], ['S-2 holds a placeholder: TBD'], [
+            f'what T-1 names was not compared with the plan at {other}: the plan there shares no requirement or scenario with this one']))
+        # this plan with its scenario column under a name not read, then and now: what a scenario said then is not
+        # known, so a new number may be a row of then
+        same = self.commit(self.changed(header))
+        code, report = self.check(self.recorded(f'failed at {same}', late, names, header))
+        plan = report['plan_sections']['plans'][0]
+        self.assertEqual((code, plan['problems'], plan['gaps'], plan.get('unchecked')), (0, [], [], [
+            f'what T-1 names was not compared with the plan at {same}: the plan there held S-1, S-2 in words no row has now, '
+            'which S-3 may be in other words']))
 
     def test_words_that_several_tasks_say_tell_no_task_apart(self):
         """S-250: a second cell that 2 tasks of the plan fill with the same words is not what one task says, so a plan

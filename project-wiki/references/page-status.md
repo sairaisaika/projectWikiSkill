@@ -166,10 +166,13 @@ A plan of the right shape can still leave things open. `check` lists them under 
 - an acceptance with a clause that is neither `WHEN … THEN …`, one of each with words
   after it, nor `WHEN … THE … SHALL …`, all written in capitals. A second `WHEN` starts
   another clause, and each clause is asked by itself. Before the first `WHEN`, words up
-  to a colon are no clause, and neither is what only counts the clause after them: one
-  letter, a Roman numeral of up to four letters, or a word with a digit or a numeral of
-  any script in it and at most four letters, as in `1.`, `(a)`, `AC-1.2`, `①`, `一、` and
-  `Acceptance: 1.`. Any other word there is a clause;
+  to a colon are no clause (the colon of a time or ratio, as in `10:30`, ends none), and
+  neither is what only counts the clause after them: one character, a Roman numeral of
+  up to four letters, a Chinese number as in `一、` or `第三条`, or a number with at most
+  four letters before it and one after it, as in `1.`, `(a)`, `AC1`, `1a` and `①`, with
+  further numbers joined to it by dots or hyphens, as in `AC-1.2` and `Acceptance: 1.`.
+  Any other word there is a clause, also one that holds a numeral, as 同一用户 does, and
+  one written right after its counter, as in `1.Rows`;
 - a placeholder left in any cell of a row with an ID `R-n`, `S-n` or `T-n`, or of a
   feedback row `F-n`: TBD, TBA or TODO in capitals, 待定 or 待补 with no letter, digit or
   character right after it, or an ellipsis (`…` or three dots) in a cell that holds
@@ -206,10 +209,12 @@ A plan of the right shape can still leave things open. `check` lists them under 
   number or with the same words in its second cell, unless that cell stands under a
   column the plan is read by, such as the state, or another task of either plan has the
   same words there, as an owner would be; it shares at least one requirement or scenario
-  with the plan of today, word for word, since a task of that number is in many plans;
-  and every scenario it held is still a row, by its words or under its number. A scenario is the one it was by its words, whatever
-  requirement it stands under now. Where one is gone, a scenario under a new number may
-  be that one in other words.
+  with the plan of today, word for word and in a row that says something, which an empty
+  cell or a TBD does not, since a task of that number is in many plans; and every
+  scenario it held stands in a row today, word for word. A scenario is the one it was by
+  its words, whatever number or requirement it stands under now. Where one of then is in
+  no row word for word, a scenario under a new number may be that one in other words,
+  also when its old number is a row today: a new row may have taken the number.
 
 Text between 「 and 」 is an example and is not read: write 「TBD」 to show the word, not to
 leave it. `unchecked` appears only when something was not looked at, and says what and
