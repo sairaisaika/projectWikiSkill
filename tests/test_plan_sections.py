@@ -1367,9 +1367,10 @@ class FeedbackReport(PlanCase):
             with self.subTest(cell=cell):
                 self.assertEqual(wiki.plan_first_id(f'| {cell} | y |'), first)
                 with tempfile.TemporaryDirectory() as folder:
-                    (Path(folder) / 'p.md').write_text(f'# Notes\n\n| Name | Note |\n|---|---|\n| {cell} | y |\n', encoding='utf-8')
-                    self.assertEqual(adoption.unmarked_plan(wiki, Path(folder), 'p.md') is not None, first is not None)
-                    self.assertEqual(len(wiki.declared_plan(Path(folder), 'p.md')['notes']), 0 if first is None else 1)
+                    root = Path(folder).resolve()  # a runner's folder may be named through a link
+                    (root / 'p.md').write_text(f'# Notes\n\n| Name | Note |\n|---|---|\n| {cell} | y |\n', encoding='utf-8')
+                    self.assertEqual(adoption.unmarked_plan(wiki, root, 'p.md') is not None, first is not None)
+                    self.assertEqual(len(wiki.declared_plan(root, 'p.md')['notes']), 0 if first is None else 1)
 
     def test_a_plain_link_is_the_one_the_older_pattern_found(self):
         """PLAN_PLAIN_LINK takes a run of spaces in one way only, and finds what it found when it took it in every way."""
