@@ -1039,14 +1039,15 @@ def scenarios_without_numbers(plan, page):
     lacking = []
     for header, rows in tables:
         names = [re.sub(r'[(（].*?[)）]', '', name).strip().lower() for name in header]
-        if not ({'scenario', '场景'} & set(names)):
+        at = next((index for index, name in enumerate(names) if name in wiki.PLAN_TRACE_COLUMNS['scenario']), None)
+        if at is None:
             continue
-        at = next(index for index, name in enumerate(names) if name in ('scenario', '场景'))
         for cells in rows:
             if re.fullmatch(r'S-[0-9]+', (cells[0] or '').strip()):
-                text = cells[at] or ''
-                given, _, then = text.rpartition(' then ') if ' then ' in text else text.rpartition('那么')
-                if not (re.search(r'[0-9]', given) and re.search(r'[0-9]', then)):
+                text = (cells[at] or '').strip()
+                own = re.sub('「[^「」]*」', lambda example: ' ' * len(example.group(0)), text)  # a then in an example divides nothing
+                thens = [0, *(then.end() for then in re.finditer(r'(?i)\bthen\b' if text.lower().startswith('given') else '那么', own))]
+                if not (re.search(r'[0-9]', text[:thens[-1]]) and re.search(r'[0-9]', text[thens[-1]:])):
                     lacking.append(cells[0].strip())
     return lacking
 

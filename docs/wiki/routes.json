@@ -3438,7 +3438,7 @@
           "review": {
             "section": "project-wiki/references/route-contract.md#routes-derived-by-adopt",
             "baseline": {
-              "revision": "f05d3cbc2ba44f349b58ef84f695d7c4b22bb157",
+              "revision": "1c756d341f53003840945b0233a75bcba0d05835",
               "statement_sha256": "0fd9dd35f5ca86bc9b95995d000ed7760917147282eae9b12c0f3106bc267a64",
               "targets": [
                 {
@@ -3491,7 +3491,7 @@
                   "kind": "file",
                   "path": "tests/test_plan_sections.py",
                   "selector": "",
-                  "sha256": "bda60a6ea9eef1bf14a588d0cb94c295ec33365e0641e0f6fb683c0a7bd43cbf",
+                  "sha256": "076a0a24e05cca005a78fcca56c38969e068f378c9a276177201d8ae82760ae8",
                   "line": 1,
                   "git_path": "tests/test_plan_sections.py"
                 }
@@ -3720,6 +3720,9 @@
         "SBTS",
         "开发流程",
         "反哺",
+        "验收标准",
+        "复审回答",
+        "SBTS acceptance criteria",
         "open work"
       ],
       "docs": [
@@ -3727,6 +3730,7 @@
         "docs/wiki/sdd-roadmap.md#0-原则",
         "docs/wiki/sdd-roadmap.md#验收标准",
         "docs/wiki/sdd-roadmap.md#反哺",
+        "docs/wiki/sdd-roadmap.md#复审回答",
         "docs/wiki/sdd-roadmap.md#3-任务",
         "docs/wiki/plan-history/open-items.md#未完成项",
         "docs/wiki/plan-history/reviews-and-retrospectives.md#三步回顾",
@@ -3738,6 +3742,9 @@
         "docs/wiki/plan-history/reviews-and-retrospectives.md#第七次三步回顾",
         "docs/wiki/known-failures.md",
         "docs/wiki/release-approval-handoff.md"
+      ],
+      "tests": [
+        "tests/test_sbts_criteria.py"
       ],
       "plan": {
         "outcomes": [
@@ -3784,6 +3791,10 @@
         {
           "command": "python -m unittest discover -s tests -p test_plan_sections.py -k feedback",
           "scope": "Every landed task with scenarios has a feedback decision in the roadmap; whether the decision is right stays a review."
+        },
+        {
+          "command": "python -m unittest discover -s tests -p test_sbts_criteria.py",
+          "scope": "The roadmap misses none of its own criteria that a machine judges, and each task that landed from T-75 on has an answer to each criterion the review judges; whether an answer is right stays a review. Without the whole Git history the revisions are not looked up and the test is skipped."
         }
       ],
       "interface": {
@@ -3796,7 +3807,7 @@
         "errors": [
           "An item that was never recorded is not found."
         ],
-        "compatibility": "Pages. `check` reads the marked plan in the roadmap, and this repository's plan tests also read its feedback table; no command reads the other pages.",
+        "compatibility": "Pages. `check` reads the marked plan in the roadmap, and this repository's plan tests also read its feedback table, its acceptance criteria and its review answers; no command reads the other pages.",
         "failure_modes": {
           "returned": [
             "A stale row answers with an older state."
@@ -4506,7 +4517,7 @@
           "review": {
             "section": "project-wiki/references/page-status.md#mark-the-plan-so-check-reads-it",
             "baseline": {
-              "revision": "f05d3cbc2ba44f349b58ef84f695d7c4b22bb157",
+              "revision": "1c756d341f53003840945b0233a75bcba0d05835",
               "statement_sha256": "dd6031f9050789ae3fe90e76ef62207561903fc784a8e1c64da246079cc73c14",
               "targets": [
                 {
@@ -4595,7 +4606,7 @@
                   "kind": "file",
                   "path": "tests/test_plan_sections.py",
                   "selector": "",
-                  "sha256": "bda60a6ea9eef1bf14a588d0cb94c295ec33365e0641e0f6fb683c0a7bd43cbf",
+                  "sha256": "076a0a24e05cca005a78fcca56c38969e068f378c9a276177201d8ae82760ae8",
                   "line": 1,
                   "git_path": "tests/test_plan_sections.py"
                 }
@@ -4624,7 +4635,7 @@
           "review": {
             "section": "project-wiki/references/page-status.md#a-plan-kept-in-the-projects-own-wiki",
             "baseline": {
-              "revision": "f05d3cbc2ba44f349b58ef84f695d7c4b22bb157",
+              "revision": "1c756d341f53003840945b0233a75bcba0d05835",
               "statement_sha256": "e968e2c911f3b056470b787ff53a7619e695db9927290bcdcb4189b1918377b2",
               "targets": [
                 {
@@ -4722,7 +4733,7 @@
                   "kind": "file",
                   "path": "tests/test_plan_sections.py",
                   "selector": "",
-                  "sha256": "bda60a6ea9eef1bf14a588d0cb94c295ec33365e0641e0f6fb683c0a7bd43cbf",
+                  "sha256": "076a0a24e05cca005a78fcca56c38969e068f378c9a276177201d8ae82760ae8",
                   "line": 1,
                   "git_path": "tests/test_plan_sections.py"
                 }
