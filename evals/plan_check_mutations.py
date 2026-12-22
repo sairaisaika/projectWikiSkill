@@ -1,14 +1,14 @@
-"""Mutations of the plan check (wiki.py plan_page, plan_block, plan_cell, plan_check, plan_trace); each must make tests/test_plan_sections.py fail.
+"""Mutations of the plan check (wiki.py plan_page, plan_block, plan_cell, plan_check, plan_trace, plan_feedback); each must make tests/test_plan_sections.py fail.
 
 usage: python -B evals/plan_check_mutations.py [--root CHECKOUT] [--workers N]
 
 Each mutation replaces one piece of wiki.py that occurs exactly once. The runner copies the checkout (without .git)
 once per worker into a temporary folder, applies one mutation at a time to the copy and runs the plan tests there,
 so the checkout itself is never changed. The plan tests first run on each copy without a mutation; if they fail
-there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED") and every one whose
-piece is no longer in wiki.py ("STALE"), and exits 1 if there is any. The first 100 are the list that ended the review
-of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69), the next 301 the plans a manifest names (T-70) and the last 5 a line
-outside a table in a quote or list item (T-79). When the plan reader changes,
+there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED"), every one whose
+piece is no longer in wiki.py ("STALE") and every one that gives no valid Python ("BROKEN"), and exits 1 if there is any. The first 100 are the list that ended the review
+of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69), the next 301 the plans a manifest names (T-70), the next 5 a line
+outside a table in a quote or list item (T-79) and the last 110 the feedback table (T-74). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
 """
 import argparse
@@ -134,8 +134,8 @@ MUTATIONS = [
     ('indented markers allowed', "                    problems_first = problems_first + [f'line {number}: start the plan marker at the first column']", "                    pass"),
     # T-69: the trace report (plan_trace)
     ('trace header aliases dropped', "PLAN_TRACE_COLUMNS = {'scenario': {'scenario', 'scenarios', '场景'}", "PLAN_TRACE_COLUMNS = {'scenario': {'scenario', 'scenarios'}"),
-    ('trace headers keep notes', "            name = re.sub(r'[(（].*?[)）]', '', name).strip().lower()\n            for kind, words in PLAN_TRACE_COLUMNS.items():", "            name = name.strip().lower()\n            for kind, words in PLAN_TRACE_COLUMNS.items():"),
-    ('trace column twice not reported', "            missing.append(f'a table names its {PLAN_TRACE_NAMES.get(kind, kind)} column twice')\n", ""),
+    ('only the scenario column read', '        columns, twice = plan_header_columns(names, PLAN_TRACE_COLUMNS)\n', "        columns, twice = plan_header_columns(names, {'scenario': {'scenario', 'scenarios', '场景'}})\n"),
+    ('trace column twice not reported', "            missing.append(f'a table names its {PLAN_TRACE_NAMES.get(kind, kind)} column twice')\n", '            pass\n'),
     ('trace column twice still read', "            row = {kind: None if cells[index] is None or kind in twice else cells[index].strip()", "            row = {kind: None if cells[index] is None else cells[index].strip()"),
     ('a repeated scenario not reported', "    missing.extend(f'{name} is written twice' for name in sorted(set(named), key=named.index) if named.count(name) > 1)\n", ''),
     ('a later scenario hides an earlier one', "                scenarios.append((found.group(0), row))  # every row, so a repeated ID hides none", "                scenarios[:] = [item for item in scenarios if item[0] != found.group(0)] + [(found.group(0), row)]"),
@@ -146,17 +146,17 @@ MUTATIONS = [
     ('missing parts not listed', "        missing.extend(f'{name} has no {PLAN_TRACE_NAMES[kind]}' for kind in PLAN_TRACE_NAMES if kind not in filled)\n", ""),
     ('unknown scenarios accepted', "            elif lacking:\n                missing.append", "            elif False:\n                missing.append"),
     ('an unread trace cell taken as empty', "        unread = {kind for kind in PLAN_TRACE_NAMES if kind in row and row[kind] is None}", "        unread = set()"),
-    ('an unread state taken as proposed', "        state = PLAN_STATES[state.group(1)] if state else None\n        if 'first check' in filled", "        state = PLAN_STATES[state.group(1)] if state else 'proposed'\n        if 'first check' in filled"),
+    ('an unread state taken as proposed', '        state = PLAN_STATES[state.group(1)] if state else None\n        if state in PLAN_LANDED:', "        state = PLAN_STATES[state.group(1)] if state else 'proposed'\n        if state in PLAN_LANDED:"),
     ('any first check is a name', "PLAN_CHECK_NAME = re.compile(r'(?!(?i:tbd|tba|todo|none|n/a)(?=[:,]|$))(?=(?:[^A-Za-z0-9:,\\s]*[A-Za-z0-9]){2})'\n                             r'[A-Za-z0-9][\\w./()-]*(?=[:,]|$)')", "PLAN_CHECK_NAME = re.compile(r'\\S')"),
     ('placeholders are names', "PLAN_CHECK_NAME = re.compile(r'(?!(?i:tbd|tba|todo|none|n/a)(?=[:,]|$))", "PLAN_CHECK_NAME = re.compile(r'"),
     ('one letter is a name', "(?=(?:[^A-Za-z0-9:,\\s]*[A-Za-z0-9]){2})'\n", "'\n"),
-    ('a landed task needs no run', "            elif state in ('in source', 'deployed', 'verified') and not PLAN_RUN.search(check):", "            elif state in ('deployed', 'verified') and not PLAN_RUN.search(check):"),
+    ('a landed task needs no run', '            elif state in PLAN_LANDED and not PLAN_RUN.search(check):', '            elif state in PLAN_LANDED[1:] and not PLAN_RUN.search(check):'),
     ('a run needs only one revision', "PLAN_RUN = re.compile(r': failed at [0-9a-f]{7,40}, passed at [0-9a-f]{7,40}$')", "PLAN_RUN = re.compile(r'failed at [0-9a-f]{7,40}')"),
     ('a waiting task may record a pass', "            elif state in ('proposed', 'accepted') and 'passed at' in check:", "            elif state in ('proposed', 'accepted') and 'passed at' in check and False:"),
     ('a failure before landing refused', "            elif state in ('proposed', 'accepted') and 'passed at' in check:", "            elif state in ('proposed', 'accepted') and ' at ' in check:"),
     ('any stage text accepted', "                not re.match(r'(current|next) stage; gate: \\S', row['stage and gate']):", "                not re.search(r'gate', row['stage and gate']):"),
     ('state read from the wrong column', "        state_at = plan_header_columns(names)[0].get('state')", "        state_at = plan_header_columns(names)[0].get('evidence')"),
-    ('trace left out of the report', "'problems': problems_first + counts[2], 'trace': plan_trace(tables)})", "'problems': problems_first + counts[2], 'trace': {'traced': 0, 'untraced': [], 'missing': []}})"),
+    ('trace left out of the report', "'trace': plan_trace(tables, left=plan_left_unread(raw, found))})", "'trace': {'traced': 0, 'untraced': [], 'missing': []}})"),
     ('trace blocks the check', "    return {'ready': all(not plan['problems'] for plan in plans), 'plans': plans,", "    return {'ready': all(not plan['problems'] and not plan.get('trace', {}).get('missing') for plan in plans), 'plans': plans,"),
     # the plans a manifest names (T-70)
     ('plans page named twice accepted', "        if (not text(page) or page in named or '\\\\' in page", "        if (not text(page) or '\\\\' in page"),
@@ -164,7 +164,7 @@ MUTATIONS = [
     ('plans page climbing out accepted', "                or any(part in ('', '.', '..') for part in page.split('/'))):", "                or any(part in ('',) for part in page.split('/'))):"),
     ('plans entry of any kind accepted', "        page = entry.get('page') if isinstance(entry, dict) else None", "        page = entry.get('page') if isinstance(entry, dict) else entry"),
     ('task heading in English only', "PLAN_TASK_HEADING = re.compile(r'([Tt][Aa][Ss][Kk]|任务)", "PLAN_TASK_HEADING = re.compile(r'([Tt][Aa][Ss][Kk])"),
-    ('only the first digit of a task number read', "PLAN_TASK_HEADING = re.compile(r'([Tt][Aa][Ss][Kk]|任务)[ \\t]*([0-9]+)')", "PLAN_TASK_HEADING = re.compile(r'([Tt][Aa][Ss][Kk]|任务)[ \\t]*([0-9])')"),
+    ('only the first digit of a task number read', '([0-9]+(?:\\.[0-9]+)*)', '([0-9](?:\\.[0-9]+)*)'),
     ('task heading case kept', "PLAN_TASK_HEADING = re.compile(r'([Tt][Aa][Ss][Kk]|任务)", "PLAN_TASK_HEADING = re.compile(r'(Task|任务)"),
     ('task runs past a heading of its level', '            open_ = [task for task in open_ if task[3] < level]', '            open_ = [task for task in open_ if task[3] <= level]'),
     ('task runs past any heading', '            open_ = [task for task in open_ if task[3] < level]', '            pass'),
@@ -181,7 +181,7 @@ MUTATIONS = [
     ('declared notes block the check', "    return {'ready': all(not plan['problems'] for plan in plans), 'plans': plans, 'unmarked': unmarked,\n            **({'declared'", "    return {'ready': all(not plan['problems'] for plan in plans) and not any(plan['notes'] for plan in declared), 'plans': plans, 'unmarked': unmarked,\n            **({'declared'"),
     ('task count leaves out untraced', "    return {'page': page, 'tasks': trace['traced'] + len(trace['untraced']),", "    return {'page': page, 'tasks': trace['traced'],"),
     ('underline levels swapped', "(1 if underline.group(1)[0] == '=' else 2,", "(2 if underline.group(1)[0] == '=' else 1,"),
-    ('row ID read raw', "    shown = PLAN_IGNORABLE.sub('', plan_shown_text(cell) if shown is None else shown).strip()", '    shown = cell.strip()'),
+    ('row ID read raw', "        shown = PLAN_IGNORABLE.sub('', plan_shown_text(text) if shown is None else shown).strip()", '        shown = text.strip()'),
     ('break of dashes only', "PLAN_BREAK = re.compile(r' {0,3}([-*_])", "PLAN_BREAK = re.compile(r' {0,3}([-])"),
     ('escaped backtick opens a code span', "    r'\\\\[^\\n]|(?<!`)(`{1,80})", "    r'(?<!`)(`{1,80})"),
     ('markers left on an unread line', "        rest = rest[prefix.end():].lstrip(' ')", '        break'),
@@ -231,11 +231,11 @@ MUTATIONS = [
     ('underlined unread text not named', '            PLAN_SETEXT.match(plan_unwrapped(below)):', '            False:'),
     ('unread headings not named', "    if atx:\n        return 'a task heading' if", "    if False:\n        return 'a task heading' if"),
     ('unread rows not named', "    return f'a {shown} row' if shown else None\n", '    return None\n'),
-    ('any first cell an ID', "    if re.fullmatch(r'[RST]-[0-9]+', shown):\n        return shown\n", '    if shown:\n        return shown\n'),
+    ('any first cell an ID', "        if re.fullmatch(rf'[{kinds}]-[0-9]+', shown):\n            return shown\n", '        if shown:\n            return shown\n'),
     ('a table in a paragraph read', '        if own:  # the table alone', '        if True:  # the table alone'),
     ('rows read from a bigger block', '            if len(read) == 1 and len(read[0][1]) == len(rows):', '            if read:'),
-    ('subset notes on every line', '                          if at and plan_first_id(lines[int(at.group(1)) - 1])]', '                          if at]'),
-    ('rows outside the subset not named', "        notes += [f'line {at}: a {plan_first_id(lines[at - 1])} {PLAN_OUTSIDE_ROW}' for at in rows\n                  if plan_first_id(lines[at - 1])]\n", ''),
+    ('subset notes on every line', '                          if at and (plan_first_id(lines[int(at.group(1)) - 1], kinds) or\n                                     fed and int(at.group(1)) == header)]', '                          if at]'),
+    ('rows outside the subset not named', "        notes += [f'line {at}: a {plan_first_id(lines[at - 1], kinds)} {PLAN_OUTSIDE_ROW}' for at in rows\n                  if plan_first_id(lines[at - 1], kinds)]\n", ''),
     ('lines in blocks not named', "        notes.append(f'line {number}: {what} inside {where}", "        notes.append(f'line {number}: {what}"),
     ('a stop not said', "                     + ('; ' + PLAN_STOPPED if stop else ''))", '                     )'),
     ('notes not in line order', "    return {'page': page, 'tasks': trace['traced'] + len(trace['untraced']), 'notes': sorted(", "    return {'page': page, 'tasks': trace['traced'] + len(trace['untraced']), 'notes': list("),
@@ -247,7 +247,7 @@ MUTATIONS = [
     ('a formatted task heading not named', '            elif plan_shows_task(title):', '            elif False:'),
     ('a formatted task heading read on', "                open_.append([None, {}, '', level, False, {}])\n", ''),
     ('formatting kept in a heading named', 'plan_shown_text(text).strip())\n                or plan_settled(text)', 'text.strip())\n                or plan_settled(text)'),
-    ('a formatted ID not named', "    shown = PLAN_IGNORABLE.sub('', plan_shown_text(cell) if shown is None else shown).strip()", "    shown = (shown or '').strip()"),
+    ('a formatted ID not named', "        shown = PLAN_IGNORABLE.sub('', plan_shown_text(text) if shown is None else shown).strip()", "        shown = (shown or '').strip()"),
     ('link text not shown', "link.group(0).startswith('!') else link.group(1), text)", "link.group(0).startswith('!') else '', text)"),
     ('emphasis marks kept', "    text = re.sub(r'(?<!\\\\)[*_`~]', '', text)\n", ''),
     ('a definition kept in a title', '            titled = paragraph[plan_definition_lines([lines[at - 1] for at in paragraph]):]', '            titled = paragraph[:]'),
@@ -268,7 +268,7 @@ MUTATIONS = [
     ('character references kept', "    text = re.sub(r'(?<!\\\\)' + PLAN_ENTITY.pattern, lambda found: html.unescape(found.group(0)), text)\n", ''),
     ('indented code continues a table', '            if not blank and not plan_opener(line) and plan_item_column(line) is None and \\\n                    plan_indent(line) < 4:', '            if not blank and not plan_opener(line) and plan_item_column(line) is None:'),
     ('a fence-shaped line ends a paragraph', '    return bool(PLAN_ATX.match(line) or PLAN_BREAK.match(line) or plan_fence_after(line, None)', "    return bool(PLAN_ATX.match(line) or PLAN_BREAK.match(line) or PLAN_FENCE.match(line.lstrip(' '))"),
-    ('a comment ends at its first >', "    text = re.sub(r'<!--.*?-->', '', plan_without_code(text), flags=re.S)\n", '    text = plan_without_code(text)\n'),
+    ('a comment ends at its first >', "    text = re.sub(r'<!--.*?-->', '', text[:closed], flags=re.S) + text[closed:]\n", ''),
     ('HTML blocks not looked over', '        for offset, what in plan_html_shown(block):', '        for offset, what in []:'),
     ('an HTML heading over lines not named', "r'(.*?)(?:</h\\1\\s*>|(?=<h[1-6](?=[\\s/>]|$))|\\Z)', re.I | re.S)", "r'(.*?)(?:</h\\1\\s*>|(?=<h[1-6](?=[\\s/>]|$))|\\Z)', re.I)"),
     ('an HTML block keeps its first line only', "                if region[2] == 'HTML':\n                    html_blocks[-1][1] = number", '                if False:\n                    html_blocks[-1][1] = number'),
@@ -311,7 +311,7 @@ MUTATIONS = [
     ('a form feed after pre is not raw', "r'<(?:script|pre|style|textarea)(?:[ \\t\\v\\f>]|$)', r'(?ai)", "r'<(?:script|pre|style|textarea)(?:[ \\t>]|$)', r'(?ai)"),
     ('a > in a quoted value ends a tag', 'PLAN_TAG_TEXT = r\'<(?:[^>=]|=\\s*"[^"]*"|=\\s*\\\'[^\\\']*\\\'|=(?!\\s*["\\\']))*>\'', "PLAN_TAG_TEXT = r'<[^>]*>'"),
     ('a comment in HTML text not skipped whole', "    pieces = marks + r'<!--.*?-->|' + PLAN_TAG_TEXT", '    pieces = marks + PLAN_TAG_TEXT'),
-    ('a row without pipes in a block not named', '    shown = plan_first_id(rest) if row else None  # also a row without pipes', "    shown = plan_first_id(rest) if row and '|' in rest else None  # also a row without pipes"),
+    ('a row without pipes in a block not named', '    shown = plan_first_id(rest, kinds) if row else None  # also a row without pipes', "    shown = plan_first_id(rest, kinds) if row and '|' in rest else None  # also a row without pipes"),
     ('a table in a block stays a paragraph', "            plan_table_width(header) == plan_table_width(rest):\n        return 'table'\n", '            plan_table_width(header) == plan_table_width(rest):\n        return True\n'),
     ('a table in a block needs no equal width', "    if was_open is True and '|' in header + rest and PLAN_DELIMITER_LINE.fullmatch(rest) and \\\n            plan_table_width(header) == plan_table_width(rest):", "    if was_open is True and '|' in header + rest and PLAN_DELIMITER_LINE.fullmatch(rest) and \\\n            True:"),
     ('the line above in a block not passed', '    return contained[-2][1] if len(contained) > 1 and contained[-2][0] == contained[-1][0] - 1 and \\', "    return '' if len(contained) > 1 and contained[-2][0] == contained[-1][0] - 1 and \\"),
@@ -322,8 +322,8 @@ MUTATIONS = [
     ('a line in a quote stands alone for code', '        if number - 1 != last:', '        if True:'),
     ('a blank line does not end a run of lines in a quote', "        last = number if text.strip(' \\t') else None", '        last = number'),
     ('an opener nothing closes hides what follows', " and \\\n                {'`': '`', '[': ']', '<': '>'}[text[index]] in text[index + 1:]:", ':'),
-    ('a bare address leaves the backtick', '        if PLAN_BARE_ADDRESS.match(text, index) or \\\n                found and', '        if found and'),
-    ('a bare address in a link not looked at', "                found and text[index] in '![' and PLAN_BARE_ADDRESS.search(found.group(0)):", '                False:'),
+    ('a bare address leaves the backtick', 'if address and address.group(1) or found and', 'if found and'),
+    ('a bare address in a link not looked at', 'any(address.group(1) for address in PLAN_BARE_ADDRESS.finditer(found.group(0))):', 'False:'),
     ('a tag over lines taken as settled', "(tag if tag and '\\n' not in tag.group(0) else None)", 'tag'),
     ('a tag not settled', "PLAN_SETTLED.match(text, index) or (tag if tag and '\\n' not in tag.group(0) else None)", 'PLAN_SETTLED.match(text, index)'),
     ('an unclosed code run taken as text', "        elif (text[index] in '`['", "        elif (text[index] in '['"),
@@ -331,20 +331,20 @@ MUTATIONS = [
     ('an unclosed < taken as text', "or re.match(r'<[A-Za-z/!?]', text[index:index + 2])) and", 'or False) and'),
     ('<?> taken as settled', '|<[A-Za-z][^\\s<>`"\\\'\\[\\]]*>|\'', '|<[^\\s<>`"\\\'\\[\\]]*>|\''),
     ('a comment on one line not settled', '|<!--(?!-?>)(?:(?!--)[^\\n])*-->', ''),
-    ('a backtick in a link destination settled', '(?:\\([ \\t]*[^\\s()<>`\\\\]*', '(?:\\([ \\t]*[^\\s()<>\\\\]*'),
-    ('a quote in a link destination left open', '(?:\\([ \\t]*[^\\s()<>`\\\\]*', '(?:\\([ \\t]*[^\\s()<>`"\\\'\\\\]*'),
-    ('a backtick in a link title settled', '"[^"`<\\\\\\n]*"', '"[^"<\\\\\\n]*"'),
+    ('a backtick in a link destination settled', '(?:\\([ \\t]*(?:[^\\s()<>`\\\\]+(?:', '(?:\\([ \\t]*(?:[^\\s()<>\\\\]+(?:'),
+    ('a quote in a link destination left open', '(?:\\([ \\t]*(?:[^\\s()<>`\\\\]+(?:', '(?:\\([ \\t]*(?:[^\\s()<>`"\\\'\\\\]+(?:'),
+    ('a backtick in a link title settled', '+(?:[ \\t]+"[^"`<\\\\\\n]*")?[ \\t]*|\'', '+(?:[ \\t]+"[^"<\\\\\\n]*")?[ \\t]*|\''),
     ('a [text] before ( settled', "|(?![\\[(]))')  # [text]", "|)')  # [text]"),
     ('a heading with a form left open not named', "                or plan_settled(text)[0] is not None and re.search('[0-9]', text))", '                )'),
-    ('an ID with a form left open not named', '    maybe = PLAN_MAYBE_ID.search(cell) if plan_settled(cell)[0] is not None else None', '    maybe = None'),
-    ('any cell may hold an ID', 'PLAN_MAYBE_ID.search(cell) if plan_settled(cell)[0] is not None else None', 'PLAN_MAYBE_ID.search(cell)'),
+    ('an ID with a form left open not named', '        maybe = plan_maybe_id(text, kinds, apart) if plan_settled(text)[0] is not None else None', '        maybe = None'),
+    ('any cell may hold an ID', 'plan_maybe_id(text, kinds, apart) if plan_settled(text)[0] is not None else None', 'plan_maybe_id(text, kinds, apart)'),
     ('an image shows its description', "lambda link: '' if link.group(0).startswith('!') else link.group(1), text)", 'lambda link: link.group(1), text)'),
     ('white space other than ASCII ends a destination', 'ord(text[end]) > 0x20:  # only', 'not text[end].isspace() and ord(text[end]) > 0x1f:  # only'),
     ('a title ends at a backslash before a line ending', 'r\'"(?:[^"\\\\]|\\\\[\\s\\S])*"|', 'r\'"(?:[^"\\\\]|\\\\.)*"|'),
     ('a definition label ends at a backslash before a line ending', "r'\\[((?:[^\\[\\]\\\\]|\\\\[\\s\\S]){0,1000})\\]:'", "r'\\[((?:[^\\[\\]\\\\]|\\\\.){0,1000})\\]:'"),
     ('a label of other white space names no definition', "label.group(1).strip(' \\t\\n\\r\\f\\v')", 'label.group(1).strip()'),
     ('a label in a definition not named', "((paragraph[:defined], 'a link reference definition'),", "((paragraph[:0], 'a link reference definition'),"),
-    ('a start like a definition settled', '        return 0, []\n    code, index = [], 0', '        pass\n    code, index = [], 0'),
+    ('a start like a definition settled', '        return 0, []\n    code, index, plain = [], 0, 0', '        pass\n    code, index, plain = [], 0, 0'),
     ('a definition label of any length', "            len(label.group(1).encode('utf-8', 'replace')) > 1000:", '            False:'),
     ('a definition label counted in characters', "len(label.group(1).encode('utf-8', 'replace')) > 1000", 'len(label.group(1)) > 1000'),
     ('a definition label of 1000 refused', "[\\s\\S]){0,1000})\\]:'", "[\\s\\S]){0,999})\\]:'"),
@@ -380,7 +380,7 @@ MUTATIONS = [
     ('emphasis marks in code taken for emphasis', "re.sub(r'[<>&*_~", "re.sub(r'[<>&"),
     ('brackets in code taken for a link', "\\\\\\[\\]]', '.', text[start:end])", "\\\\]', '.', text[start:end])"),
     ("code in a link's text taken for markup", "                code += [(index + span.start(), index + span.end()) for span in re.finditer('`[^`]+`', found.group(0))]", '                pass'),
-    ('code in a heading taken for markup', "'', plan_without_code(text), flags=re.S)", "'', text, flags=re.S)"),
+    ('code in a heading taken for markup', '    text = plan_without_code(text)\n    closed = ', '    closed = '),
     ('a heading tag in code gives a level', 'plan_stop_level(lines, number, written.get(number, lines[number - 1]))', 'plan_stop_level(lines, number, lines[number - 1])'),
     ('a backtick in HTML hides a heading level', 'plan_stop_level(lines, number, written.get(number, lines[number - 1]))', 'plan_stop_level(lines, number, plan_without_code(lines[number - 1]))'),
     ('a line break in code taken for one', "    text = plan_without_code('\\n'.join(held))", "    text = '\\n'.join(held)"),
@@ -394,8 +394,8 @@ MUTATIONS = [
     ('wide space kept in shown text', "    return re.sub(r'[^\\S\\n]', ' ', PLAN_IGNORABLE.sub('', re.sub(r'\\\\(.)', r'\\1', text)))", "    return (PLAN_IGNORABLE.sub('', re.sub(r'\\\\(.)', r'\\1', text)))"),
     ('a character without room kept in shown text', "    return re.sub(r'[^\\S\\n]', ' ', PLAN_IGNORABLE.sub('', re.sub(r'\\\\(.)', r'\\1', text)))", "    return re.sub(r'[^\\S\\n]', ' ', (re.sub(r'\\\\(.)', r'\\1', text)))"),
     ('a character without room kept in an HTML ID', "        shown = PLAN_IGNORABLE.sub('', html.unescape(piece.group(0)) if piece.group(0).startswith('&') else piece.group(0))\n", "        shown = (html.unescape(piece.group(0)) if piece.group(0).startswith('&') else piece.group(0))\n"),
-    ('a character without room kept in a row ID', "    shown = PLAN_IGNORABLE.sub('', plan_shown_text(cell) if shown is None else shown).strip()", '    shown = (plan_shown_text(cell) if shown is None else shown).strip()'),
-    ('a row ID with a character without room not named', '                    if shown and cells[0] is not None and cells[0].strip() != shown:', '                    if False:'),
+    ('a character without room kept in a row ID', "        shown = PLAN_IGNORABLE.sub('', plan_shown_text(text) if shown is None else shown).strip()", '        shown = (plan_shown_text(text) if shown is None else shown).strip()'),
+    ('a row ID with a character without room not named', '                    if shown and cells[0] and cells[0].strip() != shown:', '                    if False:'),
     ('a step after a stop not counted for adopt', '        if number in steps and holding:\n', '        if number in steps and holding and open_[-1][0]:\n'),
     ('each stop of the highest level', '    return min(levels, default=1)', '    return 1'),
     ('a stop of the lowest level on its line', '    return min(levels, default=1)', '    return max(levels, default=1)'),
@@ -416,7 +416,7 @@ MUTATIONS = [
     ('a character reference by a box not read', "    text = re.sub(r'\\\\([\\[\\]])', r'\\1', PLAN_ENTITY.sub(lambda found: html.unescape(found.group(0)), text))", "    text = re.sub(r'\\\\([\\[\\]])', r'\\1', text)"),
     ('code starting an item taken for a box', "PLAN_STEP = re.compile(r'(?![ \\t])' + PLAN_SPACE + r'*\\[(?:' + PLAN_SPACE + r'|[xX])\\]' + PLAN_SPACE + r'+\\S')", "PLAN_STEP = re.compile(r'[ \\t]*' + PLAN_SPACE + r'*\\[(?:' + PLAN_SPACE + r'|[xX])\\]' + PLAN_SPACE + r'+\\S')"),
     ('a fence ended by a line with rare white space', "            not found.group(2).strip(' \\t')\n", '            not found.group(2).strip()\n'),
-    ('an ID in a header not named', '        shown = plan_first_id(lines[header - 1])\n        if shown:\n', '        shown = plan_first_id(lines[header - 1])\n        if False:\n'),
+    ('an ID in a header not named', '        shown = plan_first_id(lines[header - 1], kinds)\n        if shown:\n', '        shown = plan_first_id(lines[header - 1], kinds)\n        if False:\n'),
     ('parentheses of a target without a limit', '            if depth > 32:', '            if False:'),
     ('parentheses of a target one short', '            if depth > 32:', '            if depth > 31:'),
     ('list items opened without a limit', '        if opened >= PLAN_NEST:', '        if False:'),
@@ -460,11 +460,122 @@ MUTATIONS = [
     ('a search tag interrupts a paragraph', '|section|source|', '|search|section|source|'),
     ('a control character not looked past', "                            '\\x01-\\x08\\x0e-\\x1f\\x7f-\\x9f\\ufffe\\uffff]')", "                            ']')"),
     ('a quote anywhere in a tag holds a value', 'PLAN_TAG_TEXT = r\'<(?:[^>=]|=\\s*"[^"]*"|=\\s*\\\'[^\\\']*\\\'|=(?!\\s*["\\\']))*>\'', 'PLAN_TAG_TEXT = r\'<(?:[^>"\\\']|"[^"]*"|\\\'[^\\\']*\\\')*>\''),
-    ('a line outside a table named as a row', '    shown = plan_first_id(rest) if row else None', '    shown = plan_first_id(rest)'),
+    ('a line outside a table named as a row', '    shown = plan_first_id(rest, kinds) if row else None', '    shown = plan_first_id(rest, kinds)'),
     ('a table in a quote not followed', "unread(number, 'a quote', continuing=continuing, table=open_ == 'table')", "unread(number, 'a quote', continuing=continuing, table=False)"),
     ('a table in an item not followed', "unread(number, where, column, continuing=continuing, table=open_ == 'table')", "unread(number, where, column, continuing=continuing, table=False)"),
-    ('a header in a quote or item not named', "row = table is not False or bool(inside and PLAN_DELIMITER_LINE.fullmatch(plan_unwrapped(below)))", 'row = table is not False'),
+    ('a header in a quote or item not named', 'row, feedback = table is not False or header, header', 'row, feedback = table is not False, header'),
     ('a lazy header not taken for a table', '    if lazies and lazies[-1][0] == contained[-1][0] - 1:\n', '    if False:\n'),
+    # T-74: the feedback table (plan_feedback)
+    ('feedback header alias dropped', "'feedback': {'feedback', '反哺'}", "'feedback': {'feedback'}"),
+    ('feedback task alias dropped', "{'task': {'task', '任务'}", "{'task': {'task'}"),
+    ('feedback finding alias dropped', "'finding': {'finding', '验证中发现'}", "'finding': {'finding'}"),
+    ('feedback user alias dropped', "'user': {'user', '使用者'}", "'user': {'user'}"),
+    ('no feedback written in one case only', "    r'(?i:none)|不反哺|", "    r'none|不反哺|"),
+    ('feedback decisions in one case only', '|((?i:add|tighten|loosen)|', '|((?:add|tighten|loosen)|'),
+    ('an ID in lower case is a decision', "    r'(?i:none)|不反哺|", "    r'(?i)none|不反哺|"),
+    ('no Chinese word for no feedback', 'none)|不反哺|((', 'none)|(('),
+    ('feedback may name a task', '放宽) ?([RS]-[0-9]+(?:(?:、|[,，] ?)[RS]-[0-9]+)*)', '放宽) ?([RST]-[0-9]+(?:(?:、|[,，] ?)[RS]-[0-9]+)*)'),
+    ('feedback names one row only', "(?:(?:、|[,，] ?)[RS]-[0-9]+)*)')", ")')"),
+    ('feedback rows joined by one mark only', "(?:(?:、|[,，] ?)[RS]-[0-9]+)*)')", "(?:、[RS]-[0-9]+)*)')"),
+    ('a day anywhere in the user cell', '    found = PLAN_AGREED.fullmatch(text)', '    found = PLAN_AGREED.search(text)'),
+    ('a day without the word agreed', "[0-9]{2}) (?:agreed|同意)')", "[0-9]{2})(?: agreed| 同意)?')"),
+    ('a day that does not exist', '        return bool(found and date.fromisoformat(found.group(1)))', '        return bool(found)'),
+    ('only a task in source needs a decision', "PLAN_LANDED = ('in source', 'deployed', 'verified')", "PLAN_LANDED = ('in source',)"),
+    ('a waiting task needs a decision', '        if state in PLAN_LANDED:\n            landed.append(name)', '        if state:\n            landed.append(name)'),
+    ('feedback not read', '    missing.extend(plan_feedback(tables, {name for name, _, _ in tasks}, landed, requirements | scenarios, left))\n', ''),
+    ('feedback knows no scenario', 'landed, requirements | scenarios, left))', 'landed, requirements, left))'),
+    ('feedback knows no requirement', 'landed, requirements | scenarios, left))', 'landed, scenarios, left))'),
+    ('any F row is feedback', "        if 'feedback' not in columns or not rows:\n", '        if not rows:\n'),
+    ('a table without F rows is feedback', "        if 'feedback' not in columns or not rows:\n", "        if 'feedback' not in columns:\n"),
+    ('rows with other IDs are feedback', "for cells in rows if cells[0] is None or re.fullmatch(r'F-[0-9]+',", "for cells in rows if cells[0] is None or re.fullmatch(r'[A-Z]-[0-9]+',"),
+    ('a row whose ID is unread is no feedback', "for cells in rows if cells[0] is None or re.fullmatch(r'F-[0-9]+', PLAN_IGNORABLE.sub('', cells[0]).strip())]", "for cells in rows if re.fullmatch(r'F-[0-9]+', PLAN_IGNORABLE.sub('', cells[0] or '').strip())]"),
+    ('any row whose first cell is unread is feedback', "if fed and row[0] is None and not plan_first_id(lines[end], 'F', True):", 'if False:'),
+    ('a feedback column twice not reported', "            missing.extend(f'a table names its {kind} column twice' for kind in sorted(twice))\n", ''),
+    ('a feedback column twice still read', '            decided.add(None)  # which tasks its rows are for is left open\n            continue\n', ''),
+    ('an unread feedback cell taken as empty', "None if cells[columns[kind]] is None\n                   else ' '.join(PLAN_IGNORABLE.sub('', cells[columns[kind]]).split())", "' '.join(PLAN_IGNORABLE.sub('', cells[columns[kind]] or '').split())"),
+    ('a feedback task named as its heading not matched', "            task = plan_task_name(task) + row['task'][task.end():] if task else row['task']\n", "            task = row['task']\n"),
+    ('feedback on no task accepted', '            if task is not None and task not in tasks and not untold(task):\n', '            if False:\n'),
+    ('an unread feedback task named as unknown', '            if task is not None and task not in tasks and not untold(task):\n', "            if task not in tasks and not untold(task or ''):\n"),
+    ('feedback without a finding accepted', "            if row['finding'] is not None and not plan_has_content(row['finding']):", '            if False:'),
+    ('an unread finding taken as empty', "            if row['finding'] is not None and not plan_has_content(row['finding']):", "            if not plan_has_content(row['finding'] or ''):"),
+    ('any feedback decision accepted', "                missing.append(f'{name} does not say none, or what it adds, tightens or loosens')\n", ''),
+    ('an unread decision judged', "            if row['feedback'] is None:\n                continue\n            decision = PLAN_FEEDBACK.fullmatch(row['feedback'])", "            decision = PLAN_FEEDBACK.fullmatch(row['feedback'] or '')"),
+    ('a decision on a lacking row accepted', '                missing.append(f\'{name} names a requirement or scenario this plan lacks: {", ".join(lacking)}\')\n', '                pass\n'),
+    ('loosen needs no day', ".lower() in ('loosen', '放宽') and row['user']", ".lower() in ('放宽',) and row['user']"),
+    ('放宽 needs no day', ".lower() in ('loosen', '放宽') and row['user']", ".lower() in ('loosen',) and row['user']"),
+    ('every change needs a day', "            if (decision.group(1) or '').lower() in ('loosen', '放宽') and", '            if decision.group(1) and'),
+    ('an unread day taken as missing', "row['user'] is not None and \\\n                    not plan_agreed(row['user']):", "\\\n                    not plan_agreed(row['user'] or ''):"),
+    ('a repeated feedback ID not reported', "    missing.extend(f'{name} is written twice' for name in sorted(set(numbers), key=numbers.index) if numbers.count(name) > 1)\n", ''),
+    ('tasks judged while the task of a row is unread', '    if None not in decided:\n', '    if True:\n'),
+    ('a landed task without a decision not listed', "        missing.extend(f'{name} has no feedback decision' for name in landed if name not in decided)\n", '        pass\n'),
+    ('a heading in lower case is another task', "    return ('Task ' if heading.group(1).lower() == 'task' else '任务 ') + heading.group(2)", "    return ('Task ' if heading.group(1) == 'Task' else '任务 ') + heading.group(2)"),
+    ('feedback rows left out of a named page not named', "        kinds = 'RSTF' if named else 'RST'", "        kinds = 'RST'"),
+    ('F rows of any table named', "        kinds = 'RSTF' if named else 'RST'", "        kinds = 'RSTF'"),
+    ('feedback columns known by the text as written', "        raised = plan_shown_text(re.sub(r'(?i)<sup>[^<]*</sup>', '', plan_without_footnotes(cell)))  # a footnote's mark is none of it\n", '        raised = cell\n'),
+    ('any known column makes a feedback table', "    return names if 'feedback' in plan_header_columns(names.values(), PLAN_FEEDBACK_COLUMNS)[0] else {}", '    return names'),
+    ('a column whose name is unread is read', 'row.append(None if len(row) in hidden else shown)', 'row.append(shown)'),
+    ('a column whose name is unread is dropped', '            names = [fed.get(at, name) for at, name in enumerate(names)]\n', ''),
+    ('the first column of a feedback table hidden too', "hidden = {at for at in fed if at and not names[at]}", "hidden = {at for at in fed if not names[at]}"),
+    ('a feedback row with a cell too few dropped', "                    if fed and plan_first_id(lines[end], 'F', True):\n                        rows.append([None] * len(header))\n", ''),
+    ('any row with a cell too few kept in a feedback table', "                    if fed and plan_first_id(lines[end], 'F', True):\n", '                    if fed:\n'),
+    ('tasks judged beside a feedback table left unread', '            decided.add(None)  # which tasks its rows are for is left open\n', ''),
+    ('more than one space in a feedback cell not taken for one', "else ' '.join(PLAN_IGNORABLE.sub('', cells[columns[kind]]).split()) for kind", "else PLAN_IGNORABLE.sub('', cells[columns[kind]]).strip() for kind"),
+    ('the name of a first column not known', 'names = [fed.get(at, name) for at, name in enumerate(names)]', 'names = [fed.get(at, name) if at else name for at, name in enumerate(names)]'),
+    ('a long header cell not searched for a name', "        raised = plan_shown_text(re.sub(r'(?i)<sup>[^<]*</sup>', '', plan_without_footnotes(cell)))  # a footnote's mark is none of it\n", "        if len(cell) > 1000:\n            continue\n        raised = plan_shown_text(re.sub(r'(?i)<sup>[^<]*</sup>', '', plan_without_footnotes(cell)))  # a footnote's mark is none of it\n"),
+    ('a tag looked for again from each <', '    text = plan_without_tags(text)\n', "    text = re.sub(PLAN_TAG_TEXT, '', text)\n"),
+    ('a comment looked for again from each <!--', "if '-->' in text else 0  #", "if '-->' in text else len(text)  #"),
+    ('an ID looked for again from each letter', 'if found or marked.match(cell, start.start()):', 'if found:'),
+    ('a feedback name with a footnote not known', "re.sub(r'(?i)<sup>[^<]*</sup>', '', plan_without_footnotes(cell))", "re.sub(r'(?i)<sup>[^<]*</sup>', '', cell)"),
+    ('a name that only starts as a feedback name known', 'PLAN_FEEDBACK_NAME.fullmatch(', 'PLAN_FEEDBACK_NAME.match('),
+    ('a footnote taken for a part of the ID', 'dict.fromkeys([cell, plan_without_footnotes(cell)])', '[cell]'),
+    ('a task left unread said to be lacking', 'and not untold(task):', 'and True:'),
+    ('a scenario left unread said to be lacking', 'and not untold(item)]', ']'),
+    ('IDs left unread not passed on a named page', 'plan_trace(tables, headed, plan_left_unread(lines, notes))', 'plan_trace(tables, headed)'),
+    ('IDs left unread not passed in a marked plan', 'plan_trace(tables, left=plan_left_unread(raw, found))', 'plan_trace(tables)'),
+    ('a task heading left unread not kept', '        elif found:\n            apart', '        elif False:\n            apart'),
+    ('a note ends at the first bracket that closes', '            opened, depth = opened if depth else mark.start(), depth + 1\n', '            opened, depth = opened if depth else mark.start(), 1\n'),
+    ('a note that never closes kept', '    if depth:\n        kept.append(name[start:opened])\n        start = last\n', ''),
+    ('an address looked for again inside another', 'PLAN_BARE_ADDRESS.match(text, index) if index >= plain else None', 'PLAN_BARE_ADDRESS.match(text, index)'),
+    ('a run of spaces in a link taken in every way', 'r\'(?:\\([ \\t]*(?:[^\\s()<>`\\\\]+(?:[ \\t]+"[^"`<\\\\\\n]*")?[ \\t]*|\'', 'r\'(?:\\([ \\t]*(?:[^\\s()<>`\\\\]*(?:[ \\t]+"[^"`<\\\\\\n]*")?[ \\t]*|\''),
+    ('a footnote mark in code taken off', "\\]', plan_without_code(cell))]", "\\]', cell)]"),
+    ('a heading whose number does not show taken for any text', "'Task n' in left and PLAN_TASK_HEADING.match(item))", "'Task n' in left)"),
+    ('any unread heading or row may be any item', "('T-n' in left if re.fullmatch('[RST]-[0-9]+', item) else\n                                'Task n' in left and PLAN_TASK_HEADING.match(item))", "bool({'T-n', 'Task n'} & left)"),
+    ('a row whose ID cannot be told not kept', "'T-n' in left if re.fullmatch", 'False if re.fullmatch'),
+    ('an unread heading may be any task', '            if not PLAN_TASK_HEADING.match(shown):  # the', '            if True:  # the'),
+    ('the points of a task number not read', '([0-9]+(?:\\.[0-9]+)*)', '([0-9]+)'),
+    ('a row below an unread header not looked at', '            at += 1\n    return unread', '            break\n    return unread'),
+    ('an ID in a line that is no row taken for one', "and '|' in lines[at - 1]:", 'and lines[at - 1].strip():'),
+    ('the end of a word taken for an ID', "rf'(?<![^\\W_])[{kinds}&]' if apart else", "rf'[{kinds}&]' if apart else"),
+    ('a character without room kept in a feedback cell', "else ' '.join(PLAN_IGNORABLE.sub('', cells[columns[kind]]).split()) for kind", "else ' '.join(cells[columns[kind]].split()) for kind"),
+    ('a feedback ID with a character without room dropped', "re.fullmatch(r'F-[0-9]+', PLAN_IGNORABLE.sub('', cells[0]).strip())]", "re.fullmatch(r'F-[0-9]+', cells[0].strip())]"),
+    ('a feedback ID with a character without room read', "rows = [cells if cells[0] is None or re.fullmatch(r'F-[0-9]+', cells[0].strip()) else [None, *cells[1:]]", 'rows = [cells'),
+    ('the letter after a task number not kept', 'plan_task_name(title) + shown[title.end():end])', 'plan_task_name(title))'),
+    ('a tag that parts two words taken for none', "            apart = re.sub(r'(?i)<!--|-->|</?(?:h[1-6]|br|p|div|li|t[dh])\\b[^<>]*>', ' ', plan_unwrapped(lines[at - 1]))", '            apart = plan_unwrapped(lines[at - 1])'),
+    ('any tag taken to part two words, and no comment', '(?i)<!--|-->|</?(?:h[1-6]|br|p|div|li|t[dh])\\b[^<>]*>', '(?i)</?(?:\\w+)\\b[^<>]*>'),
+    ('an unread heading whose title is not first taken as it shows', "                unread.add('Task n')\n", '                pass\n'),
+    ('only the first task of an unread line kept', 'for title in PLAN_TASK_HEADING.finditer(shown):', 'for title in [*PLAN_TASK_HEADING.finditer(shown)][:1]:'),
+    ('a short row of another table taken for feedback', "                    if fed and plan_first_id(lines[end], 'F', True):\n", "                    if fed and plan_first_id(lines[end], 'F'):\n"),
+    ('a raised mark after a feedback name not read past', "(?:[\\[\\]*]|\\$\\^\\{?\\w*\\}?\\$))*\\s*')", "(?:[\\[\\]]))*\\s*')"),
+    ('an unread table in a quote not looked at', 'plan_first_id(plan_unwrapped(lines[at - 1]), apart=True)', 'plan_first_id(lines[at - 1], apart=True)'),
+    ('a mark after the letter of a task number not kept', "unicodedata.category(shown[end])[0] in 'LMN'", "unicodedata.category(shown[end])[0] in 'LN'"),
+    ('a name inside the word after a task number kept', '                if title.start() < end:  # in the word that goes on from the number before\n                    continue\n', ''),
+    ('a raised mark in a tag taken for a part of the name', "re.sub(r'(?i)<sup>[^<]*</sup>', '', plan_without_footnotes(cell))", 'plan_without_footnotes(cell)'),
+    ('digits right after a feedback name read past', "r')(?:\\s*(?:[\\[\\]*]", "r')[0-9]*(?:\\s*(?:[\\[\\]*]"),
+    ('a number that math does not raise read past', '|\\$\\^\\{?\\w*\\}?\\$))*', '|\\$\\^?\\{?\\w*\\}?\\$?))*'),
+    ('the > of a tag kept', '            start = at + 1\n', '            start = at\n'),
+    ('a > in single quotes ends a tag', '|=\\s*\\\'[^\\\']*\\\'|=(?!\\s*["\\\'])\')  # a part', '|=(?!\\s*["])\')  # a part'),
+    ('an ID F-n in the header not named', '        shown = plan_first_id(lines[header - 1], kinds)\n', '        shown = plan_first_id(lines[header - 1])\n'),
+    ('an ID F-n in a quoted header not named', 'header and not table and plan_feedback_names(plan_unwrapped(lines[number - 1]))', 'False'),
+    ('an ID F-n named in any quoted header', 'header and not table and plan_feedback_names(plan_unwrapped(lines[number - 1]))', 'header'),
+    ('any unread ID in a feedback table may be F-n', "not plan_first_id(lines[end], 'F', True):", "not plan_first_id(lines[end], 'RSTF'):"),
+    ('an F ID with a form left open not named', 'maybe = plan_maybe_id(text, kinds, apart)', "maybe = plan_maybe_id(text, 'RST', apart)"),
+    ('an F ID with a form left open given as T-n', "rf'[{kinds}]-[0-9]+', maybe.group(0))", "r'[RST]-[0-9]+', maybe.group(0))"),
+    ('the header of a feedback table not named', 'fed and int(at.group(1)) == header)]', 'False)]'),
+    ('the header of any table with those columns named', 'fed and int(at.group(1)) == header)]', 'named and int(at.group(1)) == header)]'),
+    ('feedback rows inside a quote or item not named', "row, 'RSTF' if feedback else 'RST')", "row, 'RST')"),
+    ('F rows of any table inside a quote or item named', "row, 'RSTF' if feedback else 'RST')", "row, 'RSTF' if table or feedback else 'RST')"),
+    ('only the first feedback row inside a quote named', 'fed[1] if fed[0] == number - 1 else bool(', 'bool('),
+    ('a later table inside a quote judged by the first', 'fed[1] if fed[0] == number - 1 else bool(', 'fed[1] if fed[0] else bool('),
 ]
 
 
@@ -479,8 +590,8 @@ def _copy(root, into):
 
 
 def _plan_tests(copy):
-    """The exit code of the plan tests in COPY and the end of what they printed."""
-    done = subprocess.run([sys.executable, '-B', '-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_plan_sections.py'],
+    """The exit code of the plan tests in COPY, stopped at the first that fails, and the end of what they printed."""
+    done = subprocess.run([sys.executable, '-B', '-m', 'unittest', 'discover', '-f', '-s', 'tests', '-p', 'test_plan_sections.py'],
                           cwd=copy, capture_output=True, text=True)
     return done.returncode, (done.stdout + done.stderr)[-2000:]
 
@@ -488,7 +599,8 @@ def _plan_tests(copy):
 def run(root, mutations=None, workers=None):
     """Apply each mutation to a copy of ROOT and run the plan tests.
 
-    Returns {'caught': [...], 'survived': [...], 'stale': [...], 'baseline_failure': None}. The plan tests first run
+    Returns {'caught': [...], 'survived': [...], 'stale': [...], 'broken': [...], 'baseline_failure': None}; broken are
+    the mutations that give no valid Python, for which a failure would say nothing about the tests. The plan tests first run
     on every copy without a mutation; if they fail there, no mutation is run, nothing counts as caught and
     'baseline_failure' holds their exit code and the end of their output, because a failure would then say nothing about a mutation."""
     root = Path(root)
@@ -505,24 +617,31 @@ def run(root, mutations=None, workers=None):
             baseline = list(pool.map(_plan_tests, copies))
         failed = next((f'exit code {code}\n{output}' for code, output in baseline if code != 0), None)
         if failed is not None:
-            return {'caught': [], 'survived': [], 'stale': [name for name in names if name in gone],
+            return {'caught': [], 'survived': [], 'stale': [name for name in names if name in gone], 'broken': [],
                     'baseline_failure': failed}
 
         def work(index):
             copy = copies[index]
             for name, old, new in todo[index::workers]:
-                (copy / TARGET).write_text(original.replace(old, new), encoding='utf-8', newline='\n')
+                changed = original.replace(old, new)
+                try:
+                    compile(changed, TARGET, 'exec')
+                except SyntaxError:
+                    outcome[name] = 'broken'
+                    continue
+                (copy / TARGET).write_text(changed, encoding='utf-8', newline='\n')
                 outcome[name] = _plan_tests(copy)[0] != 0
             (copy / TARGET).write_text(original, encoding='utf-8', newline='\n')
         with concurrent.futures.ThreadPoolExecutor(workers) as pool:
             list(pool.map(work, range(workers)))
     return {'caught': [name for name in names if outcome.get(name) is True],
             'survived': [name for name in names if outcome.get(name) is False],
-            'stale': [name for name in names if name in gone], 'baseline_failure': None}
+            'stale': [name for name in names if name in gone],
+            'broken': [name for name in names if outcome.get(name) == 'broken'], 'baseline_failure': None}
 
 
 def verdict(found):
-    return 1 if found['survived'] or found['stale'] or found['baseline_failure'] is not None else 0
+    return 1 if found['survived'] or found['stale'] or found['broken'] or found['baseline_failure'] is not None else 0
 
 
 def main(argv=None):
@@ -536,9 +655,11 @@ def main(argv=None):
         print(found['baseline_failure'])
     for name in found['stale']:
         print('STALE', name)
+    for name in found['broken']:
+        print('BROKEN', name)
     for name in found['survived']:
         print('SURVIVED', name)
-    print(f"{len(found['caught'])}/{len(MUTATIONS)} caught, {len(found['survived'])} survived, {len(found['stale'])} stale")
+    print(f"{len(found['caught'])}/{len(MUTATIONS)} caught, {len(found['survived'])} survived, {len(found['stale'])} stale, {len(found['broken'])} broken")
     return verdict(found)
 
 

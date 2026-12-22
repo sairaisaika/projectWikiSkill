@@ -111,6 +111,24 @@ subset is reported once, among the plan's problems. Whether a scenario's values 
 reader. It only reports: `ready` and the exit code do not depend on it, so a plan without these columns
 passes as before.
 
+**Record what the check taught.** The check of a task, or trying out what it built, often shows a case
+nobody had written down. Write one row or more for each landed task with a trace, also when nothing changes:
+
+| Column | Content |
+|---|---|
+| ID | `F-1`, `F-2`, … stable within the page |
+| Task | the task whose check or trial showed it: `T-1`, or `Task 1` for a task written as a heading |
+| Finding | what it showed |
+| Feedback | `none`, or one thing that does to which rows: `add S-2`, `tighten R-1`, `loosen R-1, S-2`; write another row for a second one |
+| User | the day the user agreed, as `2026-01-31 agreed`; only `loosen` needs it |
+
+The headers may also be written 任务, 验证中发现, 反哺 and 使用者, and in the cells 不反哺, 补充, 收紧, 放宽
+and 同意. Any table with a column headed Feedback or 反哺 and rows `F-n` is read. `check` adds to
+`missing`: a landed task with a trace that no row names, a row that names no task of the plan, has no
+finding, or says neither `none` nor what it does to which rows, a row that names a requirement or scenario
+the plan lacks or loosens one without that day, a feedback column named twice (that table is read no
+further), and a feedback ID written twice. Whether the decision is right, and whether the user did agree, is left to the reader.
+
 ````markdown
 <!-- pws:plan -->
 | ID | Requirement | Acceptance |
@@ -131,6 +149,10 @@ flowchart LR
 |---|---|---|---|---|---|---|---|
 | T-1 | Totals are read back from storage | R-1 | S-1 | `test_total_survives_reload`: failed at a1b2c3d, passed at e4f5a6b | current stage; gate: tests and review | in source | e4f5a6b |
 | T-2 | A newer total from another tab wins | R-1 | S-2 | `test_newer_total_wins`, written first | next stage; gate: tests, review and a two-tab trial | proposed | |
+
+| ID | Task | Finding | Feedback | User |
+|---|---|---|---|---|
+| F-1 | T-1 | Nobody had written down what shows after another tab saves a newer total | add S-2 | |
 <!-- /pws:plan -->
 ````
 
@@ -342,7 +364,7 @@ forms, and compare the number of tasks `check` reports with the page.
 The reader takes these from the page:
 
 - **Tasks.** A heading at the top level that starts with `Task N` or `任务 N`, written
-  with `#` or underlined with `=` or `-`, opens a task. Any text may follow the number,
+  with `#` or underlined with `=` or `-`, opens a task; N may have points, as in `Task 1.2`. Any text may follow the number,
   as in `任务 1实现`, but directly after it a letter that has a capital or small form, any
   Latin letter, a number sign such as `²`, a combining mark or `_`, as in `Task 1a`,
   makes it no task. The task runs to the next heading of its level or above, so a deeper
@@ -388,7 +410,8 @@ start that looks like one and is none.
 may show something:
 
 - a heading, task heading, task label or `T-n` row inside a quote, list item, footnote,
-  HTML, comment or indented code (in a quote, list item or footnote, a `T-n` row only in
+  HTML, comment or indented code, or an `F-n` row of a feedback table inside a quote, list
+  item or footnote (in a quote, list item or footnote, a `T-n` row only in
   a table there or on a line a delimiter row follows: elsewhere a `|`, also one in a link
   target, parts no cells), or a label in a definition or after such a form left
   open in its paragraph; in HTML, a block or a tag in a heading, paragraph, table row,
@@ -411,7 +434,9 @@ may show something:
   after a `<br>`; text such as `First check: x` without formatting is no label and is
   not named, nor is code that goes on after the colon, such as `` `state: done` ``;
 - a label given twice;
-- a label's value, or a cell of a row whose first cell shows an ID, outside the plan subset;
+- a label's value, or a cell of a row whose first cell shows an ID, outside the plan subset,
+  or such a cell in the header of a feedback table, whose column Task, Finding, Feedback or
+  User is then left unread;
 - a row that shows an ID in a table that is not a plan table, or in the header of any table;
 - a page that no longer exists, or one that holds a NUL character, which GitHub shows as
   plain text and the reader does not read.

@@ -347,7 +347,9 @@ rows, with counts beside any percentage; nobody types a score, and "not assessed
 valid value. Planned work lives on the owning page; a plan row that replaces something
 names the retirement row it releases, so removal follows delivery. Every task you add
 or change also names the scenarios it must make true, the check written first with
-where it failed and then passed, and the stage and gate it joins. The task entrance
+where it failed and then passed, and the stage and gate it joins. Once it lands, a
+feedback row says whether what its check showed adds, tightens or loosens a requirement
+or scenario; loosening needs the day the user agreed. The task entrance
 should surface these rows before an edit. A satisfied condition makes a row removable,
 never removed: removal stays an ordinary reviewed change.
 

@@ -19,28 +19,27 @@ plans = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(plans)
 wiki = plans.wiki
 PAGE = 'docs/wiki/sdd-roadmap.md'
-LANDED = ('in source', 'deployed', 'verified')
 ASKED_SINCE = '718e3a3'  # the last merge before T-75, which first asked the review for an answer to each criterion
 MARK = re.compile('(?i:TBD|TBA|TODO)')  # a word that stands for an answer still to come
 WORDS = re.compile(  # a mark of its own, or words that . / and - join into one name, path or date
     r'(?<!等)待[定补]|…|[A-Za-z0-9_]+(?:[./-]+[A-Za-z0-9_]+)*|\.{3}')
 WHEN, THEN = (re.compile(rf'(?<![A-Za-z]){word}(?![A-Za-z])') for word in ('WHEN', 'THEN'))
 CLAUSE = re.compile(WHEN.pattern + r'\W*\w.*?' + THEN.pattern + r'\W*\w.*', re.DOTALL)  # words after each, not only a …
-FEEDBACK_SAYS = ('任务', '验证中发现', '反哺', '使用者')  # what a feedback row says, besides its number
 NEEDED = {  # by the letter of a table's rows, the columns the readers look up by name
     'R': {'requirement': wiki.PLAN_REQUIREMENTS_NAMES, 'acceptance': wiki.PLAN_COLUMNS['acceptance']},
     'S': {'requirement': wiki.PLAN_TRACE_COLUMNS['requirement'], 'scenario': wiki.PLAN_TRACE_COLUMNS['scenario']},
     'T': {'requirements': wiki.PLAN_REQUIREMENTS_NAMES, 'state': wiki.PLAN_COLUMNS['state'],
           **{name: wiki.PLAN_TRACE_COLUMNS[kind] for kind, name in wiki.PLAN_TRACE_NAMES.items()}},
-    'F': {name: {name} for name in ('ID', *FEEDBACK_SAYS)}}
-KINDS = [wiki.PLAN_REQUIREMENTS_NAMES, *wiki.PLAN_COLUMNS.values(), *wiki.PLAN_TRACE_COLUMNS.values()]  # names of one column
+    'F': {'ID': {'id', '编号'}, **wiki.PLAN_FEEDBACK_COLUMNS}}
+KINDS = [wiki.PLAN_REQUIREMENTS_NAMES, *wiki.PLAN_COLUMNS.values(), *wiki.PLAN_TRACE_COLUMNS.values(),
+         *wiki.PLAN_FEEDBACK_COLUMNS.values()]  # names of one column
 FIRST_CHECK = re.compile(r'(?:[^\s,:]|::)+(?:, (?:written first|先写)|'
                          r': failed at ([0-9a-f]{7,40})(?:, passed at ([0-9a-f]{7,40}))?)?')
 
 
 def columns(header):
     """A table's column names as `check` matches them: without a note in brackets, in lower case."""
-    return [re.sub(r'[(（].*?[)）]', '', name).strip().lower() for name in header]
+    return [wiki.plan_without_notes(name).strip().lower() for name in header]
 
 
 def rows_of(plan, letters):
@@ -117,8 +116,9 @@ def written_since(rows, early):
     was only moved, or given another number, was not written since: one earlier row stands for one row of now, and as
     many are paired as can be. A row is left out only if every such pairing needs it, so the order of the rows decides
     nothing."""
-    read = [{name: bare(old[name]) for name in FEEDBACK_SAYS if name in old} for old in early]
-    fits = [[at for at, row in enumerate(rows) if all(bare(row[name]) == text for name, text in then.items())] if then else []
+    read = [{kind: bare(cell(old, words)) for kind, words in wiki.PLAN_FEEDBACK_COLUMNS.items() if words & set(old)} for old in early]
+    fits = [[at for at, row in enumerate(rows)
+             if all(bare(cell(row, wiki.PLAN_FEEDBACK_COLUMNS[kind])) == text for kind, text in then.items())] if then else []
             for then in read]
 
     def paired(without=None):
@@ -152,7 +152,7 @@ def state(row):
 
 
 def landed(plan):
-    return {name for name, row in rows_of(plan, 'T') if state(row) in LANDED}
+    return {name for name, row in rows_of(plan, 'T') if state(row) in wiki.PLAN_LANDED}
 
 
 def hidden_gaps(plan):
@@ -166,15 +166,14 @@ def hidden_gaps(plan):
     gaps = [f'{name} is written twice' for name in everywhere if everywhere.count(name) > 1]
     for header, rows in tables:
         names, known = columns(header), [cells[0].strip() for cells in rows]
-        feedback = {'F'} if '反哺' in names else set()  # whatever its rows are numbered with
+        feedback = {'F'} if wiki.PLAN_FEEDBACK_COLUMNS['feedback'] & set(names) else set()  # whatever its rows are numbered with
         looked_up = '谁查' in names or any(all(words & set(names) for words in NEEDED[kind].values()) for kind in 'RST')
         looked_up = looked_up or names[0] in ('id', '编号') or any(re.fullmatch('[A-Z]-[0-9]+', name) for name in known)
         if looked_up or feedback:
             gaps += [f'a table names its {header[at].strip()} column twice' for at, name in enumerate(names)
                      if any(name == other or any({name, other} <= words for words in KINDS) for other in names[:at])]
         for kind in sorted(feedback.union(name[0] for name in known if re.fullmatch('[RSTF]-[0-9]+', name))):
-            present = {name.strip() for name in header} if kind == 'F' else set(names)  # its reader takes no other name
-            gaps += [f'a table of {kind}-n rows has no {name} column' for name, words in NEEDED[kind].items() if not words & present]
+            gaps += [f'a table of {kind}-n rows has no {name} column' for name, words in NEEDED[kind].items() if not words & set(names)]
         if looked_up:
             gaps += [f'{name!r} is not an ID such as S-1' for name in known if not re.fullmatch('[A-Z]-[1-9][0-9]*', name)]
             gaps += [f'{name} is written twice' for name in known if known.count(name) > 1]
@@ -261,7 +260,7 @@ def number_gaps(plan, root):
 
 
 def trace_gaps(plan, root):
-    """A-3, B-1, C-1, C-2 and D-1 as far as `check` reads them (wiki.plan_check and plan_trace)."""
+    """A-3, B-1, C-1, C-2, D-1 and D-3 as far as `check` reads them (wiki.plan_check and plan_trace)."""
     tables, diagrams, found = wiki.plan_block(plan, PAGE, ROOT)
     return wiki.plan_check(tables, diagrams, found)[2] + wiki.plan_trace(tables)['missing']
 
@@ -275,9 +274,11 @@ def record_gaps(plan, root):
             if check and not FIRST_CHECK.fullmatch(check) and name not in told]
 
 
-def feedback_gaps(plan, root):
-    """D-3: the feedback decision of each landed task and the user's dated consent before anything is loosened."""
-    return plans.feedback_problems(plan, PAGE)
+def decided(row):
+    """(the task a feedback row names, what it does, the requirements and scenarios it does that to)."""
+    found = wiki.PLAN_FEEDBACK.fullmatch(cell(row, wiki.PLAN_FEEDBACK_COLUMNS['feedback']))
+    does, to = found.groups() if found else (None, None)
+    return cell(row, wiki.PLAN_FEEDBACK_COLUMNS['task']), (does or '').lower(), ids('[RS]', to or '')
 
 
 def revision_gaps(plan, root):
@@ -301,9 +302,9 @@ def revision_gaps(plan, root):
             continue
         early = plan_at(root, *commits[failed])
         same, reworded = written_before(now, rows_of(early, 'RS'))
-        added = {item for told in fed if told['任务'] == name and told['反哺'].startswith('补充') for item in ids('S', told['反哺'])}
+        added = {item for task, does, to in map(decided, fed) if task == name and does in ('add', '补充') for item in to}
         new = written_since(fed, [told for _, told in rows_of(early, 'F')])
-        since = {item for told in new for item in ids('[RS]', told['反哺'])}
+        since = {item for told in new for item in decided(told)[2]}
         for item in ids('R', requirement(row)) + ids('S', scenario(row)):
             if item not in now or item in same:  # trace_gaps and unserved_gaps list what this plan lacks
                 continue
@@ -320,7 +321,7 @@ def revision_gaps(plan, root):
 READERS = {'A-1': (acceptance_gaps,), 'A-2': (placeholder_gaps,), 'A-3': (unserved_gaps, trace_gaps),
            'B-1': (case_gaps, trace_gaps), 'B-2': (number_gaps,), 'B-4': (unserved_gaps,), 'C-1': (trace_gaps,),
            'C-2': (trace_gaps, record_gaps, revision_gaps), 'D-1': (trace_gaps,), 'D-2': (revision_gaps,),
-           'D-3': (feedback_gaps,)}
+           'D-3': (trace_gaps,)}
 
 
 def has_history(root):
@@ -428,6 +429,13 @@ class ThisPlan(unittest.TestCase):
             self.skipTest('; '.join(unread) + '; no landed task was asked for its trace and answers')
 
 
+def sample():
+    """The guide's sample plan between its markers, and the feedback table that closes it."""
+    guide = (ROOT / 'project-wiki/references/page-status.md').read_text(encoding='utf-8')
+    found = re.search(r'\n(`{3,})markdown\n<!-- pws:plan -->\n([\s\S]*?)(\n\| ID \| Task \| Finding \|[\s\S]*?)<!-- /pws:plan -->\n\1\n', guide)
+    return found.group(2), found.group(3)
+
+
 NO_CHANGE, TIGHTENED = '| nothing to change | 不反哺 | |', '| the amount was wrong | 收紧 S-1 | |'
 FEEDBACK = f'''
 | ID | 任务 | 验证中发现 | 反哺 | 使用者 |
@@ -449,12 +457,13 @@ ANSWERS = '''
 
 
 OTHER_NAMES = {'Requirement': '需求', 'Acceptance': '验收', 'Scenario': '场景', 'Requirements': '关联需求', 'Scenarios': '场景',
-               'First check': '先写的检查', 'Stage and gate': '阶段和门', 'State': '状态', 'Evidence': '证据'}
+               'First check': '先写的检查', 'Stage and gate': '阶段和门', 'State': '状态', 'Evidence': '证据',
+               '验证中发现': 'Finding', '反哺': 'Feedback', '使用者': 'User', 'Finding': '验证中发现', 'Feedback': '反哺', 'User': '使用者'}
 
 
 def turned_round(plan):
     """The same plan with its tables, the rows of each and the columns after the first in the opposite order, and its
-    columns named in Chinese, with a note in brackets."""
+    columns under their other names, with a note in brackets."""
     blocks = plan.strip('\n').split('\n\n')
     for at, block in enumerate(blocks):
         if block.startswith('|'):
@@ -470,9 +479,8 @@ class Gaps(unittest.TestCase):
     """Each gap is caught once, on the guide's sample plan (references/page-status.md) with this repository's tables."""
 
     def setUp(self):
-        guide = (ROOT / 'project-wiki/references/page-status.md').read_text(encoding='utf-8')
-        found = re.search(r'\n(`{3,})markdown\n<!-- pws:plan -->\n([\s\S]*?)\n<!-- /pws:plan -->\n\1\n', guide)
-        self.plan = found.group(2) + '\n' + FEEDBACK + CRITERIA + ANSWERS
+        plan, self.own = sample()
+        self.plan = plan + FEEDBACK + CRITERIA + ANSWERS
 
     def changed(self, *pairs):
         plan = self.plan
@@ -482,7 +490,8 @@ class Gaps(unittest.TestCase):
         return plan
 
     def test_the_sample_has_no_gap(self):
-        for plan in (self.plan, turned_round(self.plan)):
+        told = self.plan.replace(FEEDBACK, self.own)  # the guide's own feedback table, in English
+        for plan in (self.plan, turned_round(self.plan), told, turned_round(told)):
             self.assertEqual(machine_gaps(plan, None)[0], [])
             self.assertEqual(criteria_gaps(plan), [])
             self.assertEqual(answer_gaps(plan), [])
@@ -542,6 +551,11 @@ class Gaps(unittest.TestCase):
                 plan = self.changed((header + '\n|', header + ' State |\n|---|'), (first, first + ' accepted |'),
                                     (second, f'{second} {written} |'), ('| R-1 | S-2 |', '| R-1 | S-1 |'))
                 self.assertEqual(machine_gaps(plan, None)[0], gaps)
+
+    def test_a_note_within_a_note_is_no_part_of_a_column_name(self):
+        """The readers here take a column's name as `check` does."""
+        self.assertEqual(columns(['Feedback (decision (see guide))', '反哺（无（或补充））', 'Task (it)']), ['feedback', '反哺', 'task'])
+        self.assertEqual(columns(['State (a']), [wiki.plan_without_notes('State (a').lower()])
 
     def test_a_cell_still_to_fill_is_listed(self):
         """S-110 and S-111: each mark that stands for an answer, and no word that only holds one, as mastodon holds todo."""
@@ -670,7 +684,7 @@ class Gaps(unittest.TestCase):
                 ('| A-4 | Spec |', '| A-04 | Spec |', ["'A-04' is not an ID such as S-1"]),
                 ('| R-1 | An order', '| | An order', ["'' is not an ID such as S-1"]),  # S-121
                 ('| F-1 |', '| banana |', ["'banana' is not an ID such as S-1"]),
-                ('| F-1 |', '| G-1 |', ["'G-1' is not a feedback ID such as F-1"]),
+                ('| F-1 |', '| G-1 |', ['T-1 has no feedback decision']),
                 ('| 编号 | 步骤 | 标准 | 谁查 |\n|---|---|---|---|\n| A-1 |',
                  '| 编号（旧） | 步骤 | 标准 | 谁查 |\n|---|---|---|---|\n| A1 |', ["'A1' is not an ID such as S-1"]),
                 ('| 编号 | 步骤 | 标准 | 谁查 |\n|---|---|---|---|\n| A-1 |',
@@ -730,11 +744,10 @@ class Gaps(unittest.TestCase):
                 ('| Scenarios | First check |', '| Stories | First check |', 'T', 'scenarios'),
                 ('| First check | Stage and gate |', '| Check | Stage and gate |', 'T', 'first check'),
                 ('| First check | Stage and gate |', '| First check | Stage |', 'T', 'stage and gate'),
-                ('| ID | 任务 | 验证中发现 |', '| 编号 | 任务 | 验证中发现 |', 'F', 'ID'),
-                ('| ID | 任务 | 验证中发现 |', '| ID | 工作 | 验证中发现 |', 'F', '任务'),
-                ('| ID | 任务 | 验证中发现 |', '| ID | 任务 | 发现 |', 'F', '验证中发现'),
-                ('| 反哺 | 使用者 |', '| 反哺（旧） | 使用者 |', 'F', '反哺'), ('| 反哺 | 使用者 |', '| 决定 | 使用者 |', 'F', '反哺'),
-                ('| 反哺 | 使用者 |', '| 反哺 | 用户 |', 'F', '使用者')):
+                ('| ID | 任务 | 验证中发现 |', '| 序号 | 任务 | 验证中发现 |', 'F', 'ID'),
+                ('| ID | 任务 | 验证中发现 |', '| ID | 工作 | 验证中发现 |', 'F', 'task'),
+                ('| ID | 任务 | 验证中发现 |', '| ID | 任务 | 发现 |', 'F', 'finding'),
+                ('| 反哺 | 使用者 |', '| 决定 | 使用者 |', 'F', 'feedback'), ('| 反哺 | 使用者 |', '| 反哺 | 用户 |', 'F', 'user')):
             with self.subTest(new=new):
                 self.assertEqual(machine_gaps(self.changed((old, new)), None),
                                  ([f'a table of {kind}-n rows has no {name} column'], []))
@@ -743,7 +756,11 @@ class Gaps(unittest.TestCase):
         self.assertEqual(machine_gaps(plan, None)[0], ['a table of F-n rows has no ID column'])  # S-137
         plan = plan.replace('| 序号 | 任务 | 验证中发现 |', '| 序号 | 反哺 | 验证中发现 |')
         self.assertEqual(machine_gaps(plan, None)[0], ['a table names its 反哺 column twice', 'a table of F-n rows has no ID column',
-                                                       'a table of F-n rows has no 任务 column'])
+                                                       'a table of F-n rows has no task column'])
+        for name in ('反哺（旧）', 'Feedback', '编号'):  # other names `check` reads as well
+            with self.subTest(name=name):
+                old = '| ID | 任务 | 验证中发现 |' if name == '编号' else '| 反哺 |'
+                self.assertEqual(machine_gaps(self.changed((old, old.replace('ID' if name == '编号' else '反哺', name))), None)[0], [])
 
     def test_a_range_names_only_its_two_ends(self):
         """S-95: the scenario between the ends of a range is named by no task."""
@@ -823,8 +840,8 @@ class Gaps(unittest.TestCase):
 class Revisions(unittest.TestCase):
     """C-2 and D-2 on a small repository: a commit before there was a page, one whose page has no plan, one whose plan holds
     an ID the plan reader leaves unread, one whose plan holds an ID on two rows, one whose plan holds a second requirement,
-    one with the plan and the failing check,
-    one with a feedback row, one with a cell of that row unread, one with its columns under other names, one with the
+    one with the plan and the failing check, one with a feedback row, one with a cell of that row unread, one with its
+    columns in English, one with them under names no reader knows, one with the
     change, and one on a branch that was not merged."""
 
     @classmethod
@@ -832,9 +849,7 @@ class Revisions(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         cls.addClassCleanup(temp.cleanup)
         cls.root = Path(temp.name)
-        guide = (ROOT / 'project-wiki/references/page-status.md').read_text(encoding='utf-8')
-        found = re.search(r'\n(`{3,})markdown\n(<!-- pws:plan -->\n[\s\S]*?\n<!-- /pws:plan -->)\n\1\n', guide)
-        cls.page = '# Orders\n\n' + found.group(2) + '\n'
+        cls.page = '# Orders\n\n<!-- pws:plan -->\n' + sample()[0] + '<!-- /pws:plan -->\n'
         cls.run_git('init', '-q')
         cls.unpaged = cls.commit('src/total.py', '')
         cls.unplanned = cls.commit(PAGE, '# Orders\n')
@@ -848,8 +863,10 @@ class Revisions(unittest.TestCase):
         told = FEEDBACK.replace(NO_CHANGE, TIGHTENED) + '\n<!-- /pws:plan -->'
         cls.told = cls.commit(PAGE, cls.page.replace('\n<!-- /pws:plan -->', '\n' + told))
         cls.hidden = cls.commit(PAGE, cls.page.replace('\n<!-- /pws:plan -->', '\n' + told.replace('the amount', '*the* amount')))
-        told = told.replace('任务 | 验证中发现 | 反哺 | 使用者', 'Task | Finding | Feedback | User')
-        cls.renamed = cls.commit(PAGE, cls.page.replace('\n<!-- /pws:plan -->', '\n' + told))
+        english = told.replace('任务 | 验证中发现 | 反哺 | 使用者', 'Task | Finding | Feedback | User')
+        cls.renamed = cls.commit(PAGE, cls.page.replace('\n<!-- /pws:plan -->', '\n' + english))
+        strange = told.replace('任务 | 验证中发现 | 反哺 | 使用者', 'Job | Seen | So | By')
+        cls.strange = cls.commit(PAGE, cls.page.replace('\n<!-- /pws:plan -->', '\n' + strange))
         told = FEEDBACK.replace(NO_CHANGE, TIGHTENED.replace('the amount', '*the* amount') + '\n| F-2 | T-1 '
                                 + TIGHTENED.replace('the amount', 'the date')) + '\n<!-- /pws:plan -->'
         cls.paired = cls.commit(PAGE, cls.page.replace('\n<!-- /pws:plan -->', '\n' + told))
@@ -914,7 +931,9 @@ class Revisions(unittest.TestCase):
         late = (('| S-2 | R-1 | Given', third + '| S-2 | R-1 | Given'), ('| R-1 | S-1 |', '| R-1 | S-1、S-3 |'))
         self.assertEqual(self.gaps(self.failed, self.passed, *late),
                          [f'T-1 names S-3, which the plan at {self.failed} lacks and no feedback row of its own adds'])
-        self.assertEqual(self.gaps(self.failed, self.passed, *late, (NO_CHANGE, '| a case | 补充 S-3 | |')), [])
+        for does in ('补充', 'add', 'Add'):
+            with self.subTest(does=does):
+                self.assertEqual(self.gaps(self.failed, self.passed, *late, (NO_CHANGE, f'| a case | {does} S-3 | |')), [])
         # S-99: a scenario made tighter, or added for another task, was not added for this one
         for row in ('| a case | 收紧 S-3 | |', NO_CHANGE + '\n| F-2 | T-2 | a case | 补充 S-3 | |'):
             with self.subTest(row=row):
@@ -1036,7 +1055,8 @@ class Revisions(unittest.TestCase):
                     spaced = told.replace('the amount was wrong', 'the  amount was wrong')
                     self.assertEqual(self.gaps(self.told, self.passed, change, (NO_CHANGE, spaced)), [gap.format(self.told)])
                     self.assertEqual(self.gaps(self.hidden, self.passed, change, (NO_CHANGE, told)), [gap.format(self.hidden)])
-                    self.assertEqual(self.gaps(self.renamed, self.passed, change, (NO_CHANGE, told)), [])  # nothing to compare
+                    self.assertEqual(self.gaps(self.renamed, self.passed, change, (NO_CHANGE, told)), [gap.format(self.renamed)])
+                    self.assertEqual(self.gaps(self.strange, self.passed, change, (NO_CHANGE, told)), [])  # nothing to compare
                     for again in ((('| F-1 | T-1 ' + NO_CHANGE, '| F-9 | T-1 ' + told),),
                                   (('| 验证中发现 | 反哺 |', '| 反哺 | 验证中发现 |'), (NO_CHANGE, '| 收紧 S-1 | the amount was wrong | |'))):
                         self.assertEqual(self.gaps(self.told, self.passed, change, *again), [gap.format(self.told)])
