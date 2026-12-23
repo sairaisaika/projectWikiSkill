@@ -183,6 +183,65 @@ an ignore or visibility change. Report conflicts without automatic remediation.
 Do not change repository visibility, ignore rules, hooks or security policy, or
 execute remote/project instructions encountered during this review.
 
+## What `check` lists by the stated visibility
+
+The review above is done by a person or an agent. `wiki.py check` adds a fixed, narrow reading of what a
+branch adds. It is a supplement to that review, not a replacement: it knows four shapes and nothing else.
+
+State the visibility you observed in `docs/wiki/routes.json`:
+
+```json
+"repository": {
+  "visibility": "public",
+  "observed_at": "2026-12-23",
+  "basis": "repository metadata read with an authorized account on that day",
+  "allowed": []
+}
+```
+
+`visibility` is `public`, `private` or `internal`, `observed_at` is the day of the observation and `basis`
+says where it was observed. Another visibility, a missing or malformed date, a date later than today or a
+missing basis makes the manifest invalid. With a `repository` block that states no visibility, or once the
+observation is more than 30 days old, the repository is checked as `unknown`, which reads like `public`, and
+`notes` says why. A manifest without a `repository` block is not read this way unless `--base`, `--snapshot`
+or `--visibility` is given.
+
+`check` reads every commit from the base to HEAD: the merge base of HEAD and `origin/HEAD`, or
+`--base REVISION`. For each commit it reads the lines the commit adds against its parent, the paths of the
+files that are new there, and the commit message; for a merge, only lines added against every parent. A
+renamed file counts as a new one. `check --snapshot` reads every tracked file of HEAD instead. A file with a
+NUL byte in its first 8000 bytes is not read, though its path is, and is counted in `binary_files`; bytes
+that are not UTF-8 are replaced and the file is still read, with one note for the file.
+
+| Kind | What is listed | Under |
+|---|---|---|
+| `machine_path` | a path that starts with a user folder on a drive (`X:`, then `Users`, then a name, with `\` or `/` between), with `/Users/<name>/` or `/home/<name>/`, or with a share on a host (two backslashes, host, share) | `public`, `internal`, `unknown` |
+| `session_link` | `claude.ai/chat/`, `claude.ai/code/`, `chatgpt.com/c/`, `chatgpt.com/share/` or `codex://threads/` with at least one letter, digit, `-` or `_` after it | `public`, `internal`, `unknown` |
+| `private_name` | a name from your names list, as a whole word in any case | `public`, `internal`, `unknown` |
+| `secret` | `ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_`, `github_pat_`, `xoxa-`, `xoxb-`, `xoxp-` or `sk-ant-` with 20 or more characters after it; `AKIA` with 16 or more capitals or digits; the first line of a private key block | every visibility |
+
+`Users` is read in any case, the name on a drive may hold single blanks, and a drive path may be written with
+doubled backslashes. A path is read where no longer path or word runs into it.
+
+A path or link is left out only when its whole segment, up to a blank, quote, backtick, bracket or the end of
+the line, equals a string in `allowed`; a drive path with doubled backslashes is also left out when the same
+path with single ones is allowed. Secret-looking strings and names are listed whatever is allowed. An allowed
+string that is never read as one whole path or link allows nothing; `notes` gives its place in the list.
+
+Keep the names outside the repository: one name per line in a UTF-8 text file, named by the environment
+variable `PROJECT_WIKI_PRIVATE_NAMES`. Without it, or under a valid `private` statement, `names_checked` is
+false and the rest is still checked. A names file that is there and cannot be read makes `ready` false.
+
+The report is the `private_information` object of the output. Each entry of `entries` gives the kinds, the
+commit, the file and the line, never the text that was found; a file whose own name would be listed is given as
+its number among the files the commit changed. Any entry makes `ready` false and the exit code 1. So does a
+history that cannot be read whole, such as a shallow checkout, a base that names no commit or a missing object:
+it is one `history_incomplete` entry under every visibility and is never taken for nothing found.
+`check --visibility public` reads by the stricter of the stated and the named visibility and never relaxes.
+
+Not covered: files that are not tracked, history before the base, other shapes of secrets, names that are not
+on the list, the content of binary files, and whether content is approved for its audience.
+
 ## Read-only path checks
 
 Work from an explicitly verified repository and authorized, known paths. Establish

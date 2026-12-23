@@ -752,3 +752,18 @@ candidates as routes with a reuse rule marked `derived_from` its page line; with
 `--accept` nothing is written. On a large project such statements named about a
 thousand implementations; imported together they buried the relevant rule below
 unrelated ones, which is why each one is accepted by name.
+
+## Repository visibility statement
+
+The manifest may state the visibility that was observed for its repository, at the top level:
+
+| Field | Meaning |
+|---|---|
+| `repository.visibility` | `public`, `private` or `internal`; may be left out, which is read as `unknown` |
+| `repository.observed_at` | the day of the observation, `YYYY-MM-DD`, not later than today; needed with a visibility |
+| `repository.basis` | where the visibility was observed, a non-empty string; needed with a visibility |
+| `repository.allowed` | different non-empty strings: paths and links that `check` may leave out |
+
+A block that breaks one of these makes the manifest invalid for every command. `check` uses the statement to
+list private information in what a branch adds; see
+[what `check` lists by the stated visibility](repository-hygiene.md#what-check-lists-by-the-stated-visibility).

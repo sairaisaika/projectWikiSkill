@@ -353,7 +353,7 @@
           "--root PATH (default cwd)",
           "<root>/docs/wiki/routes.json plus the sources and Markdown anchors it names",
           "query QUESTION [--limit 1..5] [--json]; task [TASK_ID]; evaluate --tasks PATH; find QUESTION [--json]; status; eval --tasks PATH [--ledger PATH.jsonl]; context TASK or context --file PATH",
-          "Optional rule review.section; review ROUTE RULE --revision FULL_COMMIT [--repository-url URL]; check --reviews"
+          "Optional rule review.section; review ROUTE RULE --revision FULL_COMMIT [--repository-url URL]; check --reviews; check [--base REVISION | --snapshot] [--visibility public|internal|private] (private-information)"
         ],
         "outputs": [
           "JSON reports (plain text for list and non-JSON query)",
@@ -609,7 +609,7 @@
         },
         {
           "id": "history-is-read-not-stored",
-          "statement": "File history is read from Git only when --history is given, with fixed read-only queries to the Git a folder of PATH holds, started by its whole path and given up on a second after its time at the latest, and is never stored; author-written text is labelled as unverified and capped. check asks Git through the same guarded call, and only about the revisions a plan records (plan-sections, plan-gaps-reported-only).",
+          "statement": "File history is read from Git only when --history is given, with fixed read-only queries to the Git a folder of PATH holds, started by its whole path and given up on a second after its time at the latest, and is never stored; author-written text is labelled as unverified and capped. check asks Git through the same guarded call: about the revisions a plan records (plan-sections, plan-gaps-reported-only), and, when the manifest holds a repository block or --base, --snapshot or --visibility is given, about the commits it reads for private information (private-information).",
           "source_ids": [
             "file-history",
             "git-query",
@@ -5204,6 +5204,225 @@
         "Forms outside the subset (emphasis or HTML in cells, quotes, reference links, a table without blank lines around it) are reported, so a plan GitHub shows correctly can fail until it is rewritten in the subset.",
         "On a page named under plans, which forms outside the ordinary ones the reader leaves out without a note or reads otherwise than GitHub; none is promised."
       ]
+    },
+    {
+      "id": "private-information",
+      "title": "List private information in what a branch adds, by the stated visibility",
+      "aliases": [
+        "private information",
+        "repository visibility check",
+        "machine path",
+        "session link",
+        "secret-looking string",
+        "private names",
+        "allow list",
+        "check --snapshot",
+        "check --visibility",
+        "history incomplete",
+        "私密信息",
+        "本机路径",
+        "会话链接",
+        "像密钥的串",
+        "允许清单",
+        "可见性检查",
+        "历史不全"
+      ],
+      "sources": [
+        {
+          "id": "rules",
+          "role": "implementation",
+          "path": "project-wiki/scripts/private_information.py",
+          "reason": "The kinds one line holds, as fixed words",
+          "symbol": "categories"
+        },
+        {
+          "id": "visibility",
+          "role": "implementation",
+          "path": "project-wiki/scripts/private_information.py",
+          "reason": "The visibility in force from the statement, its age and the option",
+          "symbol": "effective_visibility"
+        },
+        {
+          "id": "report",
+          "role": "implementation",
+          "path": "project-wiki/scripts/private_information.py",
+          "reason": "Builds entries, notes and ready from a reading of commits",
+          "symbol": "scan"
+        },
+        {
+          "id": "branch",
+          "role": "implementation",
+          "path": "project-wiki/scripts/private_information.py",
+          "reason": "Reads the commits from the base to HEAD from Git",
+          "symbol": "read_branch"
+        },
+        {
+          "id": "snapshot",
+          "role": "implementation",
+          "path": "project-wiki/scripts/private_information.py",
+          "reason": "Reads every tracked file of HEAD",
+          "symbol": "read_snapshot"
+        },
+        {
+          "id": "reading",
+          "role": "implementation",
+          "path": "project-wiki/scripts/private_information.py",
+          "reason": "Turns whatever Git cannot give whole into an incomplete reading",
+          "symbol": "read"
+        },
+        {
+          "id": "names",
+          "role": "implementation",
+          "path": "project-wiki/scripts/private_information.py",
+          "reason": "Reads the names list kept outside the repository",
+          "symbol": "read_names"
+        },
+        {
+          "id": "section",
+          "role": "implementation",
+          "path": "project-wiki/scripts/private_information.py",
+          "reason": "What check reports for a project, within one time limit",
+          "symbol": "section"
+        },
+        {
+          "id": "statement",
+          "role": "contract",
+          "path": "project-wiki/scripts/wiki.py",
+          "reason": "Validates the repository block of the manifest",
+          "symbol": "repository_statement"
+        },
+        {
+          "id": "wiring",
+          "role": "caller",
+          "path": "project-wiki/scripts/wiki.py",
+          "reason": "Decides whether check reads, and loads the module",
+          "symbol": "private_information"
+        }
+      ],
+      "docs": [
+        "project-wiki/references/repository-hygiene.md#what-check-lists-by-the-stated-visibility",
+        "project-wiki/references/route-contract.md#repository-visibility-statement",
+        "docs/wiki/architecture.md#wiki-helper"
+      ],
+      "interface": {
+        "inputs": [
+          "check [--base REVISION | --snapshot] [--visibility public|internal|private]",
+          "The repository block of docs/wiki/routes.json: visibility, observed_at, basis, allowed",
+          "The names file named by the environment variable PROJECT_WIKI_PRIVATE_NAMES, one name per line",
+          "The Git repository that holds the project: commits, trees and blobs, read only"
+        ],
+        "outputs": [
+          "The private_information object of the check output: ready, mode, visibility, base, head, commits, entries, names_checked, binary_files, notes, reasons, scope"
+        ],
+        "errors": [
+          "An entry or a reason makes ready false and check exit 1",
+          "A repository block that is not valid makes the manifest invalid for every command"
+        ],
+        "compatibility": "A manifest without a repository block gives the check output it gave before unless one of the three options is given.",
+        "failure_modes": {
+          "returned": [
+            "A history that cannot be read whole is one history_incomplete entry, never an empty list",
+            "A names file that is there and cannot be read is one reason"
+          ],
+          "thrown": [
+            "None identified; the reader turns Git failures, a missing program and an answer it cannot read into an incomplete reading"
+          ],
+          "unsupported": [
+            "Files that are not tracked, history before the base, the content of binary files",
+            "Shapes of secrets other than the listed ones, names that are not on the list",
+            "Deciding whether content is approved for its audience"
+          ]
+        }
+      },
+      "rules": [
+        {
+          "id": "found-text-is-never-printed",
+          "statement": "The report names kinds, commit, file and line and never the text that was found; a file whose own name would be listed under the stricter rules is given by its number among the files the commit changed, under every visibility.",
+          "source_ids": [
+            "report",
+            "rules"
+          ],
+          "tests": [
+            "tests/test_private_information.py"
+          ]
+        },
+        {
+          "id": "incomplete-history-is-not-clean",
+          "statement": "A history that cannot be read whole (no repository, a base that names no commit, a shallow checkout, a missing object, no answer from Git within 30 seconds, an answer the reader cannot read) is one history_incomplete entry with ready false under every visibility.",
+          "source_ids": [
+            "reading",
+            "branch",
+            "section",
+            "report"
+          ],
+          "tests": [
+            "tests/test_private_information.py"
+          ]
+        },
+        {
+          "id": "private-lists-secrets-only",
+          "statement": "Under a valid private statement only secret-looking strings are listed; a block without a visibility or an observation more than 30 days old is read as unknown, like public; --visibility applies only where it is the stricter side.",
+          "source_ids": [
+            "visibility",
+            "rules"
+          ],
+          "tests": [
+            "tests/test_private_information.py"
+          ]
+        },
+        {
+          "id": "allowed-is-whole-segment",
+          "statement": "A machine path or session link is left out only when its whole segment equals an allowed string, a drive path with doubled backslashes also when the same path with single ones is allowed; secret-looking strings and names are listed whatever is allowed.",
+          "source_ids": [
+            "rules"
+          ],
+          "tests": [
+            "tests/test_private_information.py"
+          ]
+        },
+        {
+          "id": "no-block-no-reading",
+          "statement": "A manifest without a repository block is not read for private information, and no Git process is started for it, unless --base, --snapshot or --visibility is given.",
+          "source_ids": [
+            "wiring"
+          ],
+          "tests": [
+            "tests/test_private_information.py"
+          ]
+        }
+      ],
+      "impact": [
+        "check, and with it scripts/prepush.py and CI, fail on an entry once a manifest states a visibility.",
+        "Adding a shape to the rules can list lines of this repository itself; tests/test_private_information.py reads every tracked file."
+      ],
+      "tests": [
+        "tests/test_private_information.py"
+      ],
+      "checks": [
+        {
+          "command": "python -m unittest discover -s tests -p test_private_information.py",
+          "scope": "Temporary Git repositories and lines built at run time; no hosted repository, no real secret and no real names list."
+        }
+      ],
+      "boundary": "Fixed shapes read from Git objects of the local repository; not the visibility of a hosted repository, which the manifest only states.",
+      "unknowns": [
+        "Whether a manifest that states nothing should be read as unknown, as the letter of R-24 says, waits for the owner.",
+        "Reading on a partial clone and with SHA-256 objects was not run."
+      ],
+      "evidence": {
+        "implementation": "implemented",
+        "observations": [
+          {
+            "level": "source",
+            "reference": "project-wiki/scripts/private_information.py",
+            "claim": "categories, effective_visibility, scan, read_branch, read_snapshot, read and section exist as named.",
+            "revision": "working tree",
+            "observed_at": "2026-12-23"
+          }
+        ]
+      },
+      "kind": "behavior",
+      "reviewed_at": "2026-12-23"
     }
   ],
   "left_out": [
