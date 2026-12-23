@@ -302,6 +302,26 @@ class Scoring(TreeCase):
         scored = self.trial.score(task, root, 0, json.dumps(found), BRIEF)
         return self.kinds(scored), scored['reuse_ambiguous']
 
+    def test_a_rule_whose_sources_are_written_as_one_string_is_read_as_the_helper_reads_it(self):
+        # the helper takes the first character of such a string for the id of the source
+        def scored(name, rules, lines, symbol):
+            route = {'id': 'backdrop', 'sources': [{'id': 'a', 'path': 'src/a.py', 'symbol': 'gloss'},
+                                                   {'id': 's', 'path': 'src/a.py', 'symbol': 'shine'}],
+                     'rules': [{'id': 'one', 'statement': 's', 'source_ids': bound, 'reuse': True} for bound in rules]}
+            root = self.tree(name, 'src/a.py', routes={'routes': [route]})
+            found = json.loads(answer(reuse=[('src/a.py', printed) for printed in lines]))
+            for item in found['reuse']:
+                item.update(route_id='backdrop', rule_id='one', statement='s')
+            result = self.trial.score({**TASK, 'file': 'src/a.py', 'symbol': symbol}, root, 0, json.dumps(found), BRIEF)
+            return self.kinds(result)[0], result['reuse_ambiguous']
+        self.assertEqual(scored('string-one', ['a'], ['other'], 'gloss'), (1, 0))  # judged by the source, not by what is printed
+        self.assertEqual(scored('string-one-miss', ['a'], ['shine'], 'shine'), (0, 0))
+        self.assertEqual(scored('string-long', ['say'], ['x'], 'shine'), (1, 0))
+        self.assertEqual(scored('string-twin', ['a', ['s']], ['gloss', 'shine'], 'gloss'), (1, 0))
+        self.assertEqual(scored('string-twin-far', ['a', ['s']], ['gloss', 'shine'], 'far'), (0, 0))
+        self.assertEqual(scored('string-twin-cut', ['a', ['s']], ['gloss'], 'gloss'), (None, 1))
+        self.assertEqual(scored('string-empty', ['', ['s']], ['shine'], 'shine'), (1, 0))  # the helper prints no line for a rule bound to nothing
+
     def test_rules_of_one_id_and_one_statement_whose_lines_are_all_there_are_scored(self):
         # S-339: one of the two lines is the line of the rule bound to `f`, whatever each prints
         self.assertEqual(self.twins('twins', ['g', 'f'], 2), ((1, 0, 0, 0), 0))
@@ -1116,7 +1136,7 @@ class Measuring(TreeCase):
         self.assertIn('- rule hits 1 of 5 known; route hits 1 of 5 known; same file only 1 of 5 known; attached elsewhere 1 of 5 known; '
                       'attached but not judged 1; failed lookups 0', report)
         self.assertIn(f'- something to attach for 5 of 7 answered: median {size} bytes, largest {size}', report)
-        self.assertIn('- REUSE lines: 4 in 2 sentences; 0 marked unresolved by the helper; 0 of a rule id that stands for several rules\n', report)
+        self.assertIn('- REUSE lines: 4 in 2 sentences; 0 marked unresolved by the helper; 0 whose rule cannot be told among several of one id\n', report)
         self.assertIn('of 3 known misses: 0 with no route for the function in the manifest, 3 with such a route', report)
 
     def test_a_sentence_whose_reuse_line_names_the_function_is_no_miss(self):
@@ -1157,7 +1177,7 @@ class Measuring(TreeCase):
                          ({'sentences': 3, 'lines': 6, 'unresolved': 0, 'ambiguous': 3}, [1, 1], 2, 0))
         self.assertIn('- rule hits 1 of 1 known; ', report)
         self.assertIn('attached but not judged 2; ', report)
-        self.assertIn('- REUSE lines: 6 in 3 sentences; 0 marked unresolved by the helper; 3 of a rule id that stands for several rules\n', report)
+        self.assertIn('- REUSE lines: 6 in 3 sentences; 0 marked unresolved by the helper; 3 whose rule cannot be told among several of one id\n', report)
 
     def test_unresolved_reuse_lines_are_added_up_over_the_sentences(self):
         # S-335
@@ -1170,7 +1190,7 @@ class Measuring(TreeCase):
         helper = FakeHelper(query={'sentence 1': lines(True, True, False), 'sentence 2': lines(True), 'sentence 3': lines(False)})
         arm, report = self.arm(self.tasks(3), helper)
         self.assertEqual((arm['reuse_lines'], arm['rule_hits']), ({'sentences': 3, 'lines': 5, 'unresolved': 3, 'ambiguous': 0}, [3, 3]))
-        self.assertIn('- REUSE lines: 5 in 3 sentences; 3 marked unresolved by the helper; 0 of a rule id that stands for several rules\n', report)
+        self.assertIn('- REUSE lines: 5 in 3 sentences; 3 marked unresolved by the helper; 0 whose rule cannot be told among several of one id\n', report)
 
     def test_a_median_between_two_sizes_is_not_cut(self):
         tasks = [*self.tasks(3), {**TASK, 'id': 'h04', 'prompt': 'sentence 4'}]
@@ -1340,6 +1360,36 @@ class CommandLine(TreeCase):
         self.assertEqual((code, measure.call_count, printed, kept.read_text(encoding='utf-8')), (2, 0, '', 'kept'))
         self.assertFalse((out / 'rows.json').exists())  # the check left no file of its own
 
+    def test_a_file_the_check_made_and_cannot_take_away_does_not_stop_the_run(self):
+        self.project()
+        task = {'id': 'h01', 'prompt': 'remove the backdrop', 'file': 'src/art.py', 'symbol': 'matte_from_backdrop'}
+        out = self.base / 'out'
+        with patch.object(Path, 'unlink', side_effect=PermissionError('kept by another program')):
+            code, printed, errors = self.run_main('run', out, '--questions', self.questions(task),
+                                                  '--tree', f'own={self.base / "own" / "{id}"}', '--repeat', 1, '--wiki', WIKI)
+        self.assertEqual((code, errors), (0, ''))
+        self.assertEqual((out / 'report.md').read_bytes(), printed.encode('utf-8'))
+        self.assertEqual(json.loads((out / 'rows.json').read_bytes())['rows'][0]['id'], 'h01')
+
+    def test_an_earlier_result_that_may_be_written_and_not_read_is_replaced(self):
+        if sys.platform == 'win32' or os.geteuid() == 0:
+            self.skipTest('needs a file that its mode lets be written and not read')
+        self.project()
+        task = {'id': 'h01', 'prompt': 'remove the backdrop', 'file': 'src/art.py', 'symbol': 'matte_from_backdrop'}
+        out = self.base / 'out'
+        out.mkdir()
+        for name in ('rows.json', 'report.md'):
+            (out / name).write_text('earlier ' * 2000, encoding='utf-8')
+            (out / name).chmod(0o200)
+            self.addCleanup((out / name).chmod, 0o644)
+        code, printed, errors = self.run_main('run', out, '--questions', self.questions(task),
+                                              '--tree', f'own={self.base / "own" / "{id}"}', '--repeat', 1, '--wiki', WIKI)
+        self.assertEqual((code, errors), (0, ''))
+        for name in ('rows.json', 'report.md'):
+            (out / name).chmod(0o644)
+        self.assertEqual((out / 'report.md').read_bytes(), printed.encode('utf-8'))
+        self.assertEqual(json.loads((out / 'rows.json').read_bytes())['rows'][0]['id'], 'h01')
+
     def test_an_output_folder_that_takes_no_new_file_is_refused_before_any_lookup(self):
         if sys.platform == 'win32' or os.geteuid() == 0:
             self.skipTest('needs a folder that refuses a new file by its mode')
@@ -1418,7 +1468,7 @@ class CommandLine(TreeCase):
         row = json.loads((out / 'rows.json').read_text(encoding='utf-8'))['rows'][0]
         self.assertEqual((row['rule_hit'], row['reuse_lines'], row['reuse_unresolved']), (1, 1, 1))
         self.assertIn('- rule hits 1 of 1 known; ', printed)
-        self.assertIn('- REUSE lines: 1 in 1 sentences; 1 marked unresolved by the helper; 0 of a rule id that stands for several rules\n', printed)
+        self.assertIn('- REUSE lines: 1 in 1 sentences; 1 marked unresolved by the helper; 0 whose rule cannot be told among several of one id\n', printed)
 
     def test_a_questions_file_with_a_byte_order_mark_is_read(self):
         self.project()
