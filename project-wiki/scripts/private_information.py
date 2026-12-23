@@ -21,6 +21,7 @@ from collections import namedtuple
 from datetime import date
 import re
 import subprocess
+from unicodedata import normalize
 
 MACHINE_PATH, SESSION_LINK, SECRET, PRIVATE_NAME = 'machine_path', 'session_link', 'secret', 'private_name'
 
@@ -57,8 +58,9 @@ the private names or None, and `allowed` holds the strings the project allows.""
 
 
 def names_pattern(names):
-    """The pattern of the listed names as whole words in any case, or None when there is no name."""
-    listed = sorted({name for name in names if name}, key=lambda name: (-len(name), name))
+    """The pattern of the listed names as whole words in any case, or None when there is no name. Names are kept in
+    their composed form, as the lines they are looked for in are."""
+    listed = sorted({normalize('NFC', name) for name in names if name}, key=lambda name: (-len(name), name))
     if not listed:
         return None
     return re.compile(rf'(?<![{WORD}])(?:' + '|'.join(map(re.escape, listed)) + rf')(?![{WORD}])', re.IGNORECASE)
@@ -80,7 +82,7 @@ def categories(line, rules):
             found.add(MACHINE_PATH)
         if any(match.group() not in rules.allowed for match in SESSION_LINKS.finditer(line)):
             found.add(SESSION_LINK)
-        if rules.names is not None and rules.names.search(line):
+        if rules.names is not None and rules.names.search(line if line.isascii() else normalize('NFC', line)):
             found.add(PRIVATE_NAME)
     return tuple(sorted(found))
 
