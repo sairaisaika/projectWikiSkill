@@ -484,8 +484,6 @@ def main():
         parser.error('each arm is named once')
     if not args.wiki.is_file():
         parser.error(f'no helper at {args.wiki}')
-    if args.out.exists() and not args.out.is_dir():
-        parser.error(f'the output place is a file: {args.out}')
     tasks, problem = questions(args.questions)
     if problem:
         parser.error(problem)

@@ -1018,6 +1018,19 @@ class Measuring(TreeCase):
         self.assertIn('- REUSE lines: 4 in 2 sentences; 0 marked unresolved by the helper\n', report)
         self.assertIn('of 3 known misses: 0 with no route for the function in the manifest, 3 with such a route', report)
 
+    def test_unresolved_reuse_lines_are_added_up_over_the_sentences(self):
+        # S-335
+        def lines(*unresolved):
+            found = json.loads(answer(reuse=[('src/a.py', 'f')] * len(unresolved)))
+            for item, missing in zip(found['reuse'], unresolved):
+                item.update({'line': None, 'warning': 'Expected one source match, got 0'} if missing else {})
+            return 0, json.dumps(found)
+
+        helper = FakeHelper(query={'sentence 1': lines(True, True, False), 'sentence 2': lines(True), 'sentence 3': lines(False)})
+        arm, report = self.arm(self.tasks(3), helper)
+        self.assertEqual((arm['reuse_lines'], arm['rule_hits']), ({'sentences': 3, 'lines': 5, 'unresolved': 3}, [3, 3]))
+        self.assertIn('- REUSE lines: 5 in 3 sentences; 3 marked unresolved by the helper\n', report)
+
     def test_a_median_between_two_sizes_is_not_cut(self):
         tasks = [*self.tasks(3), {**TASK, 'id': 'h04', 'prompt': 'sentence 4'}]
         self.tree('own/h04', 'src/b.py')
