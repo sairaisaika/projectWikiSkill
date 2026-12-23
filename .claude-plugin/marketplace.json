@@ -8,7 +8,7 @@
     {
       "name": "project-wiki",
       "description": "Source-backed Wiki structure, task routing, change review and agent handoffs.",
-      "version": "0.2.42",
+      "version": "0.2.43",
       "source": "./plugins/project-wiki"
     }
   ]

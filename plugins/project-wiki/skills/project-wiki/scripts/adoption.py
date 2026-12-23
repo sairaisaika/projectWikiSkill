@@ -18,6 +18,7 @@ import os
 import posixpath
 import re
 import stat
+import subprocess
 import warnings
 
 MANIFEST = 'docs/wiki/routes.json'
@@ -129,6 +130,28 @@ def project_files(root, unlisted=None):
         for name in sorted(files):
             names.append(name if base == '.' else f'{base}/{name}')
     return names
+
+
+def tracked_in_dot_directories(wiki, root):
+    """Files Git tracks below a dot-directory, such as .github; project_files leaves those out. None without Git."""
+    try:
+        code, listing = wiki.history_git(root, 'ls-files', '-z')
+    except (OSError, subprocess.SubprocessError):
+        return []
+    names = listing.split('\0') if code == 0 else []
+    return [name for name in names if any(part.startswith('.') for part in name.split('/')[:-1])
+            and not SKIPPED_DIRECTORIES.intersection(name.split('/')[:-1])]
+
+
+def same_name_elsewhere(wiki, root, missing):
+    """For each path that is not there, the project files with its file name, ignoring case: {path: [file, ...]}."""
+    if not missing:
+        return {}
+    found = {}
+    for path in project_files(root) + tracked_in_dot_directories(wiki, root):
+        found.setdefault(posixpath.basename(path).casefold(), []).append(path)
+    return {name: sorted(path for path in found.get(posixpath.basename(name).casefold(), []) if (root / path).is_file())
+            for name in missing}
 
 
 def relative(wiki, root, name):
@@ -436,6 +459,44 @@ def page_sources(page, apart=None):
     whole = [(key, row) for key, row in bound if key[1] == WHOLE and not (apart and apart(key[0]))]
     room = max(INDEX_LIMIT - len(named), 0)
     return dict(named + whole[:room]), max(len(whole) - room, 0)
+
+
+def in_table(wiki, lines, number):
+    """Whether a line inside a quote, list item, footnote or HTML stands in a table: a delimiter row or an HTML cell is
+    written on it or above it, with no blank line between, or a delimiter row under it."""
+    below = wiki.plan_unwrapped(lines[number]) if number < len(lines) else ''
+    if '|' in below and wiki.PLAN_DELIMITER_LINE.fullmatch(below):
+        return True
+    while number and wiki.plan_unwrapped(lines[number - 1]).strip(' \t'):
+        text = wiki.plan_unwrapped(lines[number - 1])
+        if re.search(r'(?i)<t[dh](?=[\s/>]|$)', text) or '|' in text and wiki.PLAN_DELIMITER_LINE.fullmatch(text):
+            return True
+        number -= 1
+    return False
+
+
+def unmarked_plan(wiki, root, page):
+    """The number of tasks check would read on a page that holds a stage plan and no plan marker, or None for another
+    page. Task headings count as a plan once the page holds a step to check off, for the headings the reader reads in
+    a task: a record kept per task, such as rulings, has none. Task headings inside a quote, list item, footnote or
+    HTML, or written with formatting, which the reader names but does not read, count when the page holds a step, also
+    one in a quote or footnote, and so does a step after a heading that stops reading, while the task it stands in has
+    not ended. T-n rows are a plan's own form, also in a table the trace leaves out, and inside a quote, list item,
+    footnote or HTML where a table holds them."""
+    text = (root / page).read_text(encoding='utf-8-sig', errors='replace')
+    if any(kind == 'marker' for _, _, kind in wiki.plan_page(text)[0]):
+        return None
+    read, lines, native = wiki.declared_plan(root, page), wiki.plan_lines(text), wiki.plan_native(text)
+    headed, _, stepped = wiki.plan_task_sections(text)
+    bare = any((wiki.plan_first_id(lines[at - 1]) or '').startswith('T-')  # also an ID the trace cannot read
+               for header, _, rows, _ in native['tables'] for at in [header, *rows])
+    steps = native['steps'] | native['quoted_steps']
+    held = bool(steps) and any(
+        re.match(r'line [0-9]+: a task heading (?:written with|whose number|inside (?:a quote|a list item|a footnote|HTML)\b)', note)
+        for note in read['notes'])
+    rowed = any(what.startswith('a T-') and where in ('a quote', 'a list item', 'a footnote', 'HTML') and in_table(wiki, lines, at)
+                for at, what, where in native['unread'])
+    return read['tasks'] if stepped or bare or held or rowed or read['tasks'] > len(headed) else None
 
 
 def lacking(page, held, paths, size, apart=None):
@@ -1109,13 +1170,15 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
     drafted = {route['docs'][0] for route in drafts if route.get('docs')}
     if scoped:
         report['files'] = []
+        elsewhere = same_name_elsewhere(wiki, root, [name for name in scoped if not (root / name).exists()])
         for name in scoped:
             cited_by = [{'page': page['path'], 'line': row['line'], 'section': row['section']}
                         for page in selected for row in page['citations'] if row['path'] == name]
             # The same ownership as held() below: a route that lists the file as a test owns it too.
             owners = sorted(set(routed_files.get(name, [])) | set(test_routes.get(name, [])))
             state = 'routed' if owners else 'cited_not_routed' if cited_by else 'no_page_and_no_route'
-            report['files'].append({'path': name, 'cited_by': cited_by, 'routes': owners, 'state': state})
+            report['files'].append({'path': name, 'cited_by': cited_by, 'routes': owners, 'state': state,
+                                    **({'no_such_file': True, 'same_name': elsewhere[name]} if name in elsewhere else {})})
             in_draft = any(source['path'] == name for route in drafts for source in route['sources'])
             if not owners and not in_draft:
                 route = skeleton_route(name, resolver, taken)
@@ -1160,6 +1223,20 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
          'Pages with a draft are added by adopt --write. For the others, name a file together with one declaration '
          f'the page explains, or add the route by hand. A page that binds more than {INDEX_LIMIT} declarations is '
          'an index and gets no route.', unrouted)
+    unplanned = []
+    if not scoped:
+        named = {entry['page'] for entry in (manifest.get('plans', []) if manifest else [])}
+        for page in pages:
+            if page['path'] in named:
+                continue
+            tasks = unmarked_plan(wiki, root, page['path'])
+            if tasks is not None:
+                unplanned.append({'page': page['path'], 'tasks': tasks})
+        item('plans', not unplanned,
+             f'{len(unplanned)} pages hold a stage plan that the manifest does not name: Task N headings with steps '
+             'to check off, or T-n rows',
+             'Run adopt --write to name them under plans in the manifest; check then reports what each task lacks '
+             '(scenarios, first check, stage and gate) and never changes the page.', unplanned)
     lagging = [{'route': name, 'page': page['path'], 'path': path, 'line': row['line'], **dict(selector)}
                for page in selected for name in derived_pages.get(page['path'], [])
                for (path, selector), row in follow_of(page, name)[0]]
@@ -1339,15 +1416,17 @@ def survey(wiki, root, *, docs=(), exclude=(), files=(), detail=False, single_so
         report['draft_routes'] = [{'id': route['id'], 'title': route['title'], 'docs': route.get('docs', []),
                                    'sources': len(route['sources'])} for route in drafts]
     report['scope'] = SCOPE
-    return report, drafts, manifest, {'sources': follow, 'routes': followed, 'not_followed': not_followed}
+    return report, drafts, manifest, {'sources': follow, 'routes': followed, 'not_followed': not_followed}, unplanned
 
 
-def write(wiki, root, drafts, manifest, follow=None):
-    """Create the manifest, or add routes for pages and files that had none. An existing route is altered only when
-    `follow` is given, and then only by adding sources to routes adopt derived and nobody has reviewed."""
+def write(wiki, root, drafts, manifest, follow=None, plans=()):
+    """Create the manifest, or add routes for pages and files that had none, and name the stage plan pages it found
+    under plans. An existing route is altered only when `follow` is given, and then only by adding sources to routes
+    adopt derived and nobody has reviewed."""
     added, followed = (follow['sources'], follow['routes']) if follow else ({}, {})
     skipped = {'not_followed': follow['not_followed']} if follow and follow['not_followed'] else {}
-    if not drafts and not added:
+    plans = [{'page': row['page']} for row in plans]
+    if not drafts and not added and not plans:
         return 1, {'valid': False, 'error_code': 'nothing_to_write', **skipped,
                    'error': 'Nothing new to write: no unrouted page cites a bindable declaration, or, with '
                             '--single-sources, no stated single implementation lacks a reuse rule'
@@ -1368,7 +1447,7 @@ def write(wiki, root, drafts, manifest, follow=None):
     lowest = min(scores, default=100)
     if manifest is None:
         result = {'schema_version': 2, 'project': root.name, 'quality': {'min_structural_score': DERIVED_FLOOR},
-                  'routes': drafts}
+                  **({'plans': plans} if plans else {}), 'routes': drafts}
     else:
         floor = manifest.get('quality', {}).get('min_structural_score', DEFAULT_FLOOR)
         if lowest < floor:
@@ -1377,6 +1456,8 @@ def write(wiki, root, drafts, manifest, follow=None):
                        'error': 'This manifest requires more than a derived route provides. Complete the draft '
                                 'routes (rules, tests, impact, review date) and add them by hand.'}
         result = dict(manifest, routes=[*(followed.get(row['id'], row) for row in manifest['routes']), *drafts])
+        if plans:
+            result['plans'] = [*manifest.get('plans', []), *plans]
     target = wiki.local(root, MANIFEST)
     previous = target.read_bytes() if target.is_file() else None
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -1392,6 +1473,7 @@ def write(wiki, root, drafts, manifest, follow=None):
         return 1, {'valid': False, 'error_code': 'write_rejected',
                    'error': f'{error}; the manifest was put back as it was.'}
     return 0, {'written': MANIFEST, 'routes_added': [row['id'] for row in drafts],
+               **({'plans_added': [row['page'] for row in plans]} if plans else {}),
                **({'routes_followed': [{'route': name, 'sources_added': [source['id'] for source in rows]}
                                        for name, rows in added.items()], **skipped} if follow is not None else {}),
                'min_structural_score': result.get('quality', {}).get('min_structural_score', DEFAULT_FLOOR),
@@ -1411,7 +1493,7 @@ def run(wiki, root, args):
         if single and args.write and not accept:
             return 1, {'valid': False, 'error_code': 'accept_required',
                        'error': 'Name each candidate to record with --accept NAME; nothing was written.'}
-        report, drafts, manifest, follow = survey(wiki, root, docs=args.docs, exclude=args.exclude, files=args.file,
+        report, drafts, manifest, follow, plans = survey(wiki, root, docs=args.docs, exclude=args.exclude, files=args.file,
                                           detail=args.detail, single_sources=single, accept=set(accept))
     except ManifestUnreadable as error:
         return 1, {'valid': False, 'error_code': 'invalid_manifest', 'error': str(error)}
@@ -1419,4 +1501,4 @@ def run(wiki, root, args):
         return 1, {'valid': False, 'error_code': 'invalid_input', 'error': str(error)}
     if not args.write:
         return 0, report
-    return write(wiki, root, drafts, manifest, follow if following else None)
+    return write(wiki, root, drafts, manifest, follow if following else None, () if single else plans)

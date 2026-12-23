@@ -1,6 +1,6 @@
 {
   "name": "project-wiki",
-  "version": "0.2.42",
+  "version": "0.2.43",
   "description": "Source-backed Wiki structure, task routing, change review and agent handoffs.",
   "author": {
     "name": "projectWikiSkill contributors"

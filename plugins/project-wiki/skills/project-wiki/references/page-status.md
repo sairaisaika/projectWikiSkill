@@ -80,6 +80,170 @@ names what it chose, what it ruled out and why.
   description of the system. Long working records (trial logs, review rounds) go to a
   history page the row links to, not into the plan.
 
+**Trace each task.** For every task you add or change, write down before its code is
+written how it will be shown to work and where it joins the work: the scenarios it must
+make true, the check written first, and the stage and gate. Rows written before a plan
+used this form may lack it until they change. Add a scenario table:
+
+| Column | Content |
+|---|---|
+| ID | `S-1`, `S-2`, … stable within the page |
+| Requirement | the one `R-` row the scenario illustrates |
+| Scenario | one concrete case: `Given … when … then …` (假如…当…那么…) |
+
+and three columns to the task table:
+
+| Column | Content |
+|---|---|
+| Scenarios | the `S-` rows the task must make true |
+| First check | the test or check written before the change, by name; once the task is in source, followed by where it failed first and where it passed: `` `name`: failed at <revision>, passed at <revision> ``. Where it failed may be written as soon as it has |
+| Stage and gate | `current stage` or `next stage`, then `; gate:` and what must pass before it merges |
+
+The headers may also be written 场景, 先写的检查 and 阶段和门. A scenario is narrower than
+acceptance: acceptance states the rule, a scenario one case of it with real values.
+`check` reads them and lists, under each plan's `trace`, the tasks traced, the tasks with none of the
+three (`untraced`) and what is `missing`: a task with only some of them or naming a scenario the plan
+lacks, a scenario that names no requirement of the plan or is not one `Given … when … then …` case,
+a check without a name (a placeholder such as TBD is not one), a landed task without where its check
+failed and passed, a task not yet landed that records where its check passed, a stage not written
+`current stage` or `next stage` with its gate, a trace column named twice, and a scenario ID written twice. A cell outside the plan
+subset is reported once, among the plan's problems. So is a header cell outside the subset that GitHub shows as the name of
+one of these columns, such as `**Scenarios**`: that column is then not read, and no task is said to lack what stands in it.
+It traces no task by itself, and beside a column of the same kind whose name is read it counts for nothing. Whether a scenario's values are real is left to the
+reader. It only reports: `ready` and the exit code do not depend on it, so a plan without these columns
+passes as before.
+
+**Record what the check taught.** The check of a task, or trying out what it built, often shows a case
+nobody had written down. Write one row or more for each landed task with a trace, also when nothing changes:
+
+| Column | Content |
+|---|---|
+| ID | `F-1`, `F-2`, … stable within the page |
+| Task | the task whose check or trial showed it: `T-1`, or `Task 1` for a task written as a heading |
+| Finding | what it showed |
+| Feedback | `none`, or one thing that does to which rows: `add S-2`, `tighten R-1`, `loosen R-1, S-2`; write another row for a second one |
+| User | the day the user agreed, as `2026-01-31 agreed`; only `loosen` needs it |
+
+The headers may also be written 任务, 验证中发现, 反哺 and 使用者, and in the cells 不反哺, 补充, 收紧, 放宽
+and 同意. Any table with a column headed Feedback or 反哺 and rows `F-n` is read. `check` adds to
+`missing`: a landed task with a trace that no row names, a row that names no task of the plan, has no
+finding, or says neither `none` nor what it does to which rows, a row that names a requirement or scenario
+the plan lacks or loosens one without that day, a feedback column named twice (that table is read no
+further), and a feedback ID written twice. Whether the decision is right, and whether the user did agree, is left to the reader.
+
+````markdown
+<!-- pws:plan -->
+| ID | Requirement | Acceptance |
+|---|---|---|
+| R-1 | An order total survives a page reload | WHEN the page reloads THEN the total shown equals the saved total |
+
+| ID | Requirement | Scenario |
+|---|---|---|
+| S-1 | R-1 | Given a saved order of three items totalling 42.00 when the page reloads then the total shows 42.00 |
+| S-2 | R-1 | Given the order was saved here at 42.00 and then in another tab at 50.00 when this page reloads then the total shows 50.00 |
+
+```mermaid
+flowchart LR
+  T1[T-1 read totals back] --> T2[T-2 newer total wins]
+```
+
+| ID | Outcome | Requirements | Scenarios | First check | Stage and gate | State | Evidence |
+|---|---|---|---|---|---|---|---|
+| T-1 | Totals are read back from storage | R-1 | S-1 | `test_total_survives_reload`: failed at a1b2c3d, passed at e4f5a6b | current stage; gate: tests and review | in source | e4f5a6b |
+| T-2 | A newer total from another tab wins | R-1 | S-2 | `test_newer_total_wins`, written first | next stage; gate: tests, review and a two-tab trial | proposed | |
+
+| ID | Task | Finding | Feedback | User |
+|---|---|---|---|---|
+| F-1 | T-1 | Nobody had written down what shows after another tab saves a newer total | add S-2 | |
+<!-- /pws:plan -->
+````
+
+### What the rows of a plan lack
+
+A plan of the right shape can still leave things open. `check` lists them under each plan's
+`gaps`, one line each, and only where it is sure:
+
+- an acceptance with a clause that is neither `WHEN … THEN …`, one of each with words
+  after it, nor `WHEN … THE … SHALL …`, all written in capitals. A second `WHEN` starts
+  another clause, and each clause is asked by itself. Before the first `WHEN`, words up
+  to a colon are no clause (the colon of a time or ratio, as in `10:30`, ends none), and
+  neither is what only counts the clause after them. A counter is made of parts joined
+  by dots or hyphens, with a number among them where there are several. Each part is one
+  character, a Roman numeral of up to four letters, a number with at most four
+  characters before it and one after it, or a label of at most four characters without
+  a digit whose number follows, with nothing between them but parts of one character
+  and Roman numerals: `1.`, `(a)`, `①`, `AC1`, `AC1a`, `AC-1.2`, `AC-A-1`, `R1-AC1`,
+  `一、`, `第三条`, `步骤一` and `Acceptance: 1.` are counters. 零 and 一 to 十 and 百 count
+  as numbers. Any other word there is a clause: one that holds a numeral with two
+  characters after it, as 同一用户 does, one written right after its counter, as in
+  `1.Rows`, a longer name such as `ORDER-12`, and a measure such as `200ms`. A short
+  condition with a number in it, such as 失败3次, has the shape of a counter and is
+  passed over;
+- a placeholder left in any cell of a row with an ID `R-n`, `S-n` or `T-n`, or of a
+  feedback row `F-n`: TBD, TBA or TODO in capitals, 待定 or 待补 with no letter, digit or
+  character right after it, or an ellipsis (`…` or three dots) in a cell that holds
+  nothing but ellipses and dots, as `……` does. Other forms are left to the
+  reader: an ellipsis among other words mostly shortens a text or joins the ends of a
+  range, `3 todo` counts tests, 待定项 names a thing, and a mark that is one part of a
+  name, path or date, as in `tests/todo2.py`, is none. A mark inside a code span is
+  listed like any other. A state column is not searched: a page may have states of its
+  own, TODO among them;
+- a requirement in a table with an acceptance column, or a scenario, that no task names,
+  unless it is dropped or the scenario's requirement is. A state that starts as a known
+  one and goes on in a way that is not read, as in `dropped/merged`, may say dropped too,
+  so its row is not asked for. A dropped task names nothing, and
+  a range such as `S-1 to S-3` names only its two ends, so write each ID. Requirements are
+  asked for only where every task row has its requirements read, scenarios only where a
+  task, dropped or not, has a scenarios cell and none of those of a task that is not
+  dropped is left unread or under a column named twice;
+- a scenario that writes `when` more or less than once, or one in Chinese that writes 假如
+  or 那么 more or less than once. 当 is not counted: it is also part of words such as 当前;
+- a revision of a first check that no commit in the history of the checked-out commit
+  starts with, or that several start with, and a failure that is not before its pass. A
+  commit left on a branch that was squashed or never merged is not in that history, so
+  record the revisions as the checked-out branch holds them. Commits are read as the
+  repository stores them: one that only `git replace` joins to the history is not in it.
+  A first check that says twice where it failed is not looked up, which `unchecked` says;
+- in a marked plan, a scenario a task names that the plan at the task's failing revision
+  did not hold, in any words and under any number, unless a feedback row of that task
+  adds it (`add S-3`). A scenario whose number stood then, in whatever words, is left to
+  the reader, and a dropped task is not asked, nor one whose state may say dropped. The
+  two plans are compared only where that
+  is sure, and `unchecked` says when they were not: the page marked one plan then, read
+  whole, and marks one now, counted as `check` reports them (a marker left open is a
+  plan, so is a marker line `check` cannot read, and one opened again inside a plan is
+  none); every line of the page then that is a plan marker was read as one, since one in
+  a code block, or indented as code is, may still mark a plan where the page is shown;
+  that plan held the task, under its
+  number or with the same words in its second cell, unless that cell stands under a
+  column the plan is read by, such as the state, or another task of either plan has the
+  same words there, as an owner would be; it shares at least one requirement or scenario
+  with the plan of today, word for word and in a row that says something, which an empty
+  cell, a dash or a cell with TBD in it does not (TBD shown as an example, in 「 and 」, is
+  no placeholder), since a task of that number is in many plans; and every
+  scenario it held stands in a row today, word for word. A scenario is the one it was by
+  its words, whatever number or requirement it stands under now. Where one of then is in
+  no row word for word, a scenario under a new number may be that one in other words,
+  also when its old number is a row today: a new row may have taken the number.
+
+Text between 「 and 」 is an example and is not read: write 「TBD」 to show the word, not to
+leave it. `unchecked` appears only when something was not looked at, and says what and
+why. No gap is listed while a marked plan holds lines outside the subset (its `problems`),
+a picture whose file is missing among them: what a row that was not read lacks cannot be
+told. The entry `check` reports for a marker line it cannot read, or for a closing marker
+without its opening one, has `gaps` and `unchecked` in the same way. Revisions are looked
+up only when a task records one, and then only in a Git checkout that holds its whole
+history and whose checked-out commit holds the page as a file, not a folder of that name;
+when Git does not list what that commit holds, none is looked up either. Git is the program a
+folder of `PATH` holds, started by its whole path, which on Windows names its drive: a
+program of that name in the folder `check` runs in is not started unless `PATH` names that
+folder so. One run of `check` gives Git 15 seconds for all of it, the walks that ask
+which commit is before which and the questions that ask why Git refused included. What was found
+before they ran out stays listed, and a Git that does not hand back its answer is given
+up on a second later. The page at each failing revision costs two questions: a plan in
+which 150 tasks each record another one took 10 seconds on Windows. `gaps` and
+`unchecked` only report: `ready` and the exit code do not depend on them.
+
 ### Mark the plan so `check` reads it
 
 Put `<!-- pws:plan -->` before the plan and `<!-- /pws:plan -->` after it, on a page a
@@ -180,6 +344,243 @@ holds no marker is listed under `unmarked`, enclosing headings included; it does
 fail the check. Plan headings may be written with `#` or underlined with `=` or `-`; an
 underlined heading inside a list item is not listed. The check reads shape only; whether
 the plan is right stays a review.
+
+### A plan kept in the project's own wiki
+
+A project that already keeps its stage plans in its own wiki, for example one file per
+stage with a heading per task as the Superpowers writing-plans skill writes them, need
+not move them or add a marker. Name each page in the manifest instead:
+
+```json
+"plans": [{"page": "specs/007-export/plan.md"}]
+```
+
+A page is named once, by a project-relative path ending in `.md`. `check` then reads the
+whole page and never changes it. The reader reads the page's top level only.
+
+**Ordinary forms.** On a page written only in the forms below, the reader reads each
+task and `T-n` row GitHub shows at the top level, and no task, row or label GitHub does
+not show there. It reads each label too, except one given again and one that follows a
+heading inside a quote or list item, and a note says so. It names the tasks, rows and
+labels inside a quote or list item:
+
+- paragraphs, and headings written with `#` or as one line underlined with `=` or `-`.
+  `Task N` itself is plain text, with a space, a colon or the end of the line after it;
+- plan tables in the subset above, with `|` at both ends of each row;
+- the labels below, each on a line of its own;
+- bullet and numbered lists, steps to check off included, with what belongs to an item
+  indented to its text;
+- quotes with `>` on each line, and fences closed by the same marker.
+
+Text in these forms, a label's value included, is written as in a cell of the subset
+above: plain text, code and inline links, each closed on its line. A link's target is not
+empty, has no title and holds no white space, backtick, `\`, `(`, `)`, `[`, `]`, `<` or
+`>`; any other character may stand in it. Elsewhere `*`, `_`, `~`, `$`, `<`, `\`, `[` and
+`]` stand only in code. Three things differ from a cell: code has one backtick on each
+side, holds none and does not touch other code; a web address stands only as a link's
+target, or in code outside a link's text; and outside labels and tables, text may also be
+set in `*` or `**`, closed on its line. No line of text, and no item's text, starts with the marker of
+another block, or with a `[` whose first `]` has a colon after it, as a link reference
+definition does. An emoji name such as `:x:`, for which GitHub shows a picture, is read as
+written.
+
+Each block starts at the first column, or at the text of the item that holds it, with a
+blank line between it and the next block; the items of one list, and a list nested in an
+item, may follow without one. This page is written in ordinary forms only; `check`
+reads five tasks on it:
+
+````markdown
+# Export, stage 4
+
+> The reader of stage 3 stays as it is.
+
+| ID | Requirement | Acceptance |
+|---|---|---|
+| R-1 | The report is written to a file | WHEN the export ends THEN the file holds each row |
+
+| ID | Requirement | Scenario |
+|---|---|---|
+| S-1 | R-1 | Given 2 rows, when the export ends, then the file holds 2 rows |
+
+| ID | Outcome | Requirements | State |
+|---|---|---|---|
+| T-1 | The file format is agreed | R-1 | in source |
+| T-2 | The old export is removed | R-1 | proposed |
+
+### Task 1: Write the rows
+
+**Scenarios:** S-1
+**First check:** `test_writes_rows`, written first
+**Stage and gate:** current stage; gate: tests and review
+
+- [x] Write the failing test
+- [ ] Write the rows
+  - one line per row
+
+### Task 2: Show where the file is
+
+**Scenarios:** S-1
+**State:** proposed
+
+1. Print the path:
+
+   ```text
+   ### Task 9: an example in a fence, not a task
+   ```
+
+- [ ] Write the failing test
+
+Task 3: Name the file
+---------------------
+
+**First check:** `test_names_the_file`, written first
+
+- [ ] Write the failing test
+
+## Not in this plan
+
+Nothing else.
+````
+
+Any other form, such as HTML, comments, footnotes, reference definitions, character
+references, backslash escapes, indented code, tabs and any other white space than a
+space, characters that take no room, or blocks without a blank line between them, is read on a best effort: the rules below say
+what the reader does with it, but on such a page it may leave out a task without a note,
+or read one GitHub does not show. Write a plan you want read for certain in ordinary
+forms, and compare the number of tasks `check` reports with the page.
+
+The reader takes these from the page:
+
+- **Tasks.** A heading at the top level that starts with `Task N` or `任务 N`, written
+  with `#` or underlined with `=` or `-`, opens a task; N may have points, as in `Task 1.2`. Any text may follow the number,
+  as in `任务 1实现`, but directly after it a letter that has a capital or small form, any
+  Latin letter, a number sign such as `²`, a combining mark or `_`, as in `Task 1a`,
+  makes it no task. The task runs to the next heading of its level or above, so a deeper
+  heading stays inside it. A task opened under a deeper heading ends there too, and the
+  task around it goes on after it. The `T-n` rows of a plan table are tasks as well. A
+  task heading written with code, emphasis, a link or a character reference, such as
+  ``### `Task 1` ``, is named and not read. A link reference definition is not part of
+  an underlined heading's title, also one that runs over lines.
+- **Labels.** In a task, a line of a top-level paragraph written `**Label:** value` or
+  `**Label**: value`, with white space before the value, gives one item of its trace:
+
+  ```markdown
+  ### Task 2: The newer total wins
+
+  **Scenarios:** S-2
+  **First check:** `test_newer_total_wins`, written first
+  **Stage and gate:** next stage; gate: tests, review and a two-tab trial
+  **State:** proposed
+  ```
+
+  The labels may also be written 场景, 先写的检查, 阶段和门 and 状态. Their values are
+  written as in the columns above. A label given twice keeps the later value.
+- **Tables.** A plan table is a table at the top level that does not continue a
+  paragraph's text and follows the plan subset: each row, header and divider included,
+  starts and ends with `|`, and every row is one the subset reads. Requirement and
+  scenario rows are read from plan tables too.
+- **Steps.** A list item written `- [ ]` or `- [x]`, with text after it on the line, in
+  a task is a step to check off, as GitHub gives it a checkbox.
+
+Nothing inside a quote, a list item, a footnote, HTML, a comment, a fence or indented
+code is read, including a line that continues a quote, a list item or a footnote without
+its marker or indent. A footnote, `[^name]: text`, also holds the lines under it
+indented four columns, and GitHub shows it at the end of the page, not in the task it is
+written in. A line in a table is not a label. Inside a paragraph the reader follows only
+code spans, links, brackets, tags, comments and autolinks written in a plain form on one
+line; after any other backtick, `[` or `<` that a later one, `]` or `>` may close, it
+reads no label in the rest of the paragraph, since GitHub may hide or show it. Nor does
+it read a label in a link reference definition (`[name]: target "title"`), or after a
+start that looks like one and is none.
+
+`check` lists each such page under `plan_sections.declared`: its number of tasks, its
+`trace` as above, and `notes`. Each note names a line the reader left unread where GitHub
+may show something:
+
+- a heading, task heading, task label or `T-n` row inside a quote, list item, footnote,
+  HTML, comment or indented code, or an `F-n` row of a feedback table inside a quote, list
+  item or footnote (in a quote, list item or footnote, a `T-n` row only in
+  a table there or on a line a delimiter row follows: elsewhere a `|`, also one in a link
+  target, parts no cells), or a label in a definition or after such a form left
+  open in its paragraph; in HTML, a block or a tag in a heading, paragraph, table row,
+  quote, list item or footnote, each heading tag `<h1>` to `<h6>`, also written over
+  lines or left unclosed, and each line whose text shows an ID, also written with a
+  character reference or a tag inside it: any in an HTML block, elsewhere one after a
+  table cell's tag `<td>` or `<th>`. HTML is not parsed further, so a heading tag inside
+  an attribute or comment is named too, and stops reading as below. An element or
+  comment HTML leaves open, such as a `<div>` or `<pre>` without its end tag, can wrap
+  or hide the Markdown after it on GitHub; the reader reads that Markdown by its own
+  blocks;
+- a task heading written with formatting, or with a character reference, a character that
+  takes no room or white space other than a space or tab in `Task N`, such as
+  `### Task&nbsp;1`;
+- a heading whose task number goes on as a word, such as `### Task 1a`;
+- a row whose ID holds a character that takes no room, such as a zero-width space or a
+  control character, which GitHub drops or replaces;
+- a label written in another form, such as `__First check:__` or `**First check:**x`,
+  with any other formatting, such as `***First check:***`, over up to three lines, or
+  after a `<br>`; text such as `First check: x` without formatting is no label and is
+  not named, nor is code that goes on after the colon, such as `` `state: done` ``;
+- a label given twice;
+- a label's value, or a cell of a row whose first cell shows an ID, outside the plan subset,
+  or such a cell in the header of a feedback table, whose column Task, Finding, Feedback or
+  User is then left unread, or in the header of a table with `R-n`, `S-n` or `T-n` rows
+  where GitHub shows it as the name of a column the plan is read by, which is then not
+  read (see the trace columns above);
+- a row that shows an ID in a table that is not a plan table, or in the header of any table;
+- a page that no longer exists, or one that holds a NUL character, which GitHub shows as
+  plain text and the reader does not read.
+
+After a heading inside a quote, list item or footnote, a heading written in HTML, or a
+task heading written with formatting or a number that goes on as a word, no label or
+step is read up to the next heading of its level or above that the reader reads, or the
+next task heading it reads, since the task a label belongs to is unknown; the note says
+so. A heading in indented code, also inside a quote, list item or footnote, is an
+example and stops nothing. Code in a fence, also one inside a quote, list item or
+footnote or one nested in them, is an example: it is not named, and a step in it is not
+counted, nor one indented four columns or more past the content of the deepest list item
+open around it. The reader may see less than GitHub shows. Tests hold it against the
+page in ordinary forms above, against 27 pages that put one ordinary text each after
+task numbers, around and in labels, and in quotes, items and headings inside them, and against 1400 generated
+pages as GitHub renders them, built from the forms this section names and from forms
+reviews found: on those pages it reads nothing GitHub does not show under that task, and
+names every task heading and `T-n` row GitHub shows that it leaves out.
+Another test does the same for 2400 labels, task headings and IDs among random
+backticks, brackets, tags and other inline marks, after text like a link reference
+definition or a footnote, or in HTML cells and headings, for labels written with such
+marks inside them, for underlined headings over lines in quotes, list items and
+footnotes, and for steps in quotes, list items, footnotes, code and HTML nested at
+random, which it counts where GitHub shows one and nowhere else. The limits GitHub sets
+on one line or name are followed (nested blocks, parentheses in a target, the length of
+a label); those on a whole table, 65535 columns and 524288 cells filled in for short
+rows, are not. Markdown has forms no test holds, and outside the ordinary forms the
+reader promises nothing about them. It only reports: `ready` and the exit code do not depend on it, and the shape a marker asks
+for (acceptance criteria, a diagram) is not checked there. To have the shape checked,
+mark the plan on a page a route cites.
+
+`check` lists a named page's `gaps` too (see What the rows of a plan lack), from the rows
+of its tables and from the revisions its tasks record, tasks written as headings
+included. It asks less than of a marked plan. Whether a task names each requirement and
+scenario is asked only where the reader left no line of the page unread, which
+`unchecked` says otherwise, and each requirement only where every task is a table row.
+Whether one names each scenario is not asked either where a Scenarios label under a task
+heading is empty, or is followed by a line that is neither blank, a label nor a heading:
+what it names may go on there, and `unchecked` says so. A label under a task heading is
+not searched for placeholders, and the page at a failing revision is not compared. A
+page that does not exist has no gaps, and `unchecked` says that nothing was looked at.
+`adopt` lists no gaps and starts no Git process for this.
+
+`wiki.py adopt` lists, under its item `plans`, the pages in the documentation
+directories it reads (`--docs DIR` names others, such as `specs`) that hold a plan the
+manifest does not name and carry no plan marker: a page with `T-n` rows, also in a
+table's header or in a table inside a quote, list item, footnote or HTML but not in
+code, or with task headings of which at least one holds a step to check off (`- [ ]` or
+`- [x]`), also in a quote or footnote or after a heading that stops reading, as long as
+the task has not ended, or with a task heading inside a quote, list item, footnote or
+HTML or written with formatting or a number that goes on as a word on a page that holds
+such a step, also in a quote or footnote. A record kept per task, such as rulings under
+`Task N` headings, holds no step and is not listed. `adopt --write` names the pages it
+lists under `plans`, and changes none of them.
 
 ### Milestone dependency graph
 
