@@ -475,6 +475,8 @@ class Measuring(TreeCase):
         found = self.trial.summary(result)
         self.assertEqual((found['arms']['large']['query']['first_slowest'], found['arms']['large']['query']['first_trees']), (0.5, 1))
         self.assertEqual((found['arms']['again']['query']['first_slowest'], found['arms']['again']['query']['first_trees']), (None, 0))
+        self.assertEqual([(found['arms'][arm]['query']['once_slowest'], found['arms'][arm]['query']['once_count']) for arm in ('large', 'again')],
+                         [(2.0, 2), (2.0, 2)])
         report = self.trial.report(found)
         self.assertIn('; slowest first lookup on a tree 0.5 s, of 1 trees\n', report)
         self.assertEqual(report.count('first lookup'), 1)
