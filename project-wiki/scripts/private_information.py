@@ -27,13 +27,19 @@ MACHINE_PATH, SESSION_LINK, SECRET, PRIVATE_NAME = 'machine_path', 'session_link
 # A segment ends before a blank, a quote, a backtick, an angle, round or square bracket, or the end of the line.
 END = r'\s"\'`<>()\[\]\u2018\u2019\u201c\u201d'
 NAME = rf'[^\\/{END}]+'
+# A Windows profile folder, a host or a share may be named with single blanks inside; an account of the other
+# systems is not.
+SPACED = rf'{NAME}(?: {NAME})*'
 WORD = 'A-Za-z0-9_'
-# A rooted form is the start of a path only where no longer path or word runs into it.
-ROOTED = rf'(?:(?<![{WORD}.~\\/-])|(?<=file:/{{2}}))'
+# A letter right before a path is no part of a longer word where it ends an escape for a line end or a tab, is the
+# letter of a command-line flag, or ends a colour code.
+AFTER = r'(?<=\\[nrt])|(?<=(?<![^\s])-[A-Za-z])|' + '|'.join(rf'(?<=\[[0-9;]{{{count}}}m)' for count in range(9))
+# A slash form is the start of a path only where no longer path or word runs into it.
+ROOTED = rf'(?:(?<![{WORD}.~\\/-])|(?<=file:/{{2}})|{AFTER})'
 MACHINE_PATHS = re.compile(
-    rf'(?:(?<![{WORD}])[A-Za-z]:(?:\\{{1,2}}|/)(?i:users)(?:\\{{1,2}}|/){NAME}(?:\\{{1,2}}|/)'
+    rf'(?:(?P<drive>(?:(?<![{WORD}])|{AFTER})[A-Za-z]:(?:\\{{1,2}}|/)(?i:users)(?:\\{{1,2}}|/){SPACED}(?:\\{{1,2}}|/))'
     rf'|{ROOTED}/(?:home|(?i:users))/{NAME}/'
-    rf'|(?<![{WORD}.~\\/-])\\{{2}}{NAME}\\{NAME}\\'
+    rf'|(?<![{WORD}.~\\/-])\\{{2}}{SPACED}\\{SPACED}\\'
     rf')[^{END}]*')
 SESSION_LINKS = re.compile(
     rf'(?<![^{END}])[^{END}]*?(?:claude\.ai/(?:chat|code)/|chatgpt\.com/(?:c|share)/|codex:/{{2}}threads/)[A-Za-z0-9_-]'
@@ -42,7 +48,7 @@ SECRETS = re.compile(
     r'(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]{20,}'
     r'|(?:xox[abp]-|sk-ant-)[A-Za-z0-9_-]{20,}'
     r'|AKIA[A-Z0-9]{16}'
-    r'|^-----BEGIN.*PRIVATE KEY-----$'
+    r'|^\ufeff?-----BEGIN.*PRIVATE KEY-----\r?$'
     r'|-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----')
 
 Rules = namedtuple('Rules', 'strict names allowed')
@@ -61,13 +67,16 @@ def names_pattern(names):
 def categories(line, rules):
     """The kinds of private information one line holds, as fixed words in a fixed order.
 
-    A machine path or a session link is dropped only when its whole segment equals an allowed string; a
-    secret-looking string and a private name are named whatever is allowed."""
+    A machine path or a session link is dropped only when its whole segment equals an allowed string, a drive
+    form with doubled backslashes also when the same path with single ones does; a secret-looking string and a
+    private name are named whatever is allowed."""
     found = set()
     if SECRETS.search(line):
         found.add(SECRET)
     if rules.strict:
-        if any(match.group() not in rules.allowed for match in MACHINE_PATHS.finditer(line)):
+        if any(match.group() not in rules.allowed
+               and not (match.group('drive') and match.group().replace('\\\\', '\\') in rules.allowed)
+               for match in MACHINE_PATHS.finditer(line)):
             found.add(MACHINE_PATH)
         if any(match.group() not in rules.allowed for match in SESSION_LINKS.finditer(line)):
             found.add(SESSION_LINK)
@@ -115,6 +124,8 @@ NOTES = {
     'not_stated': 'the manifest states no visibility for the repository, so it is checked as unknown',
     'observation_expired': 'the visibility was observed more than 30 days ago, so the repository is checked as unknown',
     'invalid_utf8': 'bytes that are not UTF-8 were replaced before this file was checked',
+    'allowed_never_read': 'allowed strings, by their place in the list, that are never read as one whole machine path '
+                          'or session link and so allow nothing',
 }
 NAMES_UNREADABLE = 'the names list is there but cannot be read as UTF-8 text'
 SCOPE = ('fixed patterns for machine paths, private session links, secret-looking strings and listed names; '
@@ -128,6 +139,10 @@ def scan(reading, visibility, names=(), allowed=(), names_state='absent'):
     naming = rules._replace(strict=True)  # a file name that would be listed anywhere is printed nowhere
     entries, binary, replaced = [], set(), {}
     notes = [{'note': visibility['reason'], 'text': NOTES[visibility['reason']]}] if visibility['reason'] else []
+    unread = [place for place, text in enumerate(allowed, 1)
+              if not isinstance(text, str) or not (MACHINE_PATHS.fullmatch(text) or SESSION_LINKS.fullmatch(text))]
+    if unread:
+        notes.append({'note': 'allowed_never_read', 'text': NOTES['allowed_never_read'], 'allowed': unread})
     for commit in () if reading.incomplete else reading.commits:
         at = {'commit': commit.id} if commit.id else {}
         kinds = sorted({kind for line in commit.message.split('\n') for kind in categories(line, rules)})
