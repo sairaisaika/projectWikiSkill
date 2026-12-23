@@ -5224,18 +5224,15 @@
         "允许清单",
         "可见性声明",
         "历史不全",
-        "names list",
         "PROJECT_WIKI_PRIVATE_NAMES",
-        "allowed list",
-        "check --snapshot",
         "history incomplete",
         "history_incomplete",
         "kept back",
         "visibility in force",
         "commit message encoding",
-        "pre-push base",
         "shallow checkout",
-        "history that cannot be read whole"
+        "incomplete history",
+        "encoding of a commit message"
       ],
       "sources": [
         {
