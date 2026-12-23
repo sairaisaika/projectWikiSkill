@@ -12,8 +12,9 @@ FILE is a JSON list of objects with a text `id`, `prompt` and `file` and, when t
 is one tree for every sentence, or holds `{id}` where each sentence has its own tree. Per sentence and tree the helper
 is started as its own process, as a hook would start it:
 
-  query --brief --json   once per sentence, before any timed run: its answer is scored. For the first sentence asked
-                         on a tree, its seconds are kept as that tree's first lookup
+  query --brief --json   once per sentence, before any timed run: its answer is scored and its seconds are kept as
+                         that sentence's single lookup. For the first sentence asked on a tree, they are also
+                         that tree's first lookup
   query --brief          the text this measurement takes as what a hook would attach; timed
   find                   the lookup that names one route or none, for comparison; timed, its answer is not scored
 
@@ -277,7 +278,7 @@ def summary(result, line=LINE):
         arm = arms.setdefault(row['arm'], {
             'cases': 0, 'not_measured': [], 'routes': [], 'failed': 0, 'answered': 0, 'attached': 0, 'unjudged': 0,
             'rule_hits': [0, 0], 'route_hits': [0, 0], 'same_file': [0, 0], 'elsewhere': [0, 0],
-            'misses': {'uncovered': 0, 'covered': 0}, 'reuse_lines': {'sentences': 0, 'lines': 0}, 'sizes': [], 'first': [],
+            'misses': {'uncovered': 0, 'covered': 0}, 'reuse_lines': {'sentences': 0, 'lines': 0}, 'sizes': [], 'first': [], 'once': [],
             'query': {'medians': {}, 'maxima': {}, 'left_out': {}, 'over_line': 0},
             'find': {'medians': {}, 'maxima': {}, 'left_out': {}, 'over_line': 0, 'named': 0, 'undetermined': 0, 'refused': {},
                      'failed': 0}})
@@ -316,11 +317,15 @@ def summary(result, line=LINE):
             arm[form]['over_line'] += took['median'] is not None and statistics.median(runs[1:]) > line
         if row['first_on_tree'] and not row['failed']:
             arm['first'].append(row['first_seconds'])
+        if not row['failed']:
+            arm['once'].append(row['first_seconds'])
     for arm in arms.values():
         arm['routes'] = [min(arm['routes']), max(arm['routes'])] if arm['routes'] else None
         sizes, first = arm.pop('sizes'), arm.pop('first')
         arm['attach_bytes'] = {'median': middle(sizes), 'max': max(sizes)} if sizes else None
         arm['query'].update(first_slowest=round(max(first), 3) if first else None, first_trees=len(first))
+        once = arm.pop('once')
+        arm['query'].update(once_slowest=round(max(once), 3) if once else None, once_count=len(once))
         for form in FORMS:
             medians = [value for value in arm[form]['medians'].values() if value is not None]
             arm[form].update(counted=len(medians), slowest=max(medians) if medians else None)
@@ -347,6 +352,8 @@ def report(found):
             first = f"; slowest first lookup on a tree {took['first_slowest']} s, of {took['first_trees']} trees" if took.get('first_trees') else ''
             gone = sum(1 for word in took['left_out'].values() if word) if form == 'query' else 0
             lines.append(f"- `{form}`: {timed}{first}" + (f'; {gone} sentences not timed because a run failed' if gone else ''))
+        if arm['query'].get('once_count'):
+            lines.append(f"- single lookups: slowest {arm['query']['once_slowest']} s, of {arm['query']['once_count']} sentences")
         looked, refused = arm['find'], arm['find']['refused']
         detail = ' (' + ', '.join(f'{reason} {count}' for reason, count in sorted(refused.items())) + ')' if refused else ''
         lines.append(f"- `find` of {arm['cases']}: named 1 route for {looked['named']}, gave no single route for "
