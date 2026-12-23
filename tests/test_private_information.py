@@ -31,6 +31,17 @@ RUNNER = 'C:/Us' + 'ers/runneradmin/Temp/x.json'
 LINK = 'https://claude' + '.ai/chat/abc-123'
 NAMES = ('acme-internal',)
 TODAY = date(2026, 12, 23)
+UNREADABLE = 'the names list is named but cannot be opened or read as UTF-8 text of at most 1 MiB'
+
+
+def git_is_new_enough(found=[]):
+    """Whether the Git of this machine knows the options the helper always gives, asked once."""
+    if not found:
+        try:
+            found.append(subprocess.run(['git', '--no-lazy-fetch', '--version'], capture_output=True, timeout=15).returncode == 0)
+        except (OSError, subprocess.TimeoutExpired):
+            found.append(False)
+    return found[0]
 
 
 def token(prefix, count, letter='a'):
@@ -43,6 +54,8 @@ class BranchCase(unittest.TestCase):
     put, git = plans.PlanCase.put, plans.AcceptanceGaps.git
 
     def setUp(self):
+        if not git_is_new_enough():
+            self.skipTest('These tests need Git 2.45 or newer, which knows --no-lazy-fetch')
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
@@ -75,7 +88,7 @@ class BranchCase(unittest.TestCase):
         """The manifest of the work tree with this statement in place of the one it has; nothing is committed."""
         self.put('docs/wiki/routes.json', json.dumps({**plans.manifest(), 'repository': repository}))
 
-    def names(self, content=b'# the names of this test\nacme-internal\n'):
+    def names(self, content=b'acme-internal\n'):
         """A names list outside the repository, which the helper is told of the way a user tells it."""
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -322,6 +335,11 @@ class ByVisibility(BranchCase):
         self.git('symbolic-ref', '--delete', 'refs/remotes/origin/HEAD')
         self.assertEqual(self.listed()[1]['entries'][0]['reason'], 'the base revision cannot be read')
         self.assertEqual(self.listed('--base', 'HEAD~1')[0], [])
+        observed = {'observed_at': TODAY.isoformat(), 'basis': 'seen'}
+        for stated in ({'visibility': 'public', **observed}, {'visibility': 'internal', **observed}, {}):
+            self.state(**stated)
+            entries, found = self.listed()
+            self.assertEqual((entries, found['ready'], found['commits']), ([('history', ['history_incomplete'])], False, 0), stated)
 
     def test_a_project_that_is_in_no_repository_is_one_entry(self):
         self.start('public')
@@ -389,14 +407,14 @@ class ByVisibility(BranchCase):
         code, report, printed = self.check()
         found = report['private_information']
         self.assertEqual((found['entries'], found['names_checked'], found['ready'], report['ready'], code), ([], False, False, False, 1))
-        self.assertEqual(found['reasons'], ['the names list is there but cannot be read as UTF-8 text'])
+        self.assertEqual(found['reasons'], [UNREADABLE])
         for part in ('acme', 'broken', path.name, path.parent.name):
             self.assertNotIn(part, printed)
         self.state(visibility='private', observed_at=TODAY.isoformat(), basis='seen')
-        self.assertEqual(self.listed()[1]['reasons'], ['the names list is there but cannot be read as UTF-8 text'])
+        self.assertEqual(self.listed()[1]['reasons'], [UNREADABLE])
         path.unlink()
         path.mkdir()
-        self.assertEqual(self.listed()[1]['reasons'], ['the names list is there but cannot be read as UTF-8 text'])
+        self.assertEqual(self.listed()[1]['reasons'], [UNREADABLE])
 
     def test_a_snapshot_reads_every_tracked_file_and_no_commit(self):
         # S-64
@@ -511,6 +529,66 @@ class ByVisibility(BranchCase):
         with unittest.mock.patch.object(wiki, 'git_program', side_effect=FileNotFoundError('git')):
             entries, found = self.listed()
         self.assertEqual(found['entries'][0]['reason'], 'the project is not in a Git repository that can be read')
+
+
+    def test_a_file_name_that_is_kept_back_is_printed_by_no_other_list_of_check(self):
+        # S-48: with the tree of the base given, check also lists the code files the branch added
+        self.start('public')
+        before = self.root.parent / (self.root.name + '-base')
+        self.addCleanup(plans.shutil.rmtree, before, True)
+        plans.shutil.copytree(self.root, before, ignore=plans.shutil.ignore_patterns('.git'))
+        self.names()
+        secret = token('ghp_', 36)
+        self.commit('src/acme-internal.py', 'def one():\n    return 1\n')
+        self.commit('src/' + secret + '.py', 'def two():\n    return 2\n')
+        self.commit('src/plain.py', 'def three():\n    return 3\n')
+        code, report, printed = self.check('--base-root', str(before))
+        self.assertEqual((report['unrouted_additions']['total'], len(report['unrouted_additions']['files'])), (3, 3))
+        self.assertIn('src/plain.py', report['unrouted_additions']['files'])
+        self.assertEqual([entry['place'] for entry in report['private_information']['entries']], ['path', 'path'])
+        self.assertEqual((printed.lower().count('acme-internal'), printed.count(secret)), (0, 0))
+
+    def test_the_section_is_reported_when_the_wiki_itself_is_not_ready(self):
+        self.start('public')
+        self.commit('notes.md', HOME + '\n')
+        stated = {'visibility': 'public', 'observed_at': TODAY.isoformat(), 'basis': 'seen'}
+        self.put('docs/wiki/routes.json', json.dumps({**plans.manifest(), 'quality': {'min_structural_score': 100}, 'repository': stated}))
+        code, report, printed = self.check()
+        self.assertEqual((code, report['ready'], report['structural_minimum'] < 100, 'snapshot_stale' in report), (1, False, True, False))
+        self.assertEqual([(entry['place'], entry['categories']) for entry in report['private_information']['entries']],
+                         [('content', ['machine_path'])])
+
+    def test_a_names_list_is_read_past_a_mark_at_its_start_and_blanks_around_a_name(self):
+        self.start('public')
+        self.commit('notes.md', 'by acme-internal\nand Other Name here\n')
+        self.names(b'\xef\xbb\xbfacme-internal\r\n  Other Name \t\r\n\r\n')
+        entries, found = self.listed()
+        self.assertEqual((entries, found['names_checked']), ([('content', ['private_name'])] * 2, True))
+
+    def test_a_line_of_the_names_list_that_starts_with_a_hash_is_a_name_too(self):
+        self.start('public')
+        self.commit('notes.md', 'see # internal for more\n')
+        self.names(b'# internal\n')
+        self.assertEqual(self.listed()[0], [('content', ['private_name'])])
+
+    def test_a_names_list_of_more_than_1_mib_is_not_read(self):
+        self.start('public')
+        self.commit('notes.md', 'by acme-internal\n')
+        self.names(b'acme-internal\n' + b'\n' * ((1 << 20) - 14))
+        self.assertEqual(self.listed()[0], [('content', ['private_name'])])
+        self.names(b'acme-internal\n' + b'\n' * ((1 << 20) - 13))
+        entries, found = self.listed()
+        self.assertEqual((entries, found['names_checked'], found['reasons']), ([], False, [UNREADABLE]))
+
+    def test_a_git_that_does_not_know_the_fixed_options_is_said_to_be_too_old(self):
+        # simulated: the options are given one that no Git knows, and the question about the version is answered for it
+        self.start('public')
+        self.commit('notes.md', 'fine\n')
+        with unittest.mock.patch.object(wiki, 'GIT_SAFE', wiki.GIT_SAFE + ('--no-such-option',)):
+            with unittest.mock.patch.object(wiki, 'history_refusal', return_value='git_too_old'):
+                self.assertEqual(self.listed()[1]['entries'], [{'place': 'history', 'categories': ['history_incomplete'],
+                                                                'reason': 'Git 2.45 or newer is needed'}])
+            self.assertEqual(self.listed()[1]['entries'][0]['reason'], 'the project is not in a Git repository that can be read')
 
 
 class History(BranchCase):
@@ -641,12 +719,15 @@ class Gate(unittest.TestCase):
     commits that are read do not depend on whether a checkout has `origin/HEAD`."""
 
     def setUp(self):
+        if not (ROOT / '.git').exists():
+            self.skipTest('These tests read the Git checkout of this repository')
         spec = importlib.util.spec_from_file_location('private_information_prepush', ROOT / 'scripts/prepush.py')
         self.prepush = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.prepush)
 
-    def checks(self, base):
-        """The arguments of every `check` of this repository that the steps start for a base, by step name."""
+    def checks(self, base, on_main=True):
+        """The arguments of every `check` of this repository that the steps start for a base, by step name, on main
+        itself or on a branch that holds commits main does not."""
         started = []
 
         def run(*args, **more):
@@ -654,13 +735,44 @@ class Gate(unittest.TestCase):
             return SimpleNamespace(returncode=0, stdout='{}', stderr='')
         found = {}
         with unittest.mock.patch.object(self.prepush, 'run', run), unittest.mock.patch.object(self.prepush, 'base_tree'), \
-                unittest.mock.patch.object(self.prepush, 'route_ids', return_value=set()):
+                unittest.mock.patch.object(self.prepush, 'route_ids', return_value=set()), \
+                unittest.mock.patch.object(self.prepush, 'on_main', return_value=on_main, create=True):
             for name, step in self.prepush.steps(SimpleNamespace(no_tests=True, base=base, report=None)):
                 if name in ('check --reviews', 'base comparison', 'fixture check'):
                     del started[:]
                     step()
                     found[name] = [args[1:] for args in started if 'check' in args]
         return found
+
+    def test_on_a_branch_both_checks_read_every_commit_main_does_not_hold(self):
+        # a push is compared with the commit it replaced, and a line an earlier push added must still be read
+        for base in ('HEAD', 'HEAD~1', 'none'):
+            found = self.checks(base, on_main=False)
+            self.assertEqual(found['check --reviews'], [('check', '--root', '.', '--reviews', '--base', 'origin/main')], base)
+            self.assertEqual([compared[5:] for compared in found['base comparison']], [] if base == 'none' else [('--base', 'origin/main')], base)
+
+    def test_a_check_that_fails_for_private_information_says_so_before_anything_else(self):
+        entries = [{'place': 'content', 'categories': ['machine_path'], 'commit': 'c' * 40, 'file': 'a.md', 'line': 3},
+                   {'place': 'path', 'categories': ['private_name', 'secret'], 'commit': 'c' * 40, 'file_number': 2},
+                   {'place': 'content', 'categories': ['machine_path'], 'commit': 'c' * 40, 'file': 'b.md', 'line': 1}]
+        words = 'private information: 3 entries (machine_path 2, private_name 1, secret 1)'
+        for private, expected in (({'ready': False, 'entries': entries, 'reasons': []}, True),
+                                  ({'ready': False, 'entries': [], 'reasons': ['why']}, 'private information: not ready (why)'),
+                                  ({'ready': True, 'entries': [], 'reasons': []}, False), (None, False)):
+            report = {'ready': False, 'filler': ['line'] * 200, **({'private_information': private} if private is not None else {})}
+
+            def run(*args, **more):
+                return SimpleNamespace(returncode=1, stdout=json.dumps(report, indent=2), stderr='')
+            with unittest.mock.patch.object(self.prepush, 'run', run), unittest.mock.patch.object(self.prepush, 'base_tree'), \
+                    unittest.mock.patch.object(self.prepush, 'route_ids', return_value=set()):
+                for name, step in self.prepush.steps(SimpleNamespace(no_tests=True, base='HEAD', report=None)):
+                    if name in ('check --reviews', 'base comparison'):
+                        status, detail = step()
+                        self.assertEqual(status, 'FAIL')
+                        self.assertEqual('private information' in detail, bool(expected), (name, private))
+                        if expected:
+                            self.assertIn(words if expected is True else expected, detail)
+                            self.assertNotIn('a.md', detail.split('last lines')[0])
 
     def test_both_checks_of_this_repository_are_told_the_base_of_the_branch(self):
         head = subprocess.run(['git', '-C', str(ROOT), 'rev-parse', 'HEAD'], capture_output=True, check=True).stdout.decode().strip()
@@ -679,6 +791,10 @@ class Gate(unittest.TestCase):
 class ThisRepository(unittest.TestCase):
     """This repository states its own visibility, and what it holds lists nothing under the stricter rules."""
 
+    def setUp(self):
+        if not (ROOT / '.git').exists():
+            self.skipTest('These tests read the Git checkout of this repository')
+
     def test_the_manifest_states_public_with_the_day_and_place_of_the_observation(self):
         stated = json.loads((ROOT / 'docs/wiki/routes.json').read_text(encoding='utf-8')).get('repository', {})
         self.assertEqual(stated.get('visibility'), 'public')
@@ -686,9 +802,10 @@ class ThisRepository(unittest.TestCase):
         self.assertTrue(stated.get('basis', '').strip())
 
     def test_every_tracked_file_of_the_commit_lists_nothing(self):
-        answered = subprocess.run([sys.executable, '-B', str(ROOT / 'project-wiki/scripts/wiki.py'), 'check', '--root', str(ROOT),
-                                   '--snapshot'], capture_output=True, env={**os.environ, 'PROJECT_WIKI_PRIVATE_NAMES': ''})
-        found = json.loads(answered.stdout)['private_information']
+        # the section alone, as check builds it: the whole check of this repository is run by the pre-push command
+        manifest = json.loads((ROOT / 'docs/wiki/routes.json').read_text(encoding='utf-8'))
+        with unittest.mock.patch.dict(os.environ, {'PROJECT_WIKI_PRIVATE_NAMES': ''}):
+            found = wiki.private_information(ROOT, manifest, SimpleNamespace(base=None, snapshot=True, visibility=None))
         self.assertEqual((found['mode'], found['visibility']['effective'] in ('public', 'unknown'), found['entries'], found['reasons']),
                          ('snapshot', True, [], []))
 
@@ -864,6 +981,34 @@ class Statement(unittest.TestCase):
     def effective(self, visibility=None, days=0, option=None):
         stated = visibility and {'visibility': visibility, 'observed_at': (self.TODAY - timedelta(days=days)).isoformat(), 'basis': 'seen'}
         return self.rules.effective_visibility(stated, self.TODAY, option)
+
+    def test_the_day_is_the_latest_calendar_date_in_use_anywhere(self):
+        import datetime as real
+
+        class At(real.datetime):
+            hour = 0
+
+            @classmethod
+            def now(cls, zone=None):
+                return cls(2026, 12, 23, cls.hour, 59 if cls.hour == 9 else 0, tzinfo=zone)
+        with unittest.mock.patch.object(real, 'datetime', At):
+            for At.hour, day in ((0, 23), (9, 23), (10, 24), (23, 24)):
+                self.assertEqual(wiki.visibility_today(), date(2026, 12, day), At.hour)
+
+    def test_all_questions_to_git_share_one_time(self):
+        clock, asked = [1000.0], []
+
+        def history_git(root, *args, timeout, raw, given=None):
+            asked.append(timeout)
+            clock[0] += 20
+            return 0, b'false\n' if '--is-shallow-repository' in args else b'a' * 40 + b'\n'
+        helper = SimpleNamespace(time=SimpleNamespace(monotonic=lambda: clock[0]), history_git=history_git,
+                                 visibility_today=lambda: self.TODAY, history_refusal=lambda *args, **more: 'not_a_repository')
+        with unittest.mock.patch.dict(os.environ, {'PROJECT_WIKI_PRIVATE_NAMES': ''}):
+            found = self.rules.section(helper, ROOT, {})
+        self.assertEqual((asked, self.rules.SECONDS), ([30, 10], 30))
+        self.assertEqual(found['entries'], [{'place': 'history', 'categories': ['history_incomplete'],
+                                             'reason': 'Git did not give the history in time'}])
 
     def test_a_statement_in_force_is_taken_as_written(self):
         for visibility, strict in (('public', True), ('internal', True), ('private', False)):
