@@ -593,14 +593,16 @@ class Categories(unittest.TestCase):
         self.assertEqual(self.found('"C:\\\\Us' + 'ers\\\\alice\\\\notes.md"'), ('machine_path',))
         self.assertEqual(self.found("re.compile('" + '\\\\d+' + '\\\\s' + '\\\\w' + "')"), ())  # a share is read by the letter only
 
-    def test_a_name_of_a_drive_or_share_form_may_hold_single_blanks_inside(self):
-        # a Windows profile folder or a share is often named with a blank; an account of the other systems is not
+    def test_the_name_of_a_drive_form_may_hold_single_blanks_inside(self):
+        # a Windows profile folder is often named with a blank; an account of the other systems is not, and a share
+        # form with blanks would read runs of escapes in ordinary text as paths
         named = 'C:/Us' + 'ers/John Smith/notes.md'
         for line in (named, 'C:\\Us' + 'ers\\John Smith\\notes.md', '"' + named + '"', 'see ' + named + ' there',
-                     '\\\\' + 'fileserver\\Shared Documents\\a.txt', 'C:/Us' + 'ers/Mary Jane Smith/x'):
+                     'C:/Us' + 'ers/Mary Jane Smith/x'):
             self.assertEqual(self.found(line), ('machine_path',), line)
         for line in ('C:/Us' + 'ers/ alice/x', 'C:/Us' + 'ers/alice /x', 'C:/Us' + 'ers/John  Smith/x', '/Us' + 'ers/John Smith/notes.md',
-                     '/ho' + 'me/john smith/x', '\\\\' + 'fileserver\\share name'):
+                     '/ho' + 'me/john smith/x', '\\\\' + 'fileserver\\share name', '\\\\' + 'fileserver\\Shared Documents\\a.txt',
+                     '"a\\\\' + '&#0; |' + '\\n| T-2 | Totals |' + '\\n"'):
             self.assertEqual(self.found(line), (), line)
         self.assertEqual(self.found('see ' + named + ' there', allowed=(named,)), ())
         self.assertEqual(self.found('C:/Us' + 'ers/John Smith/My Documents/a.txt', allowed=('C:/Us' + 'ers/John Smith/My',)), ())
