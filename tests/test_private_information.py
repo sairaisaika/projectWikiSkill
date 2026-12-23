@@ -714,6 +714,23 @@ class History(BranchCase):
         self.assertEqual(self.listed('--base=:/no such words')[1]['entries'][0]['reason'], 'the base revision cannot be read')
 
 
+    def test_a_line_a_merge_moved_while_it_was_resolved_is_listed_at_the_merge_as_well(self):
+        # a stated limit: the lines of a merge are told apart by their numbers against each parent
+        self.start('public')
+        self.git('config', 'core.autocrlf', 'false')
+        self.commit('f.txt', 'a\nb\nc\nd\ne\n')
+        self.git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+        self.git('checkout', '-q', '-b', 'side')
+        side = self.commit('f.txt', 'a\n' + HOME + '\nb\nc\nd\ne\n')
+        self.git('checkout', '-q', '-')
+        self.commit('g.txt', 'fine\n')
+        self.git('merge', '-q', '--no-ff', '--no-commit', 'side')
+        merged = self.commit('f.txt', 'a\nb\nc\nd\ne\n' + HOME + '\n')
+        entries, found = self.listed()
+        self.assertEqual([(entry['commit'], entry['file'], entry['line']) for entry in found['entries']],
+                         [(side, 'f.txt', 2), (merged, 'f.txt', 6)])
+
+
 class Gate(unittest.TestCase):
     """The pre-push command, which CI runs too, tells each `check` of this repository where the branch starts, so the
     commits that are read do not depend on whether a checkout has `origin/HEAD`."""

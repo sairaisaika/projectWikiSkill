@@ -207,10 +207,13 @@ observation is more than 30 days old, the repository is checked as `unknown`, wh
 or `--visibility` is given.
 
 `check` reads every commit from the base to HEAD: the merge base of HEAD and `origin/HEAD`, or
-`--base REVISION`. For each commit it reads the lines the commit adds against its parent, the paths of the
-files that are new there, and the commit message; for a merge, only lines added against every parent. A
+`--base REVISION`. Where HEAD and `origin/HEAD` have several merge bases, every one is left out, so no commit
+`origin/HEAD` holds is read. A grafts file does not shorten the history that is read. For each commit it reads
+the lines the commit adds against its parent, the paths of the files that are new there, and the commit
+message, in the encoding the commit names and as UTF-8; for a merge, only lines added against every parent. A
 renamed file counts as a new one. `check --snapshot` reads every tracked file of HEAD instead. A file with a
-NUL byte in its first 8000 bytes is not read, though its path is, and is counted in `binary_files`; bytes
+NUL byte in its first 8000 bytes is not read, though its path is, and is counted in `binary_files` once for
+each different path; when a later commit makes such a file text, the whole file is read at that commit. Bytes
 that are not UTF-8 are replaced and the file is still read, with one note for the file.
 
 | Kind | What is listed | Under |
@@ -228,19 +231,28 @@ the line, equals a string in `allowed`; a drive path with doubled backslashes is
 path with single ones is allowed. Secret-looking strings and names are listed whatever is allowed. An allowed
 string that is never read as one whole path or link allows nothing; `notes` gives its place in the list.
 
-Keep the names outside the repository: one name per line in a UTF-8 text file, named by the environment
-variable `PROJECT_WIKI_PRIVATE_NAMES`. Without it, or under a valid `private` statement, `names_checked` is
-false and the rest is still checked. A names file that is there and cannot be read makes `ready` false.
+Keep the names outside the repository: one name per line in a UTF-8 text file of at most 1 MiB, named by the
+environment variable `PROJECT_WIKI_PRIVATE_NAMES`. Every line that is not blank is a name, a line that starts
+with `#` too; a byte order mark at the start and blanks around a name are dropped. Without the variable or the
+file, or under a valid `private` statement, `names_checked` is false and the rest is still checked. A names
+file that is named and cannot be opened or read makes `ready` false.
 
 The report is the `private_information` object of the output. Each entry of `entries` gives the kinds, the
 commit, the file and the line, never the text that was found; a file whose own name would be listed is given as
-its number among the files the commit changed. Any entry makes `ready` false and the exit code 1. So does a
+its number among the files the commit changed, and `unrouted_additions` and `reuse_notices` of the same output
+print a fixed text in place of such a name. Any entry makes `ready` false and the exit code 1. So does a
 history that cannot be read whole, such as a shallow checkout, a base that names no commit or a missing object:
 it is one `history_incomplete` entry under every visibility and is never taken for nothing found.
 `check --visibility public` reads by the stricter of the stated and the named visibility and never relaxes.
 
+Two limits list more or act early. A line that a merge took from one parent and put at another place while it
+was resolved is listed at the merge as well as at its own commit. Today is the latest calendar date in use
+anywhere, so an observation counts as more than 30 days old up to one day early, and a date one day after
+yours may be accepted.
+
 Not covered: files that are not tracked, history before the base, other shapes of secrets, names that are not
-on the list, the content of binary files, and whether content is approved for its audience.
+on the list, the content of binary files, file names that other parts of the `check` output take from the
+manifest or the pages, and whether content is approved for its audience.
 
 ## Read-only path checks
 

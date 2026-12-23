@@ -4948,7 +4948,7 @@
         },
         {
           "id": "plan-gaps-reported-only",
-          "statement": "check lists under gaps, for each marked plan and each page the manifest names under plans, what the rows it read lack beyond their shape, only where it is sure: an acceptance clause that is neither WHEN … THEN … nor WHEN … THE … SHALL …, a placeholder left in a cell, a requirement or scenario no task names, a scenario that writes when, 假如 or 那么 more or less than once, a first-check revision that no commit in the history of HEAD starts with or that several start with, a failure not before its pass, and in a marked plan a scenario that came after the failing check without a feedback row of the task that adds it, said only where the plan then is the one plan of the page, with every marker line of that page read as one, held the task, known by its number or by words no other task says, shares a requirement or scenario that says something with the plan of today in the same words, and has every scenario it held in a row of today word for word, the plans of a page counted as check reports them, a marker line that is not read among them; text between 「 and 」 is not read. Under unchecked it says what it did not look at and why. Neither changes ready, the exit code or trace. No gap is listed while a marked plan holds lines outside the subset. Git is asked only when a task records a revision, once in a run and within one time limit, is started by its whole path from a folder of PATH, which names its drive on Windows, is never handed a revision a plan writes, and adopt starts no Git process for this; revisions are looked up only in a checkout that holds its whole history and whose HEAD holds the page as a file. A page named under plans is asked only of its table rows and of the revisions its tasks record.",
+          "statement": "check lists under gaps, for each marked plan and each page the manifest names under plans, what the rows it read lack beyond their shape, only where it is sure: an acceptance clause that is neither WHEN … THEN … nor WHEN … THE … SHALL …, a placeholder left in a cell, a requirement or scenario no task names, a scenario that writes when, 假如 or 那么 more or less than once, a first-check revision that no commit in the history of HEAD starts with or that several start with, a failure not before its pass, and in a marked plan a scenario that came after the failing check without a feedback row of the task that adds it, said only where the plan then is the one plan of the page, with every marker line of that page read as one, held the task, known by its number or by words no other task says, shares a requirement or scenario that says something with the plan of today in the same words, and has every scenario it held in a row of today word for word, the plans of a page counted as check reports them, a marker line that is not read among them; text between 「 and 」 is not read. Under unchecked it says what it did not look at and why. Neither changes ready, the exit code or trace. No gap is listed while a marked plan holds lines outside the subset. For these gaps Git is asked only when a task records a revision, once in a run and within one time limit, is started by its whole path from a folder of PATH, which names its drive on Windows, is never handed a revision a plan writes, and adopt starts no Git process for this; revisions are looked up only in a checkout that holds its whole history and whose HEAD holds the page as a file. A page named under plans is asked only of its table rows and of the revisions its tasks record.",
           "source_ids": [
             "sections",
             "declared",
@@ -5295,6 +5295,41 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "Decides whether check reads, and loads the module",
           "symbol": "private_information"
+        },
+        {
+          "id": "kept-back",
+          "role": "implementation",
+          "reason": "The test for a text check prints nowhere",
+          "path": "project-wiki/scripts/private_information.py",
+          "symbol": "kept_back"
+        },
+        {
+          "id": "change",
+          "role": "implementation",
+          "reason": "One changed file as the report reads it",
+          "path": "project-wiki/scripts/private_information.py",
+          "symbol": "file_change"
+        },
+        {
+          "id": "message",
+          "role": "implementation",
+          "reason": "The tree and the message of a commit",
+          "path": "project-wiki/scripts/private_information.py",
+          "symbol": "commit_fields"
+        },
+        {
+          "id": "shown",
+          "role": "implementation",
+          "reason": "Replaces kept-back names in the other lists of check",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "without_kept_back_names"
+        },
+        {
+          "id": "gate",
+          "role": "implementation",
+          "reason": "Where the pre-push command has private information read from",
+          "path": "scripts/prepush.py",
+          "symbol": "private_base"
         }
       ],
       "docs": [
@@ -5335,10 +5370,12 @@
       "rules": [
         {
           "id": "found-text-is-never-printed",
-          "statement": "The report names kinds, commit, file and line and never the text that was found; a file whose own name would be listed under the stricter rules is given by its number among the files the commit changed, under every visibility.",
+          "statement": "The report names kinds, commit, file and line and never the text that was found; a file whose own name would be listed under the stricter rules is given by its number among the files the commit changed, under every visibility, and unrouted_additions and reuse_notices of the same check output print a fixed text in its place.",
           "source_ids": [
             "report",
-            "rules"
+            "rules",
+            "kept-back",
+            "shown"
           ],
           "tests": [
             "tests/test_private_information.py"
@@ -5346,7 +5383,7 @@
         },
         {
           "id": "incomplete-history-is-not-clean",
-          "statement": "A history that cannot be read whole (no repository, a base that names no commit, a shallow checkout, a missing object, no answer from Git within 30 seconds, an answer the reader cannot read) is one history_incomplete entry with ready false under every visibility.",
+          "statement": "A history that cannot be read whole (no repository, a Git older than 2.45, a base that names no commit, a shallow checkout, a missing object, a query Git fails, no answer from Git within 30 seconds shared by all questions, an answer the reader cannot read) is one history_incomplete entry with ready false under every visibility; a grafts file and the caller's GIT_DIFF_OPTS do not change what is read.",
           "source_ids": [
             "reading",
             "branch",
@@ -5387,6 +5424,28 @@
           "tests": [
             "tests/test_private_information.py"
           ]
+        },
+        {
+          "id": "what-was-not-read-counts-as-added",
+          "statement": "A file whose earlier blob Git takes as binary is read whole at the commit that makes it text; with several merge bases of HEAD and origin/HEAD every one is left out; a commit message is read in the encoding the commit names and as UTF-8; paths that differ only in bytes that are not UTF-8 are counted apart.",
+          "source_ids": [
+            "branch",
+            "change",
+            "message"
+          ],
+          "tests": [
+            "tests/test_private_information.py"
+          ]
+        },
+        {
+          "id": "gate-reads-the-whole-branch",
+          "statement": "scripts/prepush.py tells both checks of this repository to read private information from origin/main while HEAD holds commits it does not, whatever base the push is compared with, and from the base revision on main itself; a check that fails for private information says so in one line with the count of each kind.",
+          "source_ids": [
+            "gate"
+          ],
+          "tests": [
+            "tests/test_private_information.py"
+          ]
         }
       ],
       "impact": [
@@ -5405,7 +5464,7 @@
       "boundary": "Fixed shapes read from Git objects of the local repository; not the visibility of a hosted repository, which the manifest only states.",
       "unknowns": [
         "Whether a manifest that states nothing should be read as unknown, as the letter of R-24 says, waits for the owner.",
-        "Reading on a partial clone and with SHA-256 objects was not run."
+        "Reading on a partial clone, with SHA-256 objects and with a Git older than 2.45 was not run; the old Git is simulated."
       ],
       "evidence": {
         "implementation": "implemented",
