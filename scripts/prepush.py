@@ -95,7 +95,7 @@ def base_step(base, report_path):
     behind = subprocess.run(['git', '-C', str(ROOT), 'merge-base', '--is-ancestor', revision, 'HEAD']).returncode != 0
     with tempfile.TemporaryDirectory(prefix='pws-base-') as folder:
         base_tree(revision, folder)
-        result = run(WIKI, 'check', '--root', '.', '--base-root', folder, capture=True)
+        result = run(WIKI, 'check', '--root', '.', '--base-root', folder, '--base', revision, capture=True)
         new_routes = sorted(route_ids(ROOT / 'docs/wiki/routes.json') - route_ids(Path(folder) / 'docs/wiki/routes.json'))
     try:
         report = json.loads(result.stdout)
@@ -134,7 +134,10 @@ def command_step(*args):
 
 def steps(args):
     yield 'build', build_step
-    yield 'check --reviews', lambda: command_step(WIKI, 'check', '--root', '.', '--reviews')
+    # Each check of this repository is told where the branch starts: a checkout need not have origin/HEAD, and a
+    # first push, which is compared with nothing, still has its own commits read from where it left main.
+    started = 'origin/main' if args.base == 'none' else args.base
+    yield 'check --reviews', lambda: command_step(WIKI, 'check', '--root', '.', '--reviews', '--base', started)
     yield 'base comparison', lambda: base_step(args.base, args.report)
     yield 'fixture check', lambda: command_step(WIKI, 'check', '--root', FIXTURE)
     yield 'fixture evaluate', lambda: command_step(WIKI, 'evaluate', '--root', FIXTURE, '--tasks', 'evals/tasks.json')
