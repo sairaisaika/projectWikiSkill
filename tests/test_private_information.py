@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import runpy
+import subprocess
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -21,6 +22,17 @@ wiki = plans.wiki
 
 # Every example is put together when the test runs, so that no line of this file holds one.
 WINDOWS_PATH = 'C:/Us' + 'ers/alice/notes.md'
+HOME = '/ho' + 'me/alice/x.md'
+MAC = '/Us' + 'ers/alice/x.md'
+SHARE = '\\\\' + 'fileserver\\share\\a.txt'
+RUNNER = 'C:/Us' + 'ers/runneradmin/Temp/x.json'
+LINK = 'https://claude' + '.ai/chat/abc-123'
+NAMES = ('acme-internal',)
+TODAY = date(2026, 12, 23)
+
+
+def token(prefix, count, letter='a'):
+    return prefix + letter * count
 
 
 class BranchCase(unittest.TestCase):
@@ -38,9 +50,14 @@ class BranchCase(unittest.TestCase):
         environment.start()
         self.addCleanup(environment.stop)
 
-    def start(self, visibility, **statement):
-        """The first commit, which `origin/HEAD` names: the manifest with its statement, one source and one page."""
-        stated = {'visibility': visibility, 'observed_at': date.today().isoformat(), 'basis': 'a synthetic observation', **statement}
+    def start(self, visibility, days=0, **statement):
+        """The first commit, which `origin/HEAD` names: the manifest with its statement, one source and one page. The
+        helper's day is TODAY from here on, and the statement was observed that many days before it."""
+        clock = unittest.mock.patch.object(wiki, 'visibility_today', return_value=TODAY, create=True)
+        clock.start()
+        self.addCleanup(clock.stop)
+        observed = {'observed_at': (TODAY - timedelta(days=days)).isoformat(), 'basis': 'a synthetic observation'}
+        stated = {'visibility': visibility, **observed, **statement} if visibility else statement
         self.put('src/orders.py', 'def total(items):\n    return sum(items)\n')
         self.put('docs/wiki/orders.md', '# Orders\n\nText.\n')
         self.put('docs/wiki/routes.json', json.dumps({**plans.manifest(), 'repository': stated}))
@@ -52,6 +69,27 @@ class BranchCase(unittest.TestCase):
         self.git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main')
         return first
 
+    def state(self, **repository):
+        """The manifest of the work tree with this statement in place of the one it has; nothing is committed."""
+        self.put('docs/wiki/routes.json', json.dumps({**plans.manifest(), 'repository': repository}))
+
+    def names(self, content=b'# the names of this test\nacme-internal\n'):
+        """A names list outside the repository, which the helper is told of the way a user tells it."""
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        path = Path(temp.name) / 'private-names.txt'
+        if content is not None:
+            path.write_bytes(content)
+        os.environ['PROJECT_WIKI_PRIVATE_NAMES'] = str(path)
+        return path
+
+    def merge(self, branch):
+        """A merge of the branch into what is checked out, left open when it conflicts; whether it conflicted."""
+        options = ('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=')
+        done = subprocess.run(['git', '-C', str(self.root), *options, 'merge', '-q', '--no-ff', '--no-edit', branch],
+                              stdin=subprocess.DEVNULL, capture_output=True, timeout=60, env=wiki.git_environment())
+        return done.returncode != 0
+
     def commit(self, name=None, content=None, message='change'):
         """One more commit, with one file written when a name is given; its full id."""
         if name:
@@ -60,12 +98,30 @@ class BranchCase(unittest.TestCase):
         self.git('commit', '-q', '--allow-empty', '-m', message)
         return self.git('rev-parse', 'HEAD')
 
-    def check(self, *options):
-        """The exit code, the report and everything printed, by a `check` of the root as a user starts it."""
+    def check(self, *options, root=None):
+        """The exit code, the report and everything printed, by a `check` of the root as a user starts it. The report
+        is None when what was printed is not one."""
         output, errors = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
-            code = wiki.main(['check', '--root', str(self.root), *options])
-        return code, json.loads(output.getvalue()), output.getvalue() + errors.getvalue()
+            try:
+                code = wiki.main(['check', '--root', str(root or self.root), *options])
+            except SystemExit as stopped:
+                code = stopped.code
+        try:
+            report = json.loads(output.getvalue())
+        except ValueError:
+            report = None
+        return code, report, output.getvalue() + errors.getvalue()
+
+    def listed(self, *options, root=None):
+        """What `check` lists as private information, as pairs of place and kinds, and that part of its report."""
+        code, report, printed = self.check(*options, root=root)
+        self.assertIsNotNone(report, printed)
+        self.assertIn('private_information', report)
+        found = report['private_information']
+        self.assertEqual((code, report['ready']), (0 if found['ready'] else 1, found['ready']))
+        self.assertEqual(found['ready'], not found['entries'] and not found['reasons'])
+        return [(entry['place'], entry['categories']) for entry in found['entries']], found
 
 
 class ByVisibility(BranchCase):
@@ -92,21 +148,372 @@ class ByVisibility(BranchCase):
         found = report['private_information']
         self.assertEqual((found['entries'], found['ready'], report['ready'], code), ([], True, True, 0))
 
+    def test_a_secret_looking_string_is_listed_under_a_valid_private_statement(self):
+        # S-36
+        self.start('private')
+        added = self.commit('notes.md', token('ghp_', 36) + '\n')
+        entries, found = self.listed()
+        self.assertEqual(found['entries'], [{'place': 'content', 'categories': ['secret'], 'commit': added, 'file': 'notes.md', 'line': 1}])
+        self.assertEqual(found['visibility'], {'stated': 'private', 'effective': 'private', 'source': 'manifest'})
+
+    def test_a_listed_name_is_one_entry_and_is_printed_nowhere(self):
+        # S-37 and S-60
+        self.start('public')
+        self.names()
+        self.commit('notes.md', 'about ACME-Internal\nand acme-internals\n')
+        code, report, printed = self.check()
+        found = report['private_information']
+        self.assertEqual([(entry['categories'], entry['line']) for entry in found['entries']], [(['private_name'], 1)])
+        self.assertEqual((found['names_checked'], code, printed.lower().count('acme')), (True, 1, 0))
+
+    def test_a_statement_without_a_visibility_is_checked_as_unknown_with_one_note(self):
+        # S-38
+        self.start(None)
+        self.commit('notes.md', HOME + '\n')
+        entries, found = self.listed()
+        self.assertEqual((entries, [note['note'] for note in found['notes']]), ([('content', ['machine_path'])], ['not_stated']))
+        self.assertEqual(found['visibility'], {'stated': None, 'effective': 'unknown', 'source': 'manifest'})
+
+    def test_an_internal_repository_is_checked_like_a_public_one(self):
+        # S-39 and S-59
+        self.start('internal')
+        self.commit('notes.md', MAC + '\n\n' + SHARE + '\n')
+        entries, found = self.listed()
+        self.assertEqual([(entry['categories'], entry['line']) for entry in found['entries']], [(['machine_path'], 1), (['machine_path'], 3)])
+
+    def test_a_statement_that_is_not_valid_makes_the_manifest_invalid_with_one_reason(self):
+        # S-40, S-53 and S-55
+        self.start('public')
+        self.commit('notes.md', HOME + '\n')
+        good = {'visibility': 'private', 'observed_at': TODAY.isoformat(), 'basis': 'seen'}
+        future = (TODAY + timedelta(days=1)).isoformat()
+        for change, reason in (({'visibility': 'secret'}, 'repository.visibility must be public, private or internal'),
+                               ({'visibility': 'unknown'}, 'repository.visibility must be public, private or internal'),
+                               ({'visibility': ['public']}, 'repository.visibility must be public, private or internal'),
+                               ({'observed_at': None}, 'repository.observed_at must be a date YYYY-MM-DD that is not later than today'),
+                               ({'observed_at': future}, 'repository.observed_at must be a date YYYY-MM-DD that is not later than today'),
+                               ({'observed_at': '2026-2-3'}, 'repository.observed_at must be a date YYYY-MM-DD that is not later than today'),
+                               ({'observed_at': 20261223}, 'repository.observed_at must be a date YYYY-MM-DD that is not later than today'),
+                               ({'basis': None}, 'repository.basis must say where the visibility was observed'),
+                               ({'basis': ' \n'}, 'repository.basis must say where the visibility was observed'),
+                               ({'allowed': 'x'}, 'repository.allowed must be an array of different non-empty strings'),
+                               ({'allowed': ['a', 'a']}, 'repository.allowed must be an array of different non-empty strings'),
+                               ({'allowed': ['']}, 'repository.allowed must be an array of different non-empty strings')):
+            stated = {key: value for key, value in {**good, **change}.items() if value is not None}
+            self.state(**stated)
+            code, report, printed = self.check()
+            self.assertNotEqual(code, 0, change)
+            self.assertEqual(printed.count(reason), 1, (change, printed[:300]))
+            self.assertEqual(printed.count('repository.'), 1, (change, printed[:300]))
+            self.assertNotIn('private_information', report or {})
+        self.put('docs/wiki/routes.json', json.dumps({**plans.manifest(), 'repository': 'public'}))
+        code, _, printed = self.check()
+        self.assertEqual((code != 0, printed.count('repository must be an object')), (True, 1))
+        self.state(**{**good, 'observed_at': TODAY.isoformat(), 'allowed': [RUNNER], 'more': 1})  # the day itself, and a key not known
+        self.assertEqual(self.listed()[0], [])
+
+    def test_an_allowed_string_is_not_listed_and_one_character_more_is(self):
+        # S-41 and S-68
+        self.start('public', allowed=[RUNNER])
+        self.commit('notes.md', RUNNER + '\n')
+        self.assertEqual(self.listed()[0], [])
+        self.commit('notes.md', RUNNER + '\n' + RUNNER + '.bak\n')
+        entries, found = self.listed()
+        self.assertEqual([(entry['categories'], entry['line']) for entry in found['entries']], [(['machine_path'], 2)])
+
+    def test_an_allowed_secret_looking_string_is_still_listed(self):
+        # S-42
+        self.start('public', allowed=[token('ghp_', 36)])
+        self.commit('notes.md', token('ghp_', 36) + '\n')
+        self.assertEqual(self.listed()[0], [('content', ['secret'])])
+
+    def test_a_link_in_a_commit_message_is_one_entry_that_names_the_commit(self):
+        # S-43
+        self.start('public')
+        added = self.commit(message='Notes\n\nfrom ' + LINK + '\n')
+        code, report, printed = self.check()
+        self.assertEqual(report['private_information']['entries'], [{'place': 'message', 'categories': ['session_link'], 'commit': added}])
+        self.assertEqual((code, printed.count('abc-123'), printed.count('claude' + '.ai')), (1, 0, 0))
+
+    def test_a_line_added_and_then_deleted_is_listed_at_the_commit_that_added_it(self):
+        # S-44
+        self.start('public')
+        first = self.commit('notes.md', 'one\n' + HOME + '\n')
+        self.commit('notes.md', 'one\n')
+        entries, found = self.listed()
+        self.assertEqual(found['entries'], [{'place': 'content', 'categories': ['machine_path'], 'commit': first, 'file': 'notes.md', 'line': 2}])
+        self.assertEqual(found['commits'], 2)
+
+    def test_an_observation_older_than_30_days_is_checked_as_unknown_with_one_note(self):
+        # S-45 and S-54
+        self.start('private', days=31)
+        self.commit('notes.md', HOME + '\n')
+        entries, found = self.listed()
+        self.assertEqual((entries, [note['note'] for note in found['notes']], found['visibility']['effective']),
+                         ([('content', ['machine_path'])], ['observation_expired'], 'unknown'))
+        self.state(visibility='private', observed_at=(TODAY - timedelta(days=30)).isoformat(), basis='seen')
+        entries, found = self.listed()
+        self.assertEqual((entries, found['notes'], found['visibility']['effective']), ([], [], 'private'))
+
+    def test_the_destination_named_on_the_command_line_is_checked_when_it_is_stricter(self):
+        # S-46
+        self.start('private')
+        self.commit('notes.md', HOME + '\n')
+        entries, found = self.listed('--visibility', 'public')
+        self.assertEqual((entries, found['visibility']), ([('content', ['machine_path'])],
+                                                          {'stated': 'private', 'effective': 'public', 'source': 'option'}))
+        self.assertEqual(self.listed('--visibility', 'private')[0], [])
+        self.state(visibility='public', observed_at=TODAY.isoformat(), basis='seen')
+        self.assertEqual(self.listed('--visibility', 'private')[0], [('content', ['machine_path'])])
+
+    def test_without_a_names_list_names_are_not_checked_and_the_rest_is(self):
+        # S-47
+        self.start('public')
+        self.commit('notes.md', HOME + '\nacme-internal\n')
+        for told in (False, True):
+            if told:
+                self.names(None)  # the helper is told of a file that is not there
+            entries, found = self.listed()
+            self.assertEqual((entries, found['names_checked'], found['notes'], found['reasons']), ([('content', ['machine_path'])], False, [], []))
+
+    def test_a_new_file_whose_name_is_listed_is_named_by_its_number(self):
+        # S-48
+        self.start('public')
+        self.names()
+        added = self.commit('notes-acme-internal.md', '')
+        code, report, printed = self.check()
+        self.assertEqual(report['private_information']['entries'], [{'place': 'path', 'categories': ['private_name'], 'commit': added, 'file_number': 1}])
+        self.assertEqual(printed.lower().count('acme'), 0)
+
+    def test_a_file_number_counts_the_files_of_the_commit_as_git_lists_them(self):
+        self.start('public')
+        self.names()
+        self.put('a.md', 'fine\n')
+        self.put('zz.md', 'fine\n')
+        self.commit('notes-acme-internal.md', HOME + '\n')
+        entries, found = self.listed()
+        self.assertEqual([(entry['place'], entry['file_number'], entry.get('line')) for entry in found['entries']],
+                         [('path', 2, None), ('content', 2, 1)])
+        self.assertEqual(self.git('diff-tree', '--no-commit-id', '-r', '--name-only', 'HEAD').split('\n')[1], 'notes-acme-internal.md')
+
+    def test_a_shallow_checkout_is_one_entry_that_says_the_history_is_not_whole(self):
+        # S-49
+        self.start('public')
+        self.commit('notes.md', HOME + '\n')
+        clone = self.root.parent / (self.root.name + '-shallow')
+        self.addCleanup(plans.shutil.rmtree, clone, True)
+        self.git('clone', '-q', '--depth', '1', self.root.as_uri(), str(clone))
+        for options in ((), ('--base', 'HEAD'), ('--visibility', 'private')):
+            entries, found = self.listed(*options, root=clone)
+            self.assertEqual(found['entries'], [{'place': 'history', 'categories': ['history_incomplete'],
+                                                 'reason': 'the checkout is shallow'}], options)
+            self.assertEqual((found['ready'], found['commits']), (False, 0))
+
+    def test_a_base_that_cannot_be_read_is_one_entry_under_any_visibility(self):
+        self.start('private')
+        self.commit('notes.md', 'fine\n')
+        for base in ('no-such-revision', '--output=written.txt', '-h', 'HEAD^{tree}', ''):
+            entries, found = self.listed('--base', base)
+            self.assertEqual(found['entries'], [{'place': 'history', 'categories': ['history_incomplete'],
+                                                 'reason': 'the base revision cannot be read'}], base)
+        self.assertFalse((self.root / 'written.txt').exists())
+        self.git('symbolic-ref', '--delete', 'refs/remotes/origin/HEAD')
+        self.assertEqual(self.listed()[1]['entries'][0]['reason'], 'the base revision cannot be read')
+        self.assertEqual(self.listed('--base', 'HEAD~1')[0], [])
+
+    def test_a_project_that_is_in_no_repository_is_one_entry(self):
+        self.start('public')
+        plans.shutil.rmtree(self.root / '.git', onerror=lambda call, path, _: (os.chmod(path, 0o700), call(path)))
+        entries, found = self.listed()
+        self.assertEqual(found['entries'], [{'place': 'history', 'categories': ['history_incomplete'],
+                                             'reason': 'the project is not in a Git repository that can be read'}])
+
+    def test_a_base_given_on_the_command_line_is_where_the_branch_starts(self):
+        self.start('public')
+        first = self.commit('notes.md', HOME + '\n')
+        second = self.commit('more.md', MAC + '\n')
+        entries, found = self.listed('--base', first)
+        self.assertEqual(([entry['file'] for entry in found['entries']], found['base'], found['head'], found['commits']),
+                         (['more.md'], first, second, 1))
+        self.assertEqual(self.listed('--base', second)[1]['commits'], 0)
+        self.assertEqual([entry['file'] for entry in self.listed()[1]['entries']], ['notes.md', 'more.md'])
+
+    def test_a_line_a_merge_took_from_a_parent_is_listed_at_its_own_commit_only(self):
+        # S-56
+        self.start('private')
+        main = self.git('branch', '--show-current')
+        self.git('checkout', '-q', '-b', 'side')
+        added = self.commit('notes.md', token('ghp_', 36) + '\n')
+        self.git('checkout', '-q', main)
+        self.commit('other.md', 'fine\n')
+        self.assertFalse(self.merge('side'))
+        merged = self.git('rev-parse', 'HEAD')
+        self.assertEqual(self.git('rev-list', '--parents', '-n', '1', 'HEAD').split()[2], added)
+        entries, found = self.listed()
+        self.assertEqual(found['entries'], [{'place': 'content', 'categories': ['secret'], 'commit': added, 'file': 'notes.md', 'line': 1}])
+        self.assertEqual((found['commits'], found['head']), (3, merged))
+
+    def test_a_line_written_while_a_merge_was_resolved_is_listed_at_the_merge(self):
+        # S-69
+        self.start('private')
+        main = self.git('branch', '--show-current')
+        self.commit('notes.md', 'start\n')
+        self.git('checkout', '-q', '-b', 'side')
+        self.commit('notes.md', 'side\n')
+        self.git('checkout', '-q', main)
+        self.commit('notes.md', 'main\n')
+        self.assertTrue(self.merge('side'))
+        merged = self.commit('notes.md', 'main\nside\n' + token('ghp_', 36) + '\n')
+        self.assertEqual(len(self.git('rev-list', '--parents', '-n', '1', 'HEAD').split()), 3)
+        entries, found = self.listed()
+        self.assertEqual(found['entries'], [{'place': 'content', 'categories': ['secret'], 'commit': merged, 'file': 'notes.md', 'line': 3}])
+
+    def test_the_length_after_a_prefix_decides_whether_a_string_looks_like_a_secret(self):
+        # S-57, S-58 and S-61
+        self.start('public')
+        self.commit('notes.md', token('ghp_', 19) + '\n')
+        self.assertEqual(self.listed()[0], [])
+        self.commit('notes.md', token('ghp_', 19) + '\n' + token('ghp_', 20) + '\n')
+        self.assertEqual(self.listed()[0], [('content', ['secret'])])
+        self.commit('notes.md', token('ghp_', 36) + '\n')
+        code, report, printed = self.check()
+        self.assertEqual((code, len(report['private_information']['entries']), printed.count('ghp_'), printed.count('a' * 19)), (1, 2, 0, 0))
+
+    def test_a_names_list_that_cannot_be_read_is_one_reason_and_not_ready(self):
+        # S-62
+        self.start('public')
+        self.commit('notes.md', 'fine\n')
+        path = self.names(b'acme-internal\nbroken \xff line\n')
+        code, report, printed = self.check()
+        found = report['private_information']
+        self.assertEqual((found['entries'], found['names_checked'], found['ready'], report['ready'], code), ([], False, False, False, 1))
+        self.assertEqual(found['reasons'], ['the names list is there but cannot be read as UTF-8 text'])
+        for part in ('acme', 'broken', path.name, path.parent.name):
+            self.assertNotIn(part, printed)
+        self.state(visibility='private', observed_at=TODAY.isoformat(), basis='seen')
+        self.assertEqual(self.listed()[1]['reasons'], ['the names list is there but cannot be read as UTF-8 text'])
+        path.unlink()
+        path.mkdir()
+        self.assertEqual(self.listed()[1]['reasons'], ['the names list is there but cannot be read as UTF-8 text'])
+
+    def test_a_snapshot_reads_every_tracked_file_and_no_commit(self):
+        # S-64
+        self.put('docs/notes.md', 'one\n' + HOME + '\n')
+        self.start('public')
+        self.assertEqual(self.listed()[0], [])
+        entries, found = self.listed('--snapshot')
+        self.assertEqual(found['entries'], [{'place': 'content', 'categories': ['machine_path'], 'file': 'docs/notes.md', 'line': 2}])
+        self.assertEqual((found['mode'], found['commits'], found['base'], found['head']), ('snapshot', 0, None, self.git('rev-parse', 'HEAD')))
+        self.put('untracked.md', MAC + '\n')
+        self.assertEqual(len(self.listed('--snapshot')[0]), 1)
+
+    def test_a_snapshot_names_a_listed_file_name_by_its_place_among_the_tracked_files(self):
+        self.put('acme-internal.md', 'fine\n')
+        self.put('blob.bin', b'\0'.decode() + HOME + '\n')
+        self.start('public')
+        self.names()
+        entries, found = self.listed('--snapshot')
+        self.assertEqual(found['entries'], [{'place': 'path', 'categories': ['private_name'], 'file_number': 1}])
+        self.assertEqual((self.git('ls-tree', '-r', '--name-only', 'HEAD').split('\n')[0], found['binary_files']), ('acme-internal.md', 1))
+
+    def test_a_snapshot_and_a_base_are_not_given_together(self):
+        self.start('public')
+        code, report, printed = self.check('--snapshot', '--base', 'HEAD')
+        self.assertEqual((code, report), (2, None))
+
+    def test_a_renamed_file_is_a_new_path(self):
+        # S-65
+        self.put('notes.md', 'fine\nmore\n')
+        self.start('public')
+        self.names()
+        self.git('mv', 'notes.md', 'notes-acme-internal.md')
+        self.commit()
+        entries, found = self.listed()
+        self.assertEqual([(entry['place'], entry['categories'], entry['file_number']) for entry in found['entries']], [('path', ['private_name'], 1)])
+
+    def test_a_text_file_with_a_byte_that_is_not_utf8_is_still_checked_and_gets_one_note(self):
+        # S-66
+        self.start('public')
+        (self.root / 'odd.txt').write_bytes(b'caf\xe9\n' + HOME.encode() + b'\n')
+        self.commit()
+        (self.root / 'odd.txt').write_bytes(b'caf\xe9\n' + HOME.encode() + b'\nmore\n')
+        self.commit()
+        entries, found = self.listed()
+        self.assertEqual([(entry['categories'], entry['file'], entry['line']) for entry in found['entries']], [(['machine_path'], 'odd.txt', 2)])
+        self.assertEqual([(note['note'], note['file']) for note in found['notes']], [('invalid_utf8', 'odd.txt')])
+        self.assertEqual(found['ready'], False)
+
+    def test_a_binary_file_is_not_read_and_is_counted_once_however_often_it_changes(self):
+        # S-67 and S-70
+        self.start('public')
+        (self.root / 'a.bin').write_bytes(b'\0' + HOME.encode() + b'\n')
+        (self.root / 'late.txt').write_bytes(b'x' * 8000 + b'\0\n' + HOME.encode() + b'\n')
+        self.commit()
+        (self.root / 'a.bin').write_bytes(b'\0' + HOME.encode() + b'\n' + MAC.encode() + b'\n')
+        self.commit()
+        entries, found = self.listed()
+        self.assertEqual(([(entry['file'], entry['line']) for entry in found['entries']], found['binary_files']), ([('late.txt', 2)], 1))
+
+    def test_lines_end_where_git_ends_them(self):
+        self.start('public')
+        (self.root / 'crlf.txt').write_bytes(b'one\r\n' + ('-----BEGIN RSA ' + 'PRIVATE KEY-----').encode() + b'\r\nthree')
+        (self.root / 'odd.txt').write_bytes(b'one\x0cstill one\rstill one\n' + HOME.encode())
+        self.commit()
+        entries, found = self.listed()
+        self.assertEqual([(entry['file'], entry['line'], entry['categories']) for entry in found['entries']],
+                         [('crlf.txt', 2, ['secret']), ('odd.txt', 2, ['machine_path'])])
+
+    def test_a_changed_file_is_listed_by_the_lines_the_commit_added(self):
+        self.put('notes.md', ''.join(f'line {number}\n' for number in range(1, 41)) + HOME + '\n')
+        self.start('public')
+        lines = (self.root / 'notes.md').read_text(encoding='utf-8').split('\n')
+        lines[4:4] = [MAC]
+        lines[30] = WINDOWS_PATH
+        added = self.commit('notes.md', '\n'.join(lines))
+        entries, found = self.listed()
+        self.assertEqual([(entry['commit'], entry['line']) for entry in found['entries']], [(added, 5), (added, 31)])
+
+    def test_a_file_name_git_would_quote_is_read_as_it_is(self):
+        self.start('public')
+        name = 'a b \u8bf4\u660e -> c.md'
+        added = self.commit(name, HOME + '\n')
+        self.assertEqual(self.listed()[1]['entries'], [{'place': 'content', 'categories': ['machine_path'], 'commit': added, 'file': name, 'line': 1}])
+
+    def test_a_project_below_the_top_of_its_repository_is_checked_with_the_whole_repository(self):
+        self.top = self.root
+        self.root = self.top / 'packages/app'
+        self.start('public')
+        (self.top / 'elsewhere.md').write_text(HOME + '\n', encoding='utf-8')
+        added = self.commit()
+        self.assertEqual(self.listed()[1]['entries'], [{'place': 'content', 'categories': ['machine_path'], 'commit': added,
+                                                        'file': 'elsewhere.md', 'line': 1}])
+
+    def test_a_manifest_with_no_statement_and_no_option_is_not_checked_and_starts_no_program(self):
+        self.start('public')
+        self.commit('notes.md', HOME + '\n')
+        self.put('docs/wiki/routes.json', json.dumps(plans.manifest()))
+        with unittest.mock.patch.object(wiki.subprocess, 'run', side_effect=AssertionError('no program is started')):
+            code, report, printed = self.check()
+        self.assertEqual((code, 'private_information' in report), (0, False))
+        self.assertEqual(self.listed('--base', 'refs/remotes/origin/HEAD')[0], [('content', ['machine_path'])])
+        self.assertEqual(self.listed('--visibility', 'internal')[1]['visibility'], {'stated': None, 'effective': 'internal', 'source': 'option'})
+        self.assertEqual(self.listed('--snapshot')[0], [('content', ['machine_path'])])
+
+    def test_git_that_does_not_answer_is_one_entry_and_the_check_still_ends(self):
+        self.start('public')
+        self.commit('notes.md', HOME + '\n')
+        with unittest.mock.patch.object(wiki.subprocess, 'run', side_effect=subprocess.TimeoutExpired('git', 1)):
+            entries, found = self.listed()
+        self.assertEqual(found['entries'], [{'place': 'history', 'categories': ['history_incomplete'],
+                                             'reason': 'Git did not give the history in time'}])
+        with unittest.mock.patch.object(wiki, 'git_program', side_effect=FileNotFoundError('git')):
+            entries, found = self.listed()
+        self.assertEqual(found['entries'][0]['reason'], 'the project is not in a Git repository that can be read')
+
 
 def rules_module():
     """The module under test, loaded when a test asks, so that a missing module fails that test and no other."""
     return SimpleNamespace(**runpy.run_path(str(ROOT / 'project-wiki/scripts/private_information.py')))  # as the helper loads it
-
-
-HOME = '/ho' + 'me/alice/x.md'
-MAC = '/Us' + 'ers/alice/x.md'
-SHARE = '\\\\' + 'fileserver\\share\\a.txt'
-LINK = 'https://claude' + '.ai/chat/abc-123'
-NAMES = ('acme-internal',)
-
-
-def token(prefix, count, letter='a'):
-    return prefix + letter * count
 
 
 class Categories(unittest.TestCase):
