@@ -37,10 +37,12 @@ not `Outer.Painter.matte`. A name is letters, digits, `_` and `$`, its parts joi
 short form of its source: the last part of a symbol, the name a needle declares, or the whole needle. So where the
 manifest holds the rule of the line, the line is judged by the source that rule is bound to, the first one where the
 rule lists several; the rule is found by its route, its id and, where the route repeats that id, the statement on
-the line. Where the manifest does not hold the rule, only the printed text can be compared. A REUSE line the helper
-could not resolve in the tree still names its file and function; such lines are counted apart. Paths are compared
-after `./`, doubled separators and backslashes are removed; a path spelled in another case is the same file only
-where the tree's file system opens it as that file.
+the line; two rules of one id and one statement are told apart by the path and the name the line prints, and lines
+that print the same are read in the order of those rules. Only rules marked for reuse are read, and a source id the
+route repeats is its first source, as in the helper. Where the manifest does not hold the rule, only the printed text
+can be compared. A REUSE line the helper could not resolve in the tree still names its file and function; such lines
+are counted apart. Paths are compared after `./`, doubled separators and backslashes are removed; a path spelled in
+another case is the same file only where the tree's file system opens it as that file.
 The four kinds of hit are unknown, not 0, when the tree does not hold the expected file under exactly that spelling or
 the lookup failed. A lookup failed when its output is not the answer object, whatever its exit code. A known sentence
 with neither a rule hit nor a route hit is a miss, and misses are split three ways: no route of the manifest has a
@@ -52,7 +54,9 @@ marked * too. Every run of a timed form, the first one too, is classified by wha
 A sentence is left out of the timing of `query --brief`, and counted, when its single lookup failed or any of its runs
 printed no answer, and out of the timing of `find` when any of its runs printed neither a route nor a reason, or was
 refused before it looked (a stale index, a wiki that is not ready). Where every run of `find` looked, the last one
-says whether it named a route. An output place that cannot be made is refused before any lookup.
+says whether it named a route. An output place that cannot be made, or in which rows.json or report.md is a directory
+or cannot be written, is refused before any lookup. If a file cannot be written once the lookups are done, the report
+is still printed, the reason goes to the error stream and the run ends with 1.
 A sentence whose tree is missing is listed as not measured.
 OUT/rows.json and OUT/report.md hold the case ids, the arm names given with --tree, the platform, the Python version,
 the reason word of a `find` that named no route, and numbers. No sentence, route id or path from the measured trees
@@ -165,28 +169,50 @@ def covering_routes(task, manifest, root=None):
     return len(covering(task, manifest, root))
 
 
-def rule_sources(manifest, item):
-    """The source a REUSE line names: the first one its rule is bound to, as the helper prints it. None when the
-    manifest does not hold that rule. Where the route repeats the rule id, the statement on the line tells which."""
+def printed_for(source, item):
+    """Whether a REUSE line can be the helper's line for this source: its path, and the short name it prints."""
+    printed = item.get('symbol')
+    short = source['symbol'].rsplit('.', 1)[-1] if isinstance(source.get('symbol'), str) else None
+    needle = source.get('needle') if isinstance(source.get('needle'), str) else ''
+    return source.get('path') == item.get('path') and isinstance(printed, str) and (
+        printed == short or printed == needle or names(printed, needle))
+
+
+def rule_source(manifest, item, earlier=0):
+    """The source a REUSE line names, as a list of one: the first source of the first id its rule is bound to, as the
+    helper reads it. None when the manifest holds no such rule marked for reuse. Where the route repeats the rule id,
+    the statement of the line, then its path and printed name tell which rule; of rules still alike, the line that
+    has `earlier` lines like it before it is the rule in that place, and a line beyond the last of them names none."""
     for route in routes_of(manifest):
         rules = route.get('rules') if route.get('id') == item.get('route_id') else None
         held = [rule for rule in (rules if isinstance(rules, list) else [])
-                if isinstance(rule, dict) and rule.get('id') == item.get('rule_id') and isinstance(rule.get('source_ids'), list)]
-        held = [rule for rule in held if rule.get('statement') == item.get('statement')] or held
-        if held:
-            return [source for source in sources_of(route) if source.get('id') in held[0]['source_ids'][:1]]
+                if isinstance(rule, dict) and rule.get('id') == item.get('rule_id') and rule.get('reuse') is True
+                and isinstance(rule.get('source_ids'), list)]
+        if not held:
+            continue
+        bound = [(rule, next((source for source in sources_of(route) if source.get('id') in rule['source_ids'][:1]), None))
+                 for rule in held]
+        bound = [pair for pair in bound if pair[0].get('statement') == item.get('statement')] or bound
+        bound = [pair for pair in bound if pair[1] and printed_for(pair[1], item)] or bound
+        source = bound[earlier][1] if earlier < len(bound) else None
+        return [source] if source else []
     return None
 
 
-def reuse_names(item, expected, symbol, manifest, root=None):
+def alike(item):
+    return tuple(json.dumps(item.get(key), sort_keys=True) for key in ('route_id', 'rule_id', 'statement', 'path', 'symbol'))
+
+
+def reuse_names(item, expected, symbol, manifest, root=None, earlier=0):
     """Whether a REUSE line names the expected file and symbol. The helper prints a short form of the source (the
     last part of a symbol, the name a needle declares, or the whole needle), so the line is judged by the source its
-    rule is bound to, and by the printed text only where the manifest does not hold that rule."""
+    rule is bound to, and by the printed text only where the manifest does not hold that rule. `earlier` is the
+    number of lines like this one before it in the answer."""
     if not leads_to(item.get('path'), expected, root):
         return False
     if not symbol:
         return True
-    sources = rule_sources(manifest, item)
+    sources = rule_source(manifest, item, earlier)
     if sources is not None:
         return any(source_names(source, expected, symbol, root) for source in sources)
     printed = str(item.get('symbol') or '')
@@ -232,7 +258,9 @@ def score(task, root, code, answer, brief, manifest=None):
     if not in_tree(root, expected):
         return {**unknown, **result}
     manifest = read_manifest(root) if manifest is None else manifest
-    rule = any(reuse_names(item, expected, symbol, manifest, root) for item in found['reuse'] if isinstance(item, dict))
+    lines = [item for item in found['reuse'] if isinstance(item, dict)]
+    rule = any(reuse_names(item, expected, symbol, manifest, root, sum(1 for before in lines[:number] if alike(before) == alike(item)))
+               for number, item in enumerate(lines))
     paths = sorted({source['path'] for route in routes_of(manifest) for source in sources_of(route)
                     if isinstance(source.get('path'), str) and source['path']}, key=len, reverse=True)
     places = [located(location, paths) for match in found['matches'] if isinstance(match, dict)
@@ -491,12 +519,23 @@ def main():
         args.out.mkdir(parents=True, exist_ok=True)
     except OSError:
         parser.error(f'the output place cannot be made: {args.out}')
+    for name in ('rows.json', 'report.md'):
+        try:
+            if (args.out / name).exists():
+                open(args.out / name, 'ab').close()
+        except OSError:
+            parser.error(f'{name} in the output place cannot be written: {args.out}')
     result = measure(tasks, dict(pairs), args.wiki.resolve(), repeat=args.repeat)
-    (args.out / 'rows.json').write_text(json.dumps(result, indent=1) + '\n', encoding='utf-8', newline='\n')
     text = report(summary(result))
-    (args.out / 'report.md').write_text(text + '\n', encoding='utf-8', newline='\n')
+    written = True
+    for name, content in (('rows.json', json.dumps(result, indent=1)), ('report.md', text)):
+        try:
+            (args.out / name).write_text(content + '\n', encoding='utf-8', newline='\n')
+        except OSError as error:
+            written = False
+            print(f'{name} could not be written to the output place: {type(error).__name__}', file=sys.stderr)
     print(text)
-    return 0 if any(row['measured'] and not row['failed'] for row in result['rows']) else 1
+    return 0 if written and any(row['measured'] and not row['failed'] for row in result['rows']) else 1
 
 
 if __name__ == '__main__':
