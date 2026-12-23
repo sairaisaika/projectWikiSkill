@@ -504,6 +504,11 @@ class Measuring(TreeCase):
         self.assertIn('- `find` of 2: named 1 route for 0, gave no single route for 1, refused 0, failed 1\n', report)
         self.assertIn('| h01 | 0.3 | 0.3 | failed | failed |', report)
 
+    def test_a_find_that_ends_well_without_naming_a_route_failed(self):
+        tasks = self.tasks(2)
+        arm, report = self.arm(tasks, FakeHelper(find={'sentence 1': (0, ''), 'sentence 2': (1, OWNER)}))
+        self.assertEqual((arm['find']['failed'], arm['find']['named'], arm['find']['counted']), (1, 1, 1))
+
     def test_a_form_with_no_timed_sentence_says_so(self):
         # S-309
         helper = FakeHelper(query={'sentence 1': (2, 'usage: wiki.py')}, find={'sentence 1': (1, STALE)})
