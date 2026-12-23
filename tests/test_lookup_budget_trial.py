@@ -648,6 +648,8 @@ class Measuring(TreeCase):
         self.assertEqual((row['attach_bytes'], row['query']['outcomes'][-1], row['query']['bytes']), (81, 'failed', 69))
         early = self.measure(self.tasks(1), FakeHelper(brief={'sentence 1': [(1, REFUSED)] + [(0, 'x' * 40 + '\n')] * 5}))
         self.assertEqual(early['rows'][0]['attach_bytes'], 41)
+        later = self.measure(self.tasks(1), FakeHelper(brief={'sentence 1': [(0, 'x' * 40 + '\n')] * 5 + [(0, 'y' * 50 + '\n')]}))
+        self.assertEqual(later['rows'][0]['attach_bytes'], 51)
 
     def test_a_sentence_whose_timed_runs_printed_nothing_has_no_known_size(self):
         # S-326
@@ -718,6 +720,11 @@ class Measuring(TreeCase):
         took = found['arms']['own']['query']
         self.assertEqual((took['once_slowest'], took['once_count'], took['once_over'], took['over_line']), (1.0, 2, 1, 0))
         self.assertIn('- single lookups: `query --brief --json` slowest 1.0 s, 1 of 2 above 1 second; ', self.trial.report(found))
+
+    def test_a_single_lookup_of_exactly_the_line_is_not_above_it(self):
+        helper = FakeHelper(seconds={('sentence 1', 'first'): 1.0, ('sentence 1', 'find'): [1.0, 0.2]})
+        arm = self.trial.summary(self.measure(self.tasks(1), helper))['arms']['own']
+        self.assertEqual((arm['query']['once_over'], arm['find']['once_over'], arm['query']['once_slowest']), (0, 0, 1.0))
 
     def test_the_first_run_of_find_is_its_single_lookup(self):
         # S-324
