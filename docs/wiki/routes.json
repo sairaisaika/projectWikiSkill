@@ -2154,7 +2154,7 @@
           "review": {
             "section": "docs/wiki/release-channel-plan.md#distribution-contract",
             "baseline": {
-              "revision": "1883d9441c4f3c87ee7001dc0b7915b75ffe60c4",
+              "revision": "ae14cea392669f1ab81bdd558880263e99a3a843",
               "statement_sha256": "767eb7a20de71209c072c73c2c6145cb36cbbc2f34ab0358a65e4b456e2f8b9f",
               "targets": [
                 {
@@ -2171,7 +2171,7 @@
                   "kind": "needle",
                   "path": "plugin.json",
                   "selector": "\"version\":",
-                  "sha256": "9a6553434ca00328be6fca97a06099abf4ec05886253a446814a9618957194c0",
+                  "sha256": "a9d93791eff305e048edc902175f1aad6c1fa4bd45a152b9fc692cd495836ead",
                   "line": 4,
                   "git_path": "plugin.json"
                 },
@@ -2180,7 +2180,7 @@
                   "kind": "needle",
                   "path": ".claude-plugin/marketplace.json",
                   "selector": "\"version\":",
-                  "sha256": "8254ef208daa7f24f692c842a0ab0c78c6ed2b2a9d1eecfbb5732e0d6bc65128",
+                  "sha256": "f5c652f7d3e2872a36e9b8e78f5d6e924b1ef614568bb8802c9d154f8db5926f",
                   "line": 12,
                   "git_path": ".claude-plugin/marketplace.json"
                 },
