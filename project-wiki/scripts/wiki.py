@@ -114,6 +114,36 @@ def read_json(path):
     return json.loads(path.read_text(encoding='utf-8-sig'))
 
 
+def visibility_today():
+    """The day a visibility statement is read on: the latest calendar date in use anywhere at this moment, so that a
+    date written on the writer's own calendar is never later than today."""
+    from datetime import datetime, timedelta, timezone
+
+    return (datetime.now(timezone.utc) + timedelta(hours=14)).date()
+
+
+def repository_statement(manifest):
+    """What the manifest states about its repository, or None when it states nothing: a visibility with the day it
+    was observed and where, and the strings the project allows in what it publishes. A value is never repeated in
+    the reason a statement is refused with."""
+    stated = manifest.get('repository')
+    if stated is None:
+        return None
+    if not isinstance(stated, dict):
+        raise Invalid('repository must be an object')
+    if 'visibility' in stated:
+        if not text(stated['visibility']) or stated['visibility'] not in ('public', 'private', 'internal'):
+            raise Invalid('repository.visibility must be public, private or internal')
+        if not valid_date(stated.get('observed_at')) or date.fromisoformat(stated['observed_at']) > visibility_today():
+            raise Invalid('repository.observed_at must be a date YYYY-MM-DD that is not later than today')
+        if not text(stated.get('basis')):
+            raise Invalid('repository.basis must say where the visibility was observed')
+    allowed = stated.get('allowed', [])
+    if not strings(allowed) or len(set(allowed)) != len(allowed):
+        raise Invalid('repository.allowed must be an array of different non-empty strings')
+    return stated
+
+
 def load(root):
     route_file = local(root, 'docs/wiki/routes.json')
     if not route_file.exists() and not route_file.is_symlink():
@@ -159,6 +189,7 @@ def load(root):
                 or any(part in ('', '.', '..') for part in page.split('/'))):
             raise Invalid('Each plans entry needs a project-relative Markdown page, named once')
         named.add(page)
+    repository_statement(manifest)
     policy = manifest.get('diagram_policy')
     if policy is not None:
         if not isinstance(policy, dict) or not text(policy.get('scope')):
@@ -1906,11 +1937,12 @@ def waited_for(call, seconds):
     return done[0][0]
 
 
-def history_git(root, *args, safe=True, timeout=15, raw=False):
+def history_git(root, *args, safe=True, timeout=15, raw=False, given=None):
     """One fixed read-only Git query as (exit code, text), or with raw its output as bytes. A failed query is an answer,
-    not an error. It is given up on a second after its time at the latest (waited_for)."""
+    not an error. It is given up on a second after its time at the latest (waited_for). What is given is what Git reads
+    as its input."""
     argv = [git_program(), *(GIT_SAFE if safe else ()), '--literal-pathspecs', '-C', str(root), *args]
-    result = waited_for(lambda: subprocess.run(argv, capture_output=True, check=False, timeout=timeout,
+    result = waited_for(lambda: subprocess.run(argv, input=given, capture_output=True, check=False, timeout=timeout,
                                                env=git_environment()), timeout + 1)
     return result.returncode, result.stdout if raw else result.stdout.decode('utf-8', errors='replace').replace('\r\n', '\n')
 
@@ -5746,6 +5778,15 @@ def build_parser():
                              help='Checkout of the base revision: fail on a rule or diagram left unchanged while a source it cites changed')
             sub.add_argument('--authored-page', action='append', default=[], metavar='PATH',
                              help='Report literal Markdown link issues on this page without changing readiness (repeatable)')
+            sub.add_argument('--visibility', choices=('public', 'internal', 'private'),
+                             help='Visibility of the place the branch goes to; private information is listed by the '
+                                  'stricter of this and what the manifest states')
+            scope = sub.add_mutually_exclusive_group()
+            scope.add_argument('--base', metavar='REVISION',
+                               help='List private information in the commits after this revision up to HEAD '
+                                    '(default: after the common ancestor of HEAD and origin/HEAD)')
+            scope.add_argument('--snapshot', action='store_true',
+                               help='List private information in every file HEAD tracks instead of in the commits of a branch')
         if command == 'review':
             sub.add_argument('route_id')
             sub.add_argument('rule_id', nargs='?')
@@ -5832,7 +5873,17 @@ def unrouted_additions(root, manifest, base_root):
     return adoption['unrouted_additions'](SimpleNamespace(**globals()), root, base_root, manifest)
 
 
-def run_check(root, manifest, args, report, current, reviews, drawn, authored):
+def private_information(root, manifest, args):
+    """check: private information in what the branch adds, listed by the visibility the manifest states for its
+    repository, or None when neither the manifest nor the command line asks for it."""
+    stated = manifest.get('repository')
+    if stated is None and args.base is None and not args.snapshot and args.visibility is None:
+        return None
+    reader = runpy.run_path(str(Path(__file__).with_name('private_information.py')))
+    return reader['section'](SimpleNamespace(**globals()), root, stated or {}, args.base, args.snapshot, args.visibility)
+
+
+def run_check(root, manifest, args, report, current, reviews, drawn, authored, private=None):
     """check: compare the stored index with current sources and report. It never writes."""
     live = current.get('route_index') == 'live'
     problems = view_problems(root, current) if live else []
@@ -5849,6 +5900,7 @@ def run_check(root, manifest, args, report, current, reviews, drawn, authored):
     ready = (not stale and (reviews is None or reviews['ready']) and (drawn is None or drawn['ready'])
              and not (calls and calls['unresolved']) and not (compared and 'next' in compared)
              and (plans is None or plans['ready']))
+    ready = ready and (private is None or private['ready'])
     emit({'valid': True, 'snapshot_stale': stale, 'ready': ready, **({'view_problems': problems} if live else {}),
           **({'base_comparison': compared} if compared is not None else {}),
           **({'reuse_notices': reuse_notices(root, manifest, args.base_root.resolve()),
@@ -5858,6 +5910,7 @@ def run_check(root, manifest, args, report, current, reviews, drawn, authored):
           **({'section_reviews': reviews} if reviews is not None else {}),
           **({'diagram_reviews': drawn} if drawn and drawn['diagrams'] else {}),
           **({'plan_sections': plans} if plans is not None else {}),
+          **({'private_information': private} if private is not None else {}),
           **({'navigation_gate': navigation_view(STALE_INDEX_GATE if stale and not live else None)}
              if reviews and reviews['rules'] else {}),
           'route_count': len(current['routes']), 'structural_minimum': report['structural_minimum'],
@@ -6005,16 +6058,17 @@ def main(argv=None):
         reviews = section_reviews(root, manifest) if args.command == 'check' and args.reviews else None
         authored = ({'authored_links': authored_link_report(root, args.authored_page)}
                     if args.command == 'check' and args.authored_page else {})
+        private = private_information(root, manifest, args) if args.command == 'check' else None
         if not report['ready']:
             if reviews and reviews['rules']:
                 report.update(section_reviews=reviews, navigation_gate=navigation_view(invalid_wiki_gate(report)))
-            emit({**report, **authored})
+            emit({**report, **authored, **({'private_information': private} if private is not None else {})})
             return 1
         drawn = diagram_reviews(root, manifest) if args.command == 'check' and args.reviews else None
         current = snapshot(root, manifest)
         if args.command == 'build':
             return run_build(root, current)
-        return run_check(root, manifest, args, report, current, reviews, drawn, authored)
+        return run_check(root, manifest, args, report, current, reviews, drawn, authored, private)
     except MissingManifest as error:
         marker_paths = ('docs/wiki/INDEX.md', 'docs/wiki/MAP.md', 'scripts/wiki-task.ts', 'scripts/wiki-task.py')
         result = {

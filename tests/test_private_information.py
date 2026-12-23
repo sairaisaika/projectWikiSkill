@@ -313,7 +313,7 @@ class ByVisibility(BranchCase):
         self.start('private')
         self.commit('notes.md', 'fine\n')
         for base in ('no-such-revision', '--output=written.txt', '-h', 'HEAD^{tree}', ''):
-            entries, found = self.listed('--base', base)
+            entries, found = self.listed('--base=' + base)
             self.assertEqual(found['entries'], [{'place': 'history', 'categories': ['history_incomplete'],
                                                  'reason': 'the base revision cannot be read'}], base)
         self.assertFalse((self.root / 'written.txt').exists())
@@ -475,7 +475,7 @@ class ByVisibility(BranchCase):
 
     def test_a_file_name_git_would_quote_is_read_as_it_is(self):
         self.start('public')
-        name = 'a b \u8bf4\u660e -> c.md'
+        name = '-a b \u8bf4\u660e = c.md'
         added = self.commit(name, HOME + '\n')
         self.assertEqual(self.listed()[1]['entries'], [{'place': 'content', 'categories': ['machine_path'], 'commit': added, 'file': name, 'line': 1}])
 
