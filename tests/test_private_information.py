@@ -511,6 +511,46 @@ class ByVisibility(BranchCase):
         self.assertEqual(found['entries'][0]['reason'], 'the project is not in a Git repository that can be read')
 
 
+class Gate(unittest.TestCase):
+    """The pre-push command, which CI runs too, tells each `check` of this repository where the branch starts, so the
+    commits that are read do not depend on whether a checkout has `origin/HEAD`."""
+
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location('private_information_prepush', ROOT / 'scripts/prepush.py')
+        self.prepush = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.prepush)
+
+    def checks(self, base):
+        """The arguments of every `check` of this repository that the steps start for a base, by step name."""
+        started = []
+
+        def run(*args, **more):
+            started.append(args)
+            return SimpleNamespace(returncode=0, stdout='{}', stderr='')
+        found = {}
+        with unittest.mock.patch.object(self.prepush, 'run', run), unittest.mock.patch.object(self.prepush, 'base_tree'), \
+                unittest.mock.patch.object(self.prepush, 'route_ids', return_value=set()):
+            for name, step in self.prepush.steps(SimpleNamespace(no_tests=True, base=base, report=None)):
+                if name in ('check --reviews', 'base comparison', 'fixture check'):
+                    del started[:]
+                    step()
+                    found[name] = [args[1:] for args in started if 'check' in args]
+        return found
+
+    def test_both_checks_of_this_repository_are_told_the_base_of_the_branch(self):
+        head = subprocess.run(['git', '-C', str(ROOT), 'rev-parse', 'HEAD'], capture_output=True, check=True).stdout.decode().strip()
+        found = self.checks('HEAD')
+        self.assertEqual(found['check --reviews'], [('check', '--root', '.', '--reviews', '--base', 'HEAD')])
+        compared, = found['base comparison']
+        self.assertEqual((compared[:4], compared[5:]), (('check', '--root', '.', '--base-root'), ('--base', head)))
+        self.assertEqual(found['fixture check'], [('check', '--root', self.prepush.FIXTURE)])
+
+    def test_a_first_push_without_a_base_is_read_from_where_it_left_main(self):
+        found = self.checks('none')
+        self.assertEqual(found['check --reviews'], [('check', '--root', '.', '--reviews', '--base', 'origin/main')])
+        self.assertEqual(found['base comparison'], [])
+
+
 def rules_module():
     """The module under test, loaded when a test asks, so that a missing module fails that test and no other."""
     return SimpleNamespace(**runpy.run_path(str(ROOT / 'project-wiki/scripts/private_information.py')))  # as the helper loads it
