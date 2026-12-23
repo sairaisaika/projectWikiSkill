@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `evals/lookup_budget_trial.py` measures one wiki lookup per requirement sentence on trees that carry a manifest (T-37): seconds for `query --brief` and `find` started as their own process, the bytes a host hook would attach, and whether the answer holds the implementation to reuse. It writes case ids and numbers only. On seven sentences from a project history, `query --brief` stayed under 1 second up to 1306 routes (0.69 s on Ubuntu; 0.40 s at 233 routes on Windows), while `find` took more than 1 second at 234 routes on both systems. Not measured: macOS, and the time a host needs to start a hook.
+
 ## 0.2.43 — beta
 
 - Prepared for the beta; written to `beta` only after the release read-back is checked, then tested in three rounds on the three working machines before `stable` is asked for. The entries below cover every change since 0.2.42.
