@@ -2,6 +2,31 @@
   "schema_version": 2,
   "project": "project-wiki skill (maintainer wiki)",
   "route_index": "live",
+  "repository": {
+    "visibility": "public",
+    "observed_at": "2026-12-23",
+    "basis": "gh repo view --json visibility,isPrivate answered PUBLIC and false for this repository on that day",
+    "allowed": [
+      "/Users/alice/x.md",
+      "/Users/名字/",
+      "/home/alice/x.md",
+      "/home/runner/work/projectWikiSkill/projectWikiSkill/project-wiki/scripts/workflow.py",
+      "/home/名字/",
+      "C:/Users/RUNNER~1/Temp/package/hooks/codex.json",
+      "C:/Users/alice/notes.md",
+      "C:/Users/runneradmin/Temp/package/hooks/codex.json",
+      "C:/Users/runneradmin/Temp/x.json",
+      "C:/Users/runneradmin/Temp/x.json.bak",
+      "C:\\\\Users\\\\Test\\\\hooks\\\\codex.json",
+      "X:/Users/名字/",
+      "X:\\Users\\名字\\",
+      "\\\\EOF\\nE\\\\\\nOF\\npython3",
+      "\\\\example.invalid\\share\\outside.rst",
+      "\\\\fileserver\\share\\a.txt",
+      "\\\\主机\\共享\\",
+      "c:/users/test/hooks/codex.json"
+    ]
+  },
   "quality": {
     "min_structural_score": 85,
     "max_query_words": 450
