@@ -177,15 +177,16 @@ def bound_sources(manifest, item):
     """For each rule a REUSE line may stand for, the source that rule names as the helper reads it: the first source
     of the first id it is bound to, or None when the route holds no such source. The rules are those of the line's
     route that carry its id and are marked for reuse, and of these the ones with the line's statement where any has
-    it. None when the manifest holds no such rule."""
+    it. Where a rule writes its sources as one string, the helper takes the first character for the id, and so does
+    this. None when the manifest holds no such rule."""
     for route in routes_of(manifest):
         rules = route.get('rules') if route.get('id') == item.get('route_id') else None
         held = [rule for rule in (rules if isinstance(rules, list) else [])
                 if isinstance(rule, dict) and rule.get('id') == item.get('rule_id') and rule.get('reuse') is True
-                and isinstance(rule.get('source_ids'), list)]
+                and isinstance(rule.get('source_ids'), (list, str))]
         held = [rule for rule in held if rule.get('statement') == item.get('statement')] or held
         if held:
-            return [next((source for source in sources_of(route) if source.get('id') in rule['source_ids'][:1]), None)
+            return [next((source for source in sources_of(route) if [source.get('id')] == list(rule['source_ids'][:1])), None)
                     for rule in held]
     return None
 
@@ -466,7 +467,7 @@ def report(found):
                   + (f"; size unknown for {arm['unsized']}" if arm['unsized'] else ''),
                   f"- REUSE lines: {arm['reuse_lines']['lines']} in {arm['reuse_lines']['sentences']} sentences; "
                   f"{arm['reuse_lines']['unresolved']} marked unresolved by the helper; "
-                  f"{arm['reuse_lines']['ambiguous']} of a rule id that stands for several rules", '',
+                  f"{arm['reuse_lines']['ambiguous']} whose rule cannot be told among several of one id", '',
                   '| case | `query --brief` median s | slowest run s | `find` median s | slowest run s |',
                   '| --- | --- | --- | --- | --- |']
         for case in arm['query']['medians']:
@@ -504,7 +505,8 @@ def questions(path):
 def opened(path):
     """A file of the output place, open for writing as the run writes it: an earlier one in place and not yet
     emptied, a new one only where no file of that name is there."""
-    return open(path, 'r+b' if path.exists() else 'xb')
+    flags = os.O_WRONLY | getattr(os, 'O_BINARY', 0) | (0 if path.exists() else os.O_CREAT | os.O_EXCL)
+    return os.fdopen(os.open(path, flags), 'wb')
 
 
 def main():
@@ -535,10 +537,13 @@ def main():
         try:
             new = not (args.out / name).exists()
             opened(args.out / name).close()
+        except OSError:
+            parser.error(f'{name} in the output place cannot be written: {args.out}')
+        try:
             if new:
                 (args.out / name).unlink()
         except OSError:
-            parser.error(f'{name} in the output place cannot be written: {args.out}')
+            pass  # the empty file stays and is written over at the end
     result = measure(tasks, dict(pairs), args.wiki.resolve(), repeat=args.repeat)
     text = report(summary(result))
     written = True

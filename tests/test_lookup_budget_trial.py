@@ -320,7 +320,7 @@ class Scoring(TreeCase):
         self.assertEqual(scored('string-twin', ['a', ['s']], ['gloss', 'shine'], 'gloss'), (1, 0))
         self.assertEqual(scored('string-twin-far', ['a', ['s']], ['gloss', 'shine'], 'far'), (0, 0))
         self.assertEqual(scored('string-twin-cut', ['a', ['s']], ['gloss'], 'gloss'), (None, 1))
-        self.assertEqual(scored('string-empty', ['', ['s']], ['shine'], 'shine'), (1, 0))  # the helper prints no line for a rule bound to nothing
+        self.assertEqual(scored('string-empty', ['', ['s']], ['shine'], 'shine'), (None, 1))  # a rule bound to nothing is still a rule of the id
 
     def test_rules_of_one_id_and_one_statement_whose_lines_are_all_there_are_scored(self):
         # S-339: one of the two lines is the line of the rule bound to `f`, whatever each prints
