@@ -8,7 +8,7 @@ so the checkout itself is never changed. The plan tests first run on each copy w
 there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED"), every one whose
 piece is no longer in wiki.py ("STALE") and every one that gives no valid Python ("BROKEN"), and exits 1 if there is any. The first 100 are the list that ended the review
 of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69), the next 301 the plans a manifest names (T-70), the next 5 a line
-outside a table in a quote or list item (T-79), the next 110 the feedback table (T-74) and the last 193 what the
+outside a table in a quote or list item (T-79), the next 110 the feedback table (T-74) and the last 194 what the
 rows of a plan lack (T-76). When the plan reader changes,
 tests/test_plan_check_tools.py fails until each mutation applies again or is replaced.
 """
@@ -784,6 +784,8 @@ MUTATIONS = [
     ('the steps of a walk counted from 0 for each pair of commits', '        limit, seen, todo = self.order[early], {late}, [late]\n', '        limit, seen, todo, self.steps = self.order[early], {late}, [late], 0\n'),
     ('a marker line that is not read as one taken for no plan of then', "    if early[3]:\n        return 'the page there holds a line that is a plan marker and is not read as one', None, None\n", ''),
     ('an indented marker line not looked for in the page of then', "line.strip(' \\t') in (PLAN_OPEN, PLAN_CLOSE) and number not in read for", 'line in (PLAN_OPEN, PLAN_CLOSE) and number not in read for'),
+    # what the second review found: scenarios that held 2 cases or named what is inside (T-76)
+    ('the page a commit holds fetched again for each task', '        if (commit, page) not in self.pages:\n', '        if True:\n'),
 ]
 
 

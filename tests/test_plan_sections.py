@@ -1635,21 +1635,18 @@ class AcceptanceGaps(PlanCase):
                          'S-2 writes 假如 2 times and 那么 2 times outside 「」, not once')
 
     def test_a_placeholder_in_a_cell_is_listed(self):
-        """S-187, S-188, S-217, S-218, S-219: a gate of only TBD is listed; an ellipsis only where the cell holds nothing
-        else, a Latin mark only in capitals, and 待定 or 待补 only where no word goes on after it."""
+        """S-187, S-188, S-217, S-218, S-219, S-267, S-268, S-269: a gate of only TBD is listed; an ellipsis only where
+        the cell holds nothing else, a Latin mark only in capitals, and 待定 or 待补 only where no word goes on after it."""
         gate = '`test_header`, written first | current stage; gate: tests'
         self.assertEqual(self.gaps(self.changed((gate, gate[:-5] + 'TBD'))), ['T-2 holds a placeholder: TBD'])
         self.assertEqual(self.gaps(self.changed((gate, gate[:-5] + '「TBD」'))), [])
-        page = self.changed(('| The rows are written |', '| The rows are written… |'),
-                            ('| An empty export keeps its header |', '| … |'))
-        self.assertEqual(self.gaps(page), ['T-2 holds a placeholder: …'])  # S-188
-        ranged = self.changed(('| The rows are written |', '| Row 1 … row 9 are written |'),
-                              ('| An empty export keeps its header |', '| … |'))
-        self.assertEqual(self.gaps(ranged), ['T-2 holds a placeholder: …'])  # S-217
-        counted = self.changed(('| The rows are written |', '| The run shows 3 todo |'), (gate, gate[:-5] + 'TODO'))
-        self.assertEqual(self.gaps(counted), ['T-2 holds a placeholder: TODO'])  # S-218
-        phrase = self.changed(('| The rows are written |', '| 待定项清单写进文件 |'), ('| An empty export keeps its header |', '| 日期待定 |'))
-        self.assertEqual(self.gaps(phrase), ['T-2 holds a placeholder: 待定'])  # S-219
+        for case, cell, marks in (('S-188', 'The header is written…', []), ('S-267', '…', ['…']),
+                                  ('S-217', 'Row 1 … row 9 are written', []), ('S-218', 'The run shows 3 todo', []),
+                                  ('S-219', '待定项清单写进文件', []), ('S-269', '日期待定', ['待定'])):
+            with self.subTest(case=case):
+                self.assertEqual(self.gaps(self.changed(('| An empty export keeps its header |', f'| {cell} |'))),
+                                 [f'T-2 holds a placeholder: {mark}' for mark in marks])
+        self.assertEqual(self.gaps(self.changed((gate, gate[:-5] + 'TODO'))), ['T-2 holds a placeholder: TODO'])  # S-268
         for cell, marks in (('...', ['...']), ('wait ... then', []), ('a...b', []), ('…；', []), ('(…)', []), (' …  ', ['…']),
                             ('3 todo', []), ('Todo', []), ('TBD later', ['TBD']), ('docs/TODO.md', []), ('TODO-list', []), ('`TODO` in the code', ['TODO']), ('待补充', []), ('待补 2 张图', ['待补']),
                             ('待定（见下）', ['待定']), ('待定2 项', []), ('待定a', []),
@@ -1974,16 +1971,16 @@ class AcceptanceGaps(PlanCase):
             self.assertEqual(self.told(page), ([], [
                 'the revisions the first checks record were not looked up: Git is not installed or cannot be started']))
         # every question shares the limit: each is given what is left of it
-        with unittest.mock.patch.object(wiki, 'history_git', wraps=wiki.history_git) as asked:
+        with unittest.mock.patch.object(wiki.subprocess, 'run', wraps=subprocess.run) as started:
             self.told(page)
-        limits = [call.kwargs['timeout'] for call in asked.call_args_list]
+        limits = [call.kwargs['timeout'] for call in started.call_args_list]
         self.assertEqual(wiki.PLAN_HISTORY_SECONDS, 15)  # as the guide says
         self.assertTrue(limits and all(0 < limit <= wiki.PLAN_HISTORY_SECONDS for limit in limits), limits)
         self.assertEqual(limits, sorted(limits, reverse=True))
         self.assertGreater(limits[0], limits[-1])
-        self.assertEqual([call.args[1] for call in asked.call_args_list].count('rev-list'), 1)
+        self.assertEqual(sum('rev-list' in call.args[0] for call in started.call_args_list), 1)
         # Git is never handed what the plan writes: a revision is looked up among the names Git listed
-        self.assertEqual([arg for call in asked.call_args_list for arg in call.args if arg in (failed, '0000000')], [])
+        self.assertEqual([arg for call in started.call_args_list for arg in call.args[0] if arg in (failed, '0000000')], [])
         # the time runs out while the plan at the failing revision is read
         real = wiki.history_git
 
@@ -2099,8 +2096,8 @@ class AcceptanceGaps(PlanCase):
         self.assertEqual((len(plan['problems']), plan['trace']), (1, {'traced': 0, 'untraced': ['T-1', 'T-2'], 'missing': []}))
 
     def test_a_number_or_a_label_before_the_first_when_is_no_clause(self):
-        """S-222: an acceptance that is numbered or labelled before its first WHEN has no clause there; other words
-        before it are one still."""
+        """S-222, S-270: an acceptance that is numbered or labelled before its first WHEN has no clause there; other
+        words before it are one still."""
         then = 'WHEN the export ends THEN the file holds each order'
         for cell in (f'1. {then}; 2. WHEN no order exists THEN the file holds its header', f'1) {then}', f'1 {then}',
                      f'AC-1: {then}', f'AC1 {then}', f'(a) {then}', f'R-1.1: {then}', f'验收：{then}', f'Acceptance: {then}',
@@ -2111,15 +2108,13 @@ class AcceptanceGaps(PlanCase):
             with self.subTest(words=words):
                 self.assertEqual(self.gaps(self.changed((then, f'{words} {then}'))),
                                  [f'R-1 has an acceptance that is not WHEN … THEN …: {words}'])
-        # as the scenario writes it: 2 requirements, 1 numbered and 1 with words before its WHEN
-        both = self.changed((then, f'1. {then}'), ('| R-1 | The report holds every order |', self.SECOND.replace(
-            'WHEN the user prints', '导出要快 WHEN the user prints') + '| R-1 | The report holds every order |'),
-            ('| R-1 | S-2 | `test_header`', '| R-2 | S-2 | `test_header`'))
-        self.assertEqual(self.gaps(both), ['R-2 has an acceptance that is not WHEN … THEN …: 导出要快'])
+        self.assertEqual(self.gaps(self.changed((then, f'1. {then}'))), [])  # S-222
+        self.assertEqual(self.gaps(self.changed((then, f'导出要快 {then}'))),  # S-270
+                         ['R-1 has an acceptance that is not WHEN … THEN …: 导出要快'])
 
     def test_a_state_that_may_say_dropped_is_asked_for_no_task(self):
-        """S-223: a state that starts as a known one and goes on in a way that is not read may be any state, so its
-        row is not said to have no task."""
+        """S-223, S-271: a state that starts as a known one and goes on in a way that is not read may be any state, so
+        its row is not said to have no task; a state that is read and does not say dropped, as later, is asked."""
         second = ('| R-1 | The report holds every order |', self.SECOND + '| R-1 | The report holds every order |')
         third = ('| S-1 | R-1 |', self.THIRD + '| S-1 | R-1 |')
         states = (('| ID | Requirement | Acceptance |', '| ID | Requirement | Acceptance | State |'),
@@ -2130,6 +2125,10 @@ class AcceptanceGaps(PlanCase):
                                 'R-2 is named by no task', 'S-3 is named by no task'])):
             with self.subTest(state=state):
                 page = self.changed(second, third, *states, ('1 page comes out |\n| R-1', f'1 page comes out | {state} |\n| R-1'))
+                self.assertEqual(self.gaps(page), gaps)
+        for case, state, gaps in (('S-223', 'dropped/merged into R-1', []), ('S-271', 'later', ['R-2 is named by no task'])):
+            with self.subTest(case=case):
+                page = self.changed(second, *states, ('1 page comes out |\n| R-1', f'1 page comes out | {state} |\n| R-1'))
                 self.assertEqual(self.gaps(page), gaps)
         # a scenario that is dropped needs no task either
         cases = (('| ID | Requirement | Scenario |', '| ID | Requirement | Scenario | State |'), ('|---|---|---|\n| S-1', '|---|---|---|---|\n| S-1'),
@@ -2146,7 +2145,7 @@ class AcceptanceGaps(PlanCase):
         self.assertEqual(self.gaps(noted), [])
 
     def test_what_the_plan_held_then_is_compared_only_where_it_is_sure(self):
-        """S-224 to S-228: a scenario is said to have come late only where the plan at the failing revision is this
+        """S-224 to S-228, S-274: a scenario is said to have come late only where the plan at the failing revision is this
         plan and every scenario it held is still a row; otherwise it is said that this was not compared."""
         failed = self.commit(self.PLAN)
         case = 'Given 2 orders when the export ends then the file holds 2 rows'
@@ -2206,45 +2205,42 @@ class AcceptanceGaps(PlanCase):
         # the task under another number says the same, so the plan is this one
         renumbered = self.commit(self.changed(('| T-1 | The rows are written |', '| T-9 | The rows are written |'), ('| F-1 | T-1 |', '| F-1 | T-9 |')))
         self.assertEqual(self.told(self.recorded(f'failed at {renumbered}', late, names)), ([line.format('S-3', renumbered)], None))
-        # S-228: a page that marks 2 plans, then or now: which of them a task belongs to is not told
+        # S-228: a page that marked 2 plans then: which of them a task belongs to is not told
         more = '\n## More\n<!-- pws:plan -->\n| ID | Requirement | Scenario |\n|---|---|---|\n| S-3 | R-1 | Given 1 order when the user prints then 1 page comes out |\n<!-- /pws:plan -->\n'
         two = self.commit(self.PLAN + more)
         added = self.recorded(f'failed at {two}', ('| S-2 | R-1 |', '| S-3 | R-1 | Given 5 orders when the export ends then the file holds 5 rows |\n| S-2 | R-1 |'), names)
         self.assertEqual(self.told(added), ([], [f'what T-1 names was not compared with the plan at {two}: the page marked 2 plans there']))
+        # S-274: a page that marks 2 plans now
         code, report = self.check(self.recorded(f'failed at {failed}', late, names) + more)
         self.assertEqual((report['plan_sections']['plans'][0]['gaps'], report['plan_sections']['plans'][0]['unchecked']), ([], [
             f'what T-1 names was not compared with the plan at {failed}: the page marks 2 plans now']))
 
-    def test_the_plan_at_a_revision_is_read_once(self):
-        """S-229: 3 tasks that failed at one revision have the page there read once, and what the plan says now once."""
+    def test_the_page_at_a_revision_is_fetched_once(self):
+        """S-229: for 3 tasks that failed at one revision Git is started once for what the page held there."""
         third = '| T-3 | The file is closed | R-1 | S-1 | `test_closed`{} | current stage; gate: tests | accepted | |'
         failed = self.commit(self.PLAN.replace('\n\n| ID | Task | Finding |', '\n' + third.format(', written first') + '\n\n| ID | Task | Finding |'))
         page = self.recorded(f'failed at {failed}', (
             '| S-2 | `test_header`, written first | current stage; gate: tests | accepted | |',
             f'| S-2 | `test_header`: failed at {failed} | current stage; gate: tests | accepted | |\n' + third.format(f': failed at {failed}')))
-        with unittest.mock.patch.object(wiki, 'plan_marked_tables', wraps=wiki.plan_marked_tables) as read, \
-                unittest.mock.patch.object(wiki, 'plan_said', wraps=wiki.plan_said) as said:
+        with unittest.mock.patch.object(wiki.subprocess, 'run', wraps=subprocess.run) as started:
             self.assertEqual(self.told(page), ([], None))
-        self.assertEqual((read.call_count, said.call_count), (1, 2))
+        self.assertEqual(sum('cat-file' in call.args[0] for call in started.call_args_list), 1)
 
-    def test_the_time_given_to_git_holds_for_the_whole_run(self):
-        """S-230, S-231, S-239, S-240: what was found before the time ran out stays listed; asking which commit is
-        before which counts against the same time; a file named HEAD in the folder that is checked hides no commit; and a
-        repository Git will not read is not said to be none."""
-        failed = self.commit(self.PLAN)
-        page = self.recorded(f'failed at {failed}', (
-            '| S-2 | `test_header`, written first | current stage; gate: tests | accepted | |',
-            f'| S-2 | `test_header`: failed at 0000000 | current stage; gate: tests | accepted | |'))
-        real = wiki.history_git
+    def test_many_tasks_that_failed_at_one_revision_are_compared_in_time(self):
+        """S-276: 1,500 tasks that failed at one revision are compared in under 5 seconds."""
+        row = '| T-{0} | The file is closed {0} | R-1 | S-1 | `test_closed_{0}`{1} | current stage; gate: tests | accepted | |'
 
-        def slow(root, *args, **options):
-            if args[0] == 'cat-file':
-                raise subprocess.TimeoutExpired('git', 15)
-            return real(root, *args, **options)
-        with unittest.mock.patch.object(wiki, 'history_git', side_effect=slow):
-            self.assertEqual(self.told(page), (['T-2 names 0000000, which is not in this history'], [
-                'the revisions the first checks record were not all looked up: the 15 seconds one run gives Git ran out']))
-        # a walk of few commits looks at the clock too
+        def plan(record):
+            rows = '\n'.join(row.format(at, record) for at in range(3, 1503))
+            return self.PLAN.replace('\n\n| ID | Task | Finding |', '\n' + rows + '\n\n| ID | Task | Finding |')
+        failed = self.commit(plan(', written first'))
+        start = time.perf_counter()
+        self.assertEqual(self.told(plan(f': failed at {failed}')), ([], None))
+        self.assertLess(time.perf_counter() - start, 5)
+
+    def test_the_order_of_two_commits_is_worked_out_once_and_in_time(self):
+        """No scenario: how the history keeps its cost down. The answer for a pair of commits is kept, and a walk of
+        few commits looks at the clock too."""
         names = [f'{at:040x}' for at in range(3000)]
         history = wiki.PlanHistory(self.root)
         with self.fake_git(''.join(f'{name} {parent}\n' for name, parent in zip(names, names[1:])) + names[-1] + '\n'):
@@ -2259,6 +2255,23 @@ class AcceptanceGaps(PlanCase):
         with self.assertRaises(subprocess.TimeoutExpired):
             for early in names[-4:]:
                 history.before(early, names[0])
+
+    def test_the_time_given_to_git_holds_for_the_whole_run(self):
+        """S-230, S-239, S-240: what was found before the time ran out stays listed; a file named HEAD in the folder that
+        is checked hides no commit; and a repository Git will not read is not said to be none."""
+        failed = self.commit(self.PLAN)
+        page = self.recorded(f'failed at {failed}', (
+            '| S-2 | `test_header`, written first | current stage; gate: tests | accepted | |',
+            f'| S-2 | `test_header`: failed at 0000000 | current stage; gate: tests | accepted | |'))
+        real = wiki.history_git
+
+        def slow(root, *args, **options):
+            if args[0] == 'cat-file':
+                raise subprocess.TimeoutExpired('git', 15)
+            return real(root, *args, **options)
+        with unittest.mock.patch.object(wiki, 'history_git', side_effect=slow):
+            self.assertEqual(self.told(page), (['T-2 names 0000000, which is not in this history'], [
+                'the revisions the first checks record were not all looked up: the 15 seconds one run gives Git ran out']))
         # a file named HEAD in the root
         passed = self.commit()
         self.put('HEAD', 'x\n')
@@ -2271,7 +2284,7 @@ class AcceptanceGaps(PlanCase):
     def test_git_is_started_from_the_path_and_given_up_on_in_time(self):
         """S-232, S-233: the Git that is started is the one a folder of PATH holds, by its whole path, never a program of
         that name in the folder check runs in; and a Git whose output stays open after it is stopped is waited for no
-        longer than a second past its time."""
+        longer than a second past its time, so check ends and says that Git did not answer."""
         name = 'git.exe' if os.name == 'nt' else 'git'
         for folder in ('bin', '.'):
             self.put(f'{folder}/{name}', '')
@@ -2279,24 +2292,35 @@ class AcceptanceGaps(PlanCase):
         before = os.getcwd()
         self.addCleanup(os.chdir, before)
         os.chdir(self.root)
-        with unittest.mock.patch.dict(os.environ, {'PATH': os.pathsep.join(['', '.', 'bin', str(self.root / 'bin')])}):
-            self.assertEqual(Path(wiki.git_program()), self.root / 'bin' / name)
-        with unittest.mock.patch.dict(os.environ, {'PATH': os.pathsep.join(['', '.', 'bin'])}):
-            with self.assertRaises(FileNotFoundError):
-                wiki.git_program()
-            self.assertEqual(self.told(self.recorded('failed at abcdef1'))[1], [
-                'the revisions the first checks record were not looked up: Git is not installed or cannot be started'])
+        begun, missing = [], ['the revisions the first checks record were not looked up: Git is not installed or cannot be started']
+
+        def recording(argv, **options):  # the files are empty: nothing is run, what would be started is written down
+            begun.append(argv[0])
+            raise FileNotFoundError(argv[0])
+        with unittest.mock.patch.dict(os.environ, {'PATH': os.pathsep.join(['', '.', 'bin', str(self.root / 'bin')])}), \
+                unittest.mock.patch.object(wiki.subprocess, 'run', side_effect=recording):
+            self.assertEqual(self.told(self.recorded('failed at abcdef1'))[1], missing)
+        self.assertEqual([Path(found) for found in begun], [self.root / 'bin' / name])
+        del begun[:]
+        with unittest.mock.patch.dict(os.environ, {'PATH': os.pathsep.join(['', '.', 'bin'])}), \
+                unittest.mock.patch.object(wiki.subprocess, 'run', side_effect=recording):
+            self.assertEqual(self.told(self.recorded('failed at abcdef1'))[1], missing)
+        self.assertEqual(begun, [])  # no folder of PATH is given by its whole path
         os.chdir(before)
         started = []
 
-        def stuck(argv, **options):
+        def stuck(argv, **options):  # stopped at its time, its output stays open for 4 seconds more
             started.append(argv[0])
-            time.sleep(4)
-            return subprocess.CompletedProcess(argv, 0, b'', b'')
-        start = time.perf_counter()
-        with unittest.mock.patch.object(wiki.subprocess, 'run', side_effect=stuck), self.assertRaises(subprocess.TimeoutExpired):
-            wiki.history_git(self.root, 'rev-parse', 'HEAD', timeout=0.2)
-        self.assertLess(time.perf_counter() - start, 3)
+            time.sleep(options['timeout'] + 4)
+            raise subprocess.TimeoutExpired(argv, options['timeout'])
+        page = self.recorded('failed at abcdef1')
+        with unittest.mock.patch.object(wiki, 'PLAN_HISTORY_SECONDS', 0.2), \
+                unittest.mock.patch.object(wiki.subprocess, 'run', side_effect=stuck):
+            start = time.perf_counter()
+            told = self.told(page)
+            took = time.perf_counter() - start
+        self.assertEqual(told, ([], ['the revisions the first checks record were not looked up: Git did not answer in time']))
+        self.assertLess(took, 0.2 + 3)
         self.assertTrue(os.path.isabs(started[0]) and Path(started[0]).stem == 'git', started)
 
     def test_two_records_in_one_first_check_are_a_form_not_read(self):
@@ -2418,16 +2442,21 @@ class AcceptanceGaps(PlanCase):
             "the revisions the first checks record were not looked up: what the commit HEAD names holds at this page's path is not a file"]))
 
     def test_the_time_that_ran_out_stops_the_order_of_commits(self):
-        """S-231: with 3000 commits and the time used up once the history is listed, 2 pairs of revisions are not both
-        put in order: check stops and says so."""
+        """S-231: with 3000 commits and the time used up once the history is listed, no revision is said to be out of
+        order, and check says that the time ran out."""
         names = [f'{at:07x}' + '0' * 33 for at in range(3000)]
         listing = ''.join(f'{name} {parent}\n' for name, parent in zip(names, names[1:])) + names[-1] + '\n'
-        held = wiki.PlanHistory.held
 
-        def used_up(history, page):
-            reason = held(history, page)
-            history.deadline = time.monotonic() - 1
-            return reason
+        def answering(argv, **options):  # Git as a program: its last answer comes as the time of the run ends
+            args = argv[argv.index('-C') + 2:]
+            if args[0] == 'rev-parse':
+                out = {'--is-inside-work-tree': b'true\n', '--is-shallow-repository': b'false\n', '--show-prefix': b'\n'}[args[1]]
+            elif args[0] == 'rev-list':
+                out = listing.encode()
+            else:
+                time.sleep(1.1)
+                out = b'100644 blob ' + b'1' * 40 + b'\t' + self.PAGE.encode() + b'\0'
+            return subprocess.CompletedProcess(argv, 0, out, b'')
         page = self.recorded(f'failed at {names[-1][:7]}, passed at {names[0][:7]}', (
             '| S-2 | `test_header`, written first | current stage; gate: tests | accepted | |',
             f'| S-2 | `test_header`: failed at {names[-2][:7]}, passed at {names[0][:7]} | current stage; gate: tests | dropped | |'),
@@ -2435,9 +2464,10 @@ class AcceptanceGaps(PlanCase):
         unnamed = [f'{name} is named by no task' for name in ('R-1', 'S-1', 'S-2')]  # a dropped task names nothing
         with self.fake_git(listing):
             self.assertEqual(self.told(page), (unnamed, None))
-        with self.fake_git(listing), unittest.mock.patch.object(wiki.PlanHistory, 'held', used_up):
+        with unittest.mock.patch.object(wiki, 'PLAN_HISTORY_SECONDS', 1), \
+                unittest.mock.patch.object(wiki.subprocess, 'run', side_effect=answering):
             self.assertEqual(self.told(page), (unnamed, [
-                'the revisions the first checks record were not all looked up: the 15 seconds one run gives Git ran out']))
+                'the revisions the first checks record were not all looked up: the 1 seconds one run gives Git ran out']))
 
     def test_a_cell_of_only_ellipses_is_listed(self):
         """S-244: a cell that holds 2 ellipses or 6 dots and nothing else is a placeholder like one ellipsis."""
@@ -2499,28 +2529,27 @@ class AcceptanceGaps(PlanCase):
                          ([], [sentence.format(then, 'the page marked 2 plans there')]))
 
     def test_the_questions_after_a_refusal_share_the_time_too(self):
-        """S-247: when Git refuses the first query, the 2 questions that ask why are given what is left of the one
-        limit, and the second is not asked once the time is out."""
-        asked = []
+        """S-247: when Git refuses the first query and the first question that asks why uses up the time of the run, the
+        version is not asked: Git is started 2 times, and the plan says that it did not answer in time."""
+        started = []
 
-        def refusing(root, *args, safe=True, timeout=15, raw=False):
-            asked.append((args[0], timeout))
-            if safe:
-                return 129, ''
-            if args[0] == 'rev-parse':
-                time.sleep(0.3)
-                return 0, 'true\n'
-            return 0, 'git version 2.30.0\n'
-        history = wiki.PlanHistory(self.root)
-        with unittest.mock.patch.object(wiki, 'history_git', side_effect=refusing):
-            self.assertEqual(history.load(), wiki.HISTORY_UNAVAILABLE['git_too_old'])
-        self.assertEqual([name for name, _ in asked], ['rev-parse', 'rev-parse', '--version'])
-        self.assertLess(asked[2][1], asked[1][1] - 0.25)
-        del asked[:]
-        history = wiki.PlanHistory(self.root, seconds=0.2)
-        with unittest.mock.patch.object(wiki, 'history_git', side_effect=refusing):
-            self.assertEqual(history.load(), wiki.HISTORY_UNAVAILABLE['timeout'])
-        self.assertEqual([name for name, _ in asked], ['rev-parse', 'rev-parse'])
+        def refusing(argv, **options):
+            started.append(argv)
+            if len(started) == 1:
+                return subprocess.CompletedProcess(argv, 129, b'', b'')
+            time.sleep(0.4)
+            return subprocess.CompletedProcess(argv, 0, b'true\n' if 'rev-parse' in argv else b'git version 2.30.0\n', b'')
+        page = self.recorded('failed at abcdef1')
+        with unittest.mock.patch.object(wiki, 'PLAN_HISTORY_SECONDS', 0.3), \
+                unittest.mock.patch.object(wiki.subprocess, 'run', side_effect=refusing):
+            told = self.told(page)
+        self.assertEqual((told, len(started)), (([], ['the revisions the first checks record were not looked up: Git did not answer in time']), 2))
+        # with time left the version is asked too, and it is the reason given
+        del started[:]
+        with unittest.mock.patch.object(wiki.subprocess, 'run', side_effect=refusing):
+            told = self.told(page)
+        self.assertEqual((told[0], len(told[1]), len(started)), ([], 1, 3))
+        self.assertNotEqual(told[1], ['the revisions the first checks record were not looked up: Git did not answer in time'])
 
     def test_a_path_folder_without_its_drive_is_passed_over(self):
         """S-248: on Windows a folder of PATH written without its drive is not a whole path, whatever Python runs."""
@@ -2535,9 +2564,15 @@ class AcceptanceGaps(PlanCase):
             before = os.getcwd()
             self.addCleanup(os.chdir, before)
             os.chdir(self.root)
+            begun = []
+
+            def recording(argv, **options):
+                begun.append(argv[0])
+                raise FileNotFoundError(argv[0])
             with unittest.mock.patch.dict(os.environ, {'PATH': os.path.splitdrive(str(self.root / 'bin'))[1]}), \
-                    self.assertRaises(FileNotFoundError):
-                wiki.git_program()
+                    unittest.mock.patch.object(wiki.subprocess, 'run', side_effect=recording):
+                told = self.told(self.recorded('failed at abcdef1'))
+            self.assertEqual((told[1], begun), (['the revisions the first checks record were not looked up: Git is not installed or cannot be started'], []))
 
     def test_revisions_are_not_looked_up_when_git_does_not_list_what_head_holds(self):
         """S-249: when Git fails to list what the checked-out commit holds, no revision is looked up, and it is said."""
@@ -4427,31 +4462,37 @@ class DeclaredGaps(NativePlanCase):
         return plan.get('gaps'), plan.get('unchecked')
 
     def test_tasks_written_as_headings_are_asked_for_their_revisions(self):
-        """S-200: with tasks written as headings, a revision that is not in the history is listed, and no requirement
-        is said to have no task: a heading names none."""
+        """S-200, S-273: a task written as a heading has a revision that is not in the history listed; and with 2
+        requirements and 2 tasks written as headings no requirement is said to have no task: a heading names none."""
         tasks = '### Task 1\n\n**First check:** `test_rows`: failed at {}\n\n### Task 2\n\n**First check:** `test_header`, written first\n'
         failed = self.commit('wiki/stage.md', self.NEEDS + tasks.format('0000000'))
         self.assertEqual(self.told(self.NEEDS + tasks.format('0000000')),
                          (['Task 1 names 0000000, which is not in this history'], None))
-        self.assertEqual(self.told(self.NEEDS + tasks.format(failed)), ([], None))
+        self.assertEqual(self.told(self.NEEDS + tasks.format(failed)), ([], None))  # S-273
+        self.assertEqual(self.told('### Task 1\n\n**First check:** `test_rows`: failed at 0000000\n'),  # S-200
+                         (['Task 1 names 0000000, which is not in this history'], None))
         self.assertEqual(self.told(self.NEEDS + tasks.format('0000')), ([], [
             'Task 1 says where its first check failed in a form that is not read, so its revisions were not looked up']))
 
     def test_a_placeholder_is_listed_in_a_table_row_only(self):
-        """S-201: the gate of a task row that says only TBD is listed; a label under a heading is not searched."""
-        page = ('| ID | Outcome | Stage and gate |\n|---|---|---|\n| T-1 | The rows are written | current stage; gate: TBD |\n\n'
-                '### Task 2\n\n**Stage and gate:** current stage; gate: TBD\n')
-        self.assertEqual(self.told(page), (['T-1 holds a placeholder: TBD'], None))
+        """S-201, S-272: the gate of a task row that says only TBD is listed; a label under a heading is not searched."""
+        row = '| ID | Outcome | Stage and gate |\n|---|---|---|\n| T-1 | The rows are written | current stage; gate: TBD |\n'
+        heading = '### Task 2\n\n**Stage and gate:** current stage; gate: TBD\n'
+        self.assertEqual(self.told(row), (['T-1 holds a placeholder: TBD'], None))  # S-201
+        self.assertEqual(self.told(heading), ([], None))  # S-272
+        self.assertEqual(self.told(row + '\n' + heading), (['T-1 holds a placeholder: TBD'], None))
 
     def test_a_named_page_is_not_asked_what_came_after_a_check(self):
-        """S-202: on such a page only the revisions are looked up; the page at the failing revision is not compared."""
+        """S-202: on such a page no scenario is said to have come late, and Git is not started for what the page held
+        at the failing revision."""
         cases = '| ID | Requirement | Scenario |\n|---|---|---|\n| S-1 | R-1 | Given 2 orders when the export ends then 2 rows are there |\n'
         late = '| S-2 | R-2 | Given 0 orders when the export ends then 1 line is there |\n'
         tasks = '\n| ID | Outcome | Requirements | Scenarios | First check |\n|---|---|---|---|---|\n| T-1 | Rows | R-1, R-2 | {} | `test_rows`{} |\n'
         failed = self.commit('wiki/stage.md', self.NEEDS + cases + tasks.format('S-1', ', written first'))
-        with unittest.mock.patch.object(wiki, 'history_git', wraps=wiki.history_git) as asked:
+        with unittest.mock.patch.object(wiki.subprocess, 'run', wraps=subprocess.run) as started:
             self.assertEqual(self.told(self.NEEDS + cases + late + tasks.format('S-1, S-2', f': failed at {failed}')), ([], None))
-        self.assertNotIn('cat-file', [call.args[1] for call in asked.call_args_list])
+        asked = [[word for word in call.args[0] if word in ('rev-list', 'cat-file')] for call in started.call_args_list]
+        self.assertEqual((asked.count(['rev-list']), asked.count(['cat-file'])), (1, 0))
 
     def test_who_names_what_is_asked_only_of_rows_read_whole(self):
         cases = '| ID | Requirement | Scenario |\n|---|---|---|\n| S-1 | R-1 | Given 2 orders when the export ends then 2 rows are there |\n'
@@ -4567,21 +4608,29 @@ class DeclaredGaps(NativePlanCase):
         self.assertEqual((len(plan['notes']), plan['trace']), (1, {'traced': 0, 'untraced': ['T-1', 'T-2'], 'missing': []}))
 
     def test_one_run_asks_git_once_for_all_its_plans(self):
-        """S-237: a marked plan and a named page that both record a revision share one listing of the history and one
-        time limit."""
+        """S-237, S-275: for a marked plan and a named page that both record a revision Git is started once to list the
+        history."""
         tasks = '### Task 1\n\n**First check:** `test_rows`: failed at {}\n'
         failed = self.commit('wiki/stage.md', tasks.format('0000000'))
         self.declare('wiki/stage.md', tasks.format(failed))
         self.put('wiki/other.md', AcceptanceGaps.PLAN.replace('`test_rows`, written first', f'`test_rows`: failed at {failed}') +
                  '\nThe rows are written by `write_rows` in `src/export.py`.\n')
-        with unittest.mock.patch.object(wiki, 'history_git', wraps=wiki.history_git) as asked:
+        with unittest.mock.patch.object(wiki.subprocess, 'run', wraps=subprocess.run) as started:
             code, report = self.checked()
         plans = report['plan_sections']
         self.assertEqual((code, plans['plans'][0]['gaps'], plans['plans'][0].get('unchecked'), plans['declared'][0]['gaps']),
                          (0, [], [f'what T-1 names was not compared with the plan at {failed}: the page marked no plan there'], []))
-        self.assertEqual([call.args[1] for call in asked.call_args_list].count('rev-list'), 1)
-        limits = [call.kwargs['timeout'] for call in asked.call_args_list]
-        self.assertEqual(limits, sorted(limits, reverse=True))
+        self.assertEqual(sum('rev-list' in call.args[0] for call in started.call_args_list), 1)
+        # S-275: Git that does not answer in time is started once in the run, and each plan says so
+        asked = []
+
+        def silent(argv, **options):
+            asked.append(argv)
+            raise subprocess.TimeoutExpired(argv, options['timeout'])
+        with unittest.mock.patch.object(wiki.subprocess, 'run', side_effect=silent):
+            code, report = self.checked()
+        plans, late = report['plan_sections'], ['the revisions the first checks record were not looked up: Git did not answer in time']
+        self.assertEqual((code, len(asked), plans['plans'][0]['unchecked'], plans['declared'][0]['unchecked']), (0, 1, late, late))
 
 
 if __name__ == '__main__':
