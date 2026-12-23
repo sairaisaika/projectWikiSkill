@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import runpy
 import subprocess
+import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -549,6 +550,23 @@ class Gate(unittest.TestCase):
         found = self.checks('none')
         self.assertEqual(found['check --reviews'], [('check', '--root', '.', '--reviews', '--base', 'origin/main')])
         self.assertEqual(found['base comparison'], [])
+
+
+class ThisRepository(unittest.TestCase):
+    """This repository states its own visibility, and what it holds lists nothing under the stricter rules."""
+
+    def test_the_manifest_states_public_with_the_day_and_place_of_the_observation(self):
+        stated = json.loads((ROOT / 'docs/wiki/routes.json').read_text(encoding='utf-8')).get('repository', {})
+        self.assertEqual(stated.get('visibility'), 'public')
+        self.assertRegex(stated.get('observed_at', ''), r'^\d{4}-\d{2}-\d{2}$')
+        self.assertTrue(stated.get('basis', '').strip())
+
+    def test_every_tracked_file_of_the_commit_lists_nothing(self):
+        answered = subprocess.run([sys.executable, '-B', str(ROOT / 'project-wiki/scripts/wiki.py'), 'check', '--root', str(ROOT),
+                                   '--snapshot'], capture_output=True, env={**os.environ, 'PROJECT_WIKI_PRIVATE_NAMES': ''})
+        found = json.loads(answered.stdout)['private_information']
+        self.assertEqual((found['mode'], found['visibility']['effective'] in ('public', 'unknown'), found['entries'], found['reasons']),
+                         ('snapshot', True, [], []))
 
 
 def rules_module():
