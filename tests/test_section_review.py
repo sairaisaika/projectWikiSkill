@@ -4,6 +4,7 @@ import copy
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -449,7 +450,8 @@ class SectionReviewTests(unittest.TestCase):
         self.assertTrue(run.call_args_list)
         for call in run.call_args_list:
             argv = call.args[0]
-            self.assertEqual(argv[:6], ['git', '--no-optional-locks', '--no-replace-objects', '--no-lazy-fetch', '-C', str(self.root)])
+            self.assertTrue(os.path.isabs(argv[0]) and Path(argv[0]).stem == 'git', argv)  # by its whole path, from PATH
+            self.assertEqual(argv[1:6], ['--no-optional-locks', '--no-replace-objects', '--no-lazy-fetch', '-C', str(self.root)])
             self.assertIn(argv[6], ['show', 'rev-parse'])
             self.assertFalse(call.kwargs.get('shell', False))
 

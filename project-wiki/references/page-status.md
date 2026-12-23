@@ -107,7 +107,9 @@ lacks, a scenario that names no requirement of the plan or is not one `Given …
 a check without a name (a placeholder such as TBD is not one), a landed task without where its check
 failed and passed, a task not yet landed that records where its check passed, a stage not written
 `current stage` or `next stage` with its gate, a trace column named twice, and a scenario ID written twice. A cell outside the plan
-subset is reported once, among the plan's problems. Whether a scenario's values are real is left to the
+subset is reported once, among the plan's problems. So is a header cell outside the subset that GitHub shows as the name of
+one of these columns, such as `**Scenarios**`: that column is then not read, and no task is said to lack what stands in it.
+It traces no task by itself, and beside a column of the same kind whose name is read it counts for nothing. Whether a scenario's values are real is left to the
 reader. It only reports: `ready` and the exit code do not depend on it, so a plan without these columns
 passes as before.
 
@@ -155,6 +157,92 @@ flowchart LR
 | F-1 | T-1 | Nobody had written down what shows after another tab saves a newer total | add S-2 | |
 <!-- /pws:plan -->
 ````
+
+### What the rows of a plan lack
+
+A plan of the right shape can still leave things open. `check` lists them under each plan's
+`gaps`, one line each, and only where it is sure:
+
+- an acceptance with a clause that is neither `WHEN … THEN …`, one of each with words
+  after it, nor `WHEN … THE … SHALL …`, all written in capitals. A second `WHEN` starts
+  another clause, and each clause is asked by itself. Before the first `WHEN`, words up
+  to a colon are no clause (the colon of a time or ratio, as in `10:30`, ends none), and
+  neither is what only counts the clause after them. A counter is made of parts joined
+  by dots or hyphens, with a number among them where there are several. Each part is one
+  character, a Roman numeral of up to four letters, a number with at most four
+  characters before it and one after it, or a label of at most four characters without
+  a digit whose number follows, with nothing between them but parts of one character
+  and Roman numerals: `1.`, `(a)`, `①`, `AC1`, `AC1a`, `AC-1.2`, `AC-A-1`, `R1-AC1`,
+  `一、`, `第三条`, `步骤一` and `Acceptance: 1.` are counters. 零 and 一 to 十 and 百 count
+  as numbers. Any other word there is a clause: one that holds a numeral with two
+  characters after it, as 同一用户 does, one written right after its counter, as in
+  `1.Rows`, a longer name such as `ORDER-12`, and a measure such as `200ms`. A short
+  condition with a number in it, such as 失败3次, has the shape of a counter and is
+  passed over;
+- a placeholder left in any cell of a row with an ID `R-n`, `S-n` or `T-n`, or of a
+  feedback row `F-n`: TBD, TBA or TODO in capitals, 待定 or 待补 with no letter, digit or
+  character right after it, or an ellipsis (`…` or three dots) in a cell that holds
+  nothing but ellipses and dots, as `……` does. Other forms are left to the
+  reader: an ellipsis among other words mostly shortens a text or joins the ends of a
+  range, `3 todo` counts tests, 待定项 names a thing, and a mark that is one part of a
+  name, path or date, as in `tests/todo2.py`, is none. A mark inside a code span is
+  listed like any other. A state column is not searched: a page may have states of its
+  own, TODO among them;
+- a requirement in a table with an acceptance column, or a scenario, that no task names,
+  unless it is dropped or the scenario's requirement is. A state that starts as a known
+  one and goes on in a way that is not read, as in `dropped/merged`, may say dropped too,
+  so its row is not asked for. A dropped task names nothing, and
+  a range such as `S-1 to S-3` names only its two ends, so write each ID. Requirements are
+  asked for only where every task row has its requirements read, scenarios only where a
+  task, dropped or not, has a scenarios cell and none of those of a task that is not
+  dropped is left unread or under a column named twice;
+- a scenario that writes `when` more or less than once, or one in Chinese that writes 假如
+  or 那么 more or less than once. 当 is not counted: it is also part of words such as 当前;
+- a revision of a first check that no commit in the history of the checked-out commit
+  starts with, or that several start with, and a failure that is not before its pass. A
+  commit left on a branch that was squashed or never merged is not in that history, so
+  record the revisions as the checked-out branch holds them. Commits are read as the
+  repository stores them: one that only `git replace` joins to the history is not in it.
+  A first check that says twice where it failed is not looked up, which `unchecked` says;
+- in a marked plan, a scenario a task names that the plan at the task's failing revision
+  did not hold, in any words and under any number, unless a feedback row of that task
+  adds it (`add S-3`). A scenario whose number stood then, in whatever words, is left to
+  the reader, and a dropped task is not asked, nor one whose state may say dropped. The
+  two plans are compared only where that
+  is sure, and `unchecked` says when they were not: the page marked one plan then, read
+  whole, and marks one now, counted as `check` reports them (a marker left open is a
+  plan, so is a marker line `check` cannot read, and one opened again inside a plan is
+  none); every line of the page then that is a plan marker was read as one, since one in
+  a code block, or indented as code is, may still mark a plan where the page is shown;
+  that plan held the task, under its
+  number or with the same words in its second cell, unless that cell stands under a
+  column the plan is read by, such as the state, or another task of either plan has the
+  same words there, as an owner would be; it shares at least one requirement or scenario
+  with the plan of today, word for word and in a row that says something, which an empty
+  cell, a dash or a cell with TBD in it does not (TBD shown as an example, in 「 and 」, is
+  no placeholder), since a task of that number is in many plans; and every
+  scenario it held stands in a row today, word for word. A scenario is the one it was by
+  its words, whatever number or requirement it stands under now. Where one of then is in
+  no row word for word, a scenario under a new number may be that one in other words,
+  also when its old number is a row today: a new row may have taken the number.
+
+Text between 「 and 」 is an example and is not read: write 「TBD」 to show the word, not to
+leave it. `unchecked` appears only when something was not looked at, and says what and
+why. No gap is listed while a marked plan holds lines outside the subset (its `problems`),
+a picture whose file is missing among them: what a row that was not read lacks cannot be
+told. The entry `check` reports for a marker line it cannot read, or for a closing marker
+without its opening one, has `gaps` and `unchecked` in the same way. Revisions are looked
+up only when a task records one, and then only in a Git checkout that holds its whole
+history and whose checked-out commit holds the page as a file, not a folder of that name;
+when Git does not list what that commit holds, none is looked up either. Git is the program a
+folder of `PATH` holds, started by its whole path, which on Windows names its drive: a
+program of that name in the folder `check` runs in is not started unless `PATH` names that
+folder so. One run of `check` gives Git 15 seconds for all of it, the walks that ask
+which commit is before which and the questions that ask why Git refused included. What was found
+before they ran out stays listed, and a Git that does not hand back its answer is given
+up on a second later. The page at each failing revision costs two questions: a plan in
+which 150 tasks each record another one took 10 seconds on Windows. `gaps` and
+`unchecked` only report: `ready` and the exit code do not depend on them.
 
 ### Mark the plan so `check` reads it
 
@@ -436,7 +524,9 @@ may show something:
 - a label given twice;
 - a label's value, or a cell of a row whose first cell shows an ID, outside the plan subset,
   or such a cell in the header of a feedback table, whose column Task, Finding, Feedback or
-  User is then left unread;
+  User is then left unread, or in the header of a table with `R-n`, `S-n` or `T-n` rows
+  where GitHub shows it as the name of a column the plan is read by, which is then not
+  read (see the trace columns above);
 - a row that shows an ID in a table that is not a plan table, or in the header of any table;
 - a page that no longer exists, or one that holds a NUL character, which GitHub shows as
   plain text and the reader does not read.
@@ -467,6 +557,18 @@ rows, are not. Markdown has forms no test holds, and outside the ordinary forms 
 reader promises nothing about them. It only reports: `ready` and the exit code do not depend on it, and the shape a marker asks
 for (acceptance criteria, a diagram) is not checked there. To have the shape checked,
 mark the plan on a page a route cites.
+
+`check` lists a named page's `gaps` too (see What the rows of a plan lack), from the rows
+of its tables and from the revisions its tasks record, tasks written as headings
+included. It asks less than of a marked plan. Whether a task names each requirement and
+scenario is asked only where the reader left no line of the page unread, which
+`unchecked` says otherwise, and each requirement only where every task is a table row.
+Whether one names each scenario is not asked either where a Scenarios label under a task
+heading is empty, or is followed by a line that is neither blank, a label nor a heading:
+what it names may go on there, and `unchecked` says so. A label under a task heading is
+not searched for placeholders, and the page at a failing revision is not compared. A
+page that does not exist has no gaps, and `unchecked` says that nothing was looked at.
+`adopt` lists no gaps and starts no Git process for this.
 
 `wiki.py adopt` lists, under its item `plans`, the pages in the documentation
 directories it reads (`--docs DIR` names others, such as `specs`) that hold a plan the

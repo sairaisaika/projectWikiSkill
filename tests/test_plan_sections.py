@@ -9,6 +9,8 @@ import os
 from pathlib import Path
 import random
 import re
+import shutil
+import subprocess
 import tempfile
 import time
 import unittest
@@ -1508,6 +1510,1217 @@ class FeedbackReport(PlanCase):
         self.assertEqual(report['plan_sections']['plans'][0]['trace']['missing'], [self.UNAGREED])
 
 
+class AcceptanceGaps(PlanCase):
+    """R-23 and T-76: `check` lists under each plan's `gaps` what a machine can tell is missing by the SBTS acceptance
+    criteria, and under `unchecked` what it could not look at and why, without changing `ready` or its exit code
+    (S-11 to S-15 and S-184 to S-216 in docs/wiki/sdd-roadmap.md)."""
+    PAGE = 'docs/wiki/orders.md'
+    # two tasks not yet landed, so that no revision is looked up unless a test writes one
+    PLAN = (LANDED_PLAN.replace(': failed at a1b2c3d, passed at e4f5a6b', ', written first')
+            .replace(': failed at b2c3d4e, passed at f5a6b7c', ', written first')
+            .replace('| in source | e4f5a6b |', '| accepted | |').replace('| in source | f5a6b7c |', '| accepted | |'))
+    SECOND = '| R-2 | The file can be printed | WHEN the user prints THEN 1 page comes out |\n'
+    THIRD = '| S-3 | R-2 | Given 1 order when the user prints then 1 page comes out |\n'
+
+    def setUp(self):
+        super().setUp()
+        # Git asks no folder above the fixture, so the result does not depend on where the temporary folder lies
+        ceiling = unittest.mock.patch.dict(os.environ, {'GIT_CEILING_DIRECTORIES': str(self.root.parent)})
+        ceiling.start()
+        self.addCleanup(ceiling.stop)
+        self.top = None  # the top of the repository, where it is not the root
+
+    def changed(self, *pairs, page=None):
+        page = self.PLAN if page is None else page
+        for old, new in pairs:
+            self.assertEqual(page.count(old), 1, old)
+            page = page.replace(old, new)
+        return page
+
+    def git(self, *args):
+        options = ('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false',
+                   '-c', 'core.autocrlf=false', '-c', 'core.hooksPath=')
+        done = subprocess.run(['git', '-C', str(self.top or self.root), *options, *args], stdin=subprocess.DEVNULL,
+                              capture_output=True, timeout=60, env=wiki.git_environment())
+        self.assertEqual(done.returncode, 0, done.stderr.decode(errors='replace'))
+        return done.stdout.decode().strip()
+
+    def commit(self, page=None, name=None):
+        """One more commit, with the page as given or else only a changed source file; its first 10 digits."""
+        if not ((self.top or self.root) / '.git').exists():
+            self.git('init', '-q')
+        if page is None:
+            page, name = (self.root / 'src/orders.py').read_text(encoding='utf-8') + '# changed\n', 'src/orders.py'
+        self.put(name or self.PAGE, page)
+        self.git('add', '--all')
+        self.git('commit', '-q', '-m', 'change')
+        return self.git('rev-parse', 'HEAD')[:10]
+
+    def plan(self, page):
+        """The report of the page's one plan, which passes whatever it lists: it is reported only."""
+        code, report = self.check(page)
+        self.assertEqual(code, 0, report)
+        self.assertTrue(report['valid'], report)
+        self.assertTrue(report['plan_sections']['ready'], report)
+        plan = report['plan_sections']['plans'][0]
+        self.assertEqual(plan['problems'], [])
+        return plan
+
+    def gaps(self, page):
+        return self.plan(page).get('gaps')
+
+    def test_check_lists_sbts_acceptance_gaps(self):
+        plan = self.plan(self.PLAN)
+        self.assertEqual((plan.get('gaps'), 'unchecked' in plan), ([], False))
+        # S-11: of 2 requirements, each named by a task, 1 has an acceptance of only TBD
+        added = ('| R-1 | The report holds every order |', self.SECOND + '| R-1 | The report holds every order |')
+        page = self.changed(added, ('| R-1 | S-2 | `test_header`', '| R-2 | S-2 | `test_header`'))
+        self.assertEqual(self.gaps(page), [])
+        self.assertEqual(self.gaps(self.changed(('WHEN the user prints THEN 1 page comes out', 'TBD'), page=page)),
+                         ['R-2 has an acceptance that is not WHEN … THEN …: TBD', 'R-2 holds a placeholder: TBD'])
+        # S-12: of 2 requirements and 3 scenarios, 1 requirement and 1 scenario are named by no task
+        page = self.changed(added, ('| S-1 | R-1 |', self.THIRD + '| S-1 | R-1 |'))
+        self.assertEqual(self.gaps(page), ['R-2 is named by no task', 'S-3 is named by no task'])
+        # S-13: a landed task whose failing revision is in the history and whose passing revision is in no commit
+        failed = self.commit(self.PLAN)
+        landed = ('| S-1 | `test_rows`, written first | current stage; gate: tests | accepted | |',
+                  f'| S-1 | `test_rows`: failed at {failed}, passed at e4f5a6b | current stage; gate: tests | in source | e4f5a6b |')
+        plan = self.plan(self.changed(landed))
+        self.assertEqual((plan.get('gaps'), 'unchecked' in plan),
+                         (['T-1 names e4f5a6b, which is not in this history'], False))
+        # S-14: a task names 2 scenarios, the plan at its failing revision held 1, and no feedback row of its own adds the other
+        late = self.changed(('| S-1 | `test_rows`, written first |', f'| S-1, S-3 | `test_rows`: failed at {failed} |'),
+                            ('| S-1 | R-1 |', self.THIRD.replace('R-2', 'R-1') + '| S-1 | R-1 |'))
+        plan = self.plan(late)
+        self.assertEqual((plan.get('gaps'), 'unchecked' in plan),
+                         ([f'T-1 names S-3, which the plan at {failed} lacks and no feedback row of its own adds'], False))
+        # S-15: the task's own feedback row adds it
+        plan = self.plan(self.changed(('| add S-2 |', '| add S-3 |'), page=late))
+        self.assertEqual((plan.get('gaps'), 'unchecked' in plan), ([], False))
+
+    def recorded(self, record, *pairs, state='accepted', evidence='', page=None):
+        """The plan with T-1's first check saying where it ran."""
+        return self.changed(('| S-1 | `test_rows`, written first | current stage; gate: tests | accepted | |',
+                             f'| S-1 | `test_rows`: {record} | current stage; gate: tests | {state} | {evidence} |'),
+                            *pairs, page=page)
+
+    def told(self, page):
+        """(gaps, unchecked) of the page's one plan."""
+        plan = self.plan(page)
+        return plan.get('gaps'), plan.get('unchecked')
+
+    def test_a_scenario_writes_its_when_once_outside_examples(self):
+        """S-184: an English scenario with 2 「when」 outside its examples is listed; one inside 「」 is an example."""
+        case = 'Given 0 orders when the export ends then the file holds only its header, 1 line'
+        self.assertEqual(self.gaps(self.changed((case, case + ' when it is read'))),
+                         ['S-2 writes when 2 times outside 「」, not once'])
+        self.assertEqual(self.gaps(self.changed((case, case + ' with「when」in it'))), [])
+        self.assertEqual(self.gaps(self.changed((case, case + ' whenever it is read'))), [])  # another word
+        plan = self.plan(self.changed((case, 'The file holds only its header')))  # no case: the trace says so, once
+        self.assertEqual((plan['gaps'], plan['trace']['missing']), ([], ['S-2 is not one Given … when … then … case']))
+
+    def test_a_chinese_scenario_writes_its_parts_once(self):
+        """S-185, S-186: 2 「那么」 outside the examples are listed; the 当 of 「当前」 is not counted as a second trigger."""
+        case = 'Given 0 orders when the export ends then the file holds only its header, 1 line'
+        chinese = '假如有 0 张订单，当导出结束，那么文件只有表头这 1 行'
+        self.assertEqual(self.gaps(self.changed((case, chinese))), [])
+        self.assertEqual(self.gaps(self.changed((case, chinese + '，那么再没有别的'))),
+                         ['S-2 writes 那么 2 times outside 「」, not once'])
+        self.assertEqual(self.gaps(self.changed((case, chinese.replace('假如', '假如「假如」的') + '，「那么」不算'))), [])
+        self.assertEqual(self.gaps(self.changed((case, chinese + '，当前没有别的'))), [])  # S-186
+        self.assertEqual(self.gaps(self.changed((case, '「假如」有 0 张订单，假如是这样，当导出结束，那么文件有 1 行，「那么」'))), [])
+        self.assertEqual(wiki.plan_case_gap('S-2', chinese + '，当前没有别的', ('假如', '当', '那么')),
+                         'S-2 writes 当 2 times outside 「」, not once')  # as this repository's own test asks
+        self.assertEqual(wiki.plan_case_gap('S-2', '假如 1，假如 2，当 3，那么 4，那么 5'),
+                         'S-2 writes 假如 2 times and 那么 2 times outside 「」, not once')
+
+    def test_a_placeholder_in_a_cell_is_listed(self):
+        """S-187, S-188, S-217, S-218, S-219, S-267, S-268, S-269: a gate of only TBD is listed; an ellipsis only where
+        the cell holds nothing else, a Latin mark only in capitals, and 待定 or 待补 only where no word goes on after it."""
+        gate = '`test_header`, written first | current stage; gate: tests'
+        self.assertEqual(self.gaps(self.changed((gate, gate[:-5] + 'TBD'))), ['T-2 holds a placeholder: TBD'])
+        self.assertEqual(self.gaps(self.changed((gate, gate[:-5] + '「TBD」'))), [])
+        for case, cell, marks in (('S-188', 'The header is written…', []), ('S-267', '…', ['…']),
+                                  ('S-217', 'Row 1 … row 9 are written', []), ('S-218', 'The run shows 3 todo', []),
+                                  ('S-219', '待定项清单写进文件', []), ('S-269', '日期待定', ['待定'])):
+            with self.subTest(case=case):
+                self.assertEqual(self.gaps(self.changed(('| An empty export keeps its header |', f'| {cell} |'))),
+                                 [f'T-2 holds a placeholder: {mark}' for mark in marks])
+        self.assertEqual(self.gaps(self.changed((gate, gate[:-5] + 'TODO'))), ['T-2 holds a placeholder: TODO'])  # S-268
+        for cell, marks in (('...', ['...']), ('wait ... then', []), ('a...b', []), ('…；', []), ('(…)', []), (' …  ', ['…']),
+                            ('3 todo', []), ('Todo', []), ('TBD later', ['TBD']), ('docs/TODO.md', []), ('TODO-list', []), ('`TODO` in the code', ['TODO']), ('待补充', []), ('待补 2 张图', ['待补']),
+                            ('待定（见下）', ['待定']), ('待定2 项', []), ('待定a', []),
+                            ('TODO: 待定 and 待补', ['TODO', '待定', '待补']), ('等待定夺', []), ('tests/todo2.py', []),
+                            ('2026-12-01', []), ('todo.md', []), ('TBD-2', ['TBD']), ('tbd, Tba', []), ('TBA, TBD', ['TBA', 'TBD']),
+                            ('日期待定。', ['待定']), ('…later', []), ('sooner…', []),
+                            ('「…」 … 「TBD」', ['…']), ('TBD TBD', ['TBD'])):
+            with self.subTest(cell=cell):
+                page = self.changed(('| An empty export keeps its header |', f'| {cell} |'))
+                self.assertEqual(self.gaps(page), [f'T-2 holds a placeholder: {mark}' for mark in marks])
+        # this repository's test counts every one of them
+        self.assertEqual(wiki.plan_placeholders('a… … todo 待定项'), [('…', False), ('…', False), ('todo', False), ('待定', False)])
+        # every cell of a row with an ID is read, a feedback row among them
+        self.assertEqual(self.gaps(self.changed(('| Nobody had thought of an export without orders |', '| TBA |'))),
+                         ['F-1 holds a placeholder: TBA'])
+        self.assertEqual(self.gaps(self.changed(('| S-2 | R-1 | Given 0 orders', '| S-2 | R-1 | Given 0 TODO orders'))),
+                         ['S-2 holds a placeholder: TODO'])
+        # a mark two cells of one row hold is listed once
+        self.assertEqual(self.gaps(self.changed(('| An empty export keeps its header |', '| TBD |'), (gate, gate[:-5] + 'TBD'))),
+                         ['T-2 holds a placeholder: TBD'])
+
+    def test_an_acceptance_may_be_written_with_shall(self):
+        """S-189: WHEN … THE … SHALL … without THEN is an acceptance too, as the guide writes it."""
+        then = 'WHEN the export ends THEN the file holds each order'
+        shall = 'WHEN the page reloads THE SYSTEM SHALL show the saved total'
+        self.assertEqual(self.gaps(self.changed((then, shall))), [])
+        self.assertEqual(self.gaps(self.changed((then, 'WHEN THE page reloads THE SYSTEM SHALL show it'))), [])
+        for wrong in ('WHEN the page reloads THE SYSTEM shows the saved total', 'WHEN the page reloads SHALL show it',
+                      'WHEN the page reloads THE SHALL show it', 'WHEN the page reloads THE SYSTEM SHALL',
+                      'WHEN THE SYSTEM SHALL show it', 'when the page reloads then it shows the total',
+                      'WHEN a THEN b THEN c', 'WHEN a THEN', 'WHEN THEN b', 'The file holds each order',
+                      'WHEN a THE b SHALL c THEN THEN d'):
+            with self.subTest(wrong=wrong):
+                self.assertEqual(self.gaps(self.changed((then, wrong))),
+                                 [f'R-1 has an acceptance that is not WHEN … THEN …: {wrong}'])
+        # each clause is asked by itself, and an example is no part of one
+        self.assertEqual(self.gaps(self.changed((then, f'{then}; WHEN it is empty; {shall}'))),
+                         ['R-1 has an acceptance that is not WHEN … THEN …: WHEN it is empty'])
+        self.assertEqual(self.gaps(self.changed((then, f'「WHEN」{then}「THEN」'))), [])
+        self.assertEqual(self.gaps(self.changed((then, f'First {then}'))),
+                         ['R-1 has an acceptance that is not WHEN … THEN …: First'])
+        self.assertEqual(wiki.plan_acceptance_clauses(f'{then}; {shall}; WHEN x'),
+                         [(then, 'then'), (shall, 'shall'), ('WHEN x', 'neither')])
+
+    def test_reading_a_long_acceptance_stays_fast(self):
+        for cell in ('WHEN ' + 'THE ' * 20000, 'WHEN a ' + 'THE b ' * 20000, 'WHEN ' * 20000, 'WHEN a THEN ' * 20000,
+                     '「' * 40000, '…' * 40000, 'a.' * 20000, '假如' + '当' * 40000 + '那么 1', '「a」' + '... ' * 240000,
+                     '\u3000' + '…' * 300000):
+            start = time.perf_counter()
+            wiki.plan_acceptance_clauses(cell), wiki.plan_placeholders(cell), wiki.plan_case_counts(cell)
+            self.assertLess(time.perf_counter() - start, 5, cell[:20])
+
+    def test_without_a_repository_the_other_gaps_are_still_listed(self):
+        """S-190, S-192: outside a Git repository a recorded revision is not looked up, which is said once; with no
+        recorded revision nothing is said and Git is not asked."""
+        page = self.recorded('failed at a1b2c3d', ('| S-1 | R-1 |', self.THIRD.replace('R-2', 'R-1') + '| S-1 | R-1 |'))
+        self.assertEqual(self.told(page), (['S-3 is named by no task'], [
+            'the revisions the first checks record were not looked up: Git finds no repository here that it will read']))
+        with unittest.mock.patch.object(wiki, 'history_git', side_effect=AssertionError('Git was asked')):
+            self.assertEqual(self.told(self.PLAN), ([], None))  # S-192
+
+    def test_a_shallow_clone_is_not_asked_for_revisions(self):
+        """S-191: in a clone of 1 commit the revisions are not looked up, and none is said to be missing."""
+        failed = self.commit(self.PLAN)
+        self.commit(self.recorded(f'failed at {failed}, passed at e4f5a6b', state='in source', evidence='e4f5a6b'))
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        clone = Path(temp.name).resolve() / 'clone'
+        self.git('clone', '-q', '--depth', '1', self.root.as_uri(), str(clone))
+        self.root, page = clone, (clone / self.PAGE).read_text(encoding='utf-8')
+        with unittest.mock.patch.dict(os.environ, {'GIT_CEILING_DIRECTORIES': str(clone.parent)}):
+            self.assertEqual(self.told(page), ([], [
+                'the revisions the first checks record were not looked up: the clone is shallow, so its history is not whole']))
+
+    def test_a_failure_is_before_its_pass(self):
+        """S-193: both revisions are in the history, and the failure comes after the pass or is the same commit."""
+        first, second = self.commit(self.PLAN), self.commit()
+        self.assertEqual(self.told(self.recorded(f'failed at {first}, passed at {second}', state='in source', evidence='x')),
+                         ([], None))
+        self.assertEqual(self.told(self.recorded(f'failed at {second}, passed at {first}', state='in source', evidence='x')),
+                         ([f'T-1 fails at {second}, which is not before {first}'], None))
+        self.assertEqual(self.told(self.recorded(f'failed at {first}, passed at {first}', state='in source', evidence='x')),
+                         ([f'T-1 fails at {first}, which is not before {first}'], None))
+        # a commit on another line of a merge is no ancestor either
+        self.git('checkout', '-q', '-b', 'side', first + '~0')
+        side = self.commit()
+        self.git('checkout', '-q', '-')
+        self.git('merge', '-q', '--no-ff', '-m', 'merge', 'side')
+        merged = self.git('rev-parse', 'HEAD')[:10]
+        for failed, passed, gaps in ((side, second, [f'T-1 fails at {side}, which is not before {second}']),
+                                     (side, merged, []), (second, merged, []), (first, side, [])):
+            with self.subTest(failed=failed, passed=passed):
+                self.assertEqual(self.told(self.recorded(f'failed at {failed}, passed at {passed}', state='in source',
+                                                         evidence='x')), (gaps, None))
+
+    def test_a_revision_on_an_unmerged_branch_is_not_in_the_history(self):
+        """S-194, S-241: the history is that of the checked-out commit, so a commit only another branch holds is not in
+        it, nor one that only a replacement made in this clone joins to it."""
+        failed = self.commit(self.PLAN)
+        self.git('checkout', '-q', '-b', 'side')
+        side = self.commit()
+        self.git('checkout', '-q', '-')
+        self.assertEqual(self.told(self.recorded(f'failed at {failed}, passed at {side}', state='in source', evidence='x')),
+                         ([f'T-1 names {side}, which is not in this history'], None))
+        # nor one that only a replacement made in this clone joins to it: commits are read as the repository stores them
+        self.git('replace', '--graft', self.git('rev-parse', 'HEAD'), self.git('rev-parse', 'side'))
+        self.assertEqual(self.git('merge-base', '--is-ancestor', 'side', 'HEAD'), '')  # Git itself follows it
+        self.assertEqual(self.told(self.recorded(f'failed at {failed}, passed at {side}', state='in source', evidence='x')),
+                         ([f'T-1 names {side}, which is not in this history'], None))
+
+    def test_a_plan_that_cannot_be_compared_is_said_so(self):
+        """S-195, S-196: where the failing revision held no such page, or the page marked no plan, nothing is said to
+        have come late; it is said once that the plan there was not compared."""
+        before = self.commit()  # the page is not there yet
+        unmarked = self.commit(self.changed(('<!-- pws:plan -->\n', ''), ('<!-- /pws:plan -->\n', '')))
+        marked = self.commit(self.PLAN)
+        late = ('| S-1 | R-1 |', self.THIRD.replace('R-2', 'R-1') + '| S-1 | R-1 |')
+        for failed, why in ((before, 'the page was not there'), (unmarked, 'the page marked no plan there')):
+            with self.subTest(why=why):
+                page = self.recorded(f'failed at {failed}', late).replace('| R-1 | S-1 | `test_rows`', '| R-1 | S-1, S-3 | `test_rows`')
+                self.assertEqual(self.told(page), ([], [f'what T-1 names was not compared with the plan at {failed}: {why}']))
+        page = self.recorded(f'failed at {marked}', late).replace('| R-1 | S-1 | `test_rows`', '| R-1 | S-1, S-3 | `test_rows`')
+        self.assertEqual(self.told(page), ([f'T-1 names S-3, which the plan at {marked} lacks and no feedback row of its own adds'], None))
+
+    def test_an_earlier_plan_is_read_as_it_was(self):
+        late = ('| S-1 | R-1 |', self.THIRD.replace('R-2', 'R-1') + '| S-1 | R-1 |')
+        names = ('| R-1 | S-1 | `test_rows`', '| R-1 | S-1, S-3 | `test_rows`')
+        line = 'T-1 names S-3, which the plan at {} lacks and no feedback row of its own adds'
+        sentence = 'what T-1 names was not compared with the plan at {}: {}'
+        # a cell outside the subset then: what the plan held is not known
+        failed = self.commit(self.changed(('| The rows are written |', '| The *rows* are written |')))
+        self.assertEqual(self.told(self.recorded(f'failed at {failed}', late, names)),
+                         ([], [sentence.format(failed, 'the plan there holds lines the check does not read')]))
+        # a picture the plan showed then and that is gone since hides no row
+        self.put('docs/wiki/shot.png', 'png')
+        failed = self.commit(self.changed(('```mermaid', '![shot](shot.png)\n\n```mermaid')))
+        (self.root / 'docs/wiki/shot.png').unlink()
+        self.assertEqual(self.told(self.recorded(f'failed at {failed}', late, names)), ([line.format(failed)], None))
+        # line ends written as CR LF then
+        (self.root / self.PAGE).write_bytes(self.PLAN.replace('\n', '\r\n').encode())
+        self.git('add', '--all')
+        self.git('commit', '-q', '-m', 'crlf')
+        failed = self.git('rev-parse', 'HEAD')[:10]
+        self.assertEqual(self.told(self.recorded(f'failed at {failed}')), ([], None))
+        self.assertEqual(self.told(self.recorded(f'failed at {failed}', late, names)), ([line.format(failed)], None))
+        # a page that was not UTF-8 then
+        (self.root / self.PAGE).write_bytes(self.PLAN.encode() + b'\xff\n')
+        self.git('add', '--all')
+        self.git('commit', '-q', '-m', 'bytes')
+        failed = self.git('rev-parse', 'HEAD')[:10]
+        self.assertEqual(self.told(self.recorded(f'failed at {failed}', late, names)),
+                         ([], [sentence.format(failed, 'the page was not UTF-8 there')]))
+        # the page was a folder then
+        (self.root / self.PAGE).unlink()
+        self.put(self.PAGE + '/inner.md', 'x\n')
+        self.git('add', '--all')
+        self.git('commit', '-q', '-m', 'folder')
+        failed = self.git('rev-parse', 'HEAD')[:10]
+        (self.root / self.PAGE / 'inner.md').unlink()
+        (self.root / self.PAGE).rmdir()
+        self.commit(self.PLAN)
+        self.assertEqual(self.told(self.recorded(f'failed at {failed}', late, names)),
+                         ([], [sentence.format(failed, 'the page was not a file there')]))
+        # two marked plans then: which of them the task belonged to is not told
+        both = self.PLAN + '\n## More\n<!-- pws:plan -->\n| ID | Requirement | Scenario |\n|---|---|---|\n' + \
+            self.THIRD.replace('R-2', 'R-1') + '<!-- /pws:plan -->\n'
+        failed = self.commit(both)
+        self.assertEqual(self.told(self.recorded(f'failed at {failed}', late, names)),
+                         ([], [sentence.format(failed, 'the page marked 2 plans there')]))
+        # a second marker left open then: check reported 2 plans of that page
+        failed = self.commit(self.PLAN + '\n## More\n<!-- pws:plan -->\n')
+        self.assertEqual(self.told(self.recorded(f'failed at {failed}', late, names)),
+                         ([], [sentence.format(failed, 'the page marked 2 plans there')]))
+
+    def test_a_reworded_or_renumbered_scenario_did_not_come_late(self):
+        """S-197: a scenario whose words changed after the failing check is left to the review, and one that was only
+        given another number was there."""
+        failed = self.commit(self.PLAN)
+        case = 'Given 2 orders when the export ends then the file holds 2 rows'
+        self.assertEqual(self.told(self.recorded(f'failed at {failed}', (case, case + ' and 1 header'))), ([], None))
+        renumbered = self.recorded(f'failed at {failed}', ('| S-1 | R-1 |', '| S-7 | R-1 |')).replace(
+            '| R-1 | S-1 | `test_rows`', '| R-1 | S-7 | `test_rows`')
+        self.assertEqual(self.told(renumbered), ([], None))
+        # the same words under a requirement that was not there then: the plan held them, so it did not come late (S-245)
+        moved = self.recorded(f'failed at {failed}', ('| S-1 | R-1 |', '| S-7 | R-2 |'), (
+            '| R-1 | The report holds every order |', self.SECOND + '| R-1 | The report holds every order |')).replace(
+            '| R-1 | S-1 | `test_rows`', '| R-1, R-2 | S-7 | `test_rows`')
+        self.assertEqual(self.told(moved), ([], None))
+        # a scenario the plan lacks now is the trace's to report
+        lost = self.recorded(f'failed at {failed}').replace('| R-1 | S-1 | `test_rows`', '| R-1 | S-1, S-9 | `test_rows`')
+        self.assertEqual(self.told(lost), ([], None))
+
+    def test_a_root_below_the_top_of_the_repository_is_read(self):
+        """S-198: the page is looked up from the top of the repository, wherever under it the Wiki's root lies."""
+        self.top, self.root = self.root, self.root / 'app'
+        self.put('src/orders.py', 'def total(items):\n    return sum(items)\n')
+        self.put('docs/wiki/routes.json', json.dumps(manifest()))
+        failed, passed = self.commit(self.PLAN), self.commit()
+        self.assertEqual(self.told(self.recorded(f'failed at {failed}, passed at {passed}', state='in source', evidence='x')),
+                         ([], None))
+        late = self.recorded(f'failed at {failed}', ('| S-1 | R-1 |', self.THIRD.replace('R-2', 'R-1') + '| S-1 | R-1 |')).replace(
+            '| R-1 | S-1 | `test_rows`', '| R-1 | S-1, S-3 | `test_rows`')
+        self.assertEqual(self.told(late), ([f'T-1 names S-3, which the plan at {failed} lacks and no feedback row of its own adds'], None))
+
+    def test_a_repository_that_does_not_hold_the_page_is_not_asked(self):
+        # a project that lies, untracked, in a folder of another repository: its revisions are not that history's
+        self.top, self.root = self.root, self.root / 'app'
+        self.put('src/orders.py', 'def total(items):\n    return sum(items)\n')
+        self.put('docs/wiki/routes.json', json.dumps(manifest()))
+        (self.top / '.gitignore').write_text('app/\n', encoding='utf-8')
+        self.git('init', '-q')
+        self.git('add', '--all')
+        self.git('commit', '-q', '-m', 'other')
+        self.assertEqual(self.told(self.recorded('failed at a1b2c3d')), ([], [
+            'the revisions the first checks record were not looked up: the commit HEAD names does not hold this page']))
+        # a repository without a commit
+        self.top = self.root
+        self.git('init', '-q')
+        self.assertEqual(self.told(self.recorded('failed at a1b2c3d')), ([], [
+            'the revisions the first checks record were not looked up: HEAD names no commit that Git lists']))
+
+    def test_no_gap_is_listed_while_a_line_is_unread(self):
+        """S-199: with a cell outside the subset, what a hidden row lacks cannot be told, so no gap is listed."""
+        page = self.changed(('| An empty export keeps its header |', '| An *empty* export keeps its header |'),
+                            ('| S-1 | R-1 |', self.THIRD.replace('R-2', 'R-1') + '| S-1 | R-1 |'))
+        code, report = self.check(page)
+        plan = report['plan_sections']['plans'][0]
+        self.assertEqual((code, len(plan['problems']), plan['gaps'], plan['unchecked']), (1, 1, [], [
+            'no gap is listed while the plan holds lines outside the plan subset (problems): put those right first, '
+            'then the rest is looked at']))
+        # a plan whose marker is not closed is not read to its end either
+        code, report = self.check(self.changed(('<!-- /pws:plan -->\n', ''), (
+            '| S-1 | R-1 |', self.THIRD.replace('R-2', 'R-1') + '| S-1 | R-1 |')))
+        plan = report['plan_sections']['plans'][0]
+        self.assertEqual((plan['problems'], plan['gaps'], len(plan['unchecked'])), (['plan marker is not closed'], [], 1))
+        # what the plan's shape lacks hides no row
+        code, report = self.check(self.changed(('```mermaid\nflowchart LR\n  T1[T-1 rows] --> T2[T-2 header]\n```\n', ''), (
+            '| S-1 | R-1 |', self.THIRD.replace('R-2', 'R-1') + '| S-1 | R-1 |')))
+        plan = report['plan_sections']['plans'][0]
+        self.assertEqual((code, len(plan['problems']), plan['gaps'], 'unchecked' in plan), (1, 1, ['S-3 is named by no task'], False))
+
+    def test_gaps_change_neither_ready_nor_the_exit_code(self):
+        """S-203: a plan of the right shape with 3 gaps passes, and all 3 are listed."""
+        gate = '`test_header`, written first | current stage; gate: tests'
+        page = self.changed(('| R-1 | The report holds every order |', self.SECOND + '| R-1 | The report holds every order |'),
+                            ('| S-1 | R-1 |', self.THIRD + '| S-1 | R-1 |'), (gate, gate[:-5] + 'TBD'))
+        code, report = self.check(page)
+        self.assertEqual((code, report['valid'], report['ready'], report['plan_sections']['ready']), (0, True, True, True))
+        self.assertEqual(report['plan_sections']['plans'][0]['gaps'], [
+            'T-2 holds a placeholder: TBD', 'R-2 is named by no task', 'S-3 is named by no task'])
+        self.assertIn('Reported only', report['plan_sections']['gaps_scope'])
+
+    def test_who_names_a_requirement_or_scenario(self):
+        """S-204 and the rest of who serves what: a column named twice is not read, so nothing is said of it; what is
+        dropped needs no task, and a dropped task serves nothing."""
+        header = '| ID | Outcome | Requirements | Scenarios | First check |'
+        twice = self.changed((header, header.replace('| Scenarios |', '| Scenarios | Scenarios |')),
+                             ('|---|---|---|---|---|---|---|---|', '|---|---|---|---|---|---|---|---|---|'),
+                             ('| R-1 | S-1 | `test_rows`', '| R-1 | | S-1 | `test_rows`'),
+                             ('| R-1 | S-2 | `test_header`', '| R-1 | | S-2 | `test_header`'))
+        plan = self.plan(twice)
+        self.assertEqual((plan['gaps'], plan['trace']['missing'][:1]), ([], ['a table names its scenarios column twice']))
+        # one task table of two names the column twice: what its tasks name is unknown, so no scenario is asked for
+        more = ('\n| ID | Task | Finding |', '\n' + header.replace('| Scenarios |', '| Scenarios | Scenarios |') + ' Stage and gate | State | Evidence |\n'
+                '|---|---|---|---|---|---|---|---|---|\n| T-3 | The file is closed | R-1 | | S-2 | `test_closed`, written first | '
+                'current stage; gate: tests | accepted | |\n\n| ID | Task | Finding |')
+        unnamed = ('| R-1 | S-2 | `test_header`', '| R-1 | S-1 | `test_header`')
+        self.assertEqual(self.gaps(self.changed(unnamed)), ['S-2 is named by no task'])
+        self.assertEqual(self.gaps(self.changed(unnamed, more)), [])
+        second = ('| R-1 | The report holds every order |', self.SECOND + '| R-1 | The report holds every order |')
+        third = ('| S-1 | R-1 |', self.THIRD + '| S-1 | R-1 |')
+        states = (('| ID | Requirement | Acceptance |', '| ID | Requirement | Acceptance | State |'),
+                  ('|---|---|---|\n| R-2', '|---|---|---|---|\n| R-2'), ('holds each order |', 'holds each order | accepted |'))
+        self.assertEqual(self.gaps(self.changed(second, third, *states, ('1 page comes out |\n| R-1', '1 page comes out | accepted |\n| R-1'))),
+                         ['R-2 is named by no task', 'S-3 is named by no task'])
+        # a dropped requirement needs no task, and neither does its scenario
+        self.assertEqual(self.gaps(self.changed(second, third, *states, ('1 page comes out |\n| R-1', '1 page comes out | dropped |\n| R-1'))), [])
+        # a dropped task serves nothing
+        dropped = self.changed(('`test_header`, written first | current stage; gate: tests | accepted |',
+                                '`test_header`, written first | current stage; gate: tests | dropped (2026-12-01: not needed) |'))
+        self.assertEqual(self.gaps(dropped), ['S-2 is named by no task'])
+        # no task has a scenarios cell: the plan does not trace its tasks, so no scenario is asked for
+        plain = self.changed((header, '| ID | Outcome | Requirements | Cases | First check |'))
+        self.assertEqual(self.plan(plain)['gaps'], [])
+        # an ID in a longer word, and the ends of a range, name what they name
+        ranged = self.changed(third, ('| S-3 | R-2 |', '| S-3 | R-1 |'), ('| R-1 | S-1 | `test_rows`', '| R-1 | S-1 to S-3, XS-2 | `test_rows`'),
+                              ('| R-1 | S-2 | `test_header`', '| R-1 | S-1 | `test_header`'))
+        self.assertEqual(self.gaps(ranged), ['S-2 is named by no task'])
+
+    def test_a_feedback_row_of_the_task_adds_a_scenario(self):
+        """S-205: the feedback is read as the trace reads it, so white space in it changes nothing; a row of another
+        task adds nothing for this one."""
+        failed = self.commit(self.PLAN)
+        late = self.recorded(f'failed at {failed}', ('| S-1 | R-1 |', self.THIRD.replace('R-2', 'R-1') + '| S-1 | R-1 |')).replace(
+            '| R-1 | S-1 | `test_rows`', '| R-1 | S-1, S-3 | `test_rows`')
+        line = [f'T-1 names S-3, which the plan at {failed} lacks and no feedback row of its own adds']
+        for decision, gaps in (('add  S-3', []), ('Add S-2, S-3', []), ('补充 S-3', []), ('add S-2', line), ('tighten S-3', line),
+                               ('none', line), ('add S-3 later', line)):
+            with self.subTest(decision=decision):
+                self.assertEqual(self.told(self.changed(('| add S-2 |', f'| {decision} |'), page=late)), (gaps, None))
+        other = self.changed(('| add S-2 |', '| add S-3 |'), ('| F-1 | T-1 |', '| F-1 | T-2 |'), page=late)
+        self.assertEqual(self.told(other), (line, None))
+        # a feedback table that names a column twice is read no further, so nothing is said to have come late
+        twice = self.changed(('| ID | Task | Finding | Feedback | User |\n|---|---|---|---|---|', '| ID | Task | Finding | Feedback | Feedback |\n|---|---|---|---|---|'), page=late)
+        self.assertEqual(self.told(twice), ([], [
+            f'what T-1 names was not compared with the plan at {failed}: a requirement, scenario or feedback row is not read whole']))
+
+    def test_git_is_given_one_time_limit(self):
+        """S-206: when Git does not answer in time, it is said once, whatever number of tasks record a revision."""
+        failed = self.commit(self.PLAN)
+        page = self.recorded(f'failed at {failed}', (
+            '| S-2 | `test_header`, written first | current stage; gate: tests | accepted | |',
+            f'| S-2 | `test_header`: failed at {failed} | current stage; gate: tests | accepted | |\n'
+            f'| T-3 | The file is closed | R-1 | S-1 | `test_closed`: failed at {failed}, passed at 0000000 | current stage; gate: tests | accepted | |'))
+        self.assertEqual(self.told(page)[0], ['T-3 names 0000000, which is not in this history'])
+        late = ['the revisions the first checks record were not looked up: Git did not answer in time']
+        with unittest.mock.patch.object(wiki, 'history_git', side_effect=subprocess.TimeoutExpired('git', 15)):
+            self.assertEqual(self.told(page), ([], late))
+        with unittest.mock.patch.object(wiki, 'PLAN_HISTORY_SECONDS', 0):
+            self.assertEqual(self.told(page), ([], late))
+        with unittest.mock.patch.object(wiki, 'history_git', side_effect=OSError('no git')):
+            self.assertEqual(self.told(page), ([], [
+                'the revisions the first checks record were not looked up: Git is not installed or cannot be started']))
+        # every question shares the limit: each is given what is left of it
+        with unittest.mock.patch.object(wiki.subprocess, 'run', wraps=subprocess.run) as started:
+            self.told(page)
+        limits = [call.kwargs['timeout'] for call in started.call_args_list]
+        self.assertEqual(wiki.PLAN_HISTORY_SECONDS, 15)  # as the guide says
+        self.assertTrue(limits and all(0 < limit <= wiki.PLAN_HISTORY_SECONDS for limit in limits), limits)
+        self.assertEqual(limits, sorted(limits, reverse=True))
+        self.assertGreater(limits[0], limits[-1])
+        self.assertEqual(sum('rev-list' in call.args[0] for call in started.call_args_list), 1)
+        # Git is never handed what the plan writes: a revision is looked up among the names Git listed
+        self.assertEqual([arg for call in started.call_args_list for arg in call.args[0] if arg in (failed, '0000000')], [])
+        # the time runs out while the plan at the failing revision is read
+        real = wiki.history_git
+
+        def slow(root, *args, **options):
+            if args[0] == 'cat-file':
+                raise subprocess.TimeoutExpired('git', 15)
+            return real(root, *args, **options)
+        with unittest.mock.patch.object(wiki, 'history_git', side_effect=slow):
+            self.assertEqual(self.told(page), (['T-3 names 0000000, which is not in this history'], [
+                'the revisions the first checks record were not all looked up: the 15 seconds one run gives Git ran out']))
+
+    def test_a_number_of_any_length_stops_nothing(self):
+        """S-207: a scenario whose number has 5000 digits is a row like any other."""
+        failed, long = self.commit(self.PLAN), 'S-' + '9' * 5000
+        page = self.recorded(f'failed at {failed}', ('| S-1 | R-1 |', self.THIRD.replace('R-2', 'R-1').replace('S-3', long) + '| S-1 | R-1 |'))
+        self.assertEqual(self.told(page), ([f'{long} is named by no task'], None))
+        named = page.replace('| R-1 | S-1 | `test_rows`', f'| R-1 | S-1, {long} | `test_rows`')
+        self.assertEqual(self.told(named), ([f'T-1 names {long}, which the plan at {failed} lacks and no feedback row of its own adds'], None))
+        self.assertEqual(sorted(['S-10', 'S-9', 'S-010', 'S-' + '1' * 5000, 'S-2'], key=wiki.plan_id_order),
+                         ['S-2', 'S-9', 'S-10', 'S-010', 'S-' + '1' * 5000])
+
+    def fake_git(self, listing, page=None, blob=0, inside='true\n'):
+        """Answers as Git gives them for a repository whose HEAD reaches the commits listed."""
+        def answer(root, *args, safe=True, timeout=15, raw=False):
+            if args[0] == 'rev-parse':
+                return 0, {'--is-inside-work-tree': inside, '--is-shallow-repository': 'false\n', '--show-prefix': '\n'}[args[1]]
+            if args[0] == 'rev-list':
+                return 0, listing
+            if args[0] == 'ls-tree':
+                return 0, b'100644 blob ' + b'1' * 40 + b'\t' + self.PAGE.encode() + b'\0'
+            return blob, (page or self.PLAN).encode()
+        return unittest.mock.patch.object(wiki, 'history_git', side_effect=answer)
+
+    def test_a_revision_two_commits_start_with_is_said_so(self):
+        """S-209: a short revision that 2 commits of the history start with names neither."""
+        one, two, three = 'abcdef1' + '0' * 33, 'abcdef1' + '1' * 33, 'abcdef2' + '2' * 33
+        with self.fake_git(f'{one} {two}\n{two} {three}\n{three}\n'):
+            self.assertEqual(self.told(self.recorded('failed at abcdef1')),
+                             (['T-1 names abcdef1, which 2 commits of this history start with'], None))
+            self.assertEqual(self.told(self.recorded('failed at abcdef2, passed at abcdef10')), ([], None))
+            self.assertEqual(self.told(self.recorded('failed at abcdef10, passed at abcdef2')),
+                             (['T-1 fails at abcdef10, which is not before abcdef2'], None))
+            self.assertEqual(self.told(self.recorded('failed at abcdef20')), (['T-1 names abcdef20, which is not in this history'], None))
+        # a clone that holds the commits and not what the page held there
+        with self.fake_git(f'{one}\n', blob=128):
+            self.assertEqual(self.told(self.recorded('failed at abcdef10')), ([], [
+                'what T-1 names was not compared with the plan at abcdef10: what the page held there is not in this clone']))
+        with self.fake_git(f'{one}\n', inside='false\n'):  # the folder Git keeps its own files in
+            self.assertEqual(self.told(self.recorded('failed at abcdef10')), ([], [
+                'the revisions the first checks record were not looked up: Git finds no repository here that it will read']))
+        with self.fake_git('not a commit\n'):
+            self.assertEqual(self.told(self.recorded('failed at abcdef10')), ([], [
+                'the revisions the first checks record were not looked up: Git listed a commit in a form that is not read']))
+
+    def test_a_record_in_a_form_not_read_is_said_so(self):
+        failed = self.commit(self.PLAN)
+        self.assertEqual(self.told(self.recorded('failed at a1b2')), ([], [
+            'T-1 says where its first check failed in a form that is not read, so its revisions were not looked up']))
+        self.assertEqual(self.told(self.recorded(f'failed at {failed} and again')), ([], [
+            'T-1 says where its first check failed in a form that is not read, so its revisions were not looked up']))
+        # a task written in 2 rows is said once
+        again = self.recorded('failed at a1b2', ('| T-2 | An empty export keeps its header | R-1 | S-2 | `test_header`, written first',
+                                                 '| T-1 | An empty export keeps its header | R-1 | S-2 | `test_header`: failed at a1b2'))
+        code, report = self.check(again)
+        self.assertEqual(report['plan_sections']['plans'][0].get('unchecked'), [
+            'T-1 says where its first check failed in a form that is not read, so its revisions were not looked up'])
+
+    def test_a_fault_in_this_reading_stops_nothing(self):
+        with unittest.mock.patch.object(wiki, 'plan_row_gaps', side_effect=RuntimeError('boom')):
+            self.assertEqual(self.told(self.PLAN), ([], ['the gaps were not all looked for: the reading stopped with RuntimeError']))
+
+    def test_a_column_name_left_unread_is_a_column_not_read(self):
+        """S-212, S-213, S-215: a column whose name is outside the subset is reported once, with the header cell; its
+        cells are not read, so no task or scenario is said to lack what stands in them."""
+        for old, new, line in (('| Scenarios | First check |', '| **Scenarios** | First check |', 19),
+                               ('| ID | Requirement | Scenario |', '| ID | Requirement | **Scenario** |', 9),
+                               ('| ID | Requirement | Scenario |', '| ID | **Requirement** | Scenario |', 9)):
+            with self.subTest(new=new):
+                code, report = self.check(self.changed((old, new)))
+                plan = report['plan_sections']['plans'][0]
+                self.assertEqual((code, len(plan['problems']), plan['problems'][0].split(':')[0], plan['trace']['missing']),
+                                 (1, 1, f'line {line}', []))
+        # what stands under a name left unread is not read: the header is put right first
+        code, report = self.check(self.changed(('| Scenarios | First check |', '| **Scenarios** | First check |'),
+                                               ('| R-1 | S-1 | `test_rows`', '| R-1 | S-9 | `test_rows`')))
+        self.assertEqual(report['plan_sections']['plans'][0]['trace']['missing'], [])
+        # S-215: a column the plan is not read by changes nothing, whatever its name is written with
+        header = '| ID | Outcome | Requirements | Depends on | State | Evidence |'
+        for name in ('**Owner**', '**Scenarios** and more'):
+            code, report = self.check(GOOD.replace(header, header + f' {name} |').replace(
+                '|---|---|---|---|---|---|', '|---|---|---|---|---|---|---|').replace('| abc1234 |', '| abc1234 | me |').replace(
+                '| proposed | |', '| proposed | | me |'))
+            plan = report['plan_sections']['plans'][0]
+            self.assertEqual((len(plan['problems']), plan['trace']), (1, {'traced': 0, 'untraced': ['T-1', 'T-2'], 'missing': []}))
+
+    def test_a_column_name_left_unread_changes_no_other_line_of_the_trace(self):
+        """S-220, S-221: beside a column of the same kind whose name is read, the one left unread counts for nothing, and
+        a column left unread traces no task by itself."""
+        header = '| ID | Outcome | Requirements | Scenarios | First check |'
+        both = self.changed((header, header.replace('| Scenarios |', '| Scenarios | **Scenarios** |')),
+                            ('|---|---|---|---|---|---|---|---|', '|---|---|---|---|---|---|---|---|---|'),
+                            ('| R-1 | S-1 | `test_rows`', '| R-1 | S-9 | S-1 | `test_rows`'),
+                            ('| R-1 | S-2 | `test_header`', '| R-1 | S-2 | | `test_header`'))
+        code, report = self.check(both)
+        plan = report['plan_sections']['plans'][0]
+        self.assertEqual((len(plan['problems']), plan['trace']['missing']), (1, ['T-1 names a scenario this plan lacks: S-9']))
+        alone = self.changed((header + ' Stage and gate |', '| ID | Outcome | Requirements | **Scenarios** |'),
+                             ('|---|---|---|---|---|---|---|---|', '|---|---|---|---|---|---|'),
+                             ('| R-1 | S-1 | `test_rows`, written first | current stage; gate: tests |', '| R-1 | S-1 |'),
+                             ('| R-1 | S-2 | `test_header`, written first | current stage; gate: tests |', '| R-1 | S-2 |'))
+        code, report = self.check(alone)
+        plan = report['plan_sections']['plans'][0]
+        self.assertEqual((len(plan['problems']), plan['trace']), (1, {'traced': 0, 'untraced': ['T-1', 'T-2'], 'missing': []}))
+
+    def test_a_number_or_a_label_before_the_first_when_is_no_clause(self):
+        """S-222, S-270: an acceptance that is numbered or labelled before its first WHEN has no clause there; other
+        words before it are one still."""
+        then = 'WHEN the export ends THEN the file holds each order'
+        for cell in (f'1. {then}; 2. WHEN no order exists THEN the file holds its header', f'1) {then}', f'1 {then}',
+                     f'AC-1: {then}', f'AC1 {then}', f'(a) {then}', f'R-1.1: {then}', f'验收：{then}', f'Acceptance: {then}',
+                     f'The export must end well: {then}'):
+            with self.subTest(cell=cell):
+                self.assertEqual(self.gaps(self.changed((then, cell))), [])
+        for words in ('First', 'The file is written.', 'Rows 2', '验收'):
+            with self.subTest(words=words):
+                self.assertEqual(self.gaps(self.changed((then, f'{words} {then}'))),
+                                 [f'R-1 has an acceptance that is not WHEN … THEN …: {words}'])
+        self.assertEqual(self.gaps(self.changed((then, f'1. {then}'))), [])  # S-222
+        self.assertEqual(self.gaps(self.changed((then, f'导出要快 {then}'))),  # S-270
+                         ['R-1 has an acceptance that is not WHEN … THEN …: 导出要快'])
+
+    def test_a_state_that_may_say_dropped_is_asked_for_no_task(self):
+        """S-223, S-271: a state that starts as a known one and goes on in a way that is not read may be any state, so
+        its row is not said to have no task; a state that is read and does not say dropped, as later, is asked."""
+        second = ('| R-1 | The report holds every order |', self.SECOND + '| R-1 | The report holds every order |')
+        third = ('| S-1 | R-1 |', self.THIRD + '| S-1 | R-1 |')
+        states = (('| ID | Requirement | Acceptance |', '| ID | Requirement | Acceptance | State |'),
+                  ('|---|---|---|\n| R-2', '|---|---|---|---|\n| R-2'), ('holds each order |', 'holds each order | accepted |'))
+        for state, gaps in (('accepted', ['R-2 is named by no task', 'S-3 is named by no task']), ('dropped', []),
+                            ('dropped, merged into R-1', []), ('dropped/merged into R-1', []), ('dropped→R-1', []),
+                            ('已放弃、并入 R-1', []), ('已放弃！', []), ('accepted/later', []), ('later', [
+                                'R-2 is named by no task', 'S-3 is named by no task'])):
+            with self.subTest(state=state):
+                page = self.changed(second, third, *states, ('1 page comes out |\n| R-1', f'1 page comes out | {state} |\n| R-1'))
+                self.assertEqual(self.gaps(page), gaps)
+        for case, state, gaps in (('S-223', 'dropped/merged into R-1', []), ('S-271', 'later', ['R-2 is named by no task'])):
+            with self.subTest(case=case):
+                page = self.changed(second, *states, ('1 page comes out |\n| R-1', f'1 page comes out | {state} |\n| R-1'))
+                self.assertEqual(self.gaps(page), gaps)
+        # a scenario that is dropped needs no task either
+        cases = (('| ID | Requirement | Scenario |', '| ID | Requirement | Scenario | State |'), ('|---|---|---|\n| S-1', '|---|---|---|---|\n| S-1'),
+                 ('holds 2 rows |', 'holds 2 rows | accepted |'), ('its header, 1 line |', 'its header, 1 line | {} |'))
+        unnamed = ('| R-1 | S-2 | `test_header`', '| R-1 | S-1 | `test_header`')
+        for state, gaps in (('accepted', ['S-2 is named by no task']), ('dropped', []), ('dropped/x', [])):
+            with self.subTest(case=state):
+                self.assertEqual(self.gaps(self.changed(unnamed, *cases).replace('{}', state)), gaps)
+        # the state itself is no place for a placeholder: TODO there is a state of the page's own
+        self.assertEqual(self.gaps(self.changed(second, third, *states, ('1 page comes out |\n| R-1', '1 page comes out | TODO |\n| R-1'),
+                                                ('| R-1 | S-1 | `test_rows`', '| R-1, R-2 | S-1, S-3 | `test_rows`'))), [])
+        # a row with an ID in a table that is no feedback table is read for no gap
+        noted = self.changed(('\n| ID | Task | Finding |', '\n| ID | Note |\n|---|---|\n| F-9 | TBD |\n\n| ID | Task | Finding |'))
+        self.assertEqual(self.gaps(noted), [])
+
+    def test_what_the_plan_held_then_is_compared_only_where_it_is_sure(self):
+        """S-224 to S-228, S-274: a scenario is said to have come late only where the plan at the failing revision is this
+        plan and every scenario it held is still a row; otherwise it is said that this was not compared."""
+        failed = self.commit(self.PLAN)
+        case = 'Given 2 orders when the export ends then the file holds 2 rows'
+        line = 'T-1 names {}, which the plan at {} lacks and no feedback row of its own adds'
+        sentence = f'what T-1 names was not compared with the plan at {failed}: '
+        # S-224: S-1 is made more exact and its former words stay as a new row: S-1 was there
+        copied = self.recorded(f'failed at {failed}', (case, case + ' and 1 header'),
+                               ('| S-2 | R-1 |', f'| S-3 | R-1 | {case} |\n| S-2 | R-1 |'),
+                               ('| R-1 | S-2 | `test_header`', '| R-1 | S-2, S-3 | `test_header`'))
+        self.assertEqual(self.told(copied), ([], None))
+        # the task whose check failed names the new number too
+        self.assertEqual(self.told(copied.replace('| R-1 | S-1 | `test_rows`', '| R-1 | S-1, S-3 | `test_rows`')), ([], None))
+        # S-225: another number and one letter changed: it may be the row that is gone
+        touched = self.recorded(f'failed at {failed}', (f'| S-1 | R-1 | {case}', f'| S-7 | R-1 | {case.replace("orders", "Orders")}')).replace(
+            '| R-1 | S-1 | `test_rows`', '| R-1 | S-7 | `test_rows`')
+        self.assertEqual(self.told(touched), ([], [sentence + 'the plan there held S-1 in words no row has now, which S-7 may be in other words']))
+        # the requirement has another number and one more word, the scenario another number and the same words: it
+        # is the scenario it was (S-245)
+        page = self.recorded(f'failed at {failed}').replace('R-1', 'R-2').replace('holds each order |', 'holds each order once |').replace(
+            '| S-1 | R-2 |', '| S-7 | R-2 |').replace('| R-2 | S-1 | `test_rows`', '| R-2 | S-7 | `test_rows`')
+        self.assertEqual(self.told(page), ([], None))
+        # S-253: a row reworded under its number may also be a new row that took the number, with the row it was
+        # under the new number: which of the 2 came late is not told
+        late = ('| S-1 | R-1 |', self.THIRD.replace('R-2', 'R-1') + '| S-1 | R-1 |')
+        names = ('| R-1 | S-1 | `test_rows`', '| R-1 | S-1, S-3 | `test_rows`')
+        beside = self.recorded(f'failed at {failed}', late, names, ('its header, 1 line |', 'its header, 1 line and no more |'))
+        self.assertEqual(self.told(beside), ([], [sentence + 'the plan there held S-2 in words no row has now, which S-3 may be in other words']))
+        taken = self.recorded(f'failed at {failed}', names, (f'| S-1 | R-1 | {case} |', (
+            f'| S-1 | R-1 | Given 3 orders when the export ends then the file holds 3 rows |\n| S-3 | R-1 | {case} and 1 header |')))
+        self.assertEqual(self.told(taken), ([], [sentence + 'the plan there held S-1 in words no row has now, which S-3 may be in other words']))
+        # with every row of then still there word for word, the new one came late
+        self.assertEqual(self.told(self.recorded(f'failed at {failed}', late, names)), ([line.format('S-3', failed)], None))
+        # S-226: a dropped task names nothing, so nothing it names came late
+        dropped = self.recorded(f'failed at {failed}', late, state='dropped').replace('| R-1 | S-1 | `test_rows`', '| R-1 | S-3 | `test_rows`').replace(
+            '| R-1 | S-2 | `test_header`', '| R-1 | S-1, S-2 | `test_header`').replace('| F-1 | T-1 |', '| F-1 | T-2 |')
+        self.assertEqual(self.told(dropped), (['S-3 is named by no task'], None))
+        # nor is a task asked whose state may say dropped; that is said
+        code, report = self.check(self.recorded(f'failed at {failed}', late, names, state='dropped/merged'))
+        self.assertEqual((report['plan_sections']['plans'][0]['gaps'], report['plan_sections']['plans'][0]['unchecked']),
+                         ([], [sentence + 'the state of T-1 may say dropped']))
+        # S-227: the plan the page marked then held no such task: it may be another plan
+        other = self.commit(self.changed(('| T-1 | The rows are written |', '| T-9 | The file is printed |'), ('| F-1 | T-1 |', '| F-1 | T-9 |')))
+        self.assertEqual(self.told(self.recorded(f'failed at {other}', late, names)), ([], [
+            f'what T-1 names was not compared with the plan at {other}: the plan there held no T-1, by its number or by what it says']))
+        # a second cell under a column the plan is read by, here the requirements, is not what a task says
+        turned = (('| ID | Outcome | Requirements |', '| ID | Requirements | Outcome |'), ('| T-1 | The rows are written | R-1 |', '| T-1 | R-1 | The rows are written |'),
+                  ('| T-2 | An empty export keeps its header | R-1 |', '| T-2 | R-1, R-2 | An empty export keeps its header |'),  # no 2 tasks say the same there
+                  ('| R-1 | The report holds every order |', self.SECOND + '| R-1 | The report holds every order |'))
+        other = self.commit(self.changed(*turned).replace('| T-1 | R-1 | The rows are written |', '| T-9 | R-1 | The file is printed |').replace(
+            '| F-1 | T-1 |', '| F-1 | T-9 |'))
+        page = self.recorded(f'failed at {other}', late, names)
+        for old, new in turned:
+            page = page.replace(old, new)
+        code, report = self.check(page)
+        self.assertEqual((report['plan_sections']['plans'][0]['gaps'], report['plan_sections']['plans'][0].get('unchecked')), ([], [
+            f'what T-1 names was not compared with the plan at {other}: the plan there held no T-1, by its number or by what it says']))
+        # the task under another number says the same, so the plan is this one
+        renumbered = self.commit(self.changed(('| T-1 | The rows are written |', '| T-9 | The rows are written |'), ('| F-1 | T-1 |', '| F-1 | T-9 |')))
+        self.assertEqual(self.told(self.recorded(f'failed at {renumbered}', late, names)), ([line.format('S-3', renumbered)], None))
+        # S-228: a page that marked 2 plans then: which of them a task belongs to is not told
+        more = '\n## More\n<!-- pws:plan -->\n| ID | Requirement | Scenario |\n|---|---|---|\n| S-3 | R-1 | Given 1 order when the user prints then 1 page comes out |\n<!-- /pws:plan -->\n'
+        two = self.commit(self.PLAN + more)
+        added = self.recorded(f'failed at {two}', ('| S-2 | R-1 |', '| S-3 | R-1 | Given 5 orders when the export ends then the file holds 5 rows |\n| S-2 | R-1 |'), names)
+        self.assertEqual(self.told(added), ([], [f'what T-1 names was not compared with the plan at {two}: the page marked 2 plans there']))
+        # S-274: a page that marks 2 plans now
+        code, report = self.check(self.recorded(f'failed at {failed}', late, names) + more)
+        self.assertEqual((report['plan_sections']['plans'][0]['gaps'], report['plan_sections']['plans'][0]['unchecked']), ([], [
+            f'what T-1 names was not compared with the plan at {failed}: the page marks 2 plans now']))
+
+    def test_the_page_at_a_revision_is_fetched_once(self):
+        """S-229: for 3 tasks that failed at one revision Git is started once for what the page held there."""
+        third = '| T-3 | The file is closed | R-1 | S-1 | `test_closed`{} | current stage; gate: tests | accepted | |'
+        failed = self.commit(self.PLAN.replace('\n\n| ID | Task | Finding |', '\n' + third.format(', written first') + '\n\n| ID | Task | Finding |'))
+        page = self.recorded(f'failed at {failed}', (
+            '| S-2 | `test_header`, written first | current stage; gate: tests | accepted | |',
+            f'| S-2 | `test_header`: failed at {failed} | current stage; gate: tests | accepted | |\n' + third.format(f': failed at {failed}')))
+        with unittest.mock.patch.object(wiki.subprocess, 'run', wraps=subprocess.run) as started:
+            self.assertEqual(self.told(page), ([], None))
+        self.assertEqual(sum('cat-file' in call.args[0] for call in started.call_args_list), 1)
+
+    def test_many_tasks_that_failed_at_one_revision_are_compared_in_time(self):
+        """S-276: 1,500 tasks that failed at one revision are compared in under 5 seconds."""
+        row = '| T-{0} | The file is closed {0} | R-1 | S-1 | `test_closed_{0}`{1} | current stage; gate: tests | accepted | |'
+
+        def plan(record):
+            rows = '\n'.join(row.format(at, record) for at in range(3, 1503))
+            return self.PLAN.replace('\n\n| ID | Task | Finding |', '\n' + rows + '\n\n| ID | Task | Finding |')
+        failed = self.commit(plan(', written first'))
+        start = time.perf_counter()
+        self.assertEqual(self.told(plan(f': failed at {failed}')), ([], None))
+        self.assertLess(time.perf_counter() - start, 5)
+
+    def test_the_order_of_two_commits_is_worked_out_once_and_in_time(self):
+        """No scenario: how the history keeps its cost down. The answer for a pair of commits is kept, and a walk of
+        few commits looks at the clock too."""
+        names = [f'{at:040x}' for at in range(3000)]
+        history = wiki.PlanHistory(self.root)
+        with self.fake_git(''.join(f'{name} {parent}\n' for name, parent in zip(names, names[1:])) + names[-1] + '\n'):
+            self.assertIsNone(history.load())
+        self.assertTrue(history.before(names[-1], names[0]))
+        history.parents.clear()  # the answer for a pair of commits is kept
+        self.assertTrue(history.before(names[-1], names[0]))
+        history = wiki.PlanHistory(self.root)
+        with self.fake_git(''.join(f'{name} {parent}\n' for name, parent in zip(names, names[1:])) + names[-1] + '\n'):
+            history.load()
+        history.deadline = time.monotonic() - 1
+        with self.assertRaises(subprocess.TimeoutExpired):
+            for early in names[-4:]:
+                history.before(early, names[0])
+
+    def test_the_time_given_to_git_holds_for_the_whole_run(self):
+        """S-230, S-239, S-240: what was found before the time ran out stays listed; a file named HEAD in the folder that
+        is checked hides no commit; and a repository Git will not read is not said to be none."""
+        failed = self.commit(self.PLAN)
+        page = self.recorded(f'failed at {failed}', (
+            '| S-2 | `test_header`, written first | current stage; gate: tests | accepted | |',
+            f'| S-2 | `test_header`: failed at 0000000 | current stage; gate: tests | accepted | |'))
+        real = wiki.history_git
+
+        def slow(root, *args, **options):
+            if args[0] == 'cat-file':
+                raise subprocess.TimeoutExpired('git', 15)
+            return real(root, *args, **options)
+        with unittest.mock.patch.object(wiki, 'history_git', side_effect=slow):
+            self.assertEqual(self.told(page), (['T-2 names 0000000, which is not in this history'], [
+                'the revisions the first checks record were not all looked up: the 15 seconds one run gives Git ran out']))
+        # a file named HEAD in the root
+        passed = self.commit()
+        self.put('HEAD', 'x\n')
+        self.assertEqual(self.told(self.recorded(f'failed at {failed}, passed at {passed}')), ([], None))
+        # Git that will not read the repository is not said to find none
+        with self.fake_git('', inside='false\n'):
+            self.assertEqual(self.told(self.recorded(f'failed at {failed}')), ([], [
+                'the revisions the first checks record were not looked up: Git finds no repository here that it will read']))
+
+    def test_git_is_started_from_the_path_and_given_up_on_in_time(self):
+        """S-232, S-233: the Git that is started is the one a folder of PATH holds, by its whole path, never a program of
+        that name in the folder check runs in; and a Git whose output stays open after it is stopped is waited for no
+        longer than a second past its time, so check ends and says that Git did not answer."""
+        name = 'git.exe' if os.name == 'nt' else 'git'
+        for folder in ('bin', '.'):
+            self.put(f'{folder}/{name}', '')
+            (self.root / folder / name).chmod(0o755)
+        before = os.getcwd()
+        self.addCleanup(os.chdir, before)
+        os.chdir(self.root)
+        begun, missing = [], ['the revisions the first checks record were not looked up: Git is not installed or cannot be started']
+
+        def recording(argv, **options):  # the files are empty: nothing is run, what would be started is written down
+            begun.append(argv[0])
+            raise FileNotFoundError(argv[0])
+        with unittest.mock.patch.dict(os.environ, {'PATH': os.pathsep.join(['', '.', 'bin', str(self.root / 'bin')])}), \
+                unittest.mock.patch.object(wiki.subprocess, 'run', side_effect=recording):
+            self.assertEqual(self.told(self.recorded('failed at abcdef1'))[1], missing)
+        self.assertEqual([Path(found) for found in begun], [self.root / 'bin' / name])
+        del begun[:]
+        with unittest.mock.patch.dict(os.environ, {'PATH': os.pathsep.join(['', '.', 'bin'])}), \
+                unittest.mock.patch.object(wiki.subprocess, 'run', side_effect=recording):
+            self.assertEqual(self.told(self.recorded('failed at abcdef1'))[1], missing)
+        self.assertEqual(begun, [])  # no folder of PATH is given by its whole path
+        os.chdir(before)
+        started = []
+
+        def stuck(argv, **options):  # stopped at its time, its output stays open for 4 seconds more
+            started.append(argv[0])
+            time.sleep(options['timeout'] + 4)
+            raise subprocess.TimeoutExpired(argv, options['timeout'])
+        page = self.recorded('failed at abcdef1')
+        with unittest.mock.patch.object(wiki, 'PLAN_HISTORY_SECONDS', 0.2), \
+                unittest.mock.patch.object(wiki.subprocess, 'run', side_effect=stuck):
+            start = time.perf_counter()
+            told = self.told(page)
+            took = time.perf_counter() - start
+        self.assertEqual(told, ([], ['the revisions the first checks record were not looked up: Git did not answer in time']))
+        self.assertLess(took, 0.2 + 3)
+        self.assertTrue(os.path.isabs(started[0]) and Path(started[0]).stem == 'git', started)
+
+    def test_two_records_in_one_first_check_are_a_form_not_read(self):
+        """S-234: a first check that says twice where it failed has neither looked up, and it is said so."""
+        failed = self.commit(self.PLAN)
+        self.assertEqual(self.told(self.recorded(f'failed at 0000000; `test_more`: failed at {failed}')), ([], [
+            'T-1 says where its first check failed in a form that is not read, so its revisions were not looked up']))
+
+    def test_scenarios_are_asked_for_when_every_task_that_names_them_is_dropped(self):
+        """S-242: with both tasks dropped, the 2 scenarios they named are named by no task, as the requirement is."""
+        row = '`{}`, written first | current stage; gate: tests | {} |'
+        both = self.changed(*((row.format(name, 'accepted'), row.format(name, 'dropped')) for name in ('test_rows', 'test_header')))
+        self.assertEqual(self.gaps(both), ['R-1 is named by no task', 'S-1 is named by no task', 'S-2 is named by no task'])
+
+    def test_a_counter_of_any_script_and_a_label_before_it_are_no_clause(self):
+        """S-243: a number that counts the clause in another script, and a label with a number after it, are no clause
+        before the first WHEN; words that say something are one still."""
+        then, more = 'WHEN the export ends THEN the file holds each order', 'WHEN no order exists THEN the file holds its header'
+        for cell in (f'① {then} ② {more}', f'１． {then}', f'一、{then}', f'（一）{then}', f'Ⅰ. {then}', f'⑴ {then}', f'α. {then}',
+                     f'第一条 {then}', f'Acceptance: 1. {then}; 2. {more}', f'AC: (a) {then}', f'验收：1. {then}', f'1. (a) {then}',
+                     f'1a. {then}', f'ii. {then}', f'IV) {then}', f'AC-1.2.3 {then}', f'R-12.3.4 {then}', f'AC1 {then}', f'1.2a {then}', f'１２. {then}'):
+            with self.subTest(cell=cell):
+                self.assertEqual(self.gaps(self.changed((then, cell))), [])
+        for words in ('Acceptance: fast', '导出要快', 'at 10:30 the export', 'Export2', 'fix', '1. Rows'):
+            with self.subTest(words=words):
+                self.assertEqual(self.gaps(self.changed((then, f'{words} {then}'))),
+                                 [f'R-1 has an acceptance that is not WHEN … THEN …: {words}'])
+
+    def test_a_word_with_a_numeral_in_it_is_still_a_clause(self):
+        """S-252: before the first WHEN, 4 characters that say a condition and hold a character Unicode gives a number
+        to, a word written right after its counter, and a time are each a clause; they are no counters."""
+        then = 'WHEN the export ends THEN the file holds each order'
+        for words in ('参数为空，', '漏洞存在，', '漏洞', '参数', '同一用户，', '万一失败', '零订单', '第三方登录', '1.导出成功', '1.Rows', 'At 10:30',
+                      '比例为 1:2', '每天 9：00', '200ms', 'v2.beta'):
+            with self.subTest(words=words):
+                self.assertEqual(self.gaps(self.changed((then, f'{words} {then}'))),
+                                 [f'R-1 has an acceptance that is not WHEN … THEN …: {words}'])
+        for cell in (f'二、{then}', f'第十二条 {then}', f'二十一. {then}', f'验收：一、{then}', f'3) {then}'):
+            with self.subTest(cell=cell):
+                self.assertEqual(self.gaps(self.changed((then, cell))), [])
+
+    def test_a_counter_is_made_of_short_parts(self):
+        """S-255, S-264, S-265: a Chinese number beside a short word counts a clause as a digit does, and so does an ID of
+        several parts; 5 letters before a number, 2 words before one, or 2 letters after one say something."""
+        then = 'WHEN the export ends THEN the file holds each order'
+        for cell in ('步骤一', '场景一', '第一步', '第三点', '其一，', '方案二、', '第一條', '第1步', '步骤1', 'R1-AC1', 'R-1.AC1', 'R-1.AC-1',
+                     'US-12.AC-3', '1.ii', '1.a', '2-b', 'A.1.a', 'Step1', 'Step-1', 'Step 1: 1.', 'Acceptance 1: (a)', 'REQ-001a', 'R1a',
+                     '验收一', '条款-1'):
+            with self.subTest(cell=cell):
+                self.assertEqual(self.gaps(self.changed((then, f'{cell} {then}'))), [])
+        for words in ('Order5', 'ORDER-12', '导出订单的1', '每天 ９：００', 'abc-def-1', '1.2.Rows', 'AC-x1y2z', 'AC1bc', '9 a.m.', 'e.g.',
+                      'a-b', 'REQ-SEC-1', 'ORDER-A-1', 'AC-1.Rows', '1ab-2'):
+            with self.subTest(words=words):
+                self.assertEqual(self.gaps(self.changed((then, f'{words} {then}'))),
+                                 [f'R-1 has an acceptance that is not WHEN … THEN …: {words}'])
+
+    def test_what_has_the_shape_of_a_counter_is_passed_over(self):
+        """S-257: a label of up to 4 characters before a number with 1 letter after it, a label of 4 Chinese characters,
+        and a label with a letter or Roman numeral between it and its number are counters; so is a short condition
+        of the same shape, which check cannot tell from one."""
+        then = 'WHEN the export ends THEN the file holds each order'
+        for cell in ('AC1a', 'TC001a', 'REQ1a', '步骤1a', '验收标准1', '验收标准-1', 'ケース1', '시나리오1', '需求R-1', '附录A.1', 'AC-A-1',
+                     'AC-A.1', 'AC-i.1', 'REQ-A-001', 'UC-B.3', 'US-b.2.a', '订单数为0', '失败3次', '温度低于-5度'):
+            with self.subTest(cell=cell):
+                self.assertEqual(self.gaps(self.changed((then, f'{cell} {then}'))), [])
+
+    def test_a_marker_the_check_cannot_read_is_a_plan_of_the_page(self):
+        """S-258, S-259, S-260, S-261, S-266: a marker line the check cannot read is 1 more plan of the page, then and now, so a
+        task is not said to name a late scenario; its entry in the report has gaps and says why none is listed, and so
+        has that of a closing marker without its opening one."""
+        unread = '\n<div>\n<!-- pws:plan -->\n</div>\n'
+        names = ('| S-1 | `test_rows`, written first |', '| S-1, S-3 | `test_rows`: failed at {} |')
+        third = ('| S-1 | R-1 |', self.THIRD.replace('R-2', 'R-1') + '| S-1 | R-1 |')
+        failed = self.commit(self.PLAN + unread)
+        self.assertEqual(self.told(self.changed((names[0], names[1].format(failed)), third)), ([], [
+            f'what T-1 names was not compared with the plan at {failed}: the page marked 2 plans there']))
+        whole = self.commit(self.PLAN)
+        late = self.changed((names[0], names[1].format(whole)), third)
+        self.assertEqual(self.told(late), ([f'T-1 names S-3, which the plan at {whole} lacks and no feedback row of its own adds'], None))
+        code, report = self.check(late + unread)
+        plans = report['plan_sections']['plans']
+        self.assertEqual([(plan['problems'][:1], plan['gaps'], plan.get('unchecked')) for plan in plans], [
+            ([], [], [f'what T-1 names was not compared with the plan at {whole}: the page marks 2 plans now']),
+            ([f'line {len(late.splitlines()) + 3}: a plan marker the check cannot read: it reads the line as inside a comment or '
+              'HTML, or in code that does not follow a blank line'], [], [wiki.PLAN_GAPS_GATE])])
+        # S-266: a line that is a marker and is not read as one, then: the page may have held another plan
+        veiled = (self.PLAN + '\n1. More of the plan:\n\n    <!-- pws:plan -->\n    | ID | Requirement | Scenario |\n    |---|---|---|\n'
+                  '    | S-3 | R-1 | Given 1 order when the user prints then 1 page comes out |\n    <!-- /pws:plan -->\n',
+                  self.PLAN + '\n- More of the plan:\n  - a nested item\n\n  ```\n  an example\n<!-- pws:plan -->\n'
+                  '| ID | Requirement | Scenario |\n|---|---|---|\n| S-3 | R-1 | Given 1 order when the user prints then 1 page comes out |\n'
+                  '<!-- /pws:plan -->\n',
+                  self.changed(('## Plan\n<!-- pws:plan -->\n', '## Plan\n\n<div>\n<!-- pws:plan -->\n</div>\n\n'),
+                               ('| add S-2 | |\n<!-- /pws:plan -->\n', '| add S-2 | |\n')))
+        for page in veiled:
+            with self.subTest(page=page[-120:]):
+                failed = self.commit(page)
+                self.assertEqual(self.told(self.changed((names[0], names[1].format(failed)), third)), ([], [
+                    f'what T-1 names was not compared with the plan at {failed}: the page there holds a line that is a plan '
+                    'marker and is not read as one']))
+        # a closing marker without its opening one
+        code, report = self.check('# Orders\n\n<!-- /pws:plan -->\n')
+        self.assertEqual([(plan['problems'], plan['gaps'], plan.get('unchecked')) for plan in report['plan_sections']['plans']],
+                         [(['closing plan marker without an opening one'], [], [wiki.PLAN_GAPS_GATE])])
+
+    def test_a_long_counter_is_read_in_time(self):
+        """S-262: 4000 labels, each before its number, in front of the first WHEN are read in under 5 seconds."""
+        then = 'WHEN the export ends THEN the file holds each order'
+        page = self.changed((then, 'AC-1-' * 4000 + f'1 {then}'))
+        started = time.monotonic()
+        self.assertEqual(self.gaps(page), [])
+        self.assertLess(time.monotonic() - started, 5)
+
+    def test_a_folder_at_the_page_in_head_is_not_the_history_of_the_page(self):
+        """S-263: the commit HEAD names holds a folder where the page is, and the page itself is not committed: no
+        revision is looked up in that history."""
+        self.commit('kept\n', self.PAGE + '/kept.txt')
+        shutil.rmtree(self.root / self.PAGE)
+        self.assertEqual(self.told(self.recorded('failed at bbbbbbb')), ([], [
+            "the revisions the first checks record were not looked up: what the commit HEAD names holds at this page's path is not a file"]))
+
+    def test_the_time_that_ran_out_stops_the_order_of_commits(self):
+        """S-231: with 3000 commits and the time used up once the history is listed, no revision is said to be out of
+        order, and check says that the time ran out."""
+        names = [f'{at:07x}' + '0' * 33 for at in range(3000)]
+        listing = ''.join(f'{name} {parent}\n' for name, parent in zip(names, names[1:])) + names[-1] + '\n'
+
+        def answering(argv, **options):  # Git as a program: its last answer comes as the time of the run ends
+            args = argv[argv.index('-C') + 2:]
+            if args[0] == 'rev-parse':
+                out = {'--is-inside-work-tree': b'true\n', '--is-shallow-repository': b'false\n', '--show-prefix': b'\n'}[args[1]]
+            elif args[0] == 'rev-list':
+                out = listing.encode()
+            else:
+                time.sleep(1.1)
+                out = b'100644 blob ' + b'1' * 40 + b'\t' + self.PAGE.encode() + b'\0'
+            return subprocess.CompletedProcess(argv, 0, out, b'')
+        page = self.recorded(f'failed at {names[-1][:7]}, passed at {names[0][:7]}', (
+            '| S-2 | `test_header`, written first | current stage; gate: tests | accepted | |',
+            f'| S-2 | `test_header`: failed at {names[-2][:7]}, passed at {names[0][:7]} | current stage; gate: tests | dropped | |'),
+            state='dropped')
+        unnamed = [f'{name} is named by no task' for name in ('R-1', 'S-1', 'S-2')]  # a dropped task names nothing
+        with self.fake_git(listing):
+            self.assertEqual(self.told(page), (unnamed, None))
+        with unittest.mock.patch.object(wiki, 'PLAN_HISTORY_SECONDS', 1), \
+                unittest.mock.patch.object(wiki.subprocess, 'run', side_effect=answering):
+            self.assertEqual(self.told(page), (unnamed, [
+                'the revisions the first checks record were not all looked up: the 1 seconds one run gives Git ran out']))
+
+    def test_a_cell_of_only_ellipses_is_listed(self):
+        """S-244: a cell that holds 2 ellipses or 6 dots and nothing else is a placeholder like one ellipsis."""
+        for cell, marks in (('……', ['…']), ('......', ['...']), ('… …', ['…']), ('....', ['...']), ('… ...', ['…', '...']),
+                            ('……。', []), ('见上……', []), ('1 …… 9', [])):
+            with self.subTest(cell=cell):
+                page = self.changed(('| An empty export keeps its header |', f'| {cell} |'))
+                self.assertEqual(self.gaps(page), [f'T-2 holds a placeholder: {mark}' for mark in marks])
+
+    def test_a_scenario_kept_in_its_words_under_another_requirement_did_not_come_late(self):
+        """S-245: a scenario that stands word for word under a new number and another requirement, while a new row took
+        its old number, was in the plan at the failing revision."""
+        failed = self.commit(self.PLAN)
+        case = 'Given 2 orders when the export ends then the file holds 2 rows'
+        names = ('| R-1 | S-1 | `test_rows`', '| R-1, R-2 | S-1, S-3 | `test_rows`')
+        second = ('| R-1 | The report holds every order |', self.SECOND + '| R-1 | The report holds every order |')
+        moved = self.recorded(f'failed at {failed}', second, names, (
+            f'| S-1 | R-1 | {case} |', f'| S-1 | R-2 | Given 1 order when the user prints then 1 page comes out |\n| S-3 | R-2 | {case} |'))
+        self.assertEqual(self.told(moved), ([], None))
+        # the table had no requirement column then
+        bare = self.commit(self.PLAN.replace('| ID | Requirement | Scenario |\n|---|---|---|', '| ID | Scenario |\n|---|---|')
+                           .replace('| S-1 | R-1 |', '| S-1 |').replace('| S-2 | R-1 |', '| S-2 |'))
+        shifted = self.recorded(f'failed at {bare}', ('| R-1 | S-1 | `test_rows`', '| R-1 | S-1, S-3 | `test_rows`'), (
+            f'| S-1 | R-1 | {case} |', f'| S-1 | R-1 | Given 3 orders when the export ends then the file holds 3 rows |\n| S-3 | R-1 | {case} |'))
+        self.assertEqual(self.told(shifted), ([], None))
+        # of 2 rows in the same words, the one under the requirement the row had then is the one that was there
+        third = 'Given 1 order when the user prints then 1 page comes out'
+        both = self.commit(self.changed(second, ('| S-1 | R-1 |', f'| S-5 | R-2 | {third} |\n| S-1 | R-1 |'),
+                                        ('| R-1 | S-2 | `test_header`', '| R-1, R-2 | S-2, S-5 | `test_header`')))
+        pair = self.recorded(f'failed at {both}', second, ('| S-1 | R-1 |', f'| S-4 | R-1 | {third} |\n| S-6 | R-2 | {third} |\n| S-1 | R-1 |'),
+                             ('| R-1 | S-1 | `test_rows`', '| R-1, R-2 | S-1, S-4, S-6 | `test_rows`'))
+        self.assertEqual(self.told(pair), ([f'T-1 names S-4, which the plan at {both} lacks and no feedback row of its own adds'], None))
+        # a copy beside the row that stays was not there, under whatever requirement
+        copy = self.recorded(f'failed at {failed}', second, names, (f'| S-1 | R-1 | {case} |', f'| S-1 | R-1 | {case} |\n| S-3 | R-2 | {case} |'))
+        self.assertEqual(self.told(copy), ([f'T-1 names S-3, which the plan at {failed} lacks and no feedback row of its own adds'], None))
+
+    def test_the_plans_of_a_page_are_counted_as_check_reports_them(self):
+        """S-246: a plan whose marker was not closed at the failing revision is a plan there, and a marker opened twice
+        opens 1 plan: the sentences say what check reports of the page."""
+        late = ('| S-1 | R-1 |', self.THIRD.replace('R-2', 'R-1') + '| S-1 | R-1 |')
+        names = ('| R-1 | S-1 | `test_rows`', '| R-1 | S-1, S-3 | `test_rows`')
+        sentence = 'what T-1 names was not compared with the plan at {}: {}'
+        unclosed = self.commit(self.PLAN.replace('<!-- /pws:plan -->\n', ''))
+        self.assertEqual(self.told(self.recorded(f'failed at {unclosed}', late, names)),
+                         ([], [sentence.format(unclosed, 'the plan there holds lines the check does not read')]))
+        twice = ('\n## More\n<!-- pws:plan -->\n\n<!-- pws:plan -->\n| ID | Requirement | Scenario |\n|---|---|---|\n'
+                 '| S-3 | R-1 | Given 1 order when the user prints then 1 page comes out |\n<!-- /pws:plan -->\n')
+        failed = self.commit(self.PLAN)
+        code, report = self.check(self.recorded(f'failed at {failed}', late, names) + twice)
+        plans = report['plan_sections']['plans']
+        self.assertEqual((len(plans), plans[0]['gaps'], plans[0]['unchecked']),
+                         (2, [], [sentence.format(failed, 'the page marks 2 plans now')]))
+        # a closing marker without an opening one is reported as a plan too
+        code, report = self.check(self.recorded(f'failed at {failed}', late, names) + '\n## More\n<!-- /pws:plan -->\n')
+        plans = report['plan_sections']['plans']
+        self.assertEqual((len(plans), plans[0]['unchecked']), (2, [sentence.format(failed, 'the page marks 2 plans now')]))
+        then = self.commit(self.PLAN + twice.replace('<!-- /pws:plan -->\n', ''))
+        self.assertEqual(self.told(self.recorded(f'failed at {then}', late, names)),
+                         ([], [sentence.format(then, 'the page marked 2 plans there')]))
+
+    def test_the_questions_after_a_refusal_share_the_time_too(self):
+        """S-247: when Git refuses the first query and the first question that asks why uses up the time of the run, the
+        version is not asked: Git is started 2 times, and the plan says that it did not answer in time."""
+        started = []
+
+        def refusing(argv, **options):
+            started.append(argv)
+            if len(started) == 1:
+                return subprocess.CompletedProcess(argv, 129, b'', b'')
+            time.sleep(0.4)
+            return subprocess.CompletedProcess(argv, 0, b'true\n' if 'rev-parse' in argv else b'git version 2.30.0\n', b'')
+        page = self.recorded('failed at abcdef1')
+        with unittest.mock.patch.object(wiki, 'PLAN_HISTORY_SECONDS', 0.3), \
+                unittest.mock.patch.object(wiki.subprocess, 'run', side_effect=refusing):
+            told = self.told(page)
+        self.assertEqual((told, len(started)), (([], ['the revisions the first checks record were not looked up: Git did not answer in time']), 2))
+        # with time left the version is asked too, and it is the reason given
+        del started[:]
+        with unittest.mock.patch.object(wiki.subprocess, 'run', side_effect=refusing):
+            told = self.told(page)
+        self.assertEqual((told[0], len(told[1]), len(started)), ([], 1, 3))
+        self.assertNotEqual(told[1], ['the revisions the first checks record were not looked up: Git did not answer in time'])
+
+    def test_a_path_folder_without_its_drive_is_passed_over(self):
+        """S-248: on Windows a folder of PATH written without its drive is not a whole path, whatever Python runs."""
+        for found, windows, whole in (('C:\\Git\\cmd\\git.exe', True, True), ('C:/Git/cmd/git.exe', True, True),
+                                      ('\\\\files\\share\\git.exe', True, True), ('\\Git\\cmd\\git.exe', True, False),
+                                      ('/Git/cmd/git.exe', True, False), ('C:cmd\\git.exe', True, False), ('cmd\\git.exe', True, False),
+                                      ('/usr/bin/git', False, True), ('bin/git', False, False), ('./git', False, False)):
+            with self.subTest(found=found, windows=windows):
+                self.assertEqual(wiki.whole_path(found, windows), whole)
+        if os.name == 'nt':
+            self.put('bin/git.exe', '')
+            before = os.getcwd()
+            self.addCleanup(os.chdir, before)
+            os.chdir(self.root)
+            begun = []
+
+            def recording(argv, **options):
+                begun.append(argv[0])
+                raise FileNotFoundError(argv[0])
+            with unittest.mock.patch.dict(os.environ, {'PATH': os.path.splitdrive(str(self.root / 'bin'))[1]}), \
+                    unittest.mock.patch.object(wiki.subprocess, 'run', side_effect=recording):
+                told = self.told(self.recorded('failed at abcdef1'))
+            self.assertEqual((told[1], begun), (['the revisions the first checks record were not looked up: Git is not installed or cannot be started'], []))
+
+    def test_revisions_are_not_looked_up_when_git_does_not_list_what_head_holds(self):
+        """S-249: when Git fails to list what the checked-out commit holds, no revision is looked up, and it is said."""
+        self.commit(self.PLAN)
+        real = wiki.history_git
+
+        def unlisted(root, *args, **options):
+            if args[0] == 'ls-tree':
+                return 128, b''
+            return real(root, *args, **options)
+        self.assertEqual(self.told(self.recorded('failed at 0000000')), (['T-1 names 0000000, which is not in this history'], None))
+        with unittest.mock.patch.object(wiki, 'history_git', side_effect=unlisted):
+            self.assertEqual(self.told(self.recorded('failed at 0000000')), ([], [
+                'the revisions the first checks record were not looked up: Git did not list what the commit HEAD names holds']))
+
+    def test_another_plan_with_a_task_of_the_same_number_is_not_compared(self):
+        """S-251: the page marked another plan at the failing revision, with 1 requirement and 2 scenarios in other
+        words and a T-1 of its own: nothing is said to have come late, and it is said why."""
+        late = ('| S-1 | R-1 |', self.THIRD.replace('R-2', 'R-1') + '| S-1 | R-1 |')
+        names = ('| R-1 | S-1 | `test_rows`', '| R-1 | S-1, S-3 | `test_rows`')
+        other = self.commit(self.changed(
+            ('The report holds every order | WHEN the export ends THEN the file holds each order',
+             'The file can be printed | WHEN the user prints THEN 1 page comes out'),
+            ('Given 2 orders when the export ends then the file holds 2 rows', 'Given 2 pages when the user prints then 2 sheets come out'),
+            ('Given 0 orders when the export ends then the file holds only its header, 1 line', 'Given 0 orders when the user prints then 0 pages come out')))
+        self.assertEqual(self.told(self.recorded(f'failed at {other}', late, names)), ([], [
+            f'what T-1 names was not compared with the plan at {other}: the plan there shares no requirement or scenario with this one']))
+        # the scenarios in the same words are enough to take it for this plan
+        one = self.commit(self.changed(
+            ('The report holds every order | WHEN the export ends THEN the file holds each order',
+             'The file can be printed | WHEN the user prints THEN 1 page comes out')))
+        self.assertEqual(self.told(self.recorded(f'failed at {one}', late, names)),
+                         ([f'T-1 names S-3, which the plan at {one} lacks and no feedback row of its own adds'], None))
+        # and so is the requirement alone: it is this plan, whose 2 scenarios of then are in no row now
+        need = self.commit(self.changed(
+            ('Given 2 orders when the export ends then the file holds 2 rows', 'Given 2 pages when the user prints then 2 sheets come out'),
+            ('Given 0 orders when the export ends then the file holds only its header, 1 line', 'Given 0 orders when the user prints then 0 pages come out')))
+        self.assertEqual(self.told(self.recorded(f'failed at {need}', late, names)), ([], [
+            f'what T-1 names was not compared with the plan at {need}: the plan there held S-1, S-2 in words no row has now, '
+            'which S-3 may be in other words']))
+
+    def test_rows_that_say_nothing_make_no_plan_the_same(self):
+        """S-254: another plan at the failing revision whose scenario column has a name that is not read, as this plan's
+        has, or that shares only a scenario of TBD with it, shares no row with this plan: nothing came late."""
+        late = ('| S-1 | R-1 |', self.THIRD.replace('R-2', 'R-1') + '| S-1 | R-1 |')
+        names = ('| R-1 | S-1 | `test_rows`', '| R-1 | S-1, S-3 | `test_rows`')
+        prints = (('The report holds every order | WHEN the export ends THEN the file holds each order',
+                   'The file can be printed | WHEN the user prints THEN 1 page comes out'),
+                  ('Given 2 orders when the export ends then the file holds 2 rows', 'Given 2 pages when the user prints then 2 sheets come out'))
+        last = 'Given 0 orders when the export ends then the file holds only its header, 1 line'
+        header = ('| ID | Requirement | Scenario |', '| ID | Requirement | Example |')
+        other = self.commit(self.changed(*prints, (last, 'Given 0 orders when the user prints then 0 pages come out'), header))
+        code, report = self.check(self.recorded(f'failed at {other}', late, names, header))
+        plan = report['plan_sections']['plans'][0]
+        self.assertEqual((code, plan['problems'], plan['gaps'], plan.get('unchecked')), (0, [], [], [
+            f'what T-1 names was not compared with the plan at {other}: the plan there shares no requirement or scenario with this one']))
+        # a scenario of TBD in both
+        other = self.commit(self.changed(*prints, (last, 'TBD')))
+        code, report = self.check(self.recorded(f'failed at {other}', late, names, (last, 'TBD')))
+        plan = report['plan_sections']['plans'][0]
+        self.assertEqual((code, plan['problems'], plan['gaps'], plan.get('unchecked')), (0, [], ['S-2 holds a placeholder: TBD'], [
+            f'what T-1 names was not compared with the plan at {other}: the plan there shares no requirement or scenario with this one']))
+        # a placeholder with a word after it says as little
+        other = self.commit(self.changed(*prints, (last, 'TBD later')))
+        code, report = self.check(self.recorded(f'failed at {other}', late, names, (last, 'TBD later')))
+        plan = report['plan_sections']['plans'][0]
+        self.assertEqual((code, plan['problems'], plan['gaps'], plan.get('unchecked')), (0, [], ['S-2 holds a placeholder: TBD'], [
+            f'what T-1 names was not compared with the plan at {other}: the plan there shares no requirement or scenario with this one']))
+        # nor a dash
+        other = self.commit(self.changed(*prints, (last, '—')))
+        code, report = self.check(self.recorded(f'failed at {other}', late, names, (last, '—')))
+        plan = report['plan_sections']['plans'][0]
+        self.assertEqual((code, plan['problems'], plan.get('unchecked')), (0, [], [
+            f'what T-1 names was not compared with the plan at {other}: the plan there shares no requirement or scenario with this one']))
+        # nor does a requirement of TBD that the 2 plans share
+        need = ('The report holds every order | WHEN the export ends THEN the file holds each order', 'TBD | TBD')
+        other = self.commit(self.changed(need, prints[1], (last, 'Given 0 orders when the user prints then 0 pages come out')))
+        code, report = self.check(self.recorded(f'failed at {other}', late, names, need))
+        plan = report['plan_sections']['plans'][0]
+        self.assertEqual((code, plan['problems'], plan.get('unchecked')), (0, [], [
+            f'what T-1 names was not compared with the plan at {other}: the plan there shares no requirement or scenario with this one']))
+        # S-256: a mark shown as an example is no placeholder: both scenarios say something, and the plan is this one
+        shown = ((last, '假如 1 张订单的备注写着「TBD」，当导出结束，那么文件里这 1 行的备注是「TBD」'),
+                 ('Given 2 orders when the export ends then the file holds 2 rows', '假如 1 张订单的备注写着「待定」，当导出结束，那么文件里这 1 行的备注是「待定」'))
+        quoted = self.commit(self.changed(prints[0], *shown))
+        self.assertEqual(self.told(self.recorded(f'failed at {quoted}', late, names, *shown)),
+                         ([f'T-1 names S-3, which the plan at {quoted} lacks and no feedback row of its own adds'], None))
+        # a scenario whose cell was empty then is no row of now, also when a new row with an empty cell could be it
+        empty = self.commit(self.changed((last, '')))
+        code, report = self.check(self.recorded(f'failed at {empty}', ('| S-1 | R-1 |', '| S-3 | R-1 | |\n| S-1 | R-1 |'), names))
+        plan = report['plan_sections']['plans'][0]
+        self.assertEqual((code, plan['problems'], plan.get('unchecked')), (0, [], [
+            f'what T-1 names was not compared with the plan at {empty}: the plan there held S-2 in words no row has now, '
+            'which S-3 may be in other words']))
+        # this plan with its scenario column under a name not read, then and now: what a scenario said then is not
+        # known, so a new number may be a row of then
+        same = self.commit(self.changed(header))
+        code, report = self.check(self.recorded(f'failed at {same}', late, names, header))
+        plan = report['plan_sections']['plans'][0]
+        self.assertEqual((code, plan['problems'], plan['gaps'], plan.get('unchecked')), (0, [], [], [
+            f'what T-1 names was not compared with the plan at {same}: the plan there held S-1, S-2 in words no row has now, '
+            'which S-3 may be in other words']))
+
+    def test_words_that_several_tasks_say_tell_no_task_apart(self):
+        """S-250: a second cell that 2 tasks of the plan fill with the same words is not what one task says, so a plan
+        that held another task with those words is not taken for this one."""
+        late = ('| S-1 | R-1 |', self.THIRD.replace('R-2', 'R-1') + '| S-1 | R-1 |')
+        names = ('| R-1 | S-1 | `test_rows`', '| R-1 | S-1, S-3 | `test_rows`')
+        owned = (('| ID | Outcome | Requirements |', '| ID | Owner | Outcome | Requirements |'),
+                 ('|---|---|---|---|---|---|---|---|', '|---|---|---|---|---|---|---|---|---|'),
+                 ('| T-1 | The rows are written |', '| T-1 | export team | The rows are written |'),
+                 ('| T-2 | An empty export keeps its header |', '| T-2 | export team | An empty export keeps its header |'))
+        other = self.commit(self.changed(*owned).replace('| T-1 | export team | The rows are written |', '| T-9 | export team | The file is printed |')
+                            .replace('| T-2 | export team |', '| T-2 | print team |').replace('| F-1 | T-1 |', '| F-1 | T-9 |'))
+        page = self.recorded(f'failed at {other}', late, names)
+        for old, new in owned:
+            self.assertEqual(page.count(old), 1, old)
+            page = page.replace(old, new)
+        code, report = self.check(page)
+        plan = report['plan_sections']['plans'][0]
+        self.assertEqual((plan['gaps'], plan.get('unchecked')), ([], [
+            f'what T-1 names was not compared with the plan at {other}: the plan there held no T-1, by its number or by what it says']))
+        # a second cell that tells the tasks apart and is still no outcome, as a priority: the plan then shares no
+        # requirement or scenario with this one, so it is not taken for it
+        ranked = [(old, new.replace('export team', f'P{at - 1}')) for at, (old, new) in enumerate(owned)]
+        apart = self.PLAN
+        for old, new in (*ranked, ('The report holds every order | WHEN the export ends THEN the file holds each order',
+                                   'The file can be printed | WHEN the user prints THEN 1 page comes out'),
+                         ('Given 2 orders when the export ends then the file holds 2 rows', 'Given 2 pages when the user prints then 2 sheets come out'),
+                         ('Given 0 orders when the export ends then the file holds only its header, 1 line', 'Given 0 orders when the user prints then 0 pages come out'),
+                         ('| T-1 | P1 | The rows are written |', '| T-9 | P1 | The file is printed |'), ('| F-1 | T-1 |', '| F-1 | T-9 |')):
+            self.assertEqual(apart.count(old), 1, old)
+            apart = apart.replace(old, new)
+        apart = self.commit(apart)
+        page = self.recorded(f'failed at {apart}', late, names)
+        for old, new in ranked:
+            page = page.replace(old, new)
+        code, report = self.check(page)
+        plan = report['plan_sections']['plans'][0]
+        self.assertEqual((plan['gaps'], plan.get('unchecked')), ([], [
+            f'what T-1 names was not compared with the plan at {apart}: the plan there shares no requirement or scenario with this one']))
+        # words that 2 tasks said then tell none apart either
+        both = self.commit(self.changed(('| T-1 | The rows are written |', '| T-8 | The rows are written |'),
+                                        ('| T-2 | An empty export keeps its header |', '| T-9 | The rows are written |'), ('| F-1 | T-1 |', '| F-1 | T-9 |')))
+        self.assertEqual(self.told(self.recorded(f'failed at {both}', late, names)), ([], [
+            f'what T-1 names was not compared with the plan at {both}: the plan there held no T-1, by its number or by what it says']))
+
+
 class TracedPlanSample(unittest.TestCase):
     """The guide's traced plan (references/page-status.md, R-21 and T-68): each task names its scenarios, the check
     written first with where it failed and then passed, and the stage and gate it joins. `check` reports these (T-69,
@@ -1833,7 +3046,7 @@ class AdoptedStagePlan(NativePlanCase):
         self.assertEqual(code, 0, report)
         self.assertEqual(report['plan_sections']['declared'], [
             {'page': 'wiki/stage-2.md', 'tasks': 3, 'notes': [],
-             'trace': {'traced': 0, 'untraced': ['Task 1', 'Task 2', 'Task 3'], 'missing': []}}])
+             'trace': {'traced': 0, 'untraced': ['Task 1', 'Task 2', 'Task 3'], 'missing': []}, 'gaps': []}])
         self.assertEqual(self.digest('wiki/stage-2.md'), before)
         code, again = self.call('adopt')
         self.assertEqual(next(row for row in again['checklist'] if row['id'] == 'plans')['state'], 'done')
@@ -3208,7 +4421,8 @@ class DeclaredPlanTrace(NativePlanCase):
         self.assertEqual(code, 0, report)
         self.assertEqual(report['plan_sections']['declared'], [
             {'page': 'wiki/stage.md', 'tasks': 0, 'notes': ['the page does not exist'],
-             'trace': {'traced': 0, 'untraced': [], 'missing': []}}])
+             'trace': {'traced': 0, 'untraced': [], 'missing': []}, 'gaps': [],
+             'unchecked': ['the page does not exist, so nothing was looked at']}])
 
     def test_a_page_named_in_plans_must_be_a_project_markdown_page_named_once(self):
         for plans in ([{'page': 'wiki/a.md'}, {'page': 'wiki/a.md'}], [{'page': '../a.md'}], [{'page': 'wiki/a.txt'}],
@@ -3218,6 +4432,205 @@ class DeclaredPlanTrace(NativePlanCase):
                                                                'plans': plans}))
                 with self.assertRaises(wiki.Invalid):
                     wiki.load(self.root)
+
+
+class DeclaredGaps(NativePlanCase):
+    """R-23 and T-76 for a page the manifest names under plans: its table rows and the revisions its tasks record are
+    asked, and no more (S-200 to S-202, S-208, S-214, S-216 in docs/wiki/sdd-roadmap.md)."""
+    NEEDS = ('| ID | Requirement | Acceptance |\n|---|---|---|\n| R-1 | The rows are written | WHEN the export ends THEN 2 rows are there |\n'
+             '| R-2 | The header is kept | WHEN the export is empty THEN 1 line is there |\n\n')
+
+    declare, declared, git = DeclaredPlanTrace.declare, DeclaredPlanTrace.declared, AcceptanceGaps.git
+    top = None
+
+    def setUp(self):
+        super().setUp()
+        ceiling = unittest.mock.patch.dict(os.environ, {'GIT_CEILING_DIRECTORIES': str(self.root.parent)})
+        ceiling.start()
+        self.addCleanup(ceiling.stop)
+
+    def commit(self, page, content):
+        self.declare(page, content)
+        if not (self.root / '.git').exists():
+            self.git('init', '-q')
+        self.git('add', '--all')
+        self.git('commit', '-q', '-m', 'change')
+        return self.git('rev-parse', 'HEAD')[:10]
+
+    def told(self, content):
+        plan = self.declared('wiki/stage.md', content)
+        return plan.get('gaps'), plan.get('unchecked')
+
+    def test_tasks_written_as_headings_are_asked_for_their_revisions(self):
+        """S-200, S-273: a task written as a heading has a revision that is not in the history listed; and with 2
+        requirements and 2 tasks written as headings no requirement is said to have no task: a heading names none."""
+        tasks = '### Task 1\n\n**First check:** `test_rows`: failed at {}\n\n### Task 2\n\n**First check:** `test_header`, written first\n'
+        failed = self.commit('wiki/stage.md', self.NEEDS + tasks.format('0000000'))
+        self.assertEqual(self.told(self.NEEDS + tasks.format('0000000')),
+                         (['Task 1 names 0000000, which is not in this history'], None))
+        self.assertEqual(self.told(self.NEEDS + tasks.format(failed)), ([], None))  # S-273
+        self.assertEqual(self.told('### Task 1\n\n**First check:** `test_rows`: failed at 0000000\n'),  # S-200
+                         (['Task 1 names 0000000, which is not in this history'], None))
+        self.assertEqual(self.told(self.NEEDS + tasks.format('0000')), ([], [
+            'Task 1 says where its first check failed in a form that is not read, so its revisions were not looked up']))
+
+    def test_a_placeholder_is_listed_in_a_table_row_only(self):
+        """S-201, S-272: the gate of a task row that says only TBD is listed; a label under a heading is not searched."""
+        row = '| ID | Outcome | Stage and gate |\n|---|---|---|\n| T-1 | The rows are written | current stage; gate: TBD |\n'
+        heading = '### Task 2\n\n**Stage and gate:** current stage; gate: TBD\n'
+        self.assertEqual(self.told(row), (['T-1 holds a placeholder: TBD'], None))  # S-201
+        self.assertEqual(self.told(heading), ([], None))  # S-272
+        self.assertEqual(self.told(row + '\n' + heading), (['T-1 holds a placeholder: TBD'], None))
+
+    def test_a_named_page_is_not_asked_what_came_after_a_check(self):
+        """S-202: on such a page no scenario is said to have come late, and Git is not started for what the page held
+        at the failing revision."""
+        cases = '| ID | Requirement | Scenario |\n|---|---|---|\n| S-1 | R-1 | Given 2 orders when the export ends then 2 rows are there |\n'
+        late = '| S-2 | R-2 | Given 0 orders when the export ends then 1 line is there |\n'
+        tasks = '\n| ID | Outcome | Requirements | Scenarios | First check |\n|---|---|---|---|---|\n| T-1 | Rows | R-1, R-2 | {} | `test_rows`{} |\n'
+        failed = self.commit('wiki/stage.md', self.NEEDS + cases + tasks.format('S-1', ', written first'))
+        with unittest.mock.patch.object(wiki.subprocess, 'run', wraps=subprocess.run) as started:
+            self.assertEqual(self.told(self.NEEDS + cases + late + tasks.format('S-1, S-2', f': failed at {failed}')), ([], None))
+        asked = [[word for word in call.args[0] if word in ('rev-list', 'cat-file')] for call in started.call_args_list]
+        self.assertEqual((asked.count(['rev-list']), asked.count(['cat-file'])), (1, 0))
+
+    def test_who_names_what_is_asked_only_of_rows_read_whole(self):
+        cases = '| ID | Requirement | Scenario |\n|---|---|---|\n| S-1 | R-1 | Given 2 orders when the export ends then 2 rows are there |\n'
+        tasks = '\n| ID | Outcome | Requirements | Scenarios |\n|---|---|---|---|\n| T-1 | Rows | R-1 | none yet |\n'
+        self.assertEqual(self.told(self.NEEDS + cases + tasks), (['R-2 is named by no task', 'S-1 is named by no task'], None))
+        # without a requirements column the tasks name none, so none is asked for
+        self.assertEqual(self.told(self.NEEDS + cases + tasks.replace('| Requirements |', '| Needs |')), (['S-1 is named by no task'], None))
+        # a cell left unread may name any
+        self.assertEqual(self.told(self.NEEDS + cases + tasks.replace('| R-1 | none yet |', '| *R-1* | *none* |'))[0], [])
+        # a requirement table without an acceptance column, and a row in a table of something else, are not asked
+        self.assertEqual(self.told(self.NEEDS.replace('Acceptance', 'Notes') + tasks), ([], None))
+        # a line the reader left unread may be a task row: who names what is not asked, and it is said why
+        unread = self.told(self.NEEDS + cases + tasks + '\n> | ID | Outcome |\n> |---|---|\n> | T-9 | More |\n')
+        self.assertEqual(unread, ([], ['whether a task names each requirement and scenario was not asked: the page holds '
+                                      'lines the reader left unread (notes)']))
+        # a task written as a heading names no requirement in a way that is read, and without a task none is asked for
+        self.assertEqual(self.told(self.NEEDS + tasks + '\n### Task 2\n\n**First check:** `test_header`, written first\n'), ([], None))
+        self.assertEqual(self.told(self.NEEDS), ([], None))
+        # a state or a requirement under a column named twice is not read, so the row may be dropped
+        states = self.NEEDS.replace('Acceptance |', 'Acceptance | State |').replace('|---|---|---|', '|---|---|---|---|').replace(
+            'are there |', 'are there | accepted |').replace('is there |', 'is there | accepted |')
+        self.assertEqual(self.told(states + tasks), (['R-2 is named by no task'], None))
+        self.assertEqual(self.told(states.replace('| State |', '| State | Status |').replace('|---|---|---|---|', '|---|---|---|---|---|').replace(
+            '| accepted |', '| accepted | dropped |') + tasks), ([], None))
+        self.assertEqual(self.told(self.NEEDS + cases.replace('| Requirement |', '| Requirement | Requirement |').replace(
+            '|---|---|---|', '|---|---|---|---|').replace('| R-1 |', '| R-1 | R-1 |') + tasks)[0], ['R-2 is named by no task'])
+        # with no requirement or scenario row there is nothing to ask
+        self.assertEqual(self.told(tasks + '\n> | ID | Outcome |\n> |---|---|\n> | T-9 | More |\n'), ([], None))
+
+    def test_adopt_starts_no_git_process(self):
+        """S-208: `adopt` reads a named page without asking Git, also where a task records a failing revision."""
+        self.commit('wiki/stage.md', '### Task 1\n\n**First check:** `test_rows`: failed at 0000000\n')
+        with unittest.mock.patch.object(subprocess, 'run', side_effect=AssertionError('a process was started')):
+            code, report = self.call('adopt')
+        self.assertEqual(code, 0, report)
+        self.assertNotIn('gaps', json.dumps(report))
+        self.assertNotIn('gaps', wiki.declared_plan(self.root, 'wiki/stage.md'))
+        self.assertEqual(sorted(wiki.declared_plan(self.root, 'wiki/gone.md')), ['notes', 'page', 'tasks', 'trace'])  # nor for a page that is gone
+
+    def test_a_column_name_left_unread_is_noted_with_its_header(self):
+        """S-214: the header line of a table with task rows is noted when a column's name is outside the subset, and
+        no task is said to lack what stands in that column."""
+        table = '| ID | **Scenarios** | First check | Stage and gate |\n|---|---|---|---|\n'
+        rows = ('| T-1 | S-1 | `test_rows`, written first | current stage; gate: tests |\n'
+                '| T-2 | S-2 | `test_header`, written first | current stage; gate: tests |\n')
+        plan = self.declared('wiki/stage.md', '# Stage\n\n' + table + rows)
+        self.assertEqual((len(plan['notes']), plan['notes'][0].split(':')[0], plan['trace']),
+                         (1, 'line 3', {'traced': 2, 'untraced': [], 'missing': []}))
+        # a table without a row of the plan is not the reader's to note
+        plan = self.declared('wiki/stage.md', '# Stage\n\n' + table + '| x | S-1 | y | z |\n')
+        self.assertEqual((plan['notes'], plan['trace']['missing']), ([], []))
+        # a column the plan is not read by is not noted
+        plan = self.declared('wiki/stage.md', '# Stage\n\n' + table.replace('**Scenarios**', '**Owner**') + rows)
+        self.assertEqual((plan['notes'], plan['trace']['missing']), ([], ['T-1 has no scenarios', 'T-2 has no scenarios']))
+
+    def test_a_cell_of_many_angle_brackets_is_read_in_time(self):
+        """S-216: a task row with 40000 `<` in a cell does not hold the reading up."""
+        for cell in ('<' * 40000, '<a ' * 13000, '<' * 40000 + '>', '`<`' * 13000):
+            self.declare('wiki/stage.md', f'| ID | Outcome |\n|---|---|\n| T-1 | {cell} |\n')
+            start = time.perf_counter()
+            wiki.declared_plan(self.root, 'wiki/stage.md', wiki.PlanHistory(self.root))
+            self.assertLess(time.perf_counter() - start, 5, cell[:8])
+
+    CASES = ('| ID | Requirement | Scenario |\n|---|---|---|\n| S-1 | R-1 | Given 2 orders when the export ends then 2 rows are there |\n'
+             '| S-2 | R-2 | Given 0 orders when the export ends then 1 line is there |\n\n')
+
+    def test_a_label_that_may_go_on_is_not_all_a_task_names(self):
+        """S-235: a Scenarios label under a task heading that is empty, or whose paragraph goes on in the next line,
+        may name more than the reader takes from it, so no scenario is said to have no task; it is said why."""
+        why = ['whether a task names each scenario was not asked: the Scenarios label of Task 1 is empty or goes on in the line after it']
+        for label, told in (('**Scenarios:** S-1, S-2\n', ([], None)), ('**Scenarios:** S-1\n', (['S-2 is named by no task'], None)),
+                            ('**Scenarios:** S-1\n**First check:** `test_rows`, written first\n', (['S-2 is named by no task'], None)),
+                            ('**Scenarios:** S-1\n\nS-2 comes later.\n', (['S-2 is named by no task'], None)),
+                            ('**Scenarios:** S-1\n### Task 2\n\nS-2 comes later.\n', (['S-2 is named by no task'], None)),
+                            ('**Scenarios:** S-1,\nS-2\n', ([], why)), ('**Scenarios:**\n\n- S-1\n- S-2\n', ([], why)),
+                            ('**Scenarios:** S-1\n- S-2\n', ([], why))):
+            with self.subTest(label=label):
+                self.assertEqual(self.told(self.NEEDS + self.CASES + '### Task 1\n\n' + label), told)
+        # the label of a dropped task is not asked about, so it leaves nothing unasked
+        self.assertEqual(self.told(self.NEEDS + self.CASES + '### Task 1\n\n**State:** dropped\n**Scenarios:** S-1,\nS-2\n\n'
+                                   '### Task 2\n\n**Scenarios:** S-1\n'), (['S-2 is named by no task'], None))
+        # S-242: the only task with a Scenarios label is dropped: its scenarios are named by no task
+        self.assertEqual(self.told(self.NEEDS + self.CASES + '### Task 1\n\n**State:** dropped\n**Scenarios:** S-1\n\n'
+                                   '### Task 2\n\n**First check:** `test_header`, written first\n'),
+                         (['S-1 is named by no task', 'S-2 is named by no task'], None))
+        # with every scenario named, or none on the page, there is nothing left unsaid
+        self.assertEqual(self.told(self.NEEDS + '### Task 1\n\n**Scenarios:** S-1,\nS-2\n'), ([], None))
+
+    def test_what_a_named_page_does_not_say_is_not_listed(self):
+        """S-236, S-238: a state of the page's own and an acceptance under a column name left unread are no gaps; of a
+        page that is gone it is said that nothing was looked at."""
+        page = '| ID | Outcome | Status |\n|---|---|---|\n| T-1 | The rows are written | DONE |\n| T-2 | The header is kept | TODO |\n'
+        self.assertEqual(self.told(page), ([], None))
+        self.assertEqual(self.told(page.replace('| The header is kept | TODO |', '| TODO | DOING |')), (['T-2 holds a placeholder: TODO'], None))
+        veiled = '| ID | Requirement | **Acceptance** |\n|---|---|---|\n| R-1 | The rows are written | The rows are right |\n'
+        self.assertEqual(self.told(veiled)[0], [])
+        self.assertEqual(self.told(veiled.replace('**', ''))[0], ['R-1 has an acceptance that is not WHEN … THEN …: The rows are right'])
+        self.declare('wiki/stage.md', 'x\n')
+        (self.root / 'wiki/stage.md').unlink()
+        code, report = self.checked()
+        gone = report['plan_sections']['declared'][0]
+        self.assertEqual((code, gone['notes'], gone['gaps'], gone['unchecked']),
+                         (0, ['the page does not exist'], [], ['the page does not exist, so nothing was looked at']))
+
+    def test_a_column_name_left_unread_changes_no_other_line_of_the_trace(self):
+        """S-220, S-221 on a named page: the trace is the one of the page without that column."""
+        rows = '| T-1 | TBD | x |\n'
+        for second in ('[First check]', 'First check*', '**First check**'):
+            with self.subTest(second=second):
+                plan = self.declared('wiki/stage.md', f'| ID | First check | {second} |\n|---|---|---|\n' + rows)
+                self.assertEqual(plan['trace']['missing'], ['T-1 has no scenarios', 'T-1 has no stage and gate', 'T-1 does not name its first check'])
+        plan = self.declared('wiki/stage.md', '| ID | Outcome | **Scenarios** |\n|---|---|---|\n| T-1 | Rows | S-1 |\n| T-2 | Header | S-2 |\n')
+        self.assertEqual((len(plan['notes']), plan['trace']), (1, {'traced': 0, 'untraced': ['T-1', 'T-2'], 'missing': []}))
+
+    def test_one_run_asks_git_once_for_all_its_plans(self):
+        """S-237, S-275: for a marked plan and a named page that both record a revision Git is started once to list the
+        history."""
+        tasks = '### Task 1\n\n**First check:** `test_rows`: failed at {}\n'
+        failed = self.commit('wiki/stage.md', tasks.format('0000000'))
+        self.declare('wiki/stage.md', tasks.format(failed))
+        self.put('wiki/other.md', AcceptanceGaps.PLAN.replace('`test_rows`, written first', f'`test_rows`: failed at {failed}') +
+                 '\nThe rows are written by `write_rows` in `src/export.py`.\n')
+        with unittest.mock.patch.object(wiki.subprocess, 'run', wraps=subprocess.run) as started:
+            code, report = self.checked()
+        plans = report['plan_sections']
+        self.assertEqual((code, plans['plans'][0]['gaps'], plans['plans'][0].get('unchecked'), plans['declared'][0]['gaps']),
+                         (0, [], [f'what T-1 names was not compared with the plan at {failed}: the page marked no plan there'], []))
+        self.assertEqual(sum('rev-list' in call.args[0] for call in started.call_args_list), 1)
+        # S-275: Git that does not answer in time is started once in the run, and each plan says so
+        asked = []
+
+        def silent(argv, **options):
+            asked.append(argv)
+            raise subprocess.TimeoutExpired(argv, options['timeout'])
+        with unittest.mock.patch.object(wiki.subprocess, 'run', side_effect=silent):
+            code, report = self.checked()
+        plans, late = report['plan_sections'], ['the revisions the first checks record were not looked up: Git did not answer in time']
+        self.assertEqual((code, len(asked), plans['plans'][0]['unchecked'], plans['declared'][0]['unchecked']), (0, 1, late, late))
 
 
 if __name__ == '__main__':
