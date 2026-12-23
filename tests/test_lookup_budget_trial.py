@@ -1,4 +1,4 @@
-"""T-37: what one lookup per requirement sentence costs and finds (S-277 to S-338 in docs/wiki/sdd-roadmap.md)."""
+"""T-37: what one lookup per requirement sentence costs and finds (S-277 to S-344 in docs/wiki/sdd-roadmap.md)."""
 import contextlib
 import importlib.util
 import io
@@ -281,6 +281,57 @@ class Scoring(TreeCase):
         self.assertEqual(kinds('Functions paint too.'), (1, 0, 0, 0))
         self.assertEqual(kinds('Methods paint.'), (0, 0, 0, 1))
         self.assertEqual(kinds('Neither statement.'), (0, 0, 0, 1))  # then the first rule of that id is read
+
+    def twins(self, name, first, second, printed, task=TASK):
+        """The kinds of hit where a route holds two rules of one id and one statement, bound to the symbols `first`
+        and `second`, and the answer's REUSE lines print `printed` in turn."""
+        route = {'id': 'backdrop', 'sources': [{'id': 'first', 'path': 'src/a.py', 'symbol': first},
+                                               {'id': 'second', 'path': 'src/a.py', 'symbol': second}],
+                 'rules': [{'id': 'one', 'statement': 's', 'source_ids': ['first'], 'reuse': True},
+                           {'id': 'one', 'statement': 's', 'source_ids': ['second'], 'reuse': True}]}
+        root = self.tree(name, 'src/a.py', routes={'routes': [route]})
+        found = json.loads(answer(reuse=[('src/a.py', name) for name in printed]))
+        for item in found['reuse']:
+            item.update(route_id='backdrop', rule_id='one')
+        return self.kinds(self.trial.score(task, root, 0, json.dumps(found), BRIEF))
+
+    def test_rules_of_one_id_and_one_statement_are_told_apart_by_what_the_line_prints(self):
+        # S-339
+        self.assertEqual(self.twins('twins', 'g', 'f', ['g', 'f']), (1, 0, 0, 0))
+        self.assertEqual(self.twins('twins-second', 'g', 'f', ['f']), (1, 0, 0, 0))
+        self.assertEqual(self.twins('twins-first', 'g', 'f', ['g']), (0, 0, 0, 1))
+        self.assertEqual(self.twins('twins-turned', 'f', 'g', ['g']), (0, 0, 0, 1))
+
+    def test_lines_that_print_the_same_for_such_rules_are_read_in_the_order_of_the_rules(self):
+        # S-340
+        other = {**TASK, 'symbol': 'Other.f'}
+        self.assertEqual(self.twins('order-one', 'Painter.f', 'Other.f', ['f'], other), (0, 0, 0, 1))
+        self.assertEqual(self.twins('order-two', 'Painter.f', 'Other.f', ['f', 'f'], other), (1, 0, 0, 0))
+        self.assertEqual(self.twins('order-first', 'Painter.f', 'Other.f', ['f'], {**TASK, 'symbol': 'Painter.f'}), (1, 0, 0, 0))
+        self.assertEqual(self.twins('order-more', 'Painter.f', 'Painter.g', ['f', 'f', 'f'], {**TASK, 'symbol': 'Painter.g'}), (0, 0, 0, 1))
+
+    def test_a_rule_that_is_not_marked_for_reuse_is_not_the_rule_of_a_reuse_line(self):
+        route = {'id': 'backdrop', 'sources': [{'id': 'first', 'path': 'src/a.py', 'symbol': 'Painter.f'},
+                                               {'id': 'second', 'path': 'src/a.py', 'symbol': 'Other.f'}],
+                 'rules': [{'id': 'one', 'statement': 's', 'source_ids': ['first']},
+                           {'id': 'one', 'statement': 's', 'source_ids': ['second'], 'reuse': True}]}
+        self.assertEqual(self.ruled('unmarked', [route], 'f', {**TASK, 'symbol': 'Other.f'}), (1, 0, 0, 0))
+        self.assertEqual(self.ruled('unmarked-first', [route], 'f', {**TASK, 'symbol': 'Painter.f'}), (0, 0, 0, 1))
+
+    def test_a_repeated_source_id_is_read_as_the_first_source_of_that_id(self):
+        # S-341
+        route = {'id': 'backdrop', 'sources': [{'id': 'impl', 'path': 'src/a.py', 'symbol': 'g'},
+                                               {'id': 'impl', 'path': 'src/a.py', 'symbol': 'f'}],
+                 'rules': [{'id': 'one', 'statement': 's', 'source_ids': ['impl'], 'reuse': True}]}
+        self.assertEqual(self.ruled('same-source-id', [route], 'g'), (0, 0, 0, 1))
+        self.assertEqual(self.ruled('same-source-id-g', [route], 'g', {**TASK, 'symbol': 'g'}), (1, 0, 0, 0))
+
+    def test_a_rule_bound_to_a_source_the_route_does_not_hold_names_nothing(self):
+        route = {'id': 'backdrop', 'sources': [{'id': 'impl', 'path': 'src/a.py', 'symbol': 'f'}],
+                 'rules': [{'id': 'one', 'statement': 's', 'source_ids': ['gone'], 'reuse': True}]}
+        self.assertEqual(self.ruled('no-such-source', [route], 'f'), (0, 0, 0, 1))
+        route['rules'][0]['source_ids'] = []
+        self.assertEqual(self.ruled('no-source-ids', [route], 'f'), (0, 0, 0, 1))
 
     def test_a_reuse_line_the_helper_could_not_resolve_is_counted_apart(self):
         # S-335
@@ -1018,6 +1069,24 @@ class Measuring(TreeCase):
         self.assertIn('- REUSE lines: 4 in 2 sentences; 0 marked unresolved by the helper\n', report)
         self.assertIn('of 3 known misses: 0 with no route for the function in the manifest, 3 with such a route', report)
 
+    def test_a_sentence_whose_reuse_line_names_the_function_is_no_miss(self):
+        # S-344, and the same for S-294: a route that came back without the place, or did not come back
+        routes = {'routes': [{'id': 'backdrop', 'sources': [{'id': 'impl', 'path': 'src/a.py', 'symbol': 'f'}],
+                              'rules': [{'id': 'one', 'statement': 's', 'source_ids': ['impl'], 'reuse': True}]}]}
+        tasks = self.tasks(2)
+        for task in tasks:
+            self.tree(f'own/{task["id"]}', 'src/a.py', routes=routes)
+        back = json.loads(answer(reuse=[('src/a.py', 'f')], warning='Expected one source match, got 0'))
+        away = json.loads(answer(reuse=[('src/a.py', 'f')], locations=['src/b.py:1 [implementation] f']))
+        away['matches'][0]['id'] = 'elsewhere'
+        for found in (back, away):
+            found['reuse'][0].update(route_id='backdrop', rule_id='one')
+        helper = FakeHelper(query={'sentence 1': (1, json.dumps(back)), 'sentence 2': (0, json.dumps(away))})
+        result = self.measure(tasks, helper)
+        self.assertEqual([(row['rule_hit'], row['route_hit'], row['covering_returned']) for row in result['rows']], [(1, 0, 1), (1, 0, 0)])
+        arm = self.trial.summary(result)['arms']['own']
+        self.assertEqual((arm['rule_hits'], arm['misses']), ([2, 2], {'uncovered': 0, 'covered': 0, 'returned': 0}))
+
     def test_unresolved_reuse_lines_are_added_up_over_the_sentences(self):
         # S-335
         def lines(*unresolved):
@@ -1165,6 +1234,74 @@ class CommandLine(TreeCase):
             code, printed, _ = self.run_main('run', taken / 'sub', '--questions', self.questions(task),
                                              '--tree', f'own={self.base / "own" / "{id}"}', '--wiki', WIKI)
         self.assertEqual((code, measure.call_count, taken.read_text(encoding='utf-8'), printed), (2, 0, 'kept', ''))
+
+    def test_an_output_file_that_is_a_directory_is_refused_before_any_lookup(self):
+        # S-342
+        self.project()
+        task = {'id': 'h01', 'prompt': 'one', 'file': 'src/art.py', 'symbol': 'matte_from_backdrop'}
+        for name in ('rows.json', 'report.md'):
+            out = self.base / f'out-{name}'
+            (out / name).mkdir(parents=True)
+            with patch.object(self.trial, 'measure') as measure:
+                code, printed, errors = self.run_main('run', out, '--questions', self.questions(task),
+                                                      '--tree', f'own={self.base / "own" / "{id}"}', '--wiki', WIKI)
+            self.assertEqual((code, measure.call_count, printed, (out / name).is_dir()), (2, 0, '', True))
+            self.assertIn(name, errors)
+
+    def test_an_output_file_that_cannot_be_written_is_refused_before_any_lookup(self):
+        if hasattr(os, 'geteuid') and os.geteuid() == 0:
+            self.skipTest('the administrator may write a read-only file')
+        self.project()
+        task = {'id': 'h01', 'prompt': 'one', 'file': 'src/art.py', 'symbol': 'matte_from_backdrop'}
+        out = self.base / 'out'
+        out.mkdir()
+        kept = out / 'report.md'
+        kept.write_text('kept', encoding='utf-8')
+        kept.chmod(0o444)
+        self.addCleanup(kept.chmod, 0o644)
+        with patch.object(self.trial, 'measure') as measure:
+            code, printed, _ = self.run_main('run', out, '--questions', self.questions(task),
+                                             '--tree', f'own={self.base / "own" / "{id}"}', '--wiki', WIKI)
+        self.assertEqual((code, measure.call_count, printed, kept.read_text(encoding='utf-8')), (2, 0, '', 'kept'))
+        self.assertFalse((out / 'rows.json').exists())
+
+    def test_a_result_that_cannot_be_written_is_still_printed(self):
+        # S-343: the place is taken while the lookups run
+        self.project()
+        task = {'id': 'h01', 'prompt': 'remove the backdrop', 'file': 'src/art.py', 'symbol': 'matte_from_backdrop'}
+        out = self.base / 'out'
+        real = self.trial.measure
+
+        def then_taken(*arguments, **options):
+            result = real(*arguments, **options)
+            (out / 'rows.json').mkdir()
+            return result
+
+        with patch.object(self.trial, 'measure', side_effect=then_taken):
+            code, printed, errors = self.run_main('run', out, '--questions', self.questions(task),
+                                                  '--tree', f'own={self.base / "own" / "{id}"}', '--repeat', 1, '--wiki', WIKI)
+        self.assertEqual((code, printed.count('# One lookup per requirement sentence'), printed.count('| h01 |')), (1, 1, 1))
+        self.assertEqual(errors.count('rows.json'), 1)
+        self.assertNotIn('Traceback', errors)
+        self.assertEqual((out / 'report.md').read_text(encoding='utf-8'), printed)
+
+    def test_rules_of_one_id_and_one_statement_as_the_real_helper_prints_them(self):
+        # S-339, against the helper: it prints one REUSE line for each of the two rules
+        root = self.project()
+        (root / 'src/art.py').write_text('def matte_from_backdrop(image):\n    return image\n\n\ndef paint(image):\n    return image\n',
+                                         encoding='utf-8', newline='\n')
+        path = root / 'docs/wiki/routes.json'
+        routes = json.loads(path.read_text(encoding='utf-8'))
+        route = routes['routes'][0]
+        route['sources'].insert(0, {**route['sources'][0], 'id': 'paint', 'symbol': 'paint'})
+        route['rules'].insert(0, {**route['rules'][0], 'source_ids': ['paint']})
+        path.write_text(json.dumps(routes), encoding='utf-8')
+        task = {'id': 'h01', 'prompt': 'remove the backdrop of a painted image', 'file': 'src/art.py', 'symbol': 'matte_from_backdrop'}
+        out = self.base / 'out'
+        code, _, errors = self.run_main('run', out, '--questions', self.questions(task, {**task, 'id': 'h02'}),
+                                        '--tree', f'own={self.base / "own" / "{id}"}', '--repeat', 1, '--wiki', WIKI)
+        row = json.loads((out / 'rows.json').read_text(encoding='utf-8'))['rows'][0]
+        self.assertEqual((code, errors, row['rule_hit'], row['reuse_lines']), (0, '', 1, 2))
 
     def test_a_reuse_line_the_real_helper_cannot_resolve_is_reported(self):
         # S-335, against the helper: the function is gone from the file the rule points to
