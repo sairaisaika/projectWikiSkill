@@ -4,6 +4,8 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -419,6 +421,8 @@ class CommandLine(TreeCase):
              'rules': [{'id': 'one', 'statement': 'Every painted image loses its backdrop through matte_from_backdrop.',
                         'source_ids': ['impl'], 'reuse': True}]}]}
         (root / 'docs/wiki/routes.json').write_text(json.dumps(routes), encoding='utf-8')
+        built = subprocess.run([sys.executable, '-B', str(WIKI), 'build', '--root', str(root)], capture_output=True)
+        self.assertEqual(built.returncode, 0, built.stdout)  # `find` refuses a tree whose generated index is not current
         return root
 
     def questions(self, *tasks):
