@@ -3,6 +3,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -221,6 +222,15 @@ class Scoring(TreeCase):
         self.assertEqual(self.trial.covering_routes(TASK, routes), 0)
         elsewhere = answer(reuse=[('SRC/b.py', 'f')], locations=['SRC/b.py:1 [implementation] f'])
         self.assertEqual(self.kinds(self.trial.score(TASK, root, 0, elsewhere, BRIEF)), (0, 0, 0, 1))
+
+    def test_another_name_for_the_same_file_is_not_the_expected_file(self):
+        root = self.tree('linked', 'src/a.py')
+        try:
+            os.link(root / 'src/a.py', root / 'src/b.py')
+        except OSError:
+            self.skipTest('this file system makes no hard links')
+        found = answer(reuse=[('src/b.py', 'f')], locations=['src/b.py:1 [implementation] f'])
+        self.assertEqual(self.kinds(self.trial.score(TASK, root, 0, found, BRIEF)), (0, 0, 0, 1))
 
     def test_bytes_are_unknown_when_no_text_of_the_answer_was_kept(self):
         scored = self.trial.score(TASK, self.tree('one', 'src/a.py'), 0, answer(reuse=[('src/a.py', 'f')]), None)
