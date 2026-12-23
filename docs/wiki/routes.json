@@ -4189,6 +4189,13 @@
           "symbol": "run_one"
         },
         {
+          "id": "lookup-budget",
+          "role": "implementation",
+          "path": "evals/lookup_budget_trial.py",
+          "reason": "One wiki lookup per requirement sentence on trees that carry a manifest: seconds, bytes a hook would attach, and whether the answer holds the implementation to reuse",
+          "symbol": "measure"
+        },
+        {
           "id": "question-ranking",
           "role": "implementation",
           "path": "evals/question_ranking_trial.py",
@@ -4236,12 +4243,14 @@
         "docs/wiki/plan-history/adoption-and-trials.md#t-78-改前改后的结果",
         "docs/wiki/plan-history/adoption-and-trials.md#只读检索的成本",
         "docs/wiki/plan-history/adoption-and-trials.md#历史回放",
+        "docs/wiki/plan-history/adoption-and-trials.md#按一句需求查一次的成本",
         "docs/wiki/plan-history/adoption-and-trials.md#完整问句的排序",
         "docs/wiki/plan-history/adoption-and-trials.md#生成的索引不在合并时冲突"
       ],
       "tests": [
         "tests/test_context_trial.py",
         "tests/test_entry_style_trial.py",
+        "tests/test_lookup_budget_trial.py",
         "tests/test_outside_repo_reuse_trial.py",
         "tests/test_skill_package.py"
       ],
