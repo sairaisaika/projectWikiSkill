@@ -157,6 +157,29 @@ and their results in the pull request: all seven edits the reviewer wrote agains
 passed it. In the pull request, also put each new sentence that says the helper or a machine does
 something beside the test or command output that shows it.
 
+### Before sending a fix after review
+
+Of the 279 commits in the ten pull requests the
+[eleventh retrospective](plan-history/reviews-and-retrospectives.md#第十一次三步回顾) covers, 71 have a title
+that starts with "Fix after", and in six of those pull requests a later round found a problem that a fix had brought in.
+Treat a fix as a new change:
+
+1. Run the version before the fix and the version after it on the same inputs (this repository's plan,
+   the guide's sample plan, and copies of other projects where you have them) and read every line that
+   differs. A fix should change only the results its finding names.
+2. When a finding names one row, one form or one rule, find every other of its kind before fixing: the
+   second review of #124 named two scenario rows, and a re-read of all 88 scenarios of the task found fifteen more.
+   For a rule added to a plan, check it against the other rules and scenarios of the same commit:
+   does it state a result, and does it contradict one of them.
+3. When a round's findings lie in lines an earlier fix wrote, or are one more case of a kind already
+   found, add no rule for the case. Enumerate the forms, or compare generated inputs with the real tool,
+   and settle the rule on that; where it cannot be settled, report the form as outside the subset (step 2
+   under [Before the first review](#before-the-first-review)). At round 5 without a pass, return to the
+   project level as [the plan](sdd-roadmap.md) says.
+4. When a pull request is merged, count those merged since the last retrospective. At three, write the
+   retrospective before starting the next task, and list for the owner the packaged changes `main` holds
+   that the last beta lacks. When a beta is released stays the owner's decision.
+
 ### Verify the exact merge preview after a base change
 
 A stacked PR can keep the same head and file tree while its GitHub merge
