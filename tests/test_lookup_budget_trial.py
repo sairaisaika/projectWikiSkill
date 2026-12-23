@@ -281,6 +281,11 @@ class Scoring(TreeCase):
         self.assertEqual(kinds('Functions paint too.'), (1, 0, 0, 0))
         self.assertEqual(kinds('Methods paint.'), (0, 0, 0, 1))
         self.assertEqual(kinds('Neither statement.'), (None, None, None, None))  # then it may be either rule of that id
+        found = json.loads(answer(reuse=[('src/a.py', 'f'), ('src/a.py', 'f')]))
+        for item, statement in zip(found['reuse'], ('Methods paint.', 'Functions paint too.')):
+            item.update(route_id='backdrop', rule_id='one', statement=statement)
+        scored = self.trial.score(TASK, root, 0, json.dumps(found), BRIEF)  # each line is judged with the rules of its own statement
+        self.assertEqual((self.kinds(scored), scored['reuse_ambiguous']), ((1, 0, 0, 0), 0))
 
     def twins(self, name, bound, lines, task=TASK, marked=None):
         """The score where one route holds a rule of one id and one statement for each symbol of `bound`, and the
@@ -317,6 +322,8 @@ class Scoring(TreeCase):
     def test_such_rules_that_agree_about_the_function_need_no_telling_apart(self):
         self.assertEqual(self.twins('agree-none', ['g', 'h'], 1), ((0, 0, 0, 1), 0))
         self.assertEqual(self.twins('agree-all', ['f', 'f'], 1), ((1, 0, 0, 0), 0))
+        self.assertEqual(self.twins('more-lines-than-rules', ['g'], 2), ((0, 0, 0, 1), 0))  # however many lines there are
+        self.assertEqual(self.twins('more-lines-than-twins', ['g', 'h'], 3), ((0, 0, 0, 1), 0))
 
     def test_an_unknown_rule_hit_does_not_hide_a_hit_by_another_line(self):
         route = {'id': 'backdrop', 'sources': [{'id': key, 'path': 'src/a.py', 'symbol': key} for key in ('g', 'f')],
@@ -329,6 +336,24 @@ class Scoring(TreeCase):
         found['reuse'][1].update(route_id='backdrop', rule_id='two')
         scored = self.trial.score(TASK, root, 0, json.dumps(found), BRIEF)
         self.assertEqual((self.kinds(scored), scored['reuse_ambiguous']), ((1, 0, 0, 0), 1))
+
+    def test_a_later_line_that_names_nothing_does_not_take_a_rule_hit_away(self):
+        plain = {'routes': [self.route('backdrop', {'impl': {'symbol': 'f'}}, ['impl'])]}
+        root = self.tree('then-unheld', 'src/a.py', routes=plain)
+        found = json.loads(answer(reuse=[('src/a.py', 'f'), ('src/a.py', 'g')]))
+        found['reuse'][0].update(route_id='backdrop', rule_id='one')  # the second line names a rule the manifest does not hold
+        self.assertEqual(self.kinds(self.trial.score(TASK, root, 0, json.dumps(found), BRIEF)), (1, 0, 0, 0))
+
+    def test_lines_that_cannot_be_told_are_added_up_over_the_rule_ids_of_an_answer(self):
+        routes = [{'id': name, 'sources': [{'id': key, 'path': 'src/a.py', 'symbol': key} for key in ('g', 'f')],
+                   'rules': [{'id': 'one', 'statement': 's', 'source_ids': [key], 'reuse': True} for key in ('g', 'f')]}
+                  for name in ('backdrop', 'frame')]
+        root = self.tree('two-ids', 'src/a.py', routes={'routes': routes})
+        found = json.loads(answer(reuse=[('src/a.py', 'f'), ('src/a.py', 'f')]))
+        for item, name in zip(found['reuse'], ('backdrop', 'frame')):
+            item.update(route_id=name, rule_id='one')
+        scored = self.trial.score(TASK, root, 0, json.dumps(found), BRIEF)
+        self.assertEqual((self.kinds(scored), scored['reuse_ambiguous']), ((None, None, None, None), 2))
 
     def test_a_rule_that_is_not_marked_for_reuse_is_not_the_rule_of_a_reuse_line(self):
         other = {**TASK, 'symbol': 'Other.f'}
@@ -1286,15 +1311,17 @@ class CommandLine(TreeCase):
         # S-342
         self.project()
         task = {'id': 'h01', 'prompt': 'one', 'file': 'src/art.py', 'symbol': 'matte_from_backdrop'}
-        for number, name in enumerate(('rows.json', 'report.md')):
+        for number, (name, other) in enumerate((('rows.json', 'report.md'), ('report.md', 'rows.json'))):
             out = self.base / f'out{number}'
             (out / name).mkdir(parents=True)
+            (out / other).write_text('kept', encoding='utf-8')
             with patch.object(self.trial, 'measure') as measure:
                 code, printed, errors = self.run_main('run', out, '--questions', self.questions(task),
                                                       '--tree', f'own={self.base / "own" / "{id}"}', '--wiki', WIKI)
             self.assertEqual((code, measure.call_count, printed, (out / name).is_dir()), (2, 0, '', True))
             self.assertIn(name, errors)
-            self.assertEqual([path.name for path in out.iterdir()], [name])  # the check left no file of its own
+            self.assertEqual((out / other).read_text(encoding='utf-8'), 'kept')  # an earlier result is not emptied by the check
+            (out / other).unlink()
 
     def test_an_output_file_that_cannot_be_written_is_refused_before_any_lookup(self):
         if hasattr(os, 'geteuid') and os.geteuid() == 0:
@@ -1311,7 +1338,7 @@ class CommandLine(TreeCase):
             code, printed, _ = self.run_main('run', out, '--questions', self.questions(task),
                                              '--tree', f'own={self.base / "own" / "{id}"}', '--wiki', WIKI)
         self.assertEqual((code, measure.call_count, printed, kept.read_text(encoding='utf-8')), (2, 0, '', 'kept'))
-        self.assertFalse((out / 'rows.json').exists())
+        self.assertFalse((out / 'rows.json').exists())  # the check left no file of its own
 
     def test_an_output_folder_that_takes_no_new_file_is_refused_before_any_lookup(self):
         if sys.platform == 'win32' or os.geteuid() == 0:
