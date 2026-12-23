@@ -280,70 +280,66 @@ class Scoring(TreeCase):
 
         self.assertEqual(kinds('Functions paint too.'), (1, 0, 0, 0))
         self.assertEqual(kinds('Methods paint.'), (0, 0, 0, 1))
-        self.assertEqual(kinds('Neither statement.'), (0, 0, 0, 1))  # then the first rule of that id is read
+        self.assertEqual(kinds('Neither statement.'), (None, None, None, None))  # then it may be either rule of that id
 
-    def twins(self, name, first, second, printed, task=TASK):
-        """The kinds of hit where a route holds two rules of one id and one statement, bound to the symbols `first`
-        and `second`, and the answer's REUSE lines print `printed` in turn."""
-        route = {'id': 'backdrop', 'sources': [{'id': 'first', 'path': 'src/a.py', 'symbol': first},
-                                               {'id': 'second', 'path': 'src/a.py', 'symbol': second}],
-                 'rules': [{'id': 'one', 'statement': 's', 'source_ids': ['first'], 'reuse': True},
-                           {'id': 'one', 'statement': 's', 'source_ids': ['second'], 'reuse': True}]}
+    def twins(self, name, bound, lines, task=TASK, marked=None):
+        """The score where one route holds a rule of one id and one statement for each symbol of `bound`, and the
+        answer has `lines` REUSE lines of that id; `marked` says which of the rules are marked for reuse."""
+        marked = marked or [True] * len(bound)
+        route = {'id': 'backdrop', 'sources': [{'id': f's{number}', 'path': 'src/a.py', 'symbol': symbol}
+                                               for number, symbol in enumerate(bound)],
+                 'rules': [{'id': 'one', 'statement': 's', 'source_ids': [f's{number}'], **({'reuse': True} if marked[number] else {})}
+                           for number in range(len(bound))]}
         root = self.tree(name, 'src/a.py', routes={'routes': [route]})
-        found = json.loads(answer(reuse=[('src/a.py', name) for name in printed]))
+        found = json.loads(answer(reuse=[('src/a.py', 'f')] * lines))
         for item in found['reuse']:
             item.update(route_id='backdrop', rule_id='one')
-        return self.kinds(self.trial.score(task, root, 0, json.dumps(found), BRIEF))
+        scored = self.trial.score(task, root, 0, json.dumps(found), BRIEF)
+        return self.kinds(scored), scored['reuse_ambiguous']
 
-    def test_rules_of_one_id_and_one_statement_are_told_apart_by_what_the_line_prints(self):
-        # S-339
-        self.assertEqual(self.twins('twins', 'g', 'f', ['g', 'f']), (1, 0, 0, 0))
-        self.assertEqual(self.twins('twins-second', 'g', 'f', ['f']), (1, 0, 0, 0))
-        self.assertEqual(self.twins('twins-first', 'g', 'f', ['g']), (0, 0, 0, 1))
-        self.assertEqual(self.twins('twins-turned', 'f', 'g', ['g']), (0, 0, 0, 1))
-        self.assertEqual(self.twins('twins-unnamed', 'g', 'f', [None]), (0, 0, 0, 1))  # a line without a name is the first rule's
-        self.assertEqual(self.twins('twins-unnamed-first', 'f', 'g', [None]), (1, 0, 0, 0))
+    def test_rules_of_one_id_and_one_statement_whose_lines_are_all_there_are_scored(self):
+        # S-339: one of the two lines is the line of the rule bound to `f`, whatever each prints
+        self.assertEqual(self.twins('twins', ['g', 'f'], 2), ((1, 0, 0, 0), 0))
+        self.assertEqual(self.twins('twins-turned', ['f', 'g'], 2), ((1, 0, 0, 0), 0))
+        self.assertEqual(self.twins('twins-three', ['g', 'h', 'f'], 3), ((1, 0, 0, 0), 0))
+        self.assertEqual(self.twins('twins-two-of-three', ['g', 'f', 'f'], 2), ((1, 0, 0, 0), 0))
 
-    def test_such_rules_are_told_apart_by_the_name_a_needle_declares_and_by_the_path(self):
-        needles = {'first': {'path': 'src/a.py', 'needle': 'Painter.matte = function inner(image) {'},
-                   'second': {'path': 'src/a.py', 'needle': 'Painter.gloss = function outer(image) {'},
-                   'third': {'path': 'src/b.py', 'symbol': 'f'}, 'fourth': {'path': 'src/a.py', 'symbol': 'f'}}
-        route = {'id': 'backdrop', 'sources': [{'id': key, **source} for key, source in needles.items()],
-                 'rules': [{'id': 'one', 'statement': 's', 'source_ids': [key], 'reuse': True} for key in needles]}
-        root = self.tree('needles', 'src/a.py', 'src/b.py', routes={'routes': [route]})
+    def test_a_line_that_may_be_the_line_of_either_such_rule_leaves_the_hits_unknown(self):
+        # S-340
+        other = {**TASK, 'symbol': 'Other.f'}
+        unknown = (None, None, None, None)
+        self.assertEqual(self.twins('either', ['Painter.f', 'Other.f'], 1, other), (unknown, 1))
+        self.assertEqual(self.twins('either-first', ['Painter.f', 'Other.f'], 1, {**TASK, 'symbol': 'Painter.f'}), (unknown, 1))
+        self.assertEqual(self.twins('either-two-of-three', ['g', 'h', 'f'], 2), (unknown, 2))
+        scored = self.trial.score(other, self.base / 'either', 0, answer(), BRIEF)
+        self.assertEqual((scored['rule_hit'], scored['reuse_ambiguous']), (0, 0))
 
-        def kinds(path, printed, task):
-            found = json.loads(answer(reuse=[(path, printed)]))
-            found['reuse'][0].update(route_id='backdrop', rule_id='one')
-            return self.kinds(self.trial.score(task, root, 0, json.dumps(found), BRIEF))
+    def test_such_rules_that_agree_about_the_function_need_no_telling_apart(self):
+        self.assertEqual(self.twins('agree-none', ['g', 'h'], 1), ((0, 0, 0, 1), 0))
+        self.assertEqual(self.twins('agree-all', ['f', 'f'], 1), ((1, 0, 0, 0), 0))
 
-        self.assertEqual(kinds('src/a.py', 'outer', {**TASK, 'symbol': 'Painter.gloss'}), (1, 0, 0, 0))
-        self.assertEqual(kinds('src/a.py', 'inner', {**TASK, 'symbol': 'Painter.gloss'}), (0, 0, 0, 1))
-        self.assertEqual(kinds('src/a.py', 'f', TASK), (1, 0, 0, 0))
-        self.assertEqual(kinds('src/b.py', 'f', {**TASK, 'file': 'src/b.py'}), (1, 0, 0, 0))
+    def test_an_unknown_rule_hit_does_not_hide_a_hit_by_another_line(self):
+        route = {'id': 'backdrop', 'sources': [{'id': key, 'path': 'src/a.py', 'symbol': key} for key in ('g', 'f')],
+                 'rules': [{'id': 'one', 'statement': 's', 'source_ids': ['g'], 'reuse': True},
+                           {'id': 'one', 'statement': 's', 'source_ids': ['f'], 'reuse': True},
+                           {'id': 'two', 'statement': 's', 'source_ids': ['f'], 'reuse': True}]}
+        root = self.tree('beside', 'src/a.py', routes={'routes': [route]})
+        found = json.loads(answer(reuse=[('src/a.py', 'f'), ('src/a.py', 'f')]))
+        found['reuse'][0].update(route_id='backdrop', rule_id='one')
+        found['reuse'][1].update(route_id='backdrop', rule_id='two')
+        scored = self.trial.score(TASK, root, 0, json.dumps(found), BRIEF)
+        self.assertEqual((self.kinds(scored), scored['reuse_ambiguous']), ((1, 0, 0, 0), 1))
 
-    def test_a_line_whose_printed_name_fits_no_such_rule_is_still_judged_by_the_bound_source(self):
+    def test_a_rule_that_is_not_marked_for_reuse_is_not_the_rule_of_a_reuse_line(self):
+        other = {**TASK, 'symbol': 'Other.f'}
+        self.assertEqual(self.twins('unmarked', ['Painter.f', 'Other.f'], 1, other, marked=[False, True]), ((1, 0, 0, 0), 0))
+        self.assertEqual(self.twins('unmarked-first', ['Painter.f', 'Other.f'], 1, {**TASK, 'symbol': 'Painter.f'}, marked=[False, True]),
+                         ((0, 0, 0, 1), 0))
+
+    def test_a_line_is_judged_by_its_bound_source_whatever_it_prints(self):
         plain = [self.route('backdrop', {'impl': {'symbol': 'f'}}, ['impl'])]
         self.assertEqual(self.ruled('renamed', plain, 'renamed'), (1, 0, 0, 0))
         self.assertEqual(self.ruled('renamed-g', plain, 'renamed', {**TASK, 'symbol': 'g'}), (0, 0, 0, 1))
-
-    def test_lines_that_print_the_same_for_such_rules_are_read_in_the_order_of_the_rules(self):
-        # S-340
-        other = {**TASK, 'symbol': 'Other.f'}
-        self.assertEqual(self.twins('order-one', 'Painter.f', 'Other.f', ['f'], other), (0, 0, 0, 1))
-        self.assertEqual(self.twins('order-two', 'Painter.f', 'Other.f', ['f', 'f'], other), (1, 0, 0, 0))
-        self.assertEqual(self.twins('order-first', 'Painter.f', 'Other.f', ['f'], {**TASK, 'symbol': 'Painter.f'}), (1, 0, 0, 0))
-        self.assertEqual(self.twins('order-more', 'Painter.f', 'Painter.g', ['f', 'f', 'f'], {**TASK, 'symbol': 'Painter.g'}), (0, 0, 0, 1))
-        # a line that prints another name is not a line like it, so it does not move the next one on
-        self.assertEqual(self.twins('order-apart', 'Painter.f', 'Other.f', ['zzz', 'f'], other), (0, 0, 0, 1))
-
-    def test_a_rule_that_is_not_marked_for_reuse_is_not_the_rule_of_a_reuse_line(self):
-        route = {'id': 'backdrop', 'sources': [{'id': 'first', 'path': 'src/a.py', 'symbol': 'Painter.f'},
-                                               {'id': 'second', 'path': 'src/a.py', 'symbol': 'Other.f'}],
-                 'rules': [{'id': 'one', 'statement': 's', 'source_ids': ['first']},
-                           {'id': 'one', 'statement': 's', 'source_ids': ['second'], 'reuse': True}]}
-        self.assertEqual(self.ruled('unmarked', [route], 'f', {**TASK, 'symbol': 'Other.f'}), (1, 0, 0, 0))
-        self.assertEqual(self.ruled('unmarked-first', [route], 'f', {**TASK, 'symbol': 'Painter.f'}), (0, 0, 0, 1))
 
     def test_a_repeated_source_id_is_read_as_the_first_source_of_that_id(self):
         # S-341
@@ -352,7 +348,7 @@ class Scoring(TreeCase):
                  'rules': [{'id': 'one', 'statement': 's', 'source_ids': ['impl'], 'reuse': True}]}
         self.assertEqual(self.ruled('same-source-id', [route], 'g'), (0, 0, 0, 1))
         self.assertEqual(self.ruled('same-source-id-g', [route], 'g', {**TASK, 'symbol': 'g'}), (1, 0, 0, 0))
-        self.assertEqual(self.ruled('same-source-id-f', [route], 'f'), (0, 0, 0, 1))  # a name the helper would not print for it
+        self.assertEqual(self.ruled('same-source-id-f', [route], 'f'), (0, 0, 0, 1))  # whatever the line prints
 
     def test_a_rule_bound_to_a_source_the_route_does_not_hold_names_nothing(self):
         route = {'id': 'backdrop', 'sources': [{'id': 'impl', 'path': 'src/a.py', 'symbol': 'f'}],
@@ -369,6 +365,7 @@ class Scoring(TreeCase):
         self.assertEqual((self.kinds(scored), scored['reuse_lines'], scored['reuse_unresolved']), ((1, 0, 0, 0), 2, 1))
         self.assertEqual(self.score(answer(reuse=[('src/a.py', 'f')]))['reuse_unresolved'], 0)
         self.assertIsNone(self.score('usage: wiki.py', code=2)['reuse_unresolved'])
+        self.assertIsNone(self.score('usage: wiki.py', code=2)['reuse_ambiguous'])
 
     def test_a_match_whose_locations_are_not_a_list_has_no_location(self):
         found = json.loads(answer(locations=[HIT]))
@@ -597,7 +594,7 @@ class Measuring(TreeCase):
         self.assertIn('h01', written)
         self.assertEqual(sorted(result['rows'][0]), sorted([
             'arm', 'id', 'measured', 'routes', 'covering_routes', 'first_seconds', 'first_on_tree', 'json_bytes', 'query', 'find',
-            'failed', 'covering_returned', 'reuse_unresolved',
+            'failed', 'covering_returned', 'reuse_unresolved', 'reuse_ambiguous',
             'attach_bytes', 'reuse_lines', 'matched_routes', 'rule_hit', 'route_hit', 'same_file', 'elsewhere']))
 
     def test_a_case_without_its_tree_is_listed_as_not_measured(self):
@@ -1089,12 +1086,12 @@ class Measuring(TreeCase):
         self.assertEqual((arm['rule_hits'], arm['route_hits'], arm['same_file'], arm['elsewhere']), ([1, 5], [1, 5], [1, 5], [1, 5]))
         # S-302
         self.assertEqual((arm['unjudged'], arm['attached'], arm['answered'], arm['attach_bytes']), (1, 5, 7, {'median': size, 'max': size}))
-        self.assertEqual(arm['reuse_lines'], {'sentences': 2, 'lines': 4, 'unresolved': 0})
+        self.assertEqual(arm['reuse_lines'], {'sentences': 2, 'lines': 4, 'unresolved': 0, 'ambiguous': 0})
         self.assertEqual(arm['misses'], {'uncovered': 0, 'covered': 3, 'returned': 0})
         self.assertIn('- rule hits 1 of 5 known; route hits 1 of 5 known; same file only 1 of 5 known; attached elsewhere 1 of 5 known; '
                       'attached but not judged 1; failed lookups 0', report)
         self.assertIn(f'- something to attach for 5 of 7 answered: median {size} bytes, largest {size}', report)
-        self.assertIn('- REUSE lines: 4 in 2 sentences; 0 marked unresolved by the helper\n', report)
+        self.assertIn('- REUSE lines: 4 in 2 sentences; 0 marked unresolved by the helper; 0 of a rule id that stands for several rules\n', report)
         self.assertIn('of 3 known misses: 0 with no route for the function in the manifest, 3 with such a route', report)
 
     def test_a_sentence_whose_reuse_line_names_the_function_is_no_miss(self):
@@ -1115,6 +1112,28 @@ class Measuring(TreeCase):
         arm = self.trial.summary(result)['arms']['own']
         self.assertEqual((arm['rule_hits'], arm['misses']), ([2, 2], {'uncovered': 0, 'covered': 0, 'returned': 0}))
 
+    def test_lines_of_a_rule_id_that_stands_for_several_rules_are_added_up_and_the_sentence_is_not_judged(self):
+        # S-340, in the summary
+        route = {'id': 'backdrop', 'sources': [{'id': key, 'path': 'src/a.py', 'symbol': key} for key in ('g', 'h', 'f')],
+                 'rules': [{'id': 'one', 'statement': 's', 'source_ids': [key], 'reuse': True} for key in ('g', 'h', 'f')]}
+        tasks = self.tasks(3)
+        for task in tasks:
+            self.tree(f'own/{task["id"]}', 'src/a.py', routes={'routes': [route]})
+
+        def lines(count):
+            found = json.loads(answer(reuse=[('src/a.py', 'f')] * count))
+            for item in found['reuse']:
+                item.update(route_id='backdrop', rule_id='one')
+            return 0, json.dumps(found)
+
+        helper = FakeHelper(query={'sentence 1': lines(2), 'sentence 2': lines(1), 'sentence 3': lines(3)})
+        arm, report = self.arm(tasks, helper)
+        self.assertEqual((arm['reuse_lines'], arm['rule_hits'], arm['unjudged'], sum(arm['misses'].values())),
+                         ({'sentences': 3, 'lines': 6, 'unresolved': 0, 'ambiguous': 3}, [1, 1], 2, 0))
+        self.assertIn('- rule hits 1 of 1 known; ', report)
+        self.assertIn('attached but not judged 2; ', report)
+        self.assertIn('- REUSE lines: 6 in 3 sentences; 0 marked unresolved by the helper; 3 of a rule id that stands for several rules\n', report)
+
     def test_unresolved_reuse_lines_are_added_up_over_the_sentences(self):
         # S-335
         def lines(*unresolved):
@@ -1125,8 +1144,8 @@ class Measuring(TreeCase):
 
         helper = FakeHelper(query={'sentence 1': lines(True, True, False), 'sentence 2': lines(True), 'sentence 3': lines(False)})
         arm, report = self.arm(self.tasks(3), helper)
-        self.assertEqual((arm['reuse_lines'], arm['rule_hits']), ({'sentences': 3, 'lines': 5, 'unresolved': 3}, [3, 3]))
-        self.assertIn('- REUSE lines: 5 in 3 sentences; 3 marked unresolved by the helper\n', report)
+        self.assertEqual((arm['reuse_lines'], arm['rule_hits']), ({'sentences': 3, 'lines': 5, 'unresolved': 3, 'ambiguous': 0}, [3, 3]))
+        self.assertIn('- REUSE lines: 5 in 3 sentences; 3 marked unresolved by the helper; 0 of a rule id that stands for several rules\n', report)
 
     def test_a_median_between_two_sizes_is_not_cut(self):
         tasks = [*self.tasks(3), {**TASK, 'id': 'h04', 'prompt': 'sentence 4'}]
@@ -1275,6 +1294,7 @@ class CommandLine(TreeCase):
                                                       '--tree', f'own={self.base / "own" / "{id}"}', '--wiki', WIKI)
             self.assertEqual((code, measure.call_count, printed, (out / name).is_dir()), (2, 0, '', True))
             self.assertIn(name, errors)
+            self.assertEqual([path.name for path in out.iterdir()], [name])  # the check left no file of its own
 
     def test_an_output_file_that_cannot_be_written_is_refused_before_any_lookup(self):
         if hasattr(os, 'geteuid') and os.geteuid() == 0:
@@ -1292,6 +1312,34 @@ class CommandLine(TreeCase):
                                              '--tree', f'own={self.base / "own" / "{id}"}', '--wiki', WIKI)
         self.assertEqual((code, measure.call_count, printed, kept.read_text(encoding='utf-8')), (2, 0, '', 'kept'))
         self.assertFalse((out / 'rows.json').exists())
+
+    def test_an_output_folder_that_takes_no_new_file_is_refused_before_any_lookup(self):
+        if sys.platform == 'win32' or os.geteuid() == 0:
+            self.skipTest('needs a folder that refuses a new file by its mode')
+        self.project()
+        task = {'id': 'h01', 'prompt': 'one', 'file': 'src/art.py', 'symbol': 'matte_from_backdrop'}
+        out = self.base / 'out'
+        out.mkdir()
+        out.chmod(0o555)
+        self.addCleanup(out.chmod, 0o755)
+        with patch.object(self.trial, 'measure') as measure:
+            code, printed, _ = self.run_main('run', out, '--questions', self.questions(task),
+                                             '--tree', f'own={self.base / "own" / "{id}"}', '--wiki', WIKI)
+        self.assertEqual((code, measure.call_count, printed, list(out.iterdir())), (2, 0, '', []))
+
+    def test_earlier_results_in_the_output_place_are_replaced_whole(self):
+        self.project()
+        task = {'id': 'h01', 'prompt': 'remove the backdrop', 'file': 'src/art.py', 'symbol': 'matte_from_backdrop'}
+        out = self.base / 'out'
+        out.mkdir()
+        for name in ('rows.json', 'report.md'):
+            (out / name).write_text('earlier ' * 20000, encoding='utf-8')
+        code, printed, errors = self.run_main('run', out, '--questions', self.questions(task),
+                                              '--tree', f'own={self.base / "own" / "{id}"}', '--repeat', 1, '--wiki', WIKI)
+        self.assertEqual((code, errors), (0, ''))
+        self.assertEqual((out / 'report.md').read_bytes(), printed.encode('utf-8'))
+        raw = (out / 'rows.json').read_bytes()
+        self.assertEqual((json.loads(raw)['rows'][0]['id'], raw[-2:], raw.count(b'\r')), ('h01', b'}\n', 0))
 
     def test_a_result_that_cannot_be_written_is_still_printed(self):
         # S-343: the place is taken while the lookups run
@@ -1343,7 +1391,7 @@ class CommandLine(TreeCase):
         row = json.loads((out / 'rows.json').read_text(encoding='utf-8'))['rows'][0]
         self.assertEqual((row['rule_hit'], row['reuse_lines'], row['reuse_unresolved']), (1, 1, 1))
         self.assertIn('- rule hits 1 of 1 known; ', printed)
-        self.assertIn('- REUSE lines: 1 in 1 sentences; 1 marked unresolved by the helper\n', printed)
+        self.assertIn('- REUSE lines: 1 in 1 sentences; 1 marked unresolved by the helper; 0 of a rule id that stands for several rules\n', printed)
 
     def test_a_questions_file_with_a_byte_order_mark_is_read(self):
         self.project()
