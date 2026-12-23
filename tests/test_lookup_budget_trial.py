@@ -301,6 +301,31 @@ class Scoring(TreeCase):
         self.assertEqual(self.twins('twins-second', 'g', 'f', ['f']), (1, 0, 0, 0))
         self.assertEqual(self.twins('twins-first', 'g', 'f', ['g']), (0, 0, 0, 1))
         self.assertEqual(self.twins('twins-turned', 'f', 'g', ['g']), (0, 0, 0, 1))
+        self.assertEqual(self.twins('twins-unnamed', 'g', 'f', [None]), (0, 0, 0, 1))  # a line without a name is the first rule's
+        self.assertEqual(self.twins('twins-unnamed-first', 'f', 'g', [None]), (1, 0, 0, 0))
+
+    def test_such_rules_are_told_apart_by_the_name_a_needle_declares_and_by_the_path(self):
+        needles = {'first': {'path': 'src/a.py', 'needle': 'Painter.matte = function inner(image) {'},
+                   'second': {'path': 'src/a.py', 'needle': 'Painter.gloss = function outer(image) {'},
+                   'third': {'path': 'src/b.py', 'symbol': 'f'}, 'fourth': {'path': 'src/a.py', 'symbol': 'f'}}
+        route = {'id': 'backdrop', 'sources': [{'id': key, **source} for key, source in needles.items()],
+                 'rules': [{'id': 'one', 'statement': 's', 'source_ids': [key], 'reuse': True} for key in needles]}
+        root = self.tree('needles', 'src/a.py', 'src/b.py', routes={'routes': [route]})
+
+        def kinds(path, printed, task):
+            found = json.loads(answer(reuse=[(path, printed)]))
+            found['reuse'][0].update(route_id='backdrop', rule_id='one')
+            return self.kinds(self.trial.score(task, root, 0, json.dumps(found), BRIEF))
+
+        self.assertEqual(kinds('src/a.py', 'outer', {**TASK, 'symbol': 'Painter.gloss'}), (1, 0, 0, 0))
+        self.assertEqual(kinds('src/a.py', 'inner', {**TASK, 'symbol': 'Painter.gloss'}), (0, 0, 0, 1))
+        self.assertEqual(kinds('src/a.py', 'f', TASK), (1, 0, 0, 0))
+        self.assertEqual(kinds('src/b.py', 'f', {**TASK, 'file': 'src/b.py'}), (1, 0, 0, 0))
+
+    def test_a_line_whose_printed_name_fits_no_such_rule_is_still_judged_by_the_bound_source(self):
+        plain = [self.route('backdrop', {'impl': {'symbol': 'f'}}, ['impl'])]
+        self.assertEqual(self.ruled('renamed', plain, 'renamed'), (1, 0, 0, 0))
+        self.assertEqual(self.ruled('renamed-g', plain, 'renamed', {**TASK, 'symbol': 'g'}), (0, 0, 0, 1))
 
     def test_lines_that_print_the_same_for_such_rules_are_read_in_the_order_of_the_rules(self):
         # S-340
@@ -309,6 +334,8 @@ class Scoring(TreeCase):
         self.assertEqual(self.twins('order-two', 'Painter.f', 'Other.f', ['f', 'f'], other), (1, 0, 0, 0))
         self.assertEqual(self.twins('order-first', 'Painter.f', 'Other.f', ['f'], {**TASK, 'symbol': 'Painter.f'}), (1, 0, 0, 0))
         self.assertEqual(self.twins('order-more', 'Painter.f', 'Painter.g', ['f', 'f', 'f'], {**TASK, 'symbol': 'Painter.g'}), (0, 0, 0, 1))
+        # a line that prints another name is not a line like it, so it does not move the next one on
+        self.assertEqual(self.twins('order-apart', 'Painter.f', 'Other.f', ['zzz', 'f'], other), (0, 0, 0, 1))
 
     def test_a_rule_that_is_not_marked_for_reuse_is_not_the_rule_of_a_reuse_line(self):
         route = {'id': 'backdrop', 'sources': [{'id': 'first', 'path': 'src/a.py', 'symbol': 'Painter.f'},
@@ -325,6 +352,7 @@ class Scoring(TreeCase):
                  'rules': [{'id': 'one', 'statement': 's', 'source_ids': ['impl'], 'reuse': True}]}
         self.assertEqual(self.ruled('same-source-id', [route], 'g'), (0, 0, 0, 1))
         self.assertEqual(self.ruled('same-source-id-g', [route], 'g', {**TASK, 'symbol': 'g'}), (1, 0, 0, 0))
+        self.assertEqual(self.ruled('same-source-id-f', [route], 'f'), (0, 0, 0, 1))  # a name the helper would not print for it
 
     def test_a_rule_bound_to_a_source_the_route_does_not_hold_names_nothing(self):
         route = {'id': 'backdrop', 'sources': [{'id': 'impl', 'path': 'src/a.py', 'symbol': 'f'}],
@@ -1239,8 +1267,8 @@ class CommandLine(TreeCase):
         # S-342
         self.project()
         task = {'id': 'h01', 'prompt': 'one', 'file': 'src/art.py', 'symbol': 'matte_from_backdrop'}
-        for name in ('rows.json', 'report.md'):
-            out = self.base / f'out-{name}'
+        for number, name in enumerate(('rows.json', 'report.md')):
+            out = self.base / f'out{number}'
             (out / name).mkdir(parents=True)
             with patch.object(self.trial, 'measure') as measure:
                 code, printed, errors = self.run_main('run', out, '--questions', self.questions(task),

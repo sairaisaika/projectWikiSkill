@@ -175,14 +175,14 @@ def printed_for(source, item):
     short = source['symbol'].rsplit('.', 1)[-1] if isinstance(source.get('symbol'), str) else None
     needle = source.get('needle') if isinstance(source.get('needle'), str) else ''
     return source.get('path') == item.get('path') and isinstance(printed, str) and (
-        printed == short or printed == needle or names(printed, needle))
+        printed == short or names(printed, needle))
 
 
 def rule_source(manifest, item, earlier=0):
     """The source a REUSE line names, as a list of one: the first source of the first id its rule is bound to, as the
     helper reads it. None when the manifest holds no such rule marked for reuse. Where the route repeats the rule id,
     the statement of the line, then its path and printed name tell which rule; of rules still alike, the line that
-    has `earlier` lines like it before it is the rule in that place, and a line beyond the last of them names none."""
+    has `earlier` lines like it before it is the rule in that place, and any further line the last of them."""
     for route in routes_of(manifest):
         rules = route.get('rules') if route.get('id') == item.get('route_id') else None
         held = [rule for rule in (rules if isinstance(rules, list) else [])
@@ -194,7 +194,7 @@ def rule_source(manifest, item, earlier=0):
                  for rule in held]
         bound = [pair for pair in bound if pair[0].get('statement') == item.get('statement')] or bound
         bound = [pair for pair in bound if pair[1] and printed_for(pair[1], item)] or bound
-        source = bound[earlier][1] if earlier < len(bound) else None
+        source = bound[min(earlier, len(bound) - 1)][1]
         return [source] if source else []
     return None
 
