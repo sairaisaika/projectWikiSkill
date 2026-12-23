@@ -18,6 +18,8 @@ is started as its own process, as a hook would start it:
   query --brief          the text this measurement takes as what a hook would attach; timed
   find                   the lookup that names one route or none, for comparison; timed, its answer is not scored.
                          The seconds of its first run are kept as that sentence's single `find` lookup
+A sentence has no single lookup of a form when that `query --brief --json` lookup failed, or when that first run of
+`find` did not look; what later runs did takes no single lookup away.
 
 Each timed form runs N + 1 times (N is 5 unless told otherwise), the sentences taking turns within a round, and an
 empty interpreter is started in every round. The first run of each is left out of the median and the slowest run.
@@ -26,26 +28,31 @@ Reported per sentence:
   route hit     a matched route has a location in the expected file that names the symbol
   same file     no route hit, and a matched route has some other location in the expected file
   elsewhere     something would be attached, and none of the three holds
-  attach bytes  UTF-8 bytes of the `query --brief` text with LF line ends, taken from the last timed run that printed
-                an answer; 0 when the answer has no matched route and no REUSE line, since then nothing is attached;
-                unknown when something would be attached and no timed run printed an answer
+  attach bytes  UTF-8 bytes of the `query --brief` text with LF line ends, taken from the last of the N + 1 runs
+                that printed an answer; 0 when the answer has no matched route and no REUSE line, since then nothing
+                is attached; unknown when something would be attached and none of those runs printed an answer. Such
+                a sentence still counts as one with something to attach
 The expected symbol is the whole name as the manifest writes it: `matte` is not `Painter.matte`, and `Painter.matte` is
-not `Outer.Painter.matte`. A name is letters, digits, `_` and `$`, its parts joined by dots. A REUSE line prints the
-last part of a symbol, or the whole needle of a source given by a needle, so it is also held against the source its
-rule is bound to, the first one where the rule lists several; where the manifest does not hold that rule, only the
-printed text can be compared. Paths are compared after `./`, doubled separators and backslashes are removed; a path
-spelled in another case is the same file only where the tree's file system opens it as that file.
+not `Outer.Painter.matte`. A name is letters, digits, `_` and `$`, its parts joined by dots. A REUSE line prints a
+short form of its source: the last part of a symbol, the name a needle declares, or the whole needle. So where the
+manifest holds the rule of the line, the line is judged by the source that rule is bound to, the first one where the
+rule lists several; the rule is found by its route, its id and, where the route repeats that id, the statement on
+the line. Where the manifest does not hold the rule, only the printed text can be compared. A REUSE line the helper
+could not resolve in the tree still names its file and function; such lines are counted apart. Paths are compared
+after `./`, doubled separators and backslashes are removed; a path spelled in another case is the same file only
+where the tree's file system opens it as that file.
 The four kinds of hit are unknown, not 0, when the tree does not hold the expected file under exactly that spelling or
 the lookup failed. A lookup failed when its output is not the answer object, whatever its exit code. A known sentence
 with neither a rule hit nor a route hit is a miss, and misses are split three ways: no route of the manifest has a
 source naming the expected symbol in the expected file; such a route exists and the answer did not return it; the
-answer returned such a route without that place. A sentence counts as above the line when the median of its timed
-runs, before any rounding, is more than 1 second, and its median is then marked * in the table; the single lookups are
-held against the line in the same way. Every run of a timed form, the first one too, is classified by what it
-printed, whatever its exit code. A sentence is left out of the timing of `query --brief`, and counted, when its single
-lookup failed or any of its runs printed no answer, and out of the timing of `find` when any of its runs printed
-neither a route nor a reason, or was refused before it looked (a stale index, a wiki that is not ready). Where every
-run of `find` looked, the last one says whether it named a route.
+answer returned such a route without that place. A sentence counts as above the line when the median of its runs
+after the first, before any rounding, is more than 1 second, and its median is then marked * in the table; the single
+lookups are held against the line in the same way, and a slowest median or slowest single lookup above the line is
+marked * too. Every run of a timed form, the first one too, is classified by what it printed, whatever its exit code.
+A sentence is left out of the timing of `query --brief`, and counted, when its single lookup failed or any of its runs
+printed no answer, and out of the timing of `find` when any of its runs printed neither a route nor a reason, or was
+refused before it looked (a stale index, a wiki that is not ready). Where every run of `find` looked, the last one
+says whether it named a route. An output place that cannot be made is refused before any lookup.
 A sentence whose tree is missing is listed as not measured.
 OUT/rows.json and OUT/report.md hold the case ids, the arm names given with --tree, the platform, the Python version,
 the reason word of a `find` that named no route, and numbers. No sentence, route id or path from the measured trees
@@ -160,27 +167,30 @@ def covering_routes(task, manifest, root=None):
 
 def rule_sources(manifest, item):
     """The source a REUSE line names: the first one its rule is bound to, as the helper prints it. None when the
-    manifest does not hold that rule."""
+    manifest does not hold that rule. Where the route repeats the rule id, the statement on the line tells which."""
     for route in routes_of(manifest):
         rules = route.get('rules') if route.get('id') == item.get('route_id') else None
-        for rule in rules if isinstance(rules, list) else []:
-            if isinstance(rule, dict) and rule.get('id') == item.get('rule_id') and isinstance(rule.get('source_ids'), list):
-                return [source for source in sources_of(route) if source.get('id') in rule['source_ids'][:1]]
+        held = [rule for rule in (rules if isinstance(rules, list) else [])
+                if isinstance(rule, dict) and rule.get('id') == item.get('rule_id') and isinstance(rule.get('source_ids'), list)]
+        held = [rule for rule in held if rule.get('statement') == item.get('statement')] or held
+        if held:
+            return [source for source in sources_of(route) if source.get('id') in held[0]['source_ids'][:1]]
     return None
 
 
 def reuse_names(item, expected, symbol, manifest, root=None):
-    """Whether a REUSE line names the expected file and symbol. It prints the last part of a symbol, or the whole
-    needle of a source given by a needle."""
+    """Whether a REUSE line names the expected file and symbol. The helper prints a short form of the source (the
+    last part of a symbol, the name a needle declares, or the whole needle), so the line is judged by the source its
+    rule is bound to, and by the printed text only where the manifest does not hold that rule."""
     if not leads_to(item.get('path'), expected, root):
         return False
     if not symbol:
         return True
-    printed = str(item.get('symbol') or '')
-    if not names(symbol, printed) and not names(symbol.rsplit('.', 1)[-1], printed):
-        return False
     sources = rule_sources(manifest, item)
-    return sources is None or any(source_names(source, expected, symbol, root) for source in sources)
+    if sources is not None:
+        return any(source_names(source, expected, symbol, root) for source in sources)
+    printed = str(item.get('symbol') or '')
+    return names(symbol, printed) or names(symbol.rsplit('.', 1)[-1], printed)
 
 
 def located(location, paths):
@@ -212,10 +222,12 @@ def score(task, root, code, answer, brief, manifest=None):
     except ValueError:
         found = None
     if not isinstance(found, dict) or not isinstance(found.get('matches'), list) or not isinstance(found.get('reuse'), list):
-        return {**unknown, 'attach_bytes': 0, 'failed': True, 'reuse_lines': None, 'matched_routes': None}  # nothing to size
+        return {**unknown, 'attach_bytes': 0, 'failed': True, 'reuse_lines': None, 'reuse_unresolved': None,
+                'matched_routes': None}  # nothing to size
     attached = bool(found['matches'] or found['reuse'])
     result = {'attach_bytes': (None if brief is None else attach_size(brief)) if attached else 0, 'failed': False,
-              'reuse_lines': len(found['reuse']), 'matched_routes': len(found['matches'])}
+              'reuse_lines': len(found['reuse']), 'matched_routes': len(found['matches']),
+              'reuse_unresolved': sum(1 for item in found['reuse'] if isinstance(item, dict) and item.get('warning'))}
     expected, symbol = expected_place(task)
     if not in_tree(root, expected):
         return {**unknown, **result}
@@ -224,7 +236,7 @@ def score(task, root, code, answer, brief, manifest=None):
     paths = sorted({source['path'] for route in routes_of(manifest) for source in sources_of(route)
                     if isinstance(source.get('path'), str) and source['path']}, key=len, reverse=True)
     places = [located(location, paths) for match in found['matches'] if isinstance(match, dict)
-              for location in match.get('locations', []) if isinstance(location, str)]
+              for location in (match['locations'] if isinstance(match.get('locations'), list) else []) if isinstance(location, str)]
     here = [place[1] for place in places if place and leads_to(place[0], expected, root)]
     route = any(not symbol or names(symbol, named) for named in here)
     same = bool(here) and not route
@@ -312,7 +324,8 @@ def summary(result, line=LINE):
         arm = arms.setdefault(row['arm'], {
             'cases': 0, 'not_measured': [], 'routes': [], 'failed': 0, 'answered': 0, 'attached': 0, 'unsized': 0, 'unjudged': 0,
             'rule_hits': [0, 0], 'route_hits': [0, 0], 'same_file': [0, 0], 'elsewhere': [0, 0],
-            'misses': {'uncovered': 0, 'covered': 0, 'returned': 0}, 'reuse_lines': {'sentences': 0, 'lines': 0}, 'sizes': [],
+            'misses': {'uncovered': 0, 'covered': 0, 'returned': 0}, 'reuse_lines': {'sentences': 0, 'lines': 0, 'unresolved': 0},
+            'sizes': [],
             'first': [], 'once': {'query': [], 'find': []},
             'query': {'medians': {}, 'maxima': {}, 'left_out': {}, 'over_line': 0, 'above': []},
             'find': {'medians': {}, 'maxima': {}, 'left_out': {}, 'over_line': 0, 'above': [], 'named': 0, 'undetermined': 0,
@@ -324,12 +337,13 @@ def summary(result, line=LINE):
         arm['routes'].append(row['routes'])
         arm['failed'] += row['failed']
         arm['answered'] += not row['failed']
-        if row['attach_bytes'] is None:
-            arm['unsized'] += 1
-        elif row['attach_bytes']:
+        if row['attach_bytes'] is None or row['attach_bytes']:
             arm['attached'] += 1
-            arm['sizes'].append(row['attach_bytes'])
             arm['unjudged'] += row['rule_hit'] is None
+            if row['attach_bytes'] is None:
+                arm['unsized'] += 1
+            else:
+                arm['sizes'].append(row['attach_bytes'])
         for key, kind in (('rule_hits', 'rule_hit'), ('route_hits', 'route_hit'), ('same_file', 'same_file'), ('elsewhere', 'elsewhere')):
             if row[kind] is not None:
                 arm[key][0] += row[kind]
@@ -339,6 +353,7 @@ def summary(result, line=LINE):
         if row['reuse_lines']:
             arm['reuse_lines']['sentences'] += 1
             arm['reuse_lines']['lines'] += row['reuse_lines']
+            arm['reuse_lines']['unresolved'] += row['reuse_unresolved']
         state, reason = find_state(row['find'])
         if state == 'refused':
             arm['find']['refused'][reason] = arm['find']['refused'].get(reason, 0) + 1
@@ -379,7 +394,7 @@ def report(found):
     line = f"{found['line']:g} second" + ('' if found['line'] == 1 else 's')
     lines = ['# One lookup per requirement sentence', '',
              f"Platform {found['platform']}, Python {found['python']}; each form {found['repeat'] + 1} times, the first run "
-             f'left out of the median and the slowest run. A median followed by * is above {line}.',
+             f'left out of the median and the slowest run. A number of seconds followed by * is above {line}.',
              f"interpreter start: median {found['interpreter']['median']} s", '']
     for name, arm in found['arms'].items():
         routes = arm['routes']
@@ -390,13 +405,15 @@ def report(found):
             continue
         for form in FORMS:
             took = arm[form]
-            timed = (f"slowest median {took['slowest']} s; {took['over_line']} of {took['counted']} sentences above {line}"
+            timed = (f"slowest median {took['slowest']}{'*' if took['over_line'] else ''} s; "
+                     f"{took['over_line']} of {took['counted']} sentences above {line}"
                      if took['counted'] else '0 sentences timed')
             first = f"; slowest first lookup on a tree {took['first_slowest']} s, of {took['first_trees']} trees" if took.get('first_trees') else ''
             gone = sum(1 for word in took['left_out'].values() if word) if form == 'query' else 0
             lines.append(f"- `{form}`: {timed}{first}"
                          + (f'; {gone} sentences not timed because the single lookup or a run failed' if gone else ''))
-        singles = [f"`{label}` slowest {arm[form]['once_slowest']} s, {arm[form]['once_over']} of {arm[form]['once_count']} above {line}"
+        singles = [f"`{label}` slowest {arm[form]['once_slowest']}{'*' if arm[form]['once_over'] else ''} s, "
+                   f"{arm[form]['once_over']} of {arm[form]['once_count']} above {line}"
                    for form, label in (('query', 'query --brief --json'), ('find', 'find')) if arm[form]['once_count']]
         if singles:
             lines.append('- single lookups: ' + '; '.join(singles))
@@ -414,7 +431,8 @@ def report(found):
                   f"- something to attach for {arm['attached']} of {arm['answered']} answered"
                   + (f": median {size['median']} bytes, largest {size['max']}" if size else '')
                   + (f"; size unknown for {arm['unsized']}" if arm['unsized'] else ''),
-                  f"- REUSE lines: {arm['reuse_lines']['lines']} in {arm['reuse_lines']['sentences']} sentences", '',
+                  f"- REUSE lines: {arm['reuse_lines']['lines']} in {arm['reuse_lines']['sentences']} sentences; "
+                  f"{arm['reuse_lines']['unresolved']} marked unresolved by the helper", '',
                   '| case | `query --brief` median s | slowest run s | `find` median s | slowest run s |',
                   '| --- | --- | --- | --- | --- |']
         for case in arm['query']['medians']:
@@ -471,8 +489,11 @@ def main():
     tasks, problem = questions(args.questions)
     if problem:
         parser.error(problem)
+    try:
+        args.out.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        parser.error(f'the output place cannot be made: {args.out}')
     result = measure(tasks, dict(pairs), args.wiki.resolve(), repeat=args.repeat)
-    args.out.mkdir(parents=True, exist_ok=True)
     (args.out / 'rows.json').write_text(json.dumps(result, indent=1) + '\n', encoding='utf-8', newline='\n')
     text = report(summary(result))
     (args.out / 'report.md').write_text(text + '\n', encoding='utf-8', newline='\n')
