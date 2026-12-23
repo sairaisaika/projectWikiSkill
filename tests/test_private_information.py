@@ -188,6 +188,9 @@ class ByVisibility(BranchCase):
         entries, found = self.listed()
         self.assertEqual((entries, [note['note'] for note in found['notes']]), ([('content', ['machine_path'])], ['not_stated']))
         self.assertEqual(found['visibility'], {'stated': None, 'effective': 'unknown', 'source': 'manifest'})
+        # a stricter destination named on the command line is in force, and then nothing is left to explain
+        entries, found = self.listed('--visibility', 'public')
+        self.assertEqual((entries, found['notes'], found['visibility']['source']), ([('content', ['machine_path'])], [], 'option'))
 
     def test_an_internal_repository_is_checked_like_a_public_one(self):
         # S-39 and S-59
@@ -528,8 +531,7 @@ class ByVisibility(BranchCase):
                                              'reason': 'Git did not give the history in time'}])
         with unittest.mock.patch.object(wiki, 'git_program', side_effect=FileNotFoundError('git')):
             entries, found = self.listed()
-        self.assertEqual(found['entries'][0]['reason'], 'the project is not in a Git repository that can be read')
-
+        self.assertEqual(found['entries'][0]['reason'], 'Git is not installed or cannot be started')
 
     def test_a_file_name_that_is_kept_back_is_printed_by_no_other_list_of_check(self):
         # S-48: with the tree of the base given, check also lists the code files the branch added
@@ -547,6 +549,40 @@ class ByVisibility(BranchCase):
         self.assertIn('src/plain.py', report['unrouted_additions']['files'])
         self.assertEqual([entry['place'] for entry in report['private_information']['entries']], ['path', 'path'])
         self.assertEqual((printed.lower().count('acme-internal'), printed.count(secret)), (0, 0))
+
+    def test_a_text_the_section_lists_by_place_is_printed_by_no_other_part_of_check(self):
+        # the plan check quotes the state of a row, and a manifest that is not valid quotes what it looked for
+        self.start('public')
+        stated = json.loads((self.root / 'docs/wiki/routes.json').read_text(encoding='utf-8'))['repository']
+        self.names()
+        self.commit('docs/wiki/orders.md', plans.GOOD.replace('| proposed | |', '| waiting for Acme-Internal | |'))
+        code, report, printed = self.check()
+        self.assertEqual([entry['place'] for entry in report['private_information']['entries']], ['content'])
+        self.assertEqual(printed.lower().count('acme-internal'), 0, printed)
+        self.assertIn(rules_module().KEPT_BACK, json.dumps(report['plan_sections']))
+        changed = {**plans.manifest(), 'repository': stated}
+        changed['routes'][0]['sources'][0] = {'id': 'impl', 'role': 'implementation', 'reason': 'the code',
+                                              'path': 'src/orders.py', 'needle': 'call acme-internal now'}
+        self.commit('docs/wiki/routes.json', json.dumps(changed))
+        code, report, printed = self.check()
+        self.assertEqual((code, report['ready'], 'private_information' in report), (1, False, True))
+        self.assertEqual(printed.lower().count('acme-internal'), 0, printed)
+
+    def test_what_is_kept_back_is_the_same_under_any_statement_and_an_allowed_string_is_printed(self):
+        allowed, other = 'src/claude' + '.ai/chat/abc-123.py', 'src/claude' + '.ai/chat/abd-124.py'
+        self.start('private', allowed=[allowed])
+        before = self.root.parent / (self.root.name + '-base')
+        self.addCleanup(plans.shutil.rmtree, before, True)
+        plans.shutil.copytree(self.root, before, ignore=plans.shutil.ignore_patterns('.git'))
+        self.names()
+        self.commit('src/acme-internal.py', 'def one():\n    return 1\n')
+        self.commit(allowed, 'def two():\n    return 2\n')
+        self.commit(other, 'def three():\n    return 3\n')
+        code, report, printed = self.check('--base-root', str(before))
+        self.assertEqual((report['private_information']['ready'], report['private_information']['entries']), (True, []))
+        files = report['unrouted_additions']['files']
+        self.assertEqual((len(files), allowed in files, files.count(rules_module().KEPT_BACK)), (3, True, 2))
+        self.assertEqual((printed.lower().count('acme-internal'), printed.count('abd-124')), (0, 0))
 
     def test_the_section_is_reported_when_the_wiki_itself_is_not_ready(self):
         self.start('public')
@@ -650,6 +686,8 @@ class History(BranchCase):
         entries, found = self.listed()
         self.assertEqual((found['commits'], entries), (int(self.git('rev-list', '--count', 'refs/remotes/origin/HEAD..HEAD')), []))
         self.assertEqual(found['commits'], 2)
+        self.assertEqual((found['base'], sorted(found['bases'])),
+                         (None, sorted(self.git('merge-base', '--all', 'HEAD', 'refs/remotes/origin/HEAD').split())))
 
     def test_a_diff_setting_of_the_callers_shell_does_not_change_the_reading(self):
         self.start('public')
@@ -673,15 +711,17 @@ class History(BranchCase):
         middle = self.commit('notes.md', 'one\ntwo\n')
         self.commit('other.md', 'fine\n')
         self.assertEqual(self.listed()[0], [])
-        words = 'Git could not give the history whole; objects may be missing'
-        blob = self.loose(self.git('rev-parse', middle + ':notes.md'))
-        kept = blob.read_bytes()
-        blob.unlink()
-        self.assertEqual(self.listed()[1]['entries'], [{'place': 'history', 'categories': ['history_incomplete'], 'reason': words}])
-        blob.write_bytes(kept)
-        self.assertEqual(self.listed()[0], [])
-        self.loose(middle).unlink()
-        self.assertEqual(self.listed()[1]['entries'], [{'place': 'history', 'categories': ['history_incomplete'], 'reason': words}])
+        # which query notices it first depends on the Git at hand: one that fails, or the one that asks for the objects
+        words = ('Git could not give the history whole; objects may be missing', 'objects of the history are missing')
+        for name in (middle + ':notes.md', middle + '^{tree}', middle):
+            gone = self.loose(self.git('rev-parse', name))
+            kept = gone.read_bytes()
+            gone.unlink()
+            entries, found = self.listed()
+            self.assertEqual((entries, found['ready']), ([('history', ['history_incomplete'])], False), name)
+            self.assertIn(found['entries'][0]['reason'], words, name)
+            gone.write_bytes(kept)
+            self.assertEqual(self.listed()[0], [], name)
 
     def test_paths_that_differ_only_in_bytes_that_are_not_utf8_are_counted_apart(self):
         self.start('public')
@@ -729,6 +769,156 @@ class History(BranchCase):
         entries, found = self.listed()
         self.assertEqual([(entry['commit'], entry['file'], entry['line']) for entry in found['entries']],
                          [(side, 'f.txt', 2), (merged, 'f.txt', 6)])
+    def blob(self, content):
+        return self.raw('hash-object', '-w', '--stdin', given=content).decode()
+
+    def child(self, tree, *parents, message='made by hand'):
+        """A commit of a tree on the given parents, which HEAD then names; its id."""
+        made = self.raw('commit-tree', tree, *(part for parent in parents for part in ('-p', parent)), '-m', message).decode()
+        self.git('update-ref', 'HEAD', made)
+        return made
+
+    def with_files(self, *rows):
+        """The tree of HEAD with these (mode, blob, name) rows added or put in place of the ones of that name."""
+        names = {name for _, _, name in rows}
+        kept = b''.join(row + b'\0' for row in self.raw('ls-tree', '-z', 'HEAD').split(b'\0')
+                        if row and row.partition(b'\t')[2] not in names)
+        added = b''.join(mode + b' blob ' + blob.encode() + b'\t' + name + b'\0' for mode, blob, name in rows)
+        return self.raw('mktree', '-z', given=kept + added).decode()
+
+    def test_a_tree_that_holds_one_name_twice_is_not_taken_for_a_clean_history(self):
+        # Git compares such a tree entry by entry, so the lines of the second entry cannot be told from the first's
+        self.start('public')
+        plain, changed, found = self.blob(b'one\ntwo\n'), self.blob(b'one\ntwo\nthree\n'), self.blob((HOME + '\nx\n').encode())
+
+        def tree(*blobs):
+            body = b''.join(b'100644 f\0' + bytes.fromhex(blob) for blob in blobs)
+            return self.raw('hash-object', '-w', '-t', 'tree', '--literally', '--stdin', given=body).decode()
+        first = self.child(tree(plain), 'HEAD')
+        self.child(tree(changed, found), first)
+        entries, report = self.listed('--base', first)
+        self.assertEqual(report['entries'], [{'place': 'history', 'categories': ['history_incomplete'],
+                                              'reason': 'a tree of the history holds one name twice'}])
+        self.assertEqual(self.listed('--snapshot')[0], [('content', ['machine_path'])])
+
+    def test_a_message_is_read_in_the_encoding_the_commit_names_and_says_when_bytes_were_replaced(self):
+        self.start('public')
+        self.names('z\u00e9lande-interne\n'.encode())
+        parent, tree = self.git('rev-parse', 'HEAD'), self.git('rev-parse', 'HEAD^{tree}')
+
+        def read_as(encoding, said):
+            head = f'tree {tree}\nparent {parent}\nauthor t <t@example.invalid> 0 +0000\ncommitter t <t@example.invalid> 0 +0000\n'
+            body = head.encode() + (b'encoding ' + encoding + b'\n' if encoding else b'') + b'\n' + said + b'\n'
+            made = self.raw('hash-object', '-w', '-t', 'commit', '--literally', '--stdin', given=body).decode()
+            self.git('update-ref', 'HEAD', made)
+            entries, found = self.listed('--base', parent)
+            return entries, [(note['note'], note.get('commit') == made) for note in found['notes']]
+        named = 'ask z\u00e9lande-interne first'.encode('iso-8859-1')
+        self.assertEqual(read_as(b'ISO-8859-1', named), ([('message', ['private_name'])], []))
+        self.assertEqual(read_as(None, named), ([], [('message_invalid_utf8', True)]))
+        self.assertEqual(read_as(b'UTF-8', named), ([], [('message_invalid_utf8', True)]))
+        # a codec this Python lacks, or one that refuses the bytes, leaves the reading as UTF-8
+        for encoding in (b'x-no-such', b'hex', b'idna', b'undefined'):
+            self.assertEqual(read_as(encoding, ('see ' + HOME).encode()), ([('message', ['machine_path'])], []), encoding)
+        self.assertEqual(read_as(b'idna', named), ([], [('message_invalid_utf8', True)]))
+
+    def alone(self, form):
+        """A branch that shares no commit with the remote, in a repository whose ids have this form."""
+        self.git('init', '-q', '--object-format=' + form)
+        self.start('public')
+        self.git('checkout', '-q', '--orphan', 'alone')
+        first = self.commit('notes.md', HOME + '\n')
+        self.assertEqual(len(first), 40 if form == 'sha1' else 64)
+        self.assertEqual(self.listed()[1]['entries'], [{
+            'place': 'history', 'categories': ['history_incomplete'],
+            'reason': 'HEAD shares no commit with refs/remotes/origin/HEAD; name the base with --base'}])
+        # the first commit of a history is read whole, against a tree that holds nothing
+        entries, found = self.listed('--base', 'refs/remotes/origin/HEAD')
+        self.assertEqual((found['commits'], found['entries']), (1, [
+            {'place': 'content', 'categories': ['machine_path'], 'commit': first, 'file': 'notes.md', 'line': 1}]))
+
+    def test_a_branch_that_shares_no_commit_with_the_remote_says_so_and_is_read_from_a_named_base(self):
+        self.alone('sha1')
+
+    def test_ids_of_the_longer_form_are_read_the_same_way(self):
+        self.alone('sha256')
+
+    def test_a_link_a_mode_and_a_type_change_are_read_as_git_gives_them(self):
+        self.start('public')
+        path = self.blob(HOME.encode())
+        first = self.child(self.with_files((b'120000', path, b'link'), (b'100644', self.blob(b'fine\n'), b'z.txt')), 'HEAD',
+                           message='a link whose target is a path')
+        self.assertEqual([(entry['commit'], entry['file'], entry['line']) for entry in self.listed()[1]['entries']], [(first, 'link', 1)])
+        file = self.blob((HOME + '\nmore\n').encode())
+        # the patch of a pair is asked for where it changes a file, and a type change stands in it as two blocks
+        second = self.child(self.with_files((b'100644', file, b'link'), (b'100644', self.blob(b'fine\nmore\n'), b'z.txt')), first,
+                            message='the link becomes a file')
+        third = self.child(self.with_files((b'100755', file, b'link')), second, message='only the mode changes')
+        entries, found = self.listed()
+        # a stated limit: a file whose type changes is read whole, so a line it held before is listed again
+        self.assertEqual(([(entry['commit'], entry['file'], entry['line']) for entry in found['entries']], found['commits']),
+                         ([(first, 'link', 1), (second, 'link', 1)], 3))
+        self.assertNotEqual(third, second)
+
+    def test_a_file_without_a_final_newline_is_read_past_the_mark_git_prints_for_it(self):
+        self.start('public')
+        first = self.child(self.with_files((b'100644', self.blob(('a\n' + HOME).encode()), b'n.txt')), 'HEAD')
+        second = self.child(self.with_files((b'100644', self.blob(('a\n' + HOME + '\n').encode()), b'n.txt')), first)
+        self.child(self.with_files((b'100644', self.blob(('a\n' + HOME + '\nb').encode()), b'n.txt')), second)
+        entries, found = self.listed()
+        # a stated limit: the commit that only adds the missing newline lists the last line again
+        self.assertEqual(([(entry['commit'], entry['file'], entry['line']) for entry in found['entries']], found['commits']),
+                         ([(first, 'n.txt', 2), (second, 'n.txt', 2)], 3))
+
+    def test_a_merge_of_three_lists_nothing_one_of_its_parents_holds(self):
+        self.start('public')
+        self.git('checkout', '-q', '-b', 'one')
+        self.commit('a.txt', 'fine\n')
+        self.git('checkout', '-q', '-b', 'two', 'HEAD~1')
+        self.commit('b.txt', 'fine\n')
+        self.git('checkout', '-q', '-b', 'three', 'HEAD~1')
+        third = self.commit('c.txt', HOME + '\n')
+        self.git('checkout', '-q', 'one')
+        self.git('merge', '-q', '--no-ff', '--no-edit', 'two', 'three')
+        self.assertEqual(len(self.git('rev-list', '--parents', '-1', 'HEAD').split()), 4)
+        entries, found = self.listed()
+        self.assertEqual(([(entry['commit'], entry['file'], entry['line']) for entry in found['entries']], found['commits']),
+                         ([(third, 'c.txt', 1)], 4))
+
+    def test_a_merge_with_a_parent_that_held_the_file_as_binary_lists_only_what_the_merge_wrote(self):
+        self.start('public')
+        self.git('checkout', '-q', '-b', 'text')
+        text = self.commit('d.bin', 'x\n' + HOME + '\n')
+        self.git('checkout', '-q', '-b', 'binary', 'HEAD~1')
+        (self.root / 'd.bin').write_bytes(b'a\0b')
+        self.commit()
+        self.assertTrue(self.merge('text'))
+        self.commit('d.bin', 'x\n' + HOME + '\nmore\n')
+        self.assertEqual(len(self.git('rev-list', '--parents', '-1', 'HEAD').split()), 3)
+        entries, found = self.listed()
+        self.assertEqual(([(entry['commit'], entry['file'], entry['line']) for entry in found['entries']], found['commits'], found['binary_files']),
+                         ([(text, 'd.bin', 2)], 3, 1))
+
+    def test_a_file_is_binary_by_a_nul_among_its_first_8000_bytes(self):
+        self.start('public')
+        start = (HOME + '\n').encode()
+        inside = start + b'a' * (7999 - len(start)) + b'\0\n'
+        self.assertEqual((inside.index(b'\0'), len(inside)), (7999, 8001))
+        self.child(self.with_files((b'100644', self.blob(inside), b'inside.dat'), (b'100644', self.blob(b'\n' + inside), b'after.dat')), 'HEAD')
+        entries, found = self.listed()
+        self.assertEqual(([(entry['file'], entry['line']) for entry in found['entries']], found['binary_files']), ([('after.dat', 2)], 1))
+
+    def test_a_variable_that_redirects_git_or_names_other_attributes_does_not_change_the_reading(self):
+        self.start('public')
+        self.commit('f.txt', 'a\n')
+        self.commit('f.txt', 'a\n' + HOME + '\n')  # a changed file is read with the attributes Git has for it
+        plain = self.listed()[1]
+        self.assertEqual(len(plain['entries']), 1)
+        kept = self.root.parent / (self.root.name + '-redirected')
+        self.addCleanup(lambda: kept.unlink(missing_ok=True))
+        os.environ.update(GIT_ATTR_SOURCE='no-such-revision', GIT_REDIRECT_STDOUT=str(kept), GIT_REDIRECT_STDERR=str(kept))
+        self.assertEqual((self.listed()[1], kept.exists()), (plain, False))
+        self.assertEqual((self.listed('--snapshot')[0], kept.exists()), ([('content', ['machine_path'])], False))
 
 
 class Gate(unittest.TestCase):
@@ -765,8 +955,8 @@ class Gate(unittest.TestCase):
         # a push is compared with the commit it replaced, and a line an earlier push added must still be read
         for base in ('HEAD', 'HEAD~1', 'none'):
             found = self.checks(base, on_main=False)
-            self.assertEqual(found['check --reviews'], [('check', '--root', '.', '--reviews', '--base', 'origin/main')], base)
-            self.assertEqual([compared[5:] for compared in found['base comparison']], [] if base == 'none' else [('--base', 'origin/main')], base)
+            self.assertEqual(found['check --reviews'], [('check', '--root', '.', '--reviews', '--base', 'refs/remotes/origin/main')], base)
+            self.assertEqual([compared[5:] for compared in found['base comparison']], [] if base == 'none' else [('--base', 'refs/remotes/origin/main')], base)
 
     def test_a_check_that_fails_for_private_information_says_so_before_anything_else(self):
         entries = [{'place': 'content', 'categories': ['machine_path'], 'commit': 'c' * 40, 'file': 'a.md', 'line': 3},
@@ -801,8 +991,39 @@ class Gate(unittest.TestCase):
 
     def test_a_first_push_without_a_base_is_read_from_where_it_left_main(self):
         found = self.checks('none')
-        self.assertEqual(found['check --reviews'], [('check', '--root', '.', '--reviews', '--base', 'origin/main')])
+        self.assertEqual(found['check --reviews'], [('check', '--root', '.', '--reviews', '--base', 'refs/remotes/origin/main')])
         self.assertEqual(found['base comparison'], [])
+
+
+    def test_main_is_the_branch_of_the_remote_whatever_else_has_its_short_name(self):
+        if not git_is_new_enough():
+            self.skipTest('This test needs Git 2.45 or newer')
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name).resolve()
+
+        def git(*args):
+            done = subprocess.run(['git', '-C', str(root), '-c', 'user.name=t', '-c', 'user.email=t@example.invalid',
+                                   '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=', *args], stdin=subprocess.DEVNULL,
+                                  capture_output=True, timeout=60, env=wiki.git_environment())
+            self.assertEqual(done.returncode, 0, done.stderr.decode(errors='replace'))
+            return done.stdout.decode().strip()
+        git('init', '-q')
+        git('commit', '-q', '--allow-empty', '-m', 'on main')
+        main = git('rev-parse', 'HEAD')
+        git('update-ref', 'refs/remotes/origin/main', main)
+        git('commit', '-q', '--allow-empty', '-m', 'on the branch')
+        with unittest.mock.patch.object(self.prepush, 'ROOT', root):
+            self.assertEqual((self.prepush.on_main(), self.prepush.private_base('HEAD~1')), (False, 'refs/remotes/origin/main'))
+            # a tag or a local branch of the short name is what Git would take first
+            git('tag', 'origin/main', 'HEAD')
+            git('branch', 'origin/main', 'HEAD')
+            self.assertEqual((self.prepush.on_main(), self.prepush.private_base('HEAD~1')), (False, 'refs/remotes/origin/main'))
+            git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+            self.assertEqual((self.prepush.on_main(), self.prepush.private_base(main), self.prepush.private_base('none')),
+                             (True, main, 'refs/remotes/origin/main'))
+            git('update-ref', '-d', 'refs/remotes/origin/main')
+            self.assertEqual((self.prepush.on_main(), self.prepush.private_base(main)), (False, 'refs/remotes/origin/main'))
 
 
 class ThisRepository(unittest.TestCase):
@@ -811,6 +1032,8 @@ class ThisRepository(unittest.TestCase):
     def setUp(self):
         if not (ROOT / '.git').exists():
             self.skipTest('These tests read the Git checkout of this repository')
+        if not git_is_new_enough():
+            self.skipTest('These tests need Git 2.45 or newer, which knows --no-lazy-fetch')
 
     def test_the_manifest_states_public_with_the_day_and_place_of_the_observation(self):
         stated = json.loads((ROOT / 'docs/wiki/routes.json').read_text(encoding='utf-8')).get('repository', {})
@@ -929,7 +1152,8 @@ class Categories(unittest.TestCase):
         self.assertEqual(self.found('notclaude' + '.ai/chat/abc'), ('session_link',))  # whatever stands before the prefix
 
     def test_a_private_name_is_matched_as_a_whole_word_in_any_case(self):
-        for line in ('ACME-Internal', 'the acme-internal project', 'notes-acme-internal.md', '(Acme-Internal)', '\u7528acme-internal\u7684'):
+        for line in ('ACME-Internal', 'the acme-internal project', 'notes-acme-internal.md', '(Acme-Internal)', '\u7528acme-internal\u7684',
+                     '\u00e9acme-internal', 'acme-internal\u00e9', 'acme-internal\uff19'):
             self.assertEqual(self.found(line, names=NAMES), ('private_name',), line)
         for line in ('acme-internals', 'xacme-internal', 'acme-internal_2', '_acme-internal', '7acme-internal', 'acme internal'):
             self.assertEqual(self.found(line, names=NAMES), (), line)
@@ -1225,6 +1449,46 @@ class Report(unittest.TestCase):
         self.assertEqual(found['entries'], [{'place': 'content', 'categories': ['machine_path'], 'file': 'docs/a.md', 'line': 12},
                                             {'place': 'path', 'categories': ['private_name'], 'file_number': 2}])
         self.assertEqual((found['mode'], found['commits'], found['base'], found['head']), ('snapshot', 0, None, 'f' * 40))
+
+    def test_every_text_of_a_report_that_would_be_listed_is_replaced_by_one_fixed_text(self):
+        fixed, secret = self.rules.KEPT_BACK, '-----BEGIN my PRIV' + 'ATE KEY-----'  # a shape that fills its line
+        self.assertEqual(fixed, 'text that is not printed: it holds what private_information lists for a repository that is not private')
+        with unittest.mock.patch.dict(os.environ, {'PROJECT_WIKI_PRIVATE_NAMES': ''}):
+            shown = wiki.without_kept_back_text({'repository': {'visibility': 'private', 'allowed': [HOME]}})
+        section = {'entries': [{'file': MAC}]}
+        report = {'private_information': section, 'plain': 'src/orders.py', 'count': 3, 'none': None, 'yes': True,
+                  'reuse_notices': {'notices': [{'file': MAC, 'like': [HOME, 'see ' + LINK, 'two lines\n' + secret]}]},
+                  MAC: [WINDOWS_PATH], secret: 1}
+        self.assertEqual(shown(report), {
+            'private_information': section, 'plain': 'src/orders.py', 'count': 3, 'none': None, 'yes': True,
+            'reuse_notices': {'notices': [{'file': fixed, 'like': [HOME, fixed, fixed]}]},
+            fixed + ' (1)': [fixed], fixed + ' (2)': 1})
+
+    def test_an_answer_nobody_foresaw_is_an_incomplete_history_and_so_is_an_object_git_calls_missing(self):
+        def ask(*args, given=None):
+            raise RuntimeError('an error that could hold what was read')
+        for snapshot in (False, True):
+            reading = self.rules.read(ask, snapshot=snapshot)
+            self.assertEqual((reading.incomplete, reading.commits), ('unexpected', ()))
+        name = 'a' * 40
+        with self.assertRaises(self.rules.Incomplete) as raised:
+            self.rules.objects(lambda *args, given=None: (0, name.encode() + b' missing\n'), [name])
+        self.assertEqual(self.rules.INCOMPLETE[raised.exception.args[0]], 'objects of the history are missing')
+
+    def test_a_commit_message_whose_bytes_were_replaced_gets_one_note_that_names_the_commit(self):
+        reading = self.reading(('fine', ()), ('fine too', ()))
+        reading = reading._replace(commits=(reading.commits[0]._replace(replaced=True), reading.commits[1]))
+        found = self.scan(reading)
+        self.assertEqual((found['ready'], found['notes']), (True, [{
+            'note': 'message_invalid_utf8', 'commit': reading.commits[0].id,
+            'text': 'bytes that are not UTF-8 were replaced before this commit message was checked'}]))
+
+    def test_the_report_names_every_base_and_one_base_only_when_there_is_one(self):
+        one = self.scan(self.reading(('fine', ())))
+        self.assertEqual((one['base'], one['bases']), ('0' * 40, ['0' * 40]))
+        several = self.scan(self.reading(('fine', ()), base=None, bases=('1' * 40, '2' * 40)))
+        self.assertEqual((several['base'], several['bases']), (None, ['1' * 40, '2' * 40]))
+        self.assertEqual(self.scan(self.reading(mode='snapshot', base=None))['bases'], [])
 
     def test_nothing_that_was_found_is_in_the_report(self):
         # S-61

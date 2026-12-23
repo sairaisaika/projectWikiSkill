@@ -1871,7 +1871,8 @@ def git_environment():
     from os import devnull, environ
 
     repo_env = {'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY',
-                'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_NAMESPACE', 'GIT_PREFIX', 'GIT_QUARANTINE_PATH', 'GIT_DIFF_OPTS'}
+                'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_NAMESPACE', 'GIT_PREFIX', 'GIT_QUARANTINE_PATH', 'GIT_DIFF_OPTS',
+                'GIT_ATTR_SOURCE', 'GIT_REDIRECT_STDIN', 'GIT_REDIRECT_STDOUT', 'GIT_REDIRECT_STDERR'}
     return {**{key: value for key, value in environ.items() if key not in repo_env}, 'GIT_GRAFT_FILE': devnull}
 
 
@@ -5884,19 +5885,27 @@ def private_information(root, manifest, args):
     return reader['section'](SimpleNamespace(**globals()), root, stated or {}, args.base, args.snapshot, args.visibility)
 
 
-def without_kept_back_names(manifest):
-    """What gives a list `check` prints back with every text in it replaced that private_information would list: a
-    file name it keeps back behind a number is printed by no other part of the same output."""
+def without_kept_back_text(manifest):
+    """What gives a report of `check` back with every text replaced that private_information would list for a
+    repository that is not private: what that section names by its place is printed by no other part of the same
+    output, whether a file name, the state of a plan row or what a source was searched for. The section itself is
+    left as it is; a key that is replaced is numbered, so that two of them stay apart."""
     reader = runpy.run_path(str(Path(__file__).with_name('private_information.py')))
-    hidden = reader['kept_back'](manifest.get('repository') or {})
+    hidden, fixed = reader['kept_back'](manifest.get('repository') or {}), reader['KEPT_BACK']
 
-    def shown(found):
+    def shown(found, top=False):
         if isinstance(found, dict):
-            return {key: shown(value) for key, value in found.items()}
+            made, count = {}, 0
+            for key, value in found.items():
+                if isinstance(key, str) and hidden(key):
+                    count += 1
+                    key = f'{fixed} ({count})'
+                made[key] = value if top and key == 'private_information' else shown(value)
+            return made
         if isinstance(found, list):
             return [shown(value) for value in found]
-        return reader['KEPT_BACK'] if isinstance(found, str) and hidden(found) else found
-    return shown
+        return fixed if isinstance(found, str) and hidden(found) else found
+    return lambda report: shown(report, True)
 
 
 def run_check(root, manifest, args, report, current, reviews, drawn, authored, private=None):
@@ -5917,11 +5926,11 @@ def run_check(root, manifest, args, report, current, reviews, drawn, authored, p
              and not (calls and calls['unresolved']) and not (compared and 'next' in compared)
              and (plans is None or plans['ready']))
     ready = ready and (private is None or private['ready'])
-    shown = without_kept_back_names(manifest) if private is not None and args.base_root else (lambda found: found)
-    emit({'valid': True, 'snapshot_stale': stale, 'ready': ready, **({'view_problems': problems} if live else {}),
+    shown = without_kept_back_text(manifest) if private is not None else (lambda found: found)
+    emit(shown({'valid': True, 'snapshot_stale': stale, 'ready': ready, **({'view_problems': problems} if live else {}),
           **({'base_comparison': compared} if compared is not None else {}),
-          **({'reuse_notices': shown(reuse_notices(root, manifest, args.base_root.resolve())),
-              'unrouted_additions': shown(unrouted_additions(root, manifest, args.base_root.resolve()))} if args.base_root else {}),
+          **({'reuse_notices': reuse_notices(root, manifest, args.base_root.resolve()),
+              'unrouted_additions': unrouted_additions(root, manifest, args.base_root.resolve())} if args.base_root else {}),
           **authored,
           **({'diagram_calls': calls} if calls else {}),
           **({'section_reviews': reviews} if reviews is not None else {}),
@@ -5933,7 +5942,7 @@ def run_check(root, manifest, args, report, current, reviews, drawn, authored, p
           'route_count': len(current['routes']), 'structural_minimum': report['structural_minimum'],
           'diagram_coverage': report['diagram_coverage'],
           **({'rules_to_review': carried, 'rules_to_review_note': CARRIED_OVER_NOTE} if carried else {}),
-          'scope': 'structure and drift, not semantic truth or runtime acceptance'})
+          'scope': 'structure and drift, not semantic truth or runtime acceptance'}))
     return 0 if ready else 1
 
 
@@ -6079,7 +6088,8 @@ def main(argv=None):
         if not report['ready']:
             if reviews and reviews['rules']:
                 report.update(section_reviews=reviews, navigation_gate=navigation_view(invalid_wiki_gate(report)))
-            emit({**report, **authored, **({'private_information': private} if private is not None else {})})
+            shown = without_kept_back_text(manifest) if private is not None else (lambda found: found)
+            emit(shown({**report, **authored, **({'private_information': private} if private is not None else {})}))
             return 1
         drawn = diagram_reviews(root, manifest) if args.command == 'check' and args.reviews else None
         current = snapshot(root, manifest)

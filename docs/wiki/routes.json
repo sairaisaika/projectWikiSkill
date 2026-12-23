@@ -5223,7 +5223,19 @@
         "像密钥的串",
         "允许清单",
         "可见性声明",
-        "历史不全"
+        "历史不全",
+        "names list",
+        "PROJECT_WIKI_PRIVATE_NAMES",
+        "allowed list",
+        "check --snapshot",
+        "history incomplete",
+        "history_incomplete",
+        "kept back",
+        "visibility in force",
+        "commit message encoding",
+        "pre-push base",
+        "shallow checkout",
+        "history that cannot be read whole"
       ],
       "sources": [
         {
@@ -5322,7 +5334,7 @@
           "role": "implementation",
           "reason": "Replaces kept-back names in the other lists of check",
           "path": "project-wiki/scripts/wiki.py",
-          "symbol": "without_kept_back_names"
+          "symbol": "without_kept_back_text"
         },
         {
           "id": "gate",
@@ -5330,6 +5342,20 @@
           "reason": "Where the pre-push command has private information read from",
           "path": "scripts/prepush.py",
           "symbol": "private_base"
+        },
+        {
+          "id": "environment",
+          "role": "implementation",
+          "reason": "The variables no Git query of the helper inherits.",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "git_environment"
+        },
+        {
+          "id": "on-main",
+          "role": "implementation",
+          "reason": "Whether the remote-tracking main holds HEAD.",
+          "path": "scripts/prepush.py",
+          "symbol": "on_main"
         }
       ],
       "docs": [
@@ -5345,7 +5371,8 @@
           "The Git repository that holds the project: commits, trees and blobs, read only"
         ],
         "outputs": [
-          "The private_information object of the check output: ready, mode, visibility, base, head, commits, entries, names_checked, binary_files, notes, reasons, scope"
+          "The private_information object of the check output: ready, mode, visibility, base, bases, head, commits, entries, names_checked, binary_files, notes, reasons, scope",
+          "Every other string of the check output that would be listed for a repository that is not private, replaced by one fixed text"
         ],
         "errors": [
           "An entry or a reason makes ready false and check exit 1",
@@ -5363,6 +5390,7 @@
           "unsupported": [
             "Files that are not tracked, history before the base, the content of binary files",
             "Shapes of secrets other than the listed ones, names that are not on the list",
+            "Names and addresses of authors and committers, messages of tags",
             "Deciding whether content is approved for its audience"
           ]
         }
@@ -5370,7 +5398,7 @@
       "rules": [
         {
           "id": "found-text-is-never-printed",
-          "statement": "The report names kinds, commit, file and line and never the text that was found; a file whose own name would be listed under the stricter rules is given by its number among the files the commit changed, under every visibility, and unrouted_additions and reuse_notices of the same check output print a fixed text in its place.",
+          "statement": "The report names kinds, commit, file and line and never the text that was found; a file whose own name would be listed under the stricter rules is given by its number among the files the commit changed, under every visibility, and every other string of the same check output that holds such a text is replaced by one fixed text.",
           "source_ids": [
             "report",
             "rules",
@@ -5383,12 +5411,13 @@
         },
         {
           "id": "incomplete-history-is-not-clean",
-          "statement": "A history that cannot be read whole (no repository, a Git older than 2.45, a base that names no commit, a shallow checkout, a missing object, a query Git fails, no answer from Git within 30 seconds shared by all questions, an answer the reader cannot read) is one history_incomplete entry with ready false under every visibility; a grafts file and the caller's GIT_DIFF_OPTS do not change what is read.",
+          "statement": "A history that cannot be read whole (no repository, Git missing or older than 2.45, a base that names no commit, no commit shared with origin/HEAD, a shallow checkout, a missing object, a tree that holds one name twice, a query Git fails, no answer from Git within 30 seconds shared by all questions to Git, an answer the reader cannot read) is one history_incomplete entry with ready false under every visibility; a grafts file and the caller's GIT_DIFF_OPTS, GIT_ATTR_SOURCE and GIT_REDIRECT variables do not change what is read.",
           "source_ids": [
             "reading",
             "branch",
             "section",
-            "report"
+            "report",
+            "environment"
           ],
           "tests": [
             "tests/test_private_information.py"
@@ -5427,7 +5456,7 @@
         },
         {
           "id": "what-was-not-read-counts-as-added",
-          "statement": "A file whose earlier blob Git takes as binary is read whole at the commit that makes it text; with several merge bases of HEAD and origin/HEAD every one is left out; a commit message is read in the encoding the commit names and as UTF-8; paths that differ only in bytes that are not UTF-8 are counted apart.",
+          "statement": "A file whose earlier blob Git takes as binary is read whole at the commit that makes it text; with several merge bases of HEAD and origin/HEAD every one is left out and named in bases; a commit message is read in the encoding the commit names and as UTF-8, and one that neither reading takes whole gets one note; paths that differ only in bytes that are not UTF-8 are counted apart.",
           "source_ids": [
             "branch",
             "change",
@@ -5439,9 +5468,10 @@
         },
         {
           "id": "gate-reads-the-whole-branch",
-          "statement": "scripts/prepush.py tells both checks of this repository to read private information from origin/main while HEAD holds commits it does not, whatever base the push is compared with, and from the base revision on main itself; a check that fails for private information says so in one line with the count of each kind.",
+          "statement": "scripts/prepush.py tells both checks of this repository to read private information from refs/remotes/origin/main, by its full name, while HEAD holds commits it does not, whatever base the push is compared with, and from the base revision on main itself; a check that fails for private information says so in one line with the count of each kind.",
           "source_ids": [
-            "gate"
+            "gate",
+            "on-main"
           ],
           "tests": [
             "tests/test_private_information.py"
@@ -5464,7 +5494,9 @@
       "boundary": "Fixed shapes read from Git objects of the local repository; not the visibility of a hosted repository, which the manifest only states.",
       "unknowns": [
         "Whether a manifest that states nothing should be read as unknown, as the letter of R-24 says, waits for the owner.",
-        "Reading on a partial clone, with SHA-256 objects and with a Git older than 2.45 was not run; the old Git is simulated."
+        "Reading on a partial clone and with a Git older than 2.45 is run by no test; the old Git is simulated.",
+        "What Git gave is read without a time limit; one commit that adds a text file of 20 MiB took 7.8 s.",
+        "scripts/prepush.py reads from origin/main as the checkout has it: where that is behind the main a branch was cut from, or the branch is meant for another branch, commits the target already holds are read too."
       ],
       "evidence": {
         "implementation": "implemented",

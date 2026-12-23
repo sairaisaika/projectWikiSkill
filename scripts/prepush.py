@@ -11,8 +11,11 @@ cited source changed is listed for a person to review.
     python scripts/prepush.py --no-tests           everything except the two test suites, for a quick look
 
 Private information is read in every commit origin/main does not hold, whatever the base, so that a line an earlier
-push added is still read after the next push; on main itself it is read in the commits after the base. A first push
-without a base therefore needs origin/main in the checkout.
+push added is still read after the next push; on main itself it is read in the commits after the base. Every run on
+a branch therefore needs origin/main in the checkout, and reads from it as the checkout has it: where that is behind
+the main the branch was cut from, or the branch is meant for another branch, commits the target already holds are
+read too. origin/main is always the remote-tracking branch refs/remotes/origin/main, never a tag or a local branch
+of that name.
 '''
 from __future__ import annotations
 
@@ -87,15 +90,18 @@ def route_ids(path):
         return set()
 
 
+MAIN = 'refs/remotes/origin/main'  # the full name: Git takes a tag or a local branch of the short name first
+
+
 def on_main():
     '''Whether origin/main holds HEAD, as after a push to main; false too when origin/main cannot be read.'''
-    return subprocess.run(['git', '-C', str(ROOT), 'merge-base', '--is-ancestor', 'HEAD', 'origin/main'],
+    return subprocess.run(['git', '-C', str(ROOT), 'merge-base', '--is-ancestor', 'HEAD', MAIN],
                           capture_output=True).returncode == 0
 
 
 def private_base(base):
     '''Where private information is read from: main, unless this is main itself and a base was given.'''
-    return base if base != 'none' and on_main() else 'origin/main'
+    return base if base != 'none' and on_main() else MAIN
 
 
 def private_lines(output):
@@ -125,7 +131,7 @@ def base_step(base, report_path):
     behind = subprocess.run(['git', '-C', str(ROOT), 'merge-base', '--is-ancestor', revision, 'HEAD']).returncode != 0
     with tempfile.TemporaryDirectory(prefix='pws-base-') as folder:
         base_tree(revision, folder)
-        started = revision if private_base(base) == base else 'origin/main'
+        started = revision if private_base(base) == base else MAIN
         result = run(WIKI, 'check', '--root', '.', '--base-root', folder, '--base', started, capture=True)
         new_routes = sorted(route_ids(ROOT / 'docs/wiki/routes.json') - route_ids(Path(folder) / 'docs/wiki/routes.json'))
     try:
@@ -179,8 +185,8 @@ def steps(args):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--base', default='origin/main',
-                        help='revision to compare with, or none (default: origin/main, the target of a pull request)')
+    parser.add_argument('--base', default=MAIN,
+                        help='revision to compare with, or none (default: refs/remotes/origin/main, the target of a pull request)')
     parser.add_argument('--report', help='write the JSON report of the base comparison to this file')
     parser.add_argument('--no-tests', action='store_true', help='skip the two test suites')
     args = parser.parse_args(argv)

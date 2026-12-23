@@ -111,14 +111,20 @@ FileChange.__doc__ = """One file a commit changed: its number among the changed 
 whether the path is new, its added lines as pairs of number and text, whether Git takes it as binary and whether
 bytes that are not UTF-8 were replaced. `same` is given when the path itself held such bytes: whatever tells it
 from another path that reads the same after they were replaced."""
-Commit = namedtuple('Commit', 'id message files', defaults=('', ()))
-Reading = namedtuple('Reading', 'mode commits base head incomplete', defaults=((), None, None, None))
+Commit = namedtuple('Commit', 'id message files replaced', defaults=('', (), False))
+Commit.__doc__ = """One commit: its id, its message as text, the files it changed, and whether the message held bytes
+that no reading of it gives whole, so that some were replaced."""
+Reading = namedtuple('Reading', 'mode commits base head incomplete bases', defaults=((), None, None, None, ()))
 Reading.__doc__ = """What was read: the commits of a branch in their order, or for a snapshot one commit without an
-id that holds every tracked file. `incomplete` is a key of INCOMPLETE when the history could not be read whole."""
+id that holds every tracked file. `base` is the commit the branch starts after when there is one such commit, and
+`bases` holds every one. `incomplete` is a key of INCOMPLETE when the history could not be read whole."""
 
 INCOMPLETE = {
     'no_repository': 'the project is not in a Git repository that can be read',
+    'git_missing': 'Git is not installed or cannot be started',
     'no_base': 'the base revision cannot be read',
+    'unrelated': 'HEAD shares no commit with refs/remotes/origin/HEAD; name the base with --base',
+    'twice': 'a tree of the history holds one name twice',
     'shallow': 'the checkout is shallow',
     'no_head': 'HEAD names no commit',
     'missing_objects': 'objects of the history are missing',
@@ -131,23 +137,24 @@ NOTES = {
     'not_stated': 'the manifest states no visibility for the repository, so it is checked as unknown',
     'observation_expired': 'the visibility was observed more than 30 days ago, so the repository is checked as unknown',
     'invalid_utf8': 'bytes that are not UTF-8 were replaced before this file was checked',
+    'message_invalid_utf8': 'bytes that are not UTF-8 were replaced before this commit message was checked',
     'allowed_never_read': 'allowed strings, by their place in the list, that are never read as one whole machine path '
                           'or session link and so allow nothing',
 }
 NAMES_UNREADABLE = 'the names list is named but cannot be opened or read as UTF-8 text of at most 1 MiB'
-KEPT_BACK = 'a file name that is not printed: private_information lists what it holds'
+KEPT_BACK = 'text that is not printed: it holds what private_information lists for a repository that is not private'
 SCOPE = ('fixed patterns for machine paths, private session links, secret-looking strings and listed names; '
          'a supplement to the publication review, not a replacement')
 
 
 def kept_back(stated):
-    """The test for a text `check` prints nowhere: one that would be listed anywhere, so under the strict rules and
-    with the names list when it can be read."""
+    """The test for a text `check` prints nowhere: one with a line that would be listed anywhere, so under the strict
+    rules and with the names list when it can be read."""
     from os import environ
 
     state, names = read_names(environ.get(NAMES_VARIABLE))
     naming = Rules(True, names_pattern(names) if state == 'read' else None, frozenset(stated.get('allowed', ())))
-    return lambda text: bool(categories(text, naming))
+    return lambda text: any(categories(line, naming) for line in text.split('\n'))
 
 
 def scan(reading, visibility, names=(), allowed=(), names_state='absent'):
@@ -166,6 +173,8 @@ def scan(reading, visibility, names=(), allowed=(), names_state='absent'):
         kinds = sorted({kind for line in commit.message.split('\n') for kind in categories(line, rules)})
         if kinds:
             entries.append({'place': 'message', 'categories': kinds, **at})
+        if commit.replaced:
+            notes.append({'note': 'message_invalid_utf8', 'text': NOTES['message_invalid_utf8'], **at})
         for change in commit.files:
             where = {**at, 'file_number': change.number} if categories(change.path, naming) else {**at, 'file': change.path}
             kinds = categories(change.path, rules) if change.new_path else ()
@@ -187,7 +196,8 @@ def scan(reading, visibility, names=(), allowed=(), names_state='absent'):
     reasons = [NAMES_UNREADABLE] if names_state == 'unreadable' else []
     return {'ready': not entries and not reasons, 'mode': reading.mode,
             'visibility': {key: visibility[key] for key in ('stated', 'effective', 'source')},
-            'base': reading.base, 'head': reading.head,
+            'base': reading.base, 'bases': list(reading.bases) or [name for name in [reading.base] if name],
+            'head': reading.head,
             'commits': 0 if reading.incomplete or reading.mode != 'branch' else len(reading.commits),
             'entries': entries, 'names_checked': rules.names is not None and rules.strict, 'binary_files': len(binary),
             'notes': notes, 'reasons': reasons, 'scope': SCOPE}
@@ -275,19 +285,24 @@ def objects(ask, ids):
 
 
 def commit_fields(body):
-    """The tree of a commit and its message as text: read in the encoding the commit names and, where that gives
-    other text, as UTF-8 as well, so that no named encoding hides what the bytes hold."""
+    """The tree of a commit, its message as text, and whether bytes of the message were replaced. The message is read
+    in the encoding the commit names and, where that gives other text, as UTF-8 as well, so that no named encoding
+    hides what the bytes hold. A codec this Python lacks, or one that refuses these bytes, gives no reading; bytes
+    were replaced when no reading takes the message whole."""
     head, _, message = body.partition(b'\n\n')
     fields = {}
     for line in head.split(b'\n'):
         name, _, value = line.partition(b' ')
         fields.setdefault(name, value)
-    try:
-        said = message.decode(fields.get(b'encoding', b'utf-8').decode('ascii', 'replace'), 'replace')
-    except LookupError:
-        said = message.decode('utf-8', 'replace')
-    plain = message.decode('utf-8', 'replace')
-    return fields.get(b'tree', b'').decode('ascii', 'replace'), said if said == plain else said + '\n' + plain
+    readings, whole = [], False
+    for codec in dict.fromkeys((fields.get(b'encoding', b'utf-8').decode('ascii', 'replace'), 'utf-8')):
+        try:
+            readings.append(message.decode(codec, 'replace'))
+            message.decode(codec)
+            whole = True
+        except Exception:  # whatever a codec does with these bytes other than give text
+            pass
+    return fields.get(b'tree', b'').decode('ascii', 'replace'), '\n'.join(dict.fromkeys(readings)), not whole
 
 
 def raw_entries(out, pairs):
@@ -297,8 +312,8 @@ def raw_entries(out, pairs):
     found, at = [], 0
     for pair in pairs:
         head = pair.encode() + b'\n'
-        if not out.startswith(head, at):
-            raise Incomplete('unexpected')
+        if not out.startswith(head, at):  # Git says nothing for a pair when it cannot read one of its trees
+            raise Incomplete('failed')
         at, entries = at + len(head), []
         while out.startswith(b':', at):
             end = out.find(b'\0', at)
@@ -321,7 +336,7 @@ def added_numbers(out, pairs, entries):
     lines, at, found = out.split(b'\n'), 0, []
     for pair, listed in zip(pairs, entries):
         if at >= len(lines) or lines[at] != pair.encode():
-            raise Incomplete('unexpected')
+            raise Incomplete('failed')
         at, numbers = at + 1, []
         for status, _, blob, *_ in listed:
             added = set()
@@ -396,6 +411,8 @@ def read_branch(ask, base=None):
         starts = [name.decode() for name in out.split() if OBJECT_ID.fullmatch(name)] if not code else []
         if len(starts) != len(out.split()):
             raise Incomplete('unexpected')
+        if remote and not starts:
+            raise Incomplete('unrelated')
     else:
         starts = [name for name in [commit_id(ask, base)] if name]
     if not starts:
@@ -404,9 +421,9 @@ def read_branch(ask, base=None):
                answered(ask, 'rev-list', '--topo-order', '--reverse', '--parents', head, *('^' + name for name in starts),
                         '--').split(b'\n') if row]
     commits = objects(ask, [name for row in listing for name in row])
-    trees, messages = {}, {}
+    trees, messages, replaced = {}, {}, {}
     for name, (kind, body) in commits.items():
-        trees[name], messages[name] = commit_fields(body)
+        trees[name], messages[name], replaced[name] = commit_fields(body)
         if kind != b'commit' or not OBJECT_ID.fullmatch(trees[name].encode()):
             raise Incomplete('unexpected')
     sections = {row[0]: [(trees[parent] if parent else EMPTY_TREE[len(head)]) + ' ' + trees[row[0]] for parent in row[1:] or [None]]
@@ -414,6 +431,11 @@ def read_branch(ask, base=None):
     pairs = list(dict.fromkeys(pair for found in sections.values() for pair in found))
     entries = dict(zip(pairs, raw_entries(answered(ask, *RAW, given=''.join(pair + '\n' for pair in pairs).encode()), pairs)
                        if pairs else []))
+    # Each path of a pair with its place and its entry. Git compares a tree that holds one name twice entry by
+    # entry, so nothing tells the lines of the second entry from those of the first.
+    placed = {pair: {entry[3]: (place, entry) for place, entry in enumerate(found)} for pair, found in entries.items()}
+    if any(len(placed[pair]) != len(found) for pair, found in entries.items()):
+        raise Incomplete('twice')
     # A merge is read only where a path differs from every parent, and a patch only where a pair changes a file.
     shared = {name: set.intersection(*({entry[3] for entry in entries[pair] if entry[0] != 'D'} for pair in found))
               for name, found in sections.items()}
@@ -434,14 +456,13 @@ def read_branch(ask, base=None):
         for number, entry in enumerate(entries[sections[name][0]], 1):
             if entry[3] not in shared[name]:
                 continue
-            sides = [next((place, other) for place, other in enumerate(entries[pair]) if other[3] == entry[3])
-                     for pair in sections[name]]
+            sides = [placed[pair][entry[3]] for pair in sections[name]]
             wanted = [None if other[0] != 'M' or (other[4] in TEXT_MODES and is_binary(blobs[other[5]][1])) else added[pair][place]
                       for pair, (place, other) in zip(sections[name], sides)]
             own = None if all(lines is None for lines in wanted) else set.intersection(*(lines for lines in wanted if lines is not None))
             files.append(file_change(number, entry, blobs, own, all(other[0] == 'A' for _, other in sides)))
-        read.append(Commit(name, messages[name], tuple(files)))
-    return Reading('branch', tuple(read), starts[0], head)
+        read.append(Commit(name, messages[name], tuple(files), replaced[name]))
+    return Reading('branch', tuple(read), starts[0] if len(starts) == 1 else None, head, bases=tuple(starts))
 
 
 def read_snapshot(ask):
@@ -494,8 +515,10 @@ def section(wiki, root, stated, base=None, snapshot=False, option=None):
     reading = read(ask, base, snapshot)
     if reading.incomplete == 'no_repository':  # a Git that does not know the fixed options refuses every question
         try:
-            old = wiki.history_refusal(root, timeout=lambda: max(deadline - wiki.time.monotonic(), 1)) == 'git_too_old'
-        except (OSError, subprocess.TimeoutExpired):
-            old = False
-        reading = reading._replace(incomplete='git_too_old') if old else reading
+            why = wiki.history_refusal(root, timeout=lambda: max(deadline - wiki.time.monotonic(), 1))
+        except subprocess.TimeoutExpired:
+            why = 'unanswered'
+        except OSError:
+            why = 'git_missing'
+        reading = reading._replace(incomplete=why if why in ('git_too_old', 'git_missing', 'unanswered') else 'no_repository')
     return scan(reading, visibility, names, stated.get('allowed', ()), state)
