@@ -506,7 +506,7 @@ class Measuring(TreeCase):
 
     def test_a_find_that_ends_well_without_naming_a_route_failed(self):
         tasks = self.tasks(2)
-        arm, report = self.arm(tasks, FakeHelper(find={'sentence 1': (0, ''), 'sentence 2': (1, OWNER)}))
+        arm, report = self.arm(tasks, FakeHelper(find={'sentence 1': (0, ''), 'sentence 2': (0, OWNER)}))
         self.assertEqual((arm['find']['failed'], arm['find']['named'], arm['find']['counted']), (1, 1, 1))
 
     def test_a_form_with_no_timed_sentence_says_so(self):
