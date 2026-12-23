@@ -593,6 +593,35 @@ class Categories(unittest.TestCase):
         self.assertEqual(self.found('"C:\\\\Us' + 'ers\\\\alice\\\\notes.md"'), ('machine_path',))
         self.assertEqual(self.found("re.compile('" + '\\\\d+' + '\\\\s' + '\\\\w' + "')"), ())  # a share is read by the letter only
 
+    def test_a_name_of_a_drive_or_share_form_may_hold_single_blanks_inside(self):
+        # a Windows profile folder or a share is often named with a blank; an account of the other systems is not
+        named = 'C:/Us' + 'ers/John Smith/notes.md'
+        for line in (named, 'C:\\Us' + 'ers\\John Smith\\notes.md', '"' + named + '"', 'see ' + named + ' there',
+                     '\\\\' + 'fileserver\\Shared Documents\\a.txt', 'C:/Us' + 'ers/Mary Jane Smith/x'):
+            self.assertEqual(self.found(line), ('machine_path',), line)
+        for line in ('C:/Us' + 'ers/ alice/x', 'C:/Us' + 'ers/alice /x', 'C:/Us' + 'ers/John  Smith/x', '/Us' + 'ers/John Smith/notes.md',
+                     '/ho' + 'me/john smith/x', '\\\\' + 'fileserver\\share name'):
+            self.assertEqual(self.found(line), (), line)
+        self.assertEqual(self.found('see ' + named + ' there', allowed=(named,)), ())
+        self.assertEqual(self.found('C:/Us' + 'ers/John Smith/My Documents/a.txt', allowed=('C:/Us' + 'ers/John Smith/My',)), ())
+        self.assertEqual(self.found(named, allowed=('C:/Us' + 'ers/John',)), ('machine_path',))
+
+    def test_a_path_right_after_an_escape_a_flag_letter_or_a_colour_code_is_read(self):
+        doubled = 'C:\\\\Us' + 'ers\\\\alice\\\\a.py'
+        for line in ('"trace": "failed at\\n' + HOME + '"', 'a\\t' + MAC, 'x\\r' + HOME, '"at\\n' + doubled + '"', 'b\\n' + WINDOWS_PATH,
+                     'gcc -I' + HOME + ' -o a', '-L' + MAC, 'cl -I' + WINDOWS_PATH,
+                     '\x1b[0m' + HOME, '\x1b[1;31m' + WINDOWS_PATH, '\x1b[m' + MAC):
+            self.assertEqual(self.found(line), ('machine_path',), line)
+        for line in ('src' + HOME, 'item' + HOME, 'x-I' + HOME, 'a-b' + HOME, 'in' + HOME, '10m' + 'C:\\Us' + 'ers\\alice\\x'):
+            self.assertEqual(self.found(line), (), line)
+
+    def test_a_drive_form_with_doubled_backslashes_is_allowed_by_the_string_with_single_ones(self):
+        single, doubled = 'C:\\Us' + 'ers\\alice\\notes.md', 'C:\\\\Us' + 'ers\\\\alice\\\\notes.md'
+        self.assertEqual(self.found('"' + doubled + '"', allowed=(single,)), ())
+        self.assertEqual(self.found('"' + doubled + '"', allowed=(doubled,)), ())
+        self.assertEqual(self.found(single, allowed=(doubled,)), ('machine_path',))
+        self.assertEqual(self.found('"' + doubled + 'x"', allowed=(single,)), ('machine_path',))
+
     def test_what_only_resembles_a_machine_path_is_not_one(self):
         for line in ('/ho' + 'me/alice', '/HO' + 'ME/alice/x.md', '/ho' + 'me/<user>/x.md', 'https://example.com' + HOME,
                      'src' + HOME, '~' + HOME, '.' + HOME, 'abC:\\Us' + 'ers\\alice\\x', 'C:/Us' + 'ers/alice', 'C:/Us' + 'ers/ alice/x',
@@ -607,12 +636,16 @@ class Categories(unittest.TestCase):
         self.assertEqual(self.found(token('AKIA', 16, 'A')), ('secret',))
         self.assertEqual(self.found(token('AKIA', 12, '7') + 'ABCD'), ('secret',))
         self.assertEqual(self.found(token('AKIA', 15, 'A')), ())
+        self.assertEqual(self.found(token('AKIA', 17, 'A')), ('secret',))  # 16 or more
         self.assertEqual(self.found(token('AKIA', 16, 'a')), ())
         begin, end = '-----BEGIN', 'PRIVATE KEY-----'
         self.assertEqual(self.found(begin + ' RSA ' + end), ('secret',))
         self.assertEqual(self.found(begin + ' ' + end), ('secret',))
         self.assertEqual(self.found(begin + ' anything at all ' + end), ('secret',))
         self.assertEqual(self.found(begin + ' CERTIFICATE-----'), ())
+        self.assertEqual(self.found(begin + ' rsa ' + end + '\r'), ('secret',))  # a line Git ended with LF keeps its CR
+        self.assertEqual(self.found('\ufeff' + begin + ' rsa ' + end), ('secret',))  # the first line of a file with a mark
+        self.assertEqual(self.found('\ufeff' + begin + ' rsa ' + end + '\r', strict=False), ('secret',))
 
     def test_a_key_block_marker_is_found_inside_a_line_too(self):
         begin, end = '-----BEGIN', 'PRIVATE KEY-----'
@@ -776,6 +809,14 @@ class Report(unittest.TestCase):
         found = self.scan(self.reading(('change', [self.change('notes.md', (7, line), (9, HOME))])))
         self.assertEqual([(entry['line'], entry['categories']) for entry in found['entries']],
                          [(7, ['machine_path', 'secret']), (9, ['machine_path'])])
+
+    def test_an_allowed_string_the_rules_never_read_as_one_segment_is_noted_by_its_number(self):
+        allowed = (HOME, 'C:/Us' + 'ers/alice/My Documents', token('ghp_', 30), 'just words', LINK, SHARE, 'see ' + MAC)
+        found = self.scan(self.reading(('fine', [self.change('a.md', (1, 'fine'))])), allowed=allowed)
+        self.assertEqual((found['ready'], found['entries']), (True, []))
+        self.assertEqual(found['notes'], [{'note': 'allowed_never_read', 'text': self.rules.NOTES['allowed_never_read'], 'allowed': [2, 3, 4, 7]}])
+        self.assertEqual(self.scan(self.reading(('fine', [])), allowed=(HOME, LINK))['notes'], [])
+        self.assertEqual(self.scan(self.reading(('fine', [])), 'private', allowed=('just words',))['notes'][0]['allowed'], [1])
 
     def test_a_commit_message_is_one_entry_for_the_commit_whatever_its_lines_hold(self):
         # S-43
