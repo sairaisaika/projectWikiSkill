@@ -1,4 +1,4 @@
-"""T-37: what one lookup per requirement sentence costs and finds (S-277 to S-316 in docs/wiki/sdd-roadmap.md)."""
+"""T-37: what one lookup per requirement sentence costs and finds (S-277 to S-321 in docs/wiki/sdd-roadmap.md)."""
 import contextlib
 import importlib.util
 import io
@@ -70,6 +70,15 @@ class Scoring(TreeCase):
     def score(self, text, brief=BRIEF, code=0, files=('src/a.py', 'src/b.py'), task=TASK):
         return self.trial.score(task, self.tree('one', *files), code, text, brief)
 
+    def bound(self, source, printed, task, locations=(), rule='one'):
+        """The score of an answer whose one REUSE line prints `printed` and names a rule bound to the symbol `source`."""
+        routes = {'routes': [{'id': 'backdrop', 'sources': [{'id': 'impl', 'path': 'src/a.py', 'symbol': source}],
+                              'rules': [{'id': 'one', 'statement': 's', 'source_ids': ['impl'], 'reuse': True}]}]}
+        root = self.tree(f'bound-{source}-{rule}', 'src/a.py', routes=routes)
+        found = json.loads(answer(reuse=[('src/a.py', printed)], locations=locations))
+        found['reuse'][0].update(route_id='backdrop', rule_id=rule)
+        return self.kinds(self.trial.score(task, root, 0, json.dumps(found), BRIEF)), self.trial.covering_routes(task, routes)
+
     def kinds(self, scored):
         return scored['rule_hit'], scored['route_hit'], scored['same_file'], scored['elsewhere']
 
@@ -135,8 +144,24 @@ class Scoring(TreeCase):
     def test_a_method_is_named_by_its_last_part_as_the_helper_prints_it(self):
         # S-301
         task = {**TASK, 'symbol': 'Painter.matte'}
-        scored = self.score(answer(reuse=[('src/a.py', 'matte')], locations=['src/a.py:2 [implementation] Painter.matte']), task=task)
-        self.assertEqual(self.kinds(scored), (1, 1, 0, 0))
+        self.assertEqual(self.bound('Painter.matte', 'matte', task, ['src/a.py:2 [implementation] Painter.matte']), ((1, 1, 0, 0), 1))
+
+    def test_a_longer_qualified_name_is_another_function(self):
+        # S-317
+        task = {**TASK, 'symbol': 'Painter.matte'}
+        for other in ('Outer.Painter.matte', 'Painter.matte.extra', 'xPainter.matte'):
+            found = self.bound(other, 'matte' if other.endswith('matte') else 'extra', task, [f'src/a.py:2 [implementation] {other}'])
+            self.assertEqual(found, ((0, 0, 1, 0), 0), other)
+
+    def test_a_rule_bound_to_a_method_of_the_same_name_is_no_hit_for_a_function(self):
+        # S-318
+        self.assertEqual(self.bound('Painter.f', 'f', TASK), ((0, 0, 0, 1), 0))
+        self.assertEqual(self.bound('f', 'f', TASK), ((1, 0, 0, 0), 1))
+
+    def test_a_reuse_line_whose_rule_the_manifest_does_not_hold_is_compared_by_its_printed_name(self):
+        # S-321
+        self.assertEqual(self.bound('Painter.f', 'f', TASK, rule='gone')[0], (1, 0, 0, 0))
+        self.assertEqual(self.bound('Painter.f', 'g', TASK, rule='gone')[0], (0, 0, 0, 1))
 
     def test_a_symbol_of_three_parts_is_named_by_its_last_part_in_a_reuse_line(self):
         task = {**TASK, 'symbol': 'Outer.Painter.matte'}
@@ -265,10 +290,15 @@ class FakeHelper:
     """Stands in for the helper process. `seconds` maps a sentence, or a command name, to the seconds of each of its
     calls in turn (the last value repeats); `query` and `find` map a sentence to what the command returns."""
 
-    def __init__(self, seconds=None, query=None, find=None, default=None):
-        self.seconds, self.query, self.find = seconds or {}, query or {}, find or {}
+    def __init__(self, seconds=None, query=None, find=None, default=None, brief=None):
+        self.seconds, self.query, self.find, self.brief = seconds or {}, query or {}, find or {}, brief or {}
         self.default = default or answer(reuse=[('src/a.py', 'f')])
-        self.calls, self.count = [], {}
+        self.calls, self.count, self.runs = [], {}, {}
+
+    def run(self, kind, sentence, value):
+        """What this run of a sentence returns: `value` itself, or its next item when it lists one per run."""
+        self.runs[kind, sentence] = number = self.runs.get((kind, sentence), 0) + 1
+        return value[min(number, len(value)) - 1] if isinstance(value, list) else value
 
     def took(self, *keys):
         key = next((key for key in keys if key in self.seconds), None)
@@ -283,13 +313,14 @@ class FakeHelper:
             return 0, '', self.took('start')
         command, sentence = arguments[1], arguments[-1]
         if command == 'find':
-            code, text = self.find.get(sentence, self.find.get('*', (1, AMBIGUOUS)))
+            code, text = self.run('find', sentence, self.find.get(sentence, self.find.get('*', (1, AMBIGUOUS))))
             return code, text, self.took((sentence, 'find'), sentence, 'find')
         if '--json' in arguments:
             code, text = self.query.get(sentence, (0, self.default))
             return code, text, self.took((sentence, 'first'), sentence, 'first')
         code = self.query.get(sentence, (0, ''))[0]
-        return code, BRIEF if code in (0, 1) else '', self.took((sentence, 'query'), sentence, 'query')
+        code, text = self.run('brief', sentence, self.brief.get(sentence, (code, BRIEF if code in (0, 1) else '')))
+        return code, text, self.took((sentence, 'query'), sentence, 'query')
 
 
 class Measuring(TreeCase):
@@ -320,6 +351,7 @@ class Measuring(TreeCase):
         row = result['rows'][0]
         self.assertEqual((row['arm'], row['id'], row['measured'], row['routes'], row['covering_routes']), ('own', 'h01', True, 2, 1))
         self.assertEqual([row['first_on_tree'] for row in result['rows']], [True, True])
+        self.assertEqual((row['query']['outcomes'], row['find']['outcomes']), (['answered'] * 3, ['ambiguous'] * 3))
         self.assertEqual((len(row['query']['seconds']), len(row['find']['seconds']), len(result['interpreter'])), (3, 3, 3))
         self.assertEqual((row['rule_hit'], row['attach_bytes'], row['query']['bytes'], row['json_bytes']),
                          (1, len(BRIEF.encode()), len(BRIEF.encode()), len(helper.default.encode())))
@@ -413,7 +445,7 @@ class Measuring(TreeCase):
 
     def test_a_median_just_above_the_line_is_above_it(self):
         # S-308
-        arm, report = self.arm(self.tasks(1), FakeHelper(seconds={'query': 1.0004, 'find': 0.4}))
+        arm, report = self.arm(self.tasks(1), FakeHelper(seconds={'query': 1.00004, 'find': 0.4}))
         self.assertEqual(arm['query']['over_line'], 1)
         self.assertIn('1 of 1 sentences above 1 second', report)
 
@@ -509,12 +541,43 @@ class Measuring(TreeCase):
         arm, report = self.arm(tasks, FakeHelper(find={'sentence 1': (0, ''), 'sentence 2': (0, OWNER)}))
         self.assertEqual((arm['find']['failed'], arm['find']['named'], arm['find']['counted']), (1, 1, 1))
 
+    def test_timed_runs_that_fail_leave_the_sentence_out_of_the_timing(self):
+        # S-319
+        tasks = self.tasks(4)
+        refused = (1, '{"valid": false, "error": "Expected schema_version 1 (legacy) or 2"}\n')
+        brief = {'sentence 1': (2, ''), 'sentence 2': [(0, BRIEF)] * 3 + [(2, '')] + [(0, BRIEF)] * 2, 'sentence 3': refused}
+        helper = FakeHelper(seconds={('sentence 1', 'query'): 0.01, ('sentence 2', 'query'): 0.02, ('sentence 3', 'query'): 0.03},
+                            brief=brief)
+        result = self.measure(tasks, helper)
+        self.assertEqual([row['query']['outcomes'] for row in result['rows']][:2],
+                         [['failed'] * 6, ['answered'] * 3 + ['failed'] + ['answered'] * 2])
+        arm = self.trial.summary(result)['arms']['own']
+        self.assertEqual((arm['query']['slowest'], arm['query']['counted'], arm['failed'], arm['rule_hits']), (0.3, 1, 0, [4, 4]))
+        self.assertEqual(arm['query']['left_out'], {'h01': 'failed', 'h02': 'failed', 'h03': 'failed', 'h04': None})
+        report = self.trial.report(self.trial.summary(result))
+        self.assertIn('- `query`: slowest median 0.3 s; 0 of 1 sentences above 1 second; slowest first lookup on a tree 0.3 s, of 4 trees; '
+                      '3 sentences not timed because a run failed\n', report)
+        self.assertIn('| h02 | failed | failed | 0.3 | 0.3 |', report)
+
+    def test_a_find_refused_in_some_runs_is_a_refused_find(self):
+        # S-320
+        tasks = self.tasks(3)
+        find = {'sentence 1': [(1, STALE)] * 4 + [(0, OWNER)] * 2, 'sentence 2': (0, OWNER),
+                'sentence 3': [(0, OWNER)] * 5 + [(0, '')]}
+        helper = FakeHelper(seconds={('sentence 1', 'find'): 0.05, ('sentence 3', 'find'): 0.06, 'find': 0.2}, find=find)
+        result = self.measure(tasks, helper)
+        self.assertEqual(result['rows'][0]['find']['outcomes'], ['stale_index'] * 4 + ['named'] * 2)
+        arm = self.trial.summary(result)['arms']['own']
+        self.assertEqual((arm['find']['refused'], arm['find']['failed'], arm['find']['named'], arm['find']['counted'], arm['find']['slowest']),
+                         ({'stale_index': 1}, 1, 1, 1, 0.2))
+        self.assertEqual(arm['find']['left_out'], {'h01': 'refused', 'h02': None, 'h03': 'failed'})
+
     def test_a_form_with_no_timed_sentence_says_so(self):
         # S-309
         helper = FakeHelper(query={'sentence 1': (2, 'usage: wiki.py')}, find={'sentence 1': (1, STALE)})
         arm, report = self.arm(self.tasks(1), helper)
         self.assertEqual((arm['query']['counted'], arm['find']['counted']), (0, 0))
-        self.assertIn('- `query`: 0 sentences timed\n', report)
+        self.assertIn('- `query`: 0 sentences timed; 1 sentences not timed because a run failed\n', report)
         self.assertIn('- `find`: 0 sentences timed\n', report)
         self.assertEqual(report.count('None'), 0)
 
