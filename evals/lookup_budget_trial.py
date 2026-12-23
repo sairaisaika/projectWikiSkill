@@ -37,14 +37,17 @@ not `Outer.Painter.matte`. A name is letters, digits, `_` and `$`, its parts joi
 short form of its source: the last part of a symbol, the name a needle declares, or the whole needle. So where the
 manifest holds the rule of the line, the line is judged by the source that rule is bound to, the first one where the
 rule lists several; the rule is found by its route, its id and, where the route repeats that id, the statement on
-the line; two rules of one id and one statement are told apart by the path and the name the line prints, and lines
-that print the same are read in the order of those rules. Only rules marked for reuse are read, and a source id the
-route repeats is its first source, as in the helper. Where the manifest does not hold the rule, only the printed text
-can be compared. A REUSE line the helper could not resolve in the tree still names its file and function; such lines
-are counted apart. Paths are compared after `./`, doubled separators and backslashes are removed; a path spelled in
-another case is the same file only where the tree's file system opens it as that file.
-The four kinds of hit are unknown, not 0, when the tree does not hold the expected file under exactly that spelling or
-the lookup failed. A lookup failed when its output is not the answer object, whatever its exit code. A known sentence
+the line. Only rules marked for reuse are read, and a source id the route repeats is its first source, as in the
+helper. Where the route and the id still stand for several rules, the helper prints one line for each rule it shows,
+so the lines of that id together are a rule hit when they outnumber the rules bound elsewhere, and no rule hit when
+no such rule is bound to the expected symbol; otherwise which rule a line stands for cannot be told, those lines are
+counted, and without a rule hit by another line the four kinds of hit of that sentence are unknown. Where the
+manifest does not hold the rule, only the printed text can be compared. A REUSE line the helper could not resolve in
+the tree still names its file and function; such lines are counted apart. Paths are compared after `./`, doubled
+separators and backslashes are removed; a path spelled in another case is the same file only where the tree's file
+system opens it as that file.
+The four kinds of hit are also unknown, not 0, when the tree does not hold the expected file under exactly that
+spelling or the lookup failed. A lookup failed when its output is not the answer object, whatever its exit code. A known sentence
 with neither a rule hit nor a route hit is a miss, and misses are split three ways: no route of the manifest has a
 source naming the expected symbol in the expected file; such a route exists and the answer did not return it; the
 answer returned such a route without that place. A sentence counts as above the line when the median of its runs
@@ -54,9 +57,10 @@ marked * too. Every run of a timed form, the first one too, is classified by wha
 A sentence is left out of the timing of `query --brief`, and counted, when its single lookup failed or any of its runs
 printed no answer, and out of the timing of `find` when any of its runs printed neither a route nor a reason, or was
 refused before it looked (a stale index, a wiki that is not ready). Where every run of `find` looked, the last one
-says whether it named a route. An output place that cannot be made, or in which rows.json or report.md is a directory
-or cannot be written, is refused before any lookup. If a file cannot be written once the lookups are done, the report
-is still printed, the reason goes to the error stream and the run ends with 1.
+says whether it named a route. An output place that cannot be made, or in which rows.json or report.md cannot be
+opened for writing as the run will open it (a directory of that name, a file that may not be changed, a folder that
+takes no new file), is refused before any lookup. If a file still cannot be written once the lookups are done, the
+report is printed all the same, the name of the file goes to the error stream and the run ends with 1.
 A sentence whose tree is missing is listed as not measured.
 OUT/rows.json and OUT/report.md hold the case ids, the arm names given with --tree, the platform, the Python version,
 the reason word of a `find` that named no route, and numbers. No sentence, route id or path from the measured trees
@@ -169,54 +173,52 @@ def covering_routes(task, manifest, root=None):
     return len(covering(task, manifest, root))
 
 
-def printed_for(source, item):
-    """Whether a REUSE line can be the helper's line for this source: its path, and the short name it prints."""
-    printed = item.get('symbol')
-    short = source['symbol'].rsplit('.', 1)[-1] if isinstance(source.get('symbol'), str) else None
-    needle = source.get('needle') if isinstance(source.get('needle'), str) else ''
-    return source.get('path') == item.get('path') and isinstance(printed, str) and (
-        printed == short or names(printed, needle))
-
-
-def rule_source(manifest, item, earlier=0):
-    """The source a REUSE line names, as a list of one: the first source of the first id its rule is bound to, as the
-    helper reads it. None when the manifest holds no such rule marked for reuse. Where the route repeats the rule id,
-    the statement of the line, then its path and printed name tell which rule; of rules still alike, the line that
-    has `earlier` lines like it before it is the rule in that place, and any further line the last of them."""
+def bound_sources(manifest, item):
+    """For each rule a REUSE line may stand for, the source that rule names as the helper reads it: the first source
+    of the first id it is bound to, or None when the route holds no such source. The rules are those of the line's
+    route that carry its id and are marked for reuse, and of these the ones with the line's statement where any has
+    it. None when the manifest holds no such rule."""
     for route in routes_of(manifest):
         rules = route.get('rules') if route.get('id') == item.get('route_id') else None
         held = [rule for rule in (rules if isinstance(rules, list) else [])
                 if isinstance(rule, dict) and rule.get('id') == item.get('rule_id') and rule.get('reuse') is True
                 and isinstance(rule.get('source_ids'), list)]
-        if not held:
-            continue
-        bound = [(rule, next((source for source in sources_of(route) if source.get('id') in rule['source_ids'][:1]), None))
-                 for rule in held]
-        bound = [pair for pair in bound if pair[0].get('statement') == item.get('statement')] or bound
-        bound = [pair for pair in bound if pair[1] and printed_for(pair[1], item)] or bound
-        source = bound[min(earlier, len(bound) - 1)][1]
-        return [source] if source else []
+        held = [rule for rule in held if rule.get('statement') == item.get('statement')] or held
+        if held:
+            return [next((source for source in sources_of(route) if source.get('id') in rule['source_ids'][:1]), None)
+                    for rule in held]
     return None
 
 
-def alike(item):
-    return tuple(json.dumps(item.get(key), sort_keys=True) for key in ('route_id', 'rule_id', 'statement', 'path', 'symbol'))
-
-
-def reuse_names(item, expected, symbol, manifest, root=None, earlier=0):
-    """Whether a REUSE line names the expected file and symbol. The helper prints a short form of the source (the
-    last part of a symbol, the name a needle declares, or the whole needle), so the line is judged by the source its
-    rule is bound to, and by the printed text only where the manifest does not hold that rule. `earlier` is the
-    number of lines like this one before it in the answer."""
+def printed_names(item, expected, symbol, root=None):
+    """Whether the text of a REUSE line names the expected file and symbol; used where the manifest does not hold
+    the rule of the line. The helper prints the last part of a symbol, or a needle or the name it declares."""
     if not leads_to(item.get('path'), expected, root):
         return False
-    if not symbol:
-        return True
-    sources = rule_source(manifest, item, earlier)
-    if sources is not None:
-        return any(source_names(source, expected, symbol, root) for source in sources)
     printed = str(item.get('symbol') or '')
-    return names(symbol, printed) or names(symbol.rsplit('.', 1)[-1], printed)
+    return not symbol or names(symbol, printed) or names(symbol.rsplit('.', 1)[-1], printed)
+
+
+def reuse_verdict(lines, expected, symbol, manifest, root=None):
+    """Whether the REUSE lines of an answer name the expected file and symbol, and how many of them stand for a rule
+    that cannot be told: (True, False or None for unknown, that number). Lines of one route, rule id and statement
+    are judged together, since the helper prints one line for each rule it shows."""
+    groups = {}
+    for item in lines:
+        key = json.dumps([item.get(part) for part in ('route_id', 'rule_id', 'statement')], sort_keys=True)
+        groups.setdefault(key, []).append(item)
+    hit, untold = False, 0
+    for items in groups.values():
+        sources = bound_sources(manifest, items[0])
+        if sources is None:
+            hit = hit or any(printed_names(item, expected, symbol, root) for item in items)
+            continue
+        naming = sum(1 for source in sources if source and source_names(source, expected, symbol, root))
+        if len(sources) - naming < len(items):
+            hit = True
+        elif naming:
+            untold += len(items)
+    return (True if hit else None if untold else False), untold
 
 
 def located(location, paths):
@@ -248,19 +250,21 @@ def score(task, root, code, answer, brief, manifest=None):
     except ValueError:
         found = None
     if not isinstance(found, dict) or not isinstance(found.get('matches'), list) or not isinstance(found.get('reuse'), list):
-        return {**unknown, 'attach_bytes': 0, 'failed': True, 'reuse_lines': None, 'reuse_unresolved': None,
+        return {**unknown, 'attach_bytes': 0, 'failed': True, 'reuse_lines': None, 'reuse_unresolved': None, 'reuse_ambiguous': None,
                 'matched_routes': None}  # nothing to size
     attached = bool(found['matches'] or found['reuse'])
     result = {'attach_bytes': (None if brief is None else attach_size(brief)) if attached else 0, 'failed': False,
               'reuse_lines': len(found['reuse']), 'matched_routes': len(found['matches']),
-              'reuse_unresolved': sum(1 for item in found['reuse'] if isinstance(item, dict) and item.get('warning'))}
+              'reuse_unresolved': sum(1 for item in found['reuse'] if isinstance(item, dict) and item.get('warning')),
+              'reuse_ambiguous': 0}
     expected, symbol = expected_place(task)
     if not in_tree(root, expected):
         return {**unknown, **result}
     manifest = read_manifest(root) if manifest is None else manifest
-    lines = [item for item in found['reuse'] if isinstance(item, dict)]
-    rule = any(reuse_names(item, expected, symbol, manifest, root, sum(1 for before in lines[:number] if alike(before) == alike(item)))
-               for number, item in enumerate(lines))
+    rule, result['reuse_ambiguous'] = reuse_verdict([item for item in found['reuse'] if isinstance(item, dict)],
+                                                    expected, symbol, manifest, root)
+    if rule is None:
+        return {**unknown, **result}
     paths = sorted({source['path'] for route in routes_of(manifest) for source in sources_of(route)
                     if isinstance(source.get('path'), str) and source['path']}, key=len, reverse=True)
     places = [located(location, paths) for match in found['matches'] if isinstance(match, dict)
@@ -352,7 +356,7 @@ def summary(result, line=LINE):
         arm = arms.setdefault(row['arm'], {
             'cases': 0, 'not_measured': [], 'routes': [], 'failed': 0, 'answered': 0, 'attached': 0, 'unsized': 0, 'unjudged': 0,
             'rule_hits': [0, 0], 'route_hits': [0, 0], 'same_file': [0, 0], 'elsewhere': [0, 0],
-            'misses': {'uncovered': 0, 'covered': 0, 'returned': 0}, 'reuse_lines': {'sentences': 0, 'lines': 0, 'unresolved': 0},
+            'misses': {'uncovered': 0, 'covered': 0, 'returned': 0}, 'reuse_lines': {'sentences': 0, 'lines': 0, 'unresolved': 0, 'ambiguous': 0},
             'sizes': [],
             'first': [], 'once': {'query': [], 'find': []},
             'query': {'medians': {}, 'maxima': {}, 'left_out': {}, 'over_line': 0, 'above': []},
@@ -382,6 +386,7 @@ def summary(result, line=LINE):
             arm['reuse_lines']['sentences'] += 1
             arm['reuse_lines']['lines'] += row['reuse_lines']
             arm['reuse_lines']['unresolved'] += row['reuse_unresolved']
+            arm['reuse_lines']['ambiguous'] += row['reuse_ambiguous']
         state, reason = find_state(row['find'])
         if state == 'refused':
             arm['find']['refused'][reason] = arm['find']['refused'].get(reason, 0) + 1
@@ -460,7 +465,8 @@ def report(found):
                   + (f": median {size['median']} bytes, largest {size['max']}" if size else '')
                   + (f"; size unknown for {arm['unsized']}" if arm['unsized'] else ''),
                   f"- REUSE lines: {arm['reuse_lines']['lines']} in {arm['reuse_lines']['sentences']} sentences; "
-                  f"{arm['reuse_lines']['unresolved']} marked unresolved by the helper", '',
+                  f"{arm['reuse_lines']['unresolved']} marked unresolved by the helper; "
+                  f"{arm['reuse_lines']['ambiguous']} of a rule id that stands for several rules", '',
                   '| case | `query --brief` median s | slowest run s | `find` median s | slowest run s |',
                   '| --- | --- | --- | --- | --- |']
         for case in arm['query']['medians']:
@@ -495,6 +501,12 @@ def questions(path):
     return (None, f'case ids are used once: {", ".join(twice)}') if twice else (tasks, None)
 
 
+def opened(path):
+    """A file of the output place, open for writing as the run writes it: an earlier one in place and not yet
+    emptied, a new one only where no file of that name is there."""
+    return open(path, 'r+b' if path.exists() else 'xb')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest='command', required=True)
@@ -521,8 +533,10 @@ def main():
         parser.error(f'the output place cannot be made: {args.out}')
     for name in ('rows.json', 'report.md'):
         try:
-            if (args.out / name).exists():
-                open(args.out / name, 'ab').close()
+            new = not (args.out / name).exists()
+            opened(args.out / name).close()
+            if new:
+                (args.out / name).unlink()
         except OSError:
             parser.error(f'{name} in the output place cannot be written: {args.out}')
     result = measure(tasks, dict(pairs), args.wiki.resolve(), repeat=args.repeat)
@@ -530,7 +544,9 @@ def main():
     written = True
     for name, content in (('rows.json', json.dumps(result, indent=1)), ('report.md', text)):
         try:
-            (args.out / name).write_text(content + '\n', encoding='utf-8', newline='\n')
+            with opened(args.out / name) as handle:
+                handle.truncate()
+                handle.write((content + '\n').encode('utf-8'))
         except OSError as error:
             written = False
             print(f'{name} could not be written to the output place: {type(error).__name__}', file=sys.stderr)
