@@ -1,8 +1,8 @@
 """List private information in what a branch adds, by the visibility a project states for its repository.
 
 The rules read one line of text and answer with fixed words for the kinds it holds: a machine path, a private
-session link, a secret-looking string, a private name. No function here gives back any part of the text it read,
-so a report built from the answers cannot print what was found. Under a valid `private` statement only
+session link, a secret-looking string, a private name. They give back no part of the text they read, and the report
+is built from their answers and from places, so it cannot print what was found. Under a valid `private` statement only
 secret-looking strings are named. This is a supplement to the publication review of the guide, not a replacement:
 it knows a few fixed shapes and a list of names, and nothing else.
 
@@ -13,9 +13,10 @@ commit changed.
 
 The reading comes from Git by a few fixed read-only queries that name objects by their ids: the commits of the
 range, the trees of each commit and of its parents compared pair by pair, the numbers of the lines each pair adds,
-and the blobs. Nothing of the work tree or the index is read. Whatever Git cannot give whole, a shallow checkout,
-a base that names no commit, a missing object, an answer that is not understood or none in time, makes the reading
-incomplete, which is listed and never taken for nothing found.
+and the blobs. No file of the work tree or the index is asked for; Git itself still reads the attributes of the
+work tree, which change nothing the reading takes. Whatever Git cannot give whole, a shallow checkout, a base that
+names no commit, a missing object, an answer that is not understood or none in time, makes the reading incomplete,
+which is listed and never taken for nothing found.
 """
 from collections import namedtuple
 from datetime import date
@@ -122,6 +123,7 @@ INCOMPLETE = {
     'no_head': 'HEAD names no commit',
     'missing_objects': 'objects of the history are missing',
     'failed': 'Git could not give the history whole; objects may be missing',
+    'git_too_old': 'Git 2.45 or newer is needed',
     'unanswered': 'Git did not give the history in time',
     'unexpected': 'Git gave an answer this check cannot read',
 }
@@ -132,9 +134,20 @@ NOTES = {
     'allowed_never_read': 'allowed strings, by their place in the list, that are never read as one whole machine path '
                           'or session link and so allow nothing',
 }
-NAMES_UNREADABLE = 'the names list is there but cannot be read as UTF-8 text'
+NAMES_UNREADABLE = 'the names list is named but cannot be opened or read as UTF-8 text of at most 1 MiB'
+KEPT_BACK = 'a file name that is not printed: private_information lists what it holds'
 SCOPE = ('fixed patterns for machine paths, private session links, secret-looking strings and listed names; '
          'a supplement to the publication review, not a replacement')
+
+
+def kept_back(stated):
+    """The test for a text `check` prints nowhere: one that would be listed anywhere, so under the strict rules and
+    with the names list when it can be read."""
+    from os import environ
+
+    state, names = read_names(environ.get(NAMES_VARIABLE))
+    naming = Rules(True, names_pattern(names) if state == 'read' else None, frozenset(stated.get('allowed', ())))
+    return lambda text: bool(categories(text, naming))
 
 
 def scan(reading, visibility, names=(), allowed=(), names_state='absent'):
@@ -478,4 +491,11 @@ def section(wiki, root, stated, base=None, snapshot=False, option=None):
         if left <= 0:
             raise subprocess.TimeoutExpired('git', SECONDS)
         return wiki.history_git(root, *args, timeout=left, raw=True, given=given)
-    return scan(read(ask, base, snapshot), visibility, names, stated.get('allowed', ()), state)
+    reading = read(ask, base, snapshot)
+    if reading.incomplete == 'no_repository':  # a Git that does not know the fixed options refuses every question
+        try:
+            old = wiki.history_refusal(root, timeout=lambda: max(deadline - wiki.time.monotonic(), 1)) == 'git_too_old'
+        except (OSError, subprocess.TimeoutExpired):
+            old = False
+        reading = reading._replace(incomplete='git_too_old') if old else reading
+    return scan(reading, visibility, names, stated.get('allowed', ()), state)

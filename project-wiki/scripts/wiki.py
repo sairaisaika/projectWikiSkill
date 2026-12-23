@@ -5884,6 +5884,21 @@ def private_information(root, manifest, args):
     return reader['section'](SimpleNamespace(**globals()), root, stated or {}, args.base, args.snapshot, args.visibility)
 
 
+def without_kept_back_names(manifest):
+    """What gives a list `check` prints back with every text in it replaced that private_information would list: a
+    file name it keeps back behind a number is printed by no other part of the same output."""
+    reader = runpy.run_path(str(Path(__file__).with_name('private_information.py')))
+    hidden = reader['kept_back'](manifest.get('repository') or {})
+
+    def shown(found):
+        if isinstance(found, dict):
+            return {key: shown(value) for key, value in found.items()}
+        if isinstance(found, list):
+            return [shown(value) for value in found]
+        return reader['KEPT_BACK'] if isinstance(found, str) and hidden(found) else found
+    return shown
+
+
 def run_check(root, manifest, args, report, current, reviews, drawn, authored, private=None):
     """check: compare the stored index with current sources and report. It never writes."""
     live = current.get('route_index') == 'live'
@@ -5902,10 +5917,11 @@ def run_check(root, manifest, args, report, current, reviews, drawn, authored, p
              and not (calls and calls['unresolved']) and not (compared and 'next' in compared)
              and (plans is None or plans['ready']))
     ready = ready and (private is None or private['ready'])
+    shown = without_kept_back_names(manifest) if private is not None and args.base_root else (lambda found: found)
     emit({'valid': True, 'snapshot_stale': stale, 'ready': ready, **({'view_problems': problems} if live else {}),
           **({'base_comparison': compared} if compared is not None else {}),
-          **({'reuse_notices': reuse_notices(root, manifest, args.base_root.resolve()),
-              'unrouted_additions': unrouted_additions(root, manifest, args.base_root.resolve())} if args.base_root else {}),
+          **({'reuse_notices': shown(reuse_notices(root, manifest, args.base_root.resolve())),
+              'unrouted_additions': shown(unrouted_additions(root, manifest, args.base_root.resolve()))} if args.base_root else {}),
           **authored,
           **({'diagram_calls': calls} if calls else {}),
           **({'section_reviews': reviews} if reviews is not None else {}),
