@@ -1,4 +1,4 @@
-"""T-37: what one lookup per requirement sentence costs and finds (S-277 to S-302 in docs/wiki/sdd-roadmap.md)."""
+"""T-37: what one lookup per requirement sentence costs and finds (S-277 to S-316 in docs/wiki/sdd-roadmap.md)."""
 import contextlib
 import importlib.util
 import io
@@ -25,6 +25,9 @@ TASK = {'id': 'h01', 'prompt': 'PRIVATE SENTENCE about the backdrop', 'file': 's
 BRIEF = 'REUSE src/a.py:1 f — Every image goes through f.\nbackdrop: Remove the backdrop\n'
 HIT = 'src/a.py:1 [implementation] f'
 AMBIGUOUS = 'NOT DETERMINABLE (ambiguous): Top candidates tie\n'
+NO_ROUTE = 'NOT DETERMINABLE (unknown): No curated route matches; repair the route instead of guessing\n'
+STALE = 'NOT DETERMINABLE (stale_index): docs/wiki/route-index.* does not match current sources\n'
+OWNER = 'OWNER backdrop: Remove the backdrop [behavior/implemented] reviewed unknown\n'
 
 
 def answer(reuse=(), locations=(), candidates=0, warning=None):
@@ -135,6 +138,57 @@ class Scoring(TreeCase):
         scored = self.score(answer(reuse=[('src/a.py', 'matte')], locations=['src/a.py:2 [implementation] Painter.matte']), task=task)
         self.assertEqual(self.kinds(scored), (1, 1, 0, 0))
 
+    def test_a_symbol_of_three_parts_is_named_by_its_last_part_in_a_reuse_line(self):
+        task = {**TASK, 'symbol': 'Outer.Painter.matte'}
+        self.assertEqual(self.kinds(self.score(answer(reuse=[('src/a.py', 'matte')]), task=task)), (1, 0, 0, 0))
+        self.assertEqual(self.kinds(self.score(answer(reuse=[('src/a.py', 'Painter')]), task=task)), (0, 0, 0, 1))
+
+    def test_a_method_of_the_same_name_in_another_class_is_no_hit(self):
+        # S-303
+        routes = {'routes': [{'id': 'backdrop', 'sources': [{'id': 'impl', 'path': 'src/a.py', 'symbol': 'Alpha.run'}],
+                              'rules': [{'id': 'one', 'statement': 's', 'source_ids': ['impl'], 'reuse': True}]}]}
+        root = self.tree('classes', 'src/a.py', routes=routes)
+        found = json.loads(answer(reuse=[('src/a.py', 'run')], locations=['src/a.py:2 [implementation] Alpha.run']))
+        found['reuse'][0].update(route_id='backdrop', rule_id='one')
+        scored = self.trial.score({**TASK, 'symbol': 'Beta.run'}, root, 0, json.dumps(found), BRIEF)
+        self.assertEqual(self.kinds(scored), (0, 0, 1, 0))
+        scored = self.trial.score({**TASK, 'symbol': 'Alpha.run'}, root, 0, json.dumps(found), BRIEF)
+        self.assertEqual(self.kinds(scored), (1, 1, 0, 0))
+        self.assertEqual(self.trial.covering_routes({**TASK, 'symbol': 'Beta.run'}, routes), 0)
+        self.assertEqual(self.trial.covering_routes({**TASK, 'symbol': 'Alpha.run'}, routes), 1)
+
+    def test_a_path_the_manifest_writes_with_a_leading_dot_is_the_same_file(self):
+        # S-304
+        routes = manifest(('./src/a.py', 'f'))
+        root = self.tree('dotted', 'src/a.py', routes=routes)
+        text = answer(reuse=[('./src/a.py', 'f')], locations=['./src/a.py:1 [implementation] f'])
+        self.assertEqual(self.kinds(self.trial.score(TASK, root, 0, text, BRIEF)), (1, 1, 0, 0))
+        self.assertEqual(self.trial.covering_routes(TASK, routes), 1)
+
+    def test_a_file_written_in_another_case_is_not_in_the_tree(self):
+        # S-313
+        scored = self.score(answer(locations=[HIT]), task={**TASK, 'file': 'SRC/A.py'})
+        self.assertEqual(self.kinds(scored), (None, None, None, None))
+        outside = self.score(answer(locations=[HIT]), task={**TASK, 'file': '../one/src/a.py'})
+        self.assertEqual(self.kinds(outside), (None, None, None, None))
+
+    def test_a_path_with_a_space_and_brackets_is_read_whole(self):
+        # S-314
+        file = 'a [b] c/x.py'
+        root = self.tree('brackets', file, routes=manifest((file, 'f'), ('a', 'f')))
+        task = {**TASK, 'file': file}
+        scored = self.trial.score(task, root, 0, answer(locations=[f'{file}:1 [implementation] f']), BRIEF)
+        self.assertEqual(self.kinds(scored), (0, 1, 0, 0))
+        whole = self.trial.score(task, root, 0, answer(locations=[f'{file} (whole file) [declaration]']), BRIEF)
+        self.assertEqual(self.kinds(whole), (0, 0, 1, 0))
+
+    def test_the_function_is_read_from_the_name_of_a_location_only(self):
+        task = {**TASK, 'symbol': 'a'}
+        self.assertEqual(self.kinds(self.score(answer(locations=['src/a.py:5 [implementation] g']), task=task)), (0, 0, 1, 0))
+
+    def test_an_answer_without_a_reuse_list_is_a_failed_lookup(self):
+        self.assertTrue(self.score('{"matches": []}')['failed'])
+
     def test_nothing_is_attached_when_only_unverified_candidates_come_back(self):
         # S-280
         scored = self.score(answer(candidates=3), brief='No verified route.\nc0\nc1\nc2\n')
@@ -185,6 +239,16 @@ class Coverage(TreeCase):
         routes = {'routes': [{'id': 'r', 'sources': [{'id': 'impl', 'path': 'src/a.py', 'needle': 'def f('}]}]}
         self.assertEqual(self.trial.covering_routes(TASK, routes), 1)
 
+    def test_routes_are_counted_and_not_their_sources(self):
+        routes = {'routes': [{'id': 'r', 'sources': [{'id': 'a', 'path': 'src/a.py', 'symbol': 'f'},
+                                                     {'id': 'b', 'path': 'src/a.py', 'needle': 'f()'}]}]}
+        self.assertEqual(self.trial.covering_routes(TASK, routes), 1)
+
+    def test_a_task_without_a_symbol_is_covered_by_a_whole_file_source(self):
+        task = {'id': 'h01', 'prompt': 'p', 'file': 'src/a.py'}
+        self.assertEqual(self.covering(('src/a.py', None), task=task), 1)
+        self.assertEqual(self.covering(('src/b.py', None), task=task), 0)
+
     def test_a_manifest_of_another_shape_covers_nothing(self):
         self.assertEqual(self.trial.covering_routes(TASK, {'routes': [1, {'sources': 'x'}, {'sources': [2]}]}), 0)
 
@@ -219,7 +283,7 @@ class FakeHelper:
             return 0, '', self.took('start')
         command, sentence = arguments[1], arguments[-1]
         if command == 'find':
-            code, text = self.find.get(sentence, (1, AMBIGUOUS))
+            code, text = self.find.get(sentence, self.find.get('*', (1, AMBIGUOUS)))
             return code, text, self.took((sentence, 'find'), sentence, 'find')
         if '--json' in arguments:
             code, text = self.query.get(sentence, (0, self.default))
@@ -255,10 +319,13 @@ class Measuring(TreeCase):
         self.assertEqual({cwd for _, cwd in helper.calls}, {None})
         row = result['rows'][0]
         self.assertEqual((row['arm'], row['id'], row['measured'], row['routes'], row['covering_routes']), ('own', 'h01', True, 2, 1))
+        self.assertEqual([row['first_on_tree'] for row in result['rows']], [True, True])
         self.assertEqual((len(row['query']['seconds']), len(row['find']['seconds']), len(result['interpreter'])), (3, 3, 3))
         self.assertEqual((row['rule_hit'], row['attach_bytes'], row['query']['bytes'], row['json_bytes']),
                          (1, len(BRIEF.encode()), len(BRIEF.encode()), len(helper.default.encode())))
-        self.assertEqual((row['find']['code'], row['find']['reason'], row['find']['bytes']), (1, 'ambiguous', len(AMBIGUOUS)))
+        self.assertEqual((row['find']['code'], row['find']['reason'], row['find']['bytes'], row['find']['named']),
+                         (1, 'ambiguous', len(AMBIGUOUS), False))
+        self.assertIn('each form 3 times', self.trial.report(self.trial.summary(result)))
         self.assertEqual((result['repeat'], sorted(result)), (2, ['interpreter', 'platform', 'python', 'repeat', 'rows']))
 
     def test_the_sentence_and_the_tree_never_reach_the_rows_or_the_report(self):
@@ -270,7 +337,8 @@ class Measuring(TreeCase):
             self.assertEqual(written.count(private), 0, private)
         self.assertIn('h01', written)
         self.assertEqual(sorted(result['rows'][0]), sorted([
-            'arm', 'id', 'measured', 'routes', 'covering_routes', 'first_seconds', 'json_bytes', 'query', 'find', 'failed',
+            'arm', 'id', 'measured', 'routes', 'covering_routes', 'first_seconds', 'first_on_tree', 'json_bytes', 'query', 'find',
+            'failed',
             'attach_bytes', 'reuse_lines', 'matched_routes', 'rule_hit', 'route_hit', 'same_file', 'elsewhere']))
 
     def test_a_case_without_its_tree_is_listed_as_not_measured(self):
@@ -284,6 +352,31 @@ class Measuring(TreeCase):
         arm = self.trial.summary(result)['arms']['own']
         self.assertEqual((arm['cases'], arm['not_measured'], arm['rule_hits'], arm['route_hits']), (1, ['h02', 'h03'], [1, 1], [0, 1]))
         self.assertIn('1 sentences measured, 2 routes; not measured: h02, h03', self.trial.report(self.trial.summary(result)))
+
+    def test_a_case_whose_file_is_not_in_its_tree_has_no_coverage_count(self):
+        self.tree('own/h01', 'src/b.py')
+        self.assertIsNone(self.measure([TASK], FakeHelper())['rows'][0]['covering_routes'])
+
+    def test_two_trees_are_measured_and_reported_apart(self):
+        # S-316
+        self.tree('own/h01', 'src/a.py')
+        other = self.tree('second', 'src/a.py', routes={'routes': [{'id': f'r{number}'} for number in range(5)]})
+        helper = FakeHelper(query={TASK['prompt']: (0, answer(locations=['src/b.py:1 [implementation] f']))})
+        result = self.measure([TASK], helper, trees={'own': str(self.base / 'own' / '{id}'), 'second': str(other)})
+        self.assertEqual([(row['arm'], row['routes']) for row in result['rows']], [('own', 2), ('second', 5)])
+        found = self.trial.summary(result)
+        self.assertEqual({name: (arm['cases'], arm['routes']) for name, arm in found['arms'].items()},
+                         {'own': (1, [2, 2]), 'second': (1, [5, 5])})
+        report = self.trial.report(found)
+        self.assertEqual((report.count('## own'), report.count('## second'), report.count('1 sentences measured')), (1, 1, 2))
+        self.assertLess(report.index('## own'), report.index('## second'))
+
+    def test_trees_of_different_sizes_are_given_as_a_range(self):
+        tasks = self.tasks(2)
+        self.tree('own/h02', 'src/a.py', routes={'routes': [{'id': f'r{number}'} for number in range(9)]})
+        arm, report = self.arm(tasks, FakeHelper())
+        self.assertEqual(arm['routes'], [2, 9])
+        self.assertIn('2 sentences measured, 2 to 9 routes', report)
 
     def test_a_manifest_with_a_byte_order_mark_is_read_as_the_helper_reads_it(self):
         root = self.tree('own/h01', 'src/a.py')
@@ -309,6 +402,21 @@ class Measuring(TreeCase):
         self.assertEqual(arm['query']['medians']['h01'], 0.4)
         self.assertIn('- `query`: slowest median 1.2 s; 1 of 7 sentences above 1 second', report)
 
+    def test_the_line_is_held_against_the_median_and_not_the_slowest_run(self):
+        seconds = {('sentence 1', 'query'): [0.4, 0.4, 0.4, 0.4, 0.4, 3.0], ('sentence 2', 'query'): [0.4, 0.4, 1.5, 1.5, 1.5, 0.4],
+                   'query': 0.4, ('sentence 3', 'find'): 1.3, ('sentence 4', 'find'): 1.4, 'find': 0.4}
+        arm, report = self.arm(self.tasks(7), FakeHelper(seconds=seconds))
+        self.assertEqual((arm['query']['over_line'], arm['find']['over_line']), (1, 2))
+        self.assertEqual((arm['query']['maxima']['h01'], arm['query']['medians']['h01']), (3.0, 0.4))
+        self.assertIn('- `query`: slowest median 1.5 s; 1 of 7 sentences above 1 second', report)
+        self.assertIn('- `find`: slowest median 1.4 s; 2 of 7 sentences above 1 second', report)
+
+    def test_a_median_just_above_the_line_is_above_it(self):
+        # S-308
+        arm, report = self.arm(self.tasks(1), FakeHelper(seconds={'query': 1.0004, 'find': 0.4}))
+        self.assertEqual(arm['query']['over_line'], 1)
+        self.assertIn('1 of 1 sentences above 1 second', report)
+
     def test_a_median_of_exactly_the_line_is_not_above_it(self):
         # S-292
         arm, report = self.arm(self.tasks(7), FakeHelper(seconds={'sentence 3': 1.0, 'query': 0.4, 'find': 0.4}))
@@ -317,10 +425,34 @@ class Measuring(TreeCase):
 
     def test_the_first_lookup_on_a_tree_is_reported_apart(self):
         # S-295
-        arm, report = self.arm(self.tasks(1), FakeHelper(seconds={'first': 2.0, 'query': 0.3, 'find': [1.5, 0.3]}))
-        self.assertEqual((arm['query']['medians']['h01'], arm['query']['first_slowest'], arm['find']['first_slowest']), (0.3, 2.0, 1.5))
-        self.assertIn('- `query`: slowest median 0.3 s; 0 of 1 sentences above 1 second; slowest first lookup 2.0 s', report)
-        self.assertIn('- `find`: slowest median 0.3 s; 0 of 1 sentences above 1 second; slowest first lookup 1.5 s', report)
+        seconds = {('sentence 1', 'first'): 0.7, ('sentence 2', 'first'): 2.0, ('sentence 3', 'first'): 0.9, 'query': 0.3,
+                   'find': [1.5, 0.3]}
+        arm, report = self.arm(self.tasks(3), FakeHelper(seconds=seconds))
+        self.assertEqual((arm['query']['medians']['h01'], arm['query']['first_slowest'], arm['query']['first_trees']), (0.3, 2.0, 3))
+        self.assertIn('- `query`: slowest median 0.3 s; 0 of 3 sentences above 1 second; slowest first lookup on a tree 2.0 s, of 3 trees\n',
+                      report)
+        self.assertIn('- `find`: slowest median 0.3 s; 0 of 3 sentences above 1 second\n', report)
+
+    def test_only_the_first_sentence_asked_on_a_shared_tree_is_its_first_lookup(self):
+        # S-306
+        root = self.tree('large', 'src/a.py')
+        tasks = [{**TASK, 'id': f'h0{number}', 'prompt': f'sentence {number}'} for number in (1, 2)]
+        helper = FakeHelper(seconds={('sentence 1', 'first'): 0.5, ('sentence 2', 'first'): 2.0})
+        result = self.measure(tasks, helper, trees={'large': str(root), 'again': str(root)})
+        self.assertEqual([row['first_on_tree'] for row in result['rows']], [True, False, False, False])
+        found = self.trial.summary(result)
+        self.assertEqual((found['arms']['large']['query']['first_slowest'], found['arms']['large']['query']['first_trees']), (0.5, 1))
+        self.assertEqual((found['arms']['again']['query']['first_slowest'], found['arms']['again']['query']['first_trees']), (None, 0))
+        report = self.trial.report(found)
+        self.assertIn('; slowest first lookup on a tree 0.5 s, of 1 trees\n', report)
+        self.assertEqual(report.count('first lookup'), 1)
+
+    def test_a_failed_first_lookup_is_not_a_first_lookup_time(self):
+        tasks = self.tasks(2)
+        helper = FakeHelper(seconds={('sentence 1', 'first'): 5.0, ('sentence 2', 'first'): 0.6},
+                            query={'sentence 1': (2, 'usage: wiki.py')})
+        arm, report = self.arm(tasks, helper)
+        self.assertEqual((arm['query']['first_slowest'], arm['query']['first_trees']), (0.6, 1))
 
     def test_interpreter_start_is_reported_on_its_own(self):
         # S-288
@@ -333,20 +465,58 @@ class Measuring(TreeCase):
 
     def test_a_find_that_was_refused_is_left_out_of_its_timing(self):
         # S-296
-        stale = (1, 'NOT DETERMINABLE (stale_index): docs/wiki/route-index.* does not match current sources\n')
         tasks = self.tasks(2)
-        helper = FakeHelper(seconds={('sentence 1', 'find'): 0.6, ('sentence 2', 'find'): 0.2}, find={'sentence 1': stale})
+        helper = FakeHelper(seconds={('sentence 1', 'find'): 0.6, ('sentence 2', 'find'): 0.2}, find={'sentence 1': (1, STALE)})
         arm, report = self.arm(tasks, helper)
         self.assertEqual((arm['find']['slowest'], arm['find']['counted'], arm['find']['refused'], arm['find']['medians']['h01']),
                          (0.2, 1, {'stale_index': 1}, None))
-        self.assertIn('- `find`: slowest median 0.2 s; 0 of 1 sentences above 1 second', report)
-        self.assertIn('`find` refused 1 (stale_index 1)', report)
+        self.assertIn('- `find`: slowest median 0.2 s; 0 of 1 sentences above 1 second\n', report)
+        self.assertIn('- `find` of 2: named 1 route for 0, gave no single route for 1, refused 1 (stale_index 1), failed 0\n', report)
         self.assertIn('| h01 | 0.3 | 0.3 | refused | refused |', report)
+
+    def test_refusals_of_two_kinds_are_added_up(self):
+        tasks = self.tasks(4)
+        find = {'sentence 1': (1, STALE), 'sentence 2': (1, STALE),
+                'sentence 3': (1, 'NOT DETERMINABLE (invalid_wiki): audit is not ready\n'), 'sentence 4': (0, OWNER)}
+        arm, report = self.arm(tasks, FakeHelper(find=find))
+        self.assertEqual((arm['find']['refused'], arm['find']['named'], arm['find']['counted']), ({'stale_index': 2, 'invalid_wiki': 1}, 1, 1))
+        self.assertIn('- `find` of 4: named 1 route for 1, gave no single route for 0, refused 3 (invalid_wiki 1, stale_index 2), '
+                      'failed 0\n', report)
+
+    def test_a_find_that_found_no_route_looked_and_is_timed(self):
+        tasks = self.tasks(3)
+        helper = FakeHelper(seconds={('sentence 1', 'find'): 0.8, 'find': 0.2},
+                            find={'sentence 1': (1, NO_ROUTE), 'sentence 2': (0, OWNER)})
+        arm, report = self.arm(tasks, helper)
+        self.assertEqual((arm['find']['slowest'], arm['find']['counted'], arm['find']['refused'], arm['find']['undetermined'],
+                          arm['find']['named']), (0.8, 3, {}, 2, 1))
+        self.assertIn('- `find` of 3: named 1 route for 1, gave no single route for 2, refused 0, failed 0\n', report)
+
+    def test_a_find_that_failed_is_left_out_of_its_timing(self):
+        # S-305
+        tasks = self.tasks(2)
+        broken = (1, '{"valid": false, "error": "Manifest needs project and routes"}\n')
+        helper = FakeHelper(seconds={('sentence 1', 'find'): 0.6, ('sentence 2', 'find'): 0.2}, find={'sentence 1': broken})
+        arm, report = self.arm(tasks, helper)
+        self.assertEqual((arm['find']['slowest'], arm['find']['counted'], arm['find']['failed'], arm['find']['medians']['h01']),
+                         (0.2, 1, 1, None))
+        self.assertIn('- `find`: slowest median 0.2 s; 0 of 1 sentences above 1 second\n', report)
+        self.assertIn('- `find` of 2: named 1 route for 0, gave no single route for 1, refused 0, failed 1\n', report)
+        self.assertIn('| h01 | 0.3 | 0.3 | failed | failed |', report)
+
+    def test_a_form_with_no_timed_sentence_says_so(self):
+        # S-309
+        helper = FakeHelper(query={'sentence 1': (2, 'usage: wiki.py')}, find={'sentence 1': (1, STALE)})
+        arm, report = self.arm(self.tasks(1), helper)
+        self.assertEqual((arm['query']['counted'], arm['find']['counted']), (0, 0))
+        self.assertIn('- `query`: 0 sentences timed\n', report)
+        self.assertIn('- `find`: 0 sentences timed\n', report)
+        self.assertEqual(report.count('None'), 0)
 
     def test_a_find_that_cannot_decide_is_still_timed(self):
         arm, report = self.arm(self.tasks(1), FakeHelper())
         self.assertEqual((arm['find']['counted'], arm['find']['refused'], arm['find']['undetermined']), (1, {}, 1))
-        self.assertIn('`find` gave no single route for 1 of 1', report)
+        self.assertIn('- `find` of 1: named 1 route for 0, gave no single route for 1, refused 0, failed 0\n', report)
 
     def test_a_failed_lookup_is_left_out_of_the_timing_and_counted(self):
         # S-297, and the report line of S-287
@@ -362,40 +532,59 @@ class Measuring(TreeCase):
 
     def test_misses_are_split_by_whether_the_manifest_has_a_route_for_the_function(self):
         # S-293 and S-294
-        tasks = self.tasks(3)
-        self.tree('own/h01', 'src/a.py', routes=manifest(('src/a.py', 'g')))
+        tasks = [*self.tasks(4), {**TASK, 'id': 'h05', 'prompt': 'sentence 5'}]
+        for case in ('h01', 'h02'):
+            self.tree(f'own/{case}', 'src/a.py', routes=manifest(('src/a.py', 'g')))
+        self.tree('own/h05', 'src/b.py')
         miss = (0, answer(locations=['src/b.py:1 [implementation] f']))
-        arm, report = self.arm(tasks, FakeHelper(query={'sentence 1': miss, 'sentence 2': miss}))
-        self.assertEqual(arm['misses'], {'uncovered': 1, 'covered': 1})
-        self.assertIn('of 2 known misses: 1 with no route for the function in the manifest, 1 with such a route that was not returned',
+        helper = FakeHelper(query={'sentence 1': miss, 'sentence 2': miss, 'sentence 3': miss, 'sentence 4': (0, answer(locations=[HIT])),
+                                   'sentence 5': miss})
+        arm, report = self.arm(tasks, helper)
+        self.assertEqual(arm['misses'], {'uncovered': 2, 'covered': 1})
+        self.assertIn('of 3 known misses: 2 with no route for the function in the manifest, 1 with such a route that was not returned',
                       report)
+
+    def test_a_miss_without_a_function_is_covered_by_a_whole_file_source(self):
+        # S-307
+        task = {'id': 'h01', 'prompt': 'sentence 1', 'file': 'src/a.py'}
+        self.tree('own/h01', 'src/a.py', 'src/b.py', routes=manifest(('src/a.py', None)))
+        helper = FakeHelper(query={'sentence 1': (0, answer(locations=['src/b.py:1 [implementation] f']))})
+        arm, _ = self.arm([task], helper)
+        self.assertEqual(arm['misses'], {'uncovered': 0, 'covered': 1})
 
     def test_the_report_gives_hits_and_bytes_with_their_denominators(self):
         tasks = self.tasks(5)
         gone = {**TASK, 'id': 'h06', 'prompt': 'sentence 6'}
+        empty = {**TASK, 'id': 'h07', 'prompt': 'sentence 7'}
         self.tree('own/h06', 'src/b.py')
+        self.tree('own/h07', 'src/b.py')
         helper = FakeHelper(query={'sentence 2': (0, answer(locations=[HIT])),
+                                   'sentence 7': (0, answer(candidates=2)),
                                    'sentence 3': (0, answer(locations=['src/a.py:5 [implementation] g'])),
-                                   'sentence 4': (0, answer(locations=['src/b.py:1 [implementation] f'])),
+                                   'sentence 4': (0, answer(reuse=[('src/b.py', 'f'), ('src/b.py', 'g'), ('src/a.py', 'g')])),
                                    'sentence 5': (0, answer(candidates=3)),
                                    'sentence 6': (0, answer(locations=['src/b.py:1 [implementation] f']))})
-        arm, report = self.arm([*tasks, gone], helper)
+        arm, report = self.arm([*tasks, gone, empty], helper)
         size = len(BRIEF.encode())
         self.assertEqual((arm['rule_hits'], arm['route_hits'], arm['same_file'], arm['elsewhere']), ([1, 5], [1, 5], [1, 5], [1, 5]))
         # S-302
-        self.assertEqual((arm['unjudged'], arm['attached'], arm['answered'], arm['attach_bytes']), (1, 5, 6, {'median': size, 'max': size}))
-        self.assertEqual(arm['reuse_lines'], {'sentences': 1, 'lines': 1})
+        self.assertEqual((arm['unjudged'], arm['attached'], arm['answered'], arm['attach_bytes']), (1, 5, 7, {'median': size, 'max': size}))
+        self.assertEqual(arm['reuse_lines'], {'sentences': 2, 'lines': 4})
+        self.assertEqual(arm['misses'], {'uncovered': 0, 'covered': 3})
         self.assertIn('- rule hits 1 of 5 known; route hits 1 of 5 known; same file only 1 of 5 known; attached elsewhere 1 of 5 known; '
                       'attached but not judged 1; failed lookups 0', report)
-        self.assertIn(f'- something to attach for 5 of 6 answered: median {size} bytes, largest {size}', report)
-        self.assertIn('- REUSE lines: 1 in 1 sentences', report)
+        self.assertIn(f'- something to attach for 5 of 7 answered: median {size} bytes, largest {size}', report)
+        self.assertIn('- REUSE lines: 4 in 2 sentences', report)
+        self.assertIn('of 3 known misses: 0 with no route for the function in the manifest, 3 with such a route', report)
 
     def test_a_median_between_two_sizes_is_not_cut(self):
-        tasks = self.tasks(2)
+        tasks = [*self.tasks(3), {**TASK, 'id': 'h04', 'prompt': 'sentence 4'}]
+        self.tree('own/h04', 'src/b.py')
         helper = FakeHelper(query={'sentence 2': (1, answer(locations=[HIT], warning='w'))})
-        with patch.object(self.trial, 'attach_size', side_effect=[10, 13]):
-            arm, _ = self.arm(tasks, helper)
-        self.assertEqual(arm['attach_bytes'], {'median': 11.5, 'max': 13})
+        with patch.object(self.trial, 'attach_size', side_effect=[10, 13, 40, 41]):
+            arm, report = self.arm(tasks, helper)
+        self.assertEqual(arm['attach_bytes'], {'median': 26.5, 'max': 41})
+        self.assertIn(': median 26.5 bytes, largest 41', report)
 
     def test_an_arm_with_nothing_measured_is_still_listed(self):
         found = self.trial.summary(self.measure([TASK], FakeHelper()))
@@ -464,7 +653,8 @@ class CommandLine(TreeCase):
                           first['reuse_lines'], first['matched_routes']), (1, 1, False, 1, 1, 1, 1))
         self.assertGreater(first['attach_bytes'], 0)
         self.assertEqual((len(first['query']['seconds']), len(first['find']['seconds']), result['repeat']), (2, 2, 1))
-        self.assertEqual((first['find']['code'], first['find']['reason']), (0, None))
+        self.assertEqual((first['find']['code'], first['find']['reason'], first['find']['named']), (0, None, True))
+        self.assertIn('- `find` of 2: named 1 route for 2, gave no single route for 0, refused 0, failed 0\n', report)
         # S-299: a sentence that starts with a dash is measured like any other
         self.assertEqual((second['failed'], second['rule_hit'], second['query']['code']), (False, 1, 0))
         self.assertIn('2 sentences measured, 1 routes', report)
@@ -485,16 +675,59 @@ class CommandLine(TreeCase):
         task = {'id': 'h01', 'prompt': 'one', 'file': 'src/art.py', 'symbol': 'matte_from_backdrop'}
         tree = f'own={self.base / "own" / "{id}"}'
         out = self.base / 'out'
+        # S-310 and S-312 are the two with a line break and a NUL character
         for questions in ([], {'tasks': [task]}, ['h01'], [{**task, 'id': 1}], [{**task, 'id': '../h01'}], [{**task, 'id': 'a|b'}],
-                          [{'id': 'h01', 'prompt': 'one'}], [{**task, 'prompt': ''}], [{**task, 'symbol': 3}]):
+                          [{'id': 'h01', 'prompt': 'one'}], [{**task, 'prompt': ''}], [{**task, 'symbol': 3}],
+                          [{**task, 'id': 'h01\n'}], [{**task, 'prompt': 'remove\x00backdrop'}]):
             path = self.base / 'bad.json'
             path.write_text(json.dumps(questions), encoding='utf-8')
             self.assertEqual(self.run_main('run', out, '--questions', path, '--tree', tree, '--wiki', WIKI)[0], 2, questions)
         good = self.questions(task)
+        # S-315 is the arm with a space
         for arguments in (['--tree', tree, '--tree', tree], ['--tree', 'own'], ['--tree', 'own='], ['--tree', tree, '--repeat', 0],
+                          ['--tree', 'my project/v2' + tree[3:]], ['--tree', 'own\n' + tree[3:]],
                           ['--tree', tree, '--wiki', self.base / 'no-such-wiki.py']):
             self.assertEqual(self.run_main('run', out, '--questions', good, *arguments)[0], 2, arguments)
         self.assertFalse(out.exists())
+
+    def test_an_output_place_that_is_a_file_is_refused_before_any_lookup(self):
+        # S-311
+        self.project()
+        task = {'id': 'h01', 'prompt': 'one', 'file': 'src/art.py', 'symbol': 'matte_from_backdrop'}
+        out = self.base / 'taken'
+        out.write_text('kept', encoding='utf-8')
+        with patch.object(self.trial, 'measure') as measure:
+            code, _, _ = self.run_main('run', out, '--questions', self.questions(task),
+                                       '--tree', f'own={self.base / "own" / "{id}"}', '--wiki', WIKI)
+        self.assertEqual((code, measure.call_count, out.read_text(encoding='utf-8')), (2, 0, 'kept'))
+
+    def test_a_questions_file_with_a_byte_order_mark_is_read(self):
+        self.project()
+        task = {'id': 'h01', 'prompt': 'remove the backdrop', 'file': 'src/art.py', 'symbol': 'matte_from_backdrop'}
+        path = self.base / 'questions.json'
+        path.write_text(json.dumps([task]), encoding='utf-8-sig')
+        code, _, _ = self.run_main('run', self.base / 'out', '--questions', path,
+                                   '--tree', f'own={self.base / "own" / "{id}"}', '--repeat', 1, '--wiki', WIKI)
+        self.assertEqual(code, 0)
+
+    def test_a_run_with_one_answer_among_failures_ends_as_a_success(self):
+        self.project()
+        broken = self.project('own/h02')
+        (broken / 'docs/wiki/routes.json').write_text(json.dumps({'routes': [{'id': 'Bad Id'}]}), encoding='utf-8')
+        task = {'id': 'h01', 'prompt': 'remove the backdrop', 'file': 'src/art.py', 'symbol': 'matte_from_backdrop'}
+        code, printed, _ = self.run_main('run', self.base / 'out', '--questions', self.questions(task, {**task, 'id': 'h02'}),
+                                         '--tree', f'own={self.base / "own" / "{id}"}', '--repeat', 1, '--wiki', WIKI)
+        self.assertEqual(code, 0)
+        self.assertIn('failed lookups 1', printed)
+        self.assertIn('- `find` of 2: named 1 route for 1, gave no single route for 0, refused 0, failed 1\n', printed)
+        self.assertIn('| h02 | failed | failed | failed | failed |', printed)
+
+    def test_a_run_in_which_nothing_was_measured_does_not_end_as_a_success(self):
+        task = {'id': 'h01', 'prompt': 'one', 'file': 'src/art.py', 'symbol': 'matte_from_backdrop'}
+        code, printed, _ = self.run_main('run', self.base / 'out', '--questions', self.questions(task),
+                                         '--tree', f'own={self.base / "own" / "{id}"}', '--repeat', 1, '--wiki', WIKI)
+        self.assertEqual(code, 1)
+        self.assertIn('0 sentences measured; not measured: h01', printed)
 
     def test_a_run_in_which_no_lookup_answered_does_not_end_as_a_success(self):
         root = self.project()
