@@ -1,4 +1,4 @@
-"""T-37: what one lookup per requirement sentence costs and finds (S-277 to S-321 in docs/wiki/sdd-roadmap.md)."""
+"""T-37: what one lookup per requirement sentence costs and finds (S-277 to S-322 in docs/wiki/sdd-roadmap.md)."""
 import contextlib
 import importlib.util
 import io
@@ -563,7 +563,7 @@ class Measuring(TreeCase):
         # S-320
         tasks = self.tasks(3)
         find = {'sentence 1': [(1, STALE)] * 4 + [(0, OWNER)] * 2, 'sentence 2': (0, OWNER),
-                'sentence 3': [(0, OWNER)] * 5 + [(0, '')]}
+                'sentence 3': [(0, OWNER)] * 2 + [(0, '')] + [(0, OWNER)] * 3}
         helper = FakeHelper(seconds={('sentence 1', 'find'): 0.05, ('sentence 3', 'find'): 0.06, 'find': 0.2}, find=find)
         result = self.measure(tasks, helper)
         self.assertEqual(result['rows'][0]['find']['outcomes'], ['stale_index'] * 4 + ['named'] * 2)
@@ -571,6 +571,24 @@ class Measuring(TreeCase):
         self.assertEqual((arm['find']['refused'], arm['find']['failed'], arm['find']['named'], arm['find']['counted'], arm['find']['slowest']),
                          ({'stale_index': 1}, 1, 1, 1, 0.2))
         self.assertEqual(arm['find']['left_out'], {'h01': 'refused', 'h02': None, 'h03': 'failed'})
+
+    def test_a_run_that_ends_with_another_exit_code_is_a_failed_run(self):
+        result = self.measure(self.tasks(1), FakeHelper(brief={'sentence 1': (3, BRIEF)}))
+        self.assertEqual(result['rows'][0]['query']['outcomes'], ['failed'] * 6)
+        self.assertEqual(self.trial.summary(result)['arms']['own']['query']['left_out'], {'h01': 'failed'})
+
+    def test_the_single_lookup_of_each_sentence_is_reported(self):
+        # S-322
+        helper = FakeHelper(seconds={('sentence 1', 'first'): 0.40, ('sentence 2', 'first'): 0.25, 'query': 0.20})
+        found = self.trial.summary(self.measure(self.tasks(2), helper))
+        took = found['arms']['own']['query']
+        self.assertEqual((took['once_slowest'], took['once_count'], took['slowest']), (0.4, 2, 0.2))
+        self.assertIn('- single lookups: slowest 0.4 s, of 2 sentences\n', self.trial.report(found))
+
+    def test_a_failed_single_lookup_is_not_among_the_single_lookups(self):
+        helper = FakeHelper(seconds={('sentence 1', 'first'): 0.9, ('sentence 2', 'first'): 0.25}, query={'sentence 1': (2, '')})
+        took = self.trial.summary(self.measure(self.tasks(2), helper))['arms']['own']['query']
+        self.assertEqual((took['once_slowest'], took['once_count']), (0.25, 1))
 
     def test_a_form_with_no_timed_sentence_says_so(self):
         # S-309
