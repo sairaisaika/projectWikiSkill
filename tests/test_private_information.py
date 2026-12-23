@@ -21,7 +21,8 @@ plans = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(plans)
 wiki = plans.wiki
 
-# Every example is put together when the test runs, so that no line of this file holds one.
+# Every example of a path, a link or a secret-looking string is put together when the test runs, so that no line
+# of this file holds one. The listed name is the example the plan gives and is written whole.
 WINDOWS_PATH = 'C:/Us' + 'ers/alice/notes.md'
 HOME = '/ho' + 'me/alice/x.md'
 MAC = '/Us' + 'ers/alice/x.md'
@@ -676,6 +677,12 @@ class Categories(unittest.TestCase):
         for line in ('acme-internals', 'xacme-internal', 'acme-internal_2', '_acme-internal', '7acme-internal', 'acme internal'):
             self.assertEqual(self.found(line, names=NAMES), (), line)
         self.assertEqual(self.found('ACME-Internal'), ())  # without a list no name is looked for
+
+    def test_a_name_is_found_whichever_way_its_accents_are_written(self):
+        composed, apart = 'Jos\u00e9 Mu\u00f1oz', 'Jose\u0301 Mun\u0303oz'
+        self.assertEqual(self.found('by ' + apart + ' today', names=(composed,)), ('private_name',))
+        self.assertEqual(self.found('by ' + composed + ' today', names=(apart,)), ('private_name',))
+        self.assertEqual(self.found('by Jose Munoz today', names=(composed,)), ())
 
     def test_a_name_is_read_as_text_and_no_name_gives_no_pattern(self):
         self.assertEqual(self.found('a.c', names=('a.c',)), ('private_name',))
