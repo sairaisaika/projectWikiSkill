@@ -557,6 +557,7 @@ class History(BranchCase):
 
     def test_with_two_common_ancestors_no_commit_the_remote_holds_is_read(self):
         self.start('public')
+        self.git('config', 'core.autocrlf', 'false')  # a merge writes the files out, and the next commit adds them all
         self.git('checkout', '-q', '-b', 'a')
         first = self.commit('a.txt', HOME + '\n')
         self.git('checkout', '-q', '-b', 'b', 'HEAD~1')

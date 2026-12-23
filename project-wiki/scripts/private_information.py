@@ -104,10 +104,12 @@ def effective_visibility(statement, today, option=None):
     return {'stated': stated, 'effective': effective, 'strict': effective != 'private', 'source': source, 'reason': reason}
 
 
-FileChange = namedtuple('FileChange', 'number path new_path lines binary replaced', defaults=(True, (), False, False))
+FileChange = namedtuple('FileChange', 'number path new_path lines binary replaced same',
+                        defaults=(True, (), False, False, None))
 FileChange.__doc__ = """One file a commit changed: its number among the changed files as Git lists them, its path,
 whether the path is new, its added lines as pairs of number and text, whether Git takes it as binary and whether
-bytes that are not UTF-8 were replaced."""
+bytes that are not UTF-8 were replaced. `same` is given when the path itself held such bytes: whatever tells it
+from another path that reads the same after they were replaced."""
 Commit = namedtuple('Commit', 'id message files', defaults=('', ()))
 Reading = namedtuple('Reading', 'mode commits base head incomplete', defaults=((), None, None, None))
 Reading.__doc__ = """What was read: the commits of a branch in their order, or for a snapshot one commit without an
@@ -119,6 +121,7 @@ INCOMPLETE = {
     'shallow': 'the checkout is shallow',
     'no_head': 'HEAD names no commit',
     'missing_objects': 'objects of the history are missing',
+    'failed': 'Git could not give the history whole; objects may be missing',
     'unanswered': 'Git did not give the history in time',
     'unexpected': 'Git gave an answer this check cannot read',
 }
@@ -155,11 +158,12 @@ def scan(reading, visibility, names=(), allowed=(), names_state='absent'):
             kinds = categories(change.path, rules) if change.new_path else ()
             if kinds:
                 entries.append({'place': 'path', 'categories': list(kinds), **where})
+            one = change.path if change.same is None else change.same
             if change.binary:
-                binary.add(change.path)
+                binary.add(one)
                 continue
             if change.replaced:
-                replaced.setdefault(change.path, where if 'file_number' in where else {'file': change.path})
+                replaced.setdefault(one, where if 'file_number' in where else {'file': change.path})
             for number, line in sorted(change.lines):
                 kinds = categories(line, rules)
                 if kinds:
@@ -215,7 +219,7 @@ def read_names(path):
     return 'read', tuple(name for name in (line.strip() for line in listed.split('\n')) if name)
 
 
-def answered(ask, *args, given=None, key='unexpected'):
+def answered(ask, *args, given=None, key='failed'):
     """What Git printed for a query that must succeed."""
     code, out = ask(*args, given=given)
     if code:
@@ -224,11 +228,16 @@ def answered(ask, *args, given=None, key='unexpected'):
 
 
 def commit_id(ask, revision):
-    """The id of the commit a revision names, or None. The revision is handed to Git as a revision and nothing else."""
+    """The id of the commit a revision names, or None. The revision is handed to Git as a revision and nothing else,
+    with nothing put after it that Git could read as part of it; what it names is then asked for as a commit."""
     if '\0' in revision:
         return None
-    code, out = ask('rev-parse', '--verify', '--quiet', '--end-of-options', revision + '^{commit}')
-    return out.strip().decode() if not code and OBJECT_ID.fullmatch(out.strip()) else None
+    for asked in (revision, '^{commit}'):
+        code, out = ask('rev-parse', '--verify', '--quiet', '--end-of-options', asked if asked == revision else named + asked)
+        named = out.strip().decode('ascii', 'replace')
+        if code or not OBJECT_ID.fullmatch(out.strip()):
+            return None
+    return named
 
 
 def objects(ask, ids):
@@ -253,7 +262,8 @@ def objects(ask, ids):
 
 
 def commit_fields(body):
-    """The tree of a commit and its message as text, read in the encoding the commit names."""
+    """The tree of a commit and its message as text: read in the encoding the commit names and, where that gives
+    other text, as UTF-8 as well, so that no named encoding hides what the bytes hold."""
     head, _, message = body.partition(b'\n\n')
     fields = {}
     for line in head.split(b'\n'):
@@ -263,12 +273,14 @@ def commit_fields(body):
         said = message.decode(fields.get(b'encoding', b'utf-8').decode('ascii', 'replace'), 'replace')
     except LookupError:
         said = message.decode('utf-8', 'replace')
-    return fields.get(b'tree', b'').decode('ascii', 'replace'), said
+    plain = message.decode('utf-8', 'replace')
+    return fields.get(b'tree', b'').decode('ascii', 'replace'), said if said == plain else said + '\n' + plain
 
 
 def raw_entries(out, pairs):
-    """For each pair of trees fed to RAW, the entries that differ as (status, new mode, new id, path in bytes), in
-    Git's order. Each pair answers with its own line, also when nothing differs; a path is read up to its NUL."""
+    """For each pair of trees fed to RAW, the entries that differ as (status, new mode, new id, path in bytes, old
+    mode, old id), in Git's order. Each pair answers with its own line, also when nothing differs; a path is read up
+    to its NUL."""
     found, at = [], 0
     for pair in pairs:
         head = pair.encode() + b'\n'
@@ -281,7 +293,7 @@ def raw_entries(out, pairs):
             parts = out[at + 1:end].split(b' ')
             if end < 0 or stop < 0 or len(parts) != 5 or parts[4][:1] not in (b'A', b'M', b'D', b'T'):
                 raise Incomplete('unexpected')
-            entries.append((parts[4][:1].decode(), parts[1], parts[3].decode(), out[end + 1:stop]))
+            entries.append((parts[4][:1].decode(), parts[1], parts[3].decode(), out[end + 1:stop], parts[0], parts[2].decode()))
             at = stop + 1
         found.append(entries)
     if at != len(out):
@@ -298,7 +310,7 @@ def added_numbers(out, pairs, entries):
         if at >= len(lines) or lines[at] != pair.encode():
             raise Incomplete('unexpected')
         at, numbers = at + 1, []
-        for status, _, blob, _ in listed:
+        for status, _, blob, *_ in listed:
             added = set()
             for _ in range(2 if status == 'T' else 1):
                 if at >= len(lines) or not lines[at].startswith(b'diff --git '):
@@ -327,15 +339,21 @@ def added_numbers(out, pairs, entries):
     return found
 
 
+def is_binary(content):
+    """Git's own test for a binary file."""
+    return b'\0' in content[:8000]
+
+
 def file_change(number, entry, blobs, wanted=None, new_path=True):
     """One changed file as the report reads it. Without wanted numbers every line of the file is an added line."""
-    _, mode, blob, raw_path = entry
+    _, mode, blob, raw_path, *_ = entry
     path = raw_path.decode('utf-8', 'replace')
+    same = None if path.encode() == raw_path else raw_path
     if mode not in TEXT_MODES:  # a submodule has a path and nothing to read
-        return FileChange(number, path, new_path)
+        return FileChange(number, path, new_path, same=same)
     content = blobs[blob][1]
-    if b'\0' in content[:8000]:  # Git's own test for a binary file
-        return FileChange(number, path, new_path, binary=True)
+    if is_binary(content):
+        return FileChange(number, path, new_path, binary=True, same=same)
     rows = content.split(b'\n')  # only LF ends a line for Git
     if rows[-1] == b'':
         rows.pop()
@@ -346,7 +364,7 @@ def file_change(number, entry, blobs, wanted=None, new_path=True):
         replaced = True
     numbers = range(1, len(rows) + 1) if wanted is None else sorted(number for number in wanted if 0 < number <= len(rows))
     lines = tuple((line, rows[line - 1].removesuffix(b'\r').decode('utf-8', 'replace')) for line in numbers)
-    return FileChange(number, path, new_path, lines, replaced=replaced)
+    return FileChange(number, path, new_path, lines, replaced=replaced, same=same)
 
 
 def read_branch(ask, base=None):
@@ -357,16 +375,21 @@ def read_branch(ask, base=None):
     head = commit_id(ask, 'HEAD')
     if head is None:
         raise Incomplete('no_head')
-    if base is None:
+    if base is None:  # every common ancestor is left out, so that no commit the remote holds is read
         remote = commit_id(ask, 'refs/remotes/origin/HEAD')
-        code, out = ask('merge-base', head, remote) if remote else (1, b'')
-        start = out.strip().decode('ascii', 'replace') if not code and OBJECT_ID.fullmatch(out.strip()) else None
+        code, out = ask('merge-base', '--all', head, remote) if remote else (1, b'')
+        if code > 1:
+            raise Incomplete('failed')
+        starts = [name.decode() for name in out.split() if OBJECT_ID.fullmatch(name)] if not code else []
+        if len(starts) != len(out.split()):
+            raise Incomplete('unexpected')
     else:
-        start = commit_id(ask, base)
-    if start is None:
+        starts = [name for name in [commit_id(ask, base)] if name]
+    if not starts:
         raise Incomplete('no_base')
     listing = [row.decode().split(' ') for row in
-               answered(ask, 'rev-list', '--topo-order', '--reverse', '--parents', head, '^' + start, '--').split(b'\n') if row]
+               answered(ask, 'rev-list', '--topo-order', '--reverse', '--parents', head, *('^' + name for name in starts),
+                        '--').split(b'\n') if row]
     commits = objects(ask, [name for row in listing for name in row])
     trees, messages = {}, {}
     for name, (kind, body) in commits.items():
@@ -385,8 +408,11 @@ def read_branch(ask, base=None):
                                  if any(entry[0] == 'M' for entry in entries[pair])))
     added = dict(zip(patched, added_numbers(answered(ask, *PATCH, given=''.join(pair + '\n' for pair in patched).encode()),
                                             patched, [entries[pair] for pair in patched]) if patched else []))
-    blobs = objects(ask, [entry[2] for name, found in sections.items() for pair in found for entry in entries[pair]
-                          if entry[3] in shared[name] and entry[1] in TEXT_MODES])
+    # The blob a file had before is read too where a pair changes it: one Git takes as binary was never checked.
+    blobs = objects(ask, [blob for name, found in sections.items() for pair in found for entry in entries[pair]
+                          if entry[3] in shared[name]
+                          for mode, blob in ((entry[1], entry[2]), *([(entry[4], entry[5])] if entry[0] == 'M' else []))
+                          if mode in TEXT_MODES])
     if any(kind != b'blob' for kind, _ in blobs.values()):
         raise Incomplete('unexpected')
     read = []
@@ -397,11 +423,12 @@ def read_branch(ask, base=None):
                 continue
             sides = [next((place, other) for place, other in enumerate(entries[pair]) if other[3] == entry[3])
                      for pair in sections[name]]
-            wanted = [None if other[0] != 'M' else added[pair][place] for pair, (place, other) in zip(sections[name], sides)]
+            wanted = [None if other[0] != 'M' or (other[4] in TEXT_MODES and is_binary(blobs[other[5]][1])) else added[pair][place]
+                      for pair, (place, other) in zip(sections[name], sides)]
             own = None if all(lines is None for lines in wanted) else set.intersection(*(lines for lines in wanted if lines is not None))
             files.append(file_change(number, entry, blobs, own, all(other[0] == 'A' for _, other in sides)))
         read.append(Commit(name, messages[name], tuple(files)))
-    return Reading('branch', tuple(read), start, head)
+    return Reading('branch', tuple(read), starts[0], head)
 
 
 def read_snapshot(ask):

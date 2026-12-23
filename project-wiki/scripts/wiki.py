@@ -1866,12 +1866,13 @@ GIT_SAFE = ('--no-optional-locks', '--no-replace-objects', '--no-lazy-fetch')
 
 
 def git_environment():
-    """The caller's environment without variables that would point Git at another repository."""
-    from os import environ
+    """The caller's environment without variables that would point Git at another repository or change what a fixed
+    query prints, and with no grafts file in force: a graft gives a history other than the one that is pushed."""
+    from os import devnull, environ
 
     repo_env = {'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY',
-                'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_NAMESPACE', 'GIT_PREFIX', 'GIT_QUARANTINE_PATH'}
-    return {key: value for key, value in environ.items() if key not in repo_env}
+                'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_NAMESPACE', 'GIT_PREFIX', 'GIT_QUARANTINE_PATH', 'GIT_DIFF_OPTS'}
+    return {**{key: value for key, value in environ.items() if key not in repo_env}, 'GIT_GRAFT_FILE': devnull}
 
 
 # File history is read from Git when asked for and never stored.
