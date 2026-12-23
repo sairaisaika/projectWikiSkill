@@ -39,13 +39,13 @@ manifest holds the rule of the line, the line is judged by the source that rule 
 rule lists several; the rule is found by its route, its id and, where the route repeats that id, the statement on
 the line. Only rules marked for reuse are read, and a source id the route repeats is its first source, as in the
 helper. Where the route and the id still stand for several rules, the helper prints one line for each rule it shows,
-so the lines of that id together are a rule hit when they outnumber the rules bound elsewhere, and no rule hit when
-no such rule is bound to the expected symbol; otherwise which rule a line stands for cannot be told, those lines are
-counted, and without a rule hit by another line the four kinds of hit of that sentence are unknown. Where the
-manifest does not hold the rule, only the printed text can be compared. A REUSE line the helper could not resolve in
-the tree still names its file and function; such lines are counted apart. Paths are compared after `./`, doubled
-separators and backslashes are removed; a path spelled in another case is the same file only where the tree's file
-system opens it as that file.
+so the lines of that id together are no rule hit when no such rule is bound to the expected symbol, and a rule hit
+when one is and the lines outnumber the rules bound elsewhere; otherwise which rule a line stands for cannot be
+told, those lines are counted, and without a rule hit by another line the four kinds of hit of that sentence are
+unknown. Where the manifest does not hold the rule, only the printed text can be compared. A REUSE line the helper
+could not resolve in the tree still names its file and function; such lines are counted apart. Paths are compared
+after `./`, doubled separators and backslashes are removed; a path spelled in another case is the same file only
+where the tree's file system opens it as that file.
 The four kinds of hit are also unknown, not 0, when the tree does not hold the expected file under exactly that
 spelling or the lookup failed. A lookup failed when its output is not the answer object, whatever its exit code. A known sentence
 with neither a rule hit nor a route hit is a miss, and misses are split three ways: no route of the manifest has a
@@ -214,7 +214,7 @@ def reuse_verdict(lines, expected, symbol, manifest, root=None):
             hit = hit or any(printed_names(item, expected, symbol, root) for item in items)
             continue
         naming = sum(1 for source in sources if source and source_names(source, expected, symbol, root))
-        if len(sources) - naming < len(items):
+        if naming and len(sources) - naming < len(items):
             hit = True
         elif naming:
             untold += len(items)
