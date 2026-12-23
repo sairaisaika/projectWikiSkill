@@ -27,8 +27,8 @@ MACHINE_PATH, SESSION_LINK, SECRET, PRIVATE_NAME = 'machine_path', 'session_link
 # A segment ends before a blank, a quote, a backtick, an angle, round or square bracket, or the end of the line.
 END = r'\s"\'`<>()\[\]\u2018\u2019\u201c\u201d'
 NAME = rf'[^\\/{END}]+'
-# A Windows profile folder, a host or a share may be named with single blanks inside; an account of the other
-# systems is not.
+# A Windows profile folder may be named with single blanks inside. An account of the other systems is not, and a
+# share form with blanks would read runs of escapes in ordinary text as paths.
 SPACED = rf'{NAME}(?: {NAME})*'
 WORD = 'A-Za-z0-9_'
 # A letter right before a path is no part of a longer word where it ends an escape for a line end or a tab, is the
@@ -39,7 +39,7 @@ ROOTED = rf'(?:(?<![{WORD}.~\\/-])|(?<=file:/{{2}})|{AFTER})'
 MACHINE_PATHS = re.compile(
     rf'(?:(?P<drive>(?:(?<![{WORD}])|{AFTER})[A-Za-z]:(?:\\{{1,2}}|/)(?i:users)(?:\\{{1,2}}|/){SPACED}(?:\\{{1,2}}|/))'
     rf'|{ROOTED}/(?:home|(?i:users))/{NAME}/'
-    rf'|(?<![{WORD}.~\\/-])\\{{2}}{SPACED}\\{SPACED}\\'
+    rf'|(?<![{WORD}.~\\/-])\\{{2}}{NAME}\\{NAME}\\'
     rf')[^{END}]*')
 SESSION_LINKS = re.compile(
     rf'(?<![^{END}])[^{END}]*?(?:claude\.ai/(?:chat|code)/|chatgpt\.com/(?:c|share)/|codex:/{{2}}threads/)[A-Za-z0-9_-]'
