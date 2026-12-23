@@ -513,6 +513,128 @@ class ByVisibility(BranchCase):
         self.assertEqual(found['entries'][0]['reason'], 'the project is not in a Git repository that can be read')
 
 
+class History(BranchCase):
+    """What a local setting, a rare shape of history or an odd byte must not hide from the reading."""
+
+    def raw(self, *args, given=None):
+        """What Git prints for a query that takes or gives bytes."""
+        done = subprocess.run(['git', '-C', str(self.root), '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', *args],
+                              input=given, capture_output=True, timeout=60, env=wiki.git_environment())
+        self.assertEqual(done.returncode, 0, done.stderr.decode(errors='replace'))
+        return done.stdout.strip()
+
+    def test_a_grafts_file_does_not_shorten_the_branch(self):
+        base = self.start('public')
+        self.commit('n.txt', 'one\n' + HOME + '\n')
+        self.commit('n.txt', 'one\n')
+        head = self.commit('m.txt', 'fine\n')
+        self.assertEqual((self.listed()[1]['commits'], self.listed()[0]), (3, [('content', ['machine_path'])]))
+        inside = self.root / '.git/info/grafts'
+        inside.parent.mkdir(exist_ok=True)
+        inside.write_bytes((head + ' ' + base + '\n').encode())
+        entries, found = self.listed()
+        self.assertEqual((found['commits'], entries), (3, [('content', ['machine_path'])]))
+        outside = self.root.parent / (self.root.name + '-grafts')
+        self.addCleanup(lambda: outside.unlink(missing_ok=True))
+        inside.replace(outside)
+        os.environ['GIT_GRAFT_FILE'] = str(outside)
+        entries, found = self.listed()
+        self.assertEqual((found['commits'], entries), (3, [('content', ['machine_path'])]))
+
+    def test_a_file_that_was_binary_is_read_whole_at_the_commit_that_makes_it_text(self):
+        self.start('public')
+        (self.root / 'data.txt').write_bytes(b'head\0\n' + HOME.encode() + b'\ntail\n')
+        self.commit()
+        (self.root / 'data.txt').write_bytes(b'head\n' + HOME.encode() + b'\ntail\n')
+        second = self.commit()
+        entries, found = self.listed()
+        self.assertEqual(found['entries'], [{'place': 'content', 'categories': ['machine_path'], 'commit': second,
+                                             'file': 'data.txt', 'line': 2}])
+        self.assertEqual(found['binary_files'], 1)
+        (self.root / 'data.txt').write_bytes(b'head\nplain\ntail\n')
+        self.commit()
+        self.assertEqual(len(self.listed()[1]['entries']), 1)  # a later change of the text file is read by its added lines
+
+    def test_with_two_common_ancestors_no_commit_the_remote_holds_is_read(self):
+        self.start('public')
+        self.git('checkout', '-q', '-b', 'a')
+        first = self.commit('a.txt', HOME + '\n')
+        self.git('checkout', '-q', '-b', 'b', 'HEAD~1')
+        self.commit('b.txt', MAC + '\n')
+        self.git('checkout', '-q', 'a')
+        self.assertFalse(self.merge('b'))
+        self.git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+        self.git('checkout', '-q', 'b')
+        self.assertFalse(self.merge(first))
+        self.commit('c.txt', 'fine\n')
+        self.assertEqual(len(self.git('merge-base', '--all', 'HEAD', 'refs/remotes/origin/HEAD').split()), 2)
+        entries, found = self.listed()
+        self.assertEqual((found['commits'], entries), (int(self.git('rev-list', '--count', 'refs/remotes/origin/HEAD..HEAD')), []))
+        self.assertEqual(found['commits'], 2)
+
+    def test_a_diff_setting_of_the_callers_shell_does_not_change_the_reading(self):
+        self.start('public')
+        self.commit('f.txt', 'a\nb\nc\n')
+        os.environ['GIT_DIFF_OPTS'] = '-u3'
+        second = self.commit('f.txt', 'a\nb\nc\n' + HOME + '\n')
+        entries, found = self.listed()
+        self.assertEqual(found['entries'], [{'place': 'content', 'categories': ['machine_path'], 'commit': second,
+                                             'file': 'f.txt', 'line': 4}])
+        self.assertEqual(found['commits'], 2)
+
+    def loose(self, name):
+        """The file of a loose object, made writable so that it can be taken away."""
+        path = self.root / '.git/objects' / name[:2] / name[2:]
+        os.chmod(path, 0o700)
+        return path
+
+    def test_a_missing_object_is_said_to_be_what_may_be_wrong(self):
+        self.start('public')
+        self.commit('notes.md', 'one\n')
+        middle = self.commit('notes.md', 'one\ntwo\n')
+        self.commit('other.md', 'fine\n')
+        self.assertEqual(self.listed()[0], [])
+        words = 'Git could not give the history whole; objects may be missing'
+        blob = self.loose(self.git('rev-parse', middle + ':notes.md'))
+        kept = blob.read_bytes()
+        blob.unlink()
+        self.assertEqual(self.listed()[1]['entries'], [{'place': 'history', 'categories': ['history_incomplete'], 'reason': words}])
+        blob.write_bytes(kept)
+        self.assertEqual(self.listed()[0], [])
+        self.loose(middle).unlink()
+        self.assertEqual(self.listed()[1]['entries'], [{'place': 'history', 'categories': ['history_incomplete'], 'reason': words}])
+
+    def test_paths_that_differ_only_in_bytes_that_are_not_utf8_are_counted_apart(self):
+        self.start('public')
+        binary = self.raw('hash-object', '-w', '--stdin', given=b'a\0b').decode()
+        text = self.raw('hash-object', '-w', '--stdin', given=b'\xff line\n').decode()
+        added = b''.join(b'100644 blob ' + blob.encode() + b'\t' + name + b'\0'
+                         for blob, name in ((binary, b'b\xfe.bin'), (binary, b'b\xff.bin'), (text, b't\xfe.txt'), (text, b't\xff.txt')))
+        tree = self.raw('mktree', '-z', given=self.raw('ls-tree', '-z', 'HEAD') + added).decode()
+        self.git('update-ref', 'HEAD', self.raw('commit-tree', tree, '-p', 'HEAD', '-m', 'bytes').decode())
+        for options in ((), ('--snapshot',)):
+            entries, found = self.listed(*options)
+            self.assertEqual((entries, found['binary_files'], [note['note'] for note in found['notes']]),
+                             ([], 2, ['invalid_utf8', 'invalid_utf8']), options)
+
+    def test_a_message_is_read_as_its_bytes_too_whatever_encoding_the_commit_names(self):
+        self.start('public')
+        for encoding in ('cp037', 'UTF-16', 'ISO-8859-1'):
+            self.put('m.txt', encoding + '\n')
+            self.git('add', '--all')
+            self.git('-c', 'i18n.commitEncoding=' + encoding, 'commit', '-q', '-m', 'see ' + HOME)
+            self.assertIn(b'encoding ' + encoding.encode(), self.raw('cat-file', 'commit', 'HEAD'))
+            self.assertEqual(self.listed('--base', 'HEAD~1')[0], [('message', ['machine_path'])], encoding)
+
+    def test_a_base_named_by_the_words_of_a_commit_message_is_read(self):
+        self.start('public')
+        self.commit('a.md', 'fine\n', message='first step')
+        self.commit('notes.md', HOME + '\n', message='second')
+        entries, found = self.listed('--base=:/first step')
+        self.assertEqual((found['commits'], entries), (1, [('content', ['machine_path'])]))
+        self.assertEqual(self.listed('--base=:/no such words')[1]['entries'][0]['reason'], 'the base revision cannot be read')
+
+
 class Gate(unittest.TestCase):
     """The pre-push command, which CI runs too, tells each `check` of this repository where the branch starts, so the
     commits that are read do not depend on whether a checkout has `origin/HEAD`."""
