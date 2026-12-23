@@ -26,16 +26,18 @@ Reported per sentence:
   elsewhere     something would be attached, and none of the three holds
   attach bytes  UTF-8 bytes of the `query --brief` text with LF line ends; 0 when the answer has no matched route and
                 no REUSE line, since then nothing is attached
-A symbol written with dots (`Class.method`) is compared whole with locations and manifest sources. A REUSE line prints
-only the last part, so it is also held against the sources of the rule it names when the manifest holds that rule.
+The expected symbol is the whole name as the manifest writes it: `matte` is not `Painter.matte`, and `Painter.matte` is
+not `Outer.Painter.matte`. A REUSE line prints only the last part of a symbol, so it is also held against the sources
+its rule is bound to; where the manifest does not hold that rule, only the printed name can be compared.
 Paths are compared after `./` and doubled separators are removed.
 The four kinds of hit are unknown, not 0, when the tree does not hold the expected file under exactly that spelling or
 the lookup failed; the bytes are still recorded. A lookup failed when its output is not the answer object, whatever
 its exit code. A known sentence with neither a rule hit nor a route hit is a miss, and misses are split by whether a
 route of the manifest has a source naming the expected symbol in the expected file. A sentence counts as above the
-line when the median of its timed runs is more than 1 second. Left out of the timing, and counted: a failed lookup, a
-`find` that was refused before it looked (a stale index, a wiki that is not ready), and a `find` that printed neither
-a route nor a refusal. A sentence whose tree is missing is listed as not measured.
+line when the median of its timed runs, before any rounding, is more than 1 second. Every run of a timed form is
+classified by what it printed. A sentence is left out of a form's timing, and counted, when any of its runs failed
+(printed no answer) or, for `find`, was refused before it looked (a stale index, a wiki that is not ready).
+A sentence whose tree is missing is listed as not measured.
 OUT/rows.json and OUT/report.md hold the case ids, the arm names given with --tree, the platform, the Python version,
 the reason word of a `find` that named no route, and numbers. No sentence, route id or path from the measured trees
 is written, so the two files can leave the machine the trees are on.
@@ -85,7 +87,8 @@ def expected_place(task):
 
 
 def names(symbol, text):
-    return re.search(r'(?<!\w)' + re.escape(symbol) + r'(?!\w)', text or '') is not None
+    """Whether a text holds this symbol as a whole name: not as part of a longer word or of a longer dotted name."""
+    return re.search(r'(?<![\w.])' + re.escape(symbol) + r'(?![\w.])', text or '') is not None
 
 
 def in_tree(root, expected):
@@ -145,7 +148,7 @@ def reuse_names(item, expected, symbol, manifest):
         return True
     if not names(symbol.rsplit('.', 1)[-1], str(item.get('symbol') or '')):
         return False
-    sources = rule_sources(manifest, item) if '.' in symbol else None
+    sources = rule_sources(manifest, item)
     return sources is None or any(source_names(source, expected, symbol) for source in sources)
 
 
@@ -220,28 +223,35 @@ def measure(tasks, trees, wiki, repeat=5, call=run_command):
             present = in_tree(root, expected_place(task)[0])
             row.update(routes=len(manifest['routes']), covering_routes=covering_routes(task, manifest) if present else None)
             code, answer, seconds = call([str(wiki), 'query', '--root', str(root), '--brief', '--json', '--', task['prompt']], None)
-            row.update(first_seconds=round(seconds, 4), first_on_tree=place not in asked, json_bytes=lf_bytes(answer))
+            row.update(first_seconds=seconds, first_on_tree=place not in asked, json_bytes=lf_bytes(answer))
             asked.add(place)
-            row['query'] = {'seconds': [], 'code': None, 'bytes': None}
-            row['find'] = {'seconds': [], 'code': None, 'bytes': None, 'reason': None, 'named': False}
+            row['query'] = {'seconds': [], 'outcomes': [], 'code': None, 'bytes': None}
+            row['find'] = {'seconds': [], 'outcomes': [], 'code': None, 'bytes': None, 'reason': None, 'named': False}
             measured.append((row, root, task, code, answer, manifest))
     interpreter, brief = [], {}
     for _ in range(repeat + 1):
-        interpreter.append(round(call(['-c', 'pass'], None)[2], 4))
+        interpreter.append(call(['-c', 'pass'], None)[2])
         for number, (row, root, task, _, _, _) in enumerate(measured):
             for form, options in FORMS.items():
                 code, text, seconds = call([str(wiki), form, '--root', str(root), *options, '--', task['prompt']], None)
-                row[form]['seconds'].append(round(seconds, 4))
+                row[form]['seconds'].append(seconds)
                 row[form].update(code=code, bytes=lf_bytes(text))
                 if form == 'query':
                     brief[number] = text
+                    row[form]['outcomes'].append(brief_outcome(code, text))
                 else:
                     refusal = re.match(r'NOT DETERMINABLE \(([a-z_]+)\)', text)
                     row[form].update(reason=refusal.group(1) if refusal else None, named=text.startswith('OWNER '))
+                    row[form]['outcomes'].append('named' if row[form]['named'] else row[form]['reason'] or 'failed')
     for number, (row, root, task, code, answer, manifest) in enumerate(measured):
         row.update(score(task, root, code, answer, brief[number], manifest))
     return {'repeat': repeat, 'platform': sys.platform, 'python': '.'.join(map(str, sys.version_info[:3])),
             'interpreter': interpreter, 'rows': rows}
+
+
+def brief_outcome(code, text):
+    """Whether one `query --brief` run printed an answer: the helper prints an error as a JSON object or prints nothing."""
+    return 'answered' if code in (0, 1) and text.strip() and not text.lstrip().startswith('{') else 'failed'
 
 
 def middle(values):
@@ -250,12 +260,15 @@ def middle(values):
 
 
 def find_state(found):
-    """What one `find` did: named a route, looked and named none, was refused before it looked, or failed."""
-    if found['named']:
-        return 'named'
-    if found['reason'] is None:
-        return 'failed'
-    return 'undetermined' if found['reason'] in UNDECIDED else 'refused'
+    """What the runs of one `find` did, and the reason word of a refusal: a run failed, a run was refused before it
+    looked, or every run looked and the last one named a route or named none."""
+    outcomes = found['outcomes']
+    refusals = [outcome for outcome in outcomes if outcome not in ('named', 'failed') and outcome not in UNDECIDED]
+    if 'failed' in outcomes:
+        return 'failed', None
+    if refusals:
+        return 'refused', refusals[0]
+    return ('named' if outcomes[-1] == 'named' else 'undetermined'), None
 
 
 def summary(result, line=LINE):
@@ -288,12 +301,13 @@ def summary(result, line=LINE):
         if row['reuse_lines']:
             arm['reuse_lines']['sentences'] += 1
             arm['reuse_lines']['lines'] += row['reuse_lines']
-        state = find_state(row['find'])
+        state, reason = find_state(row['find'])
         if state == 'refused':
-            arm['find']['refused'][row['find']['reason']] = arm['find']['refused'].get(row['find']['reason'], 0) + 1
+            arm['find']['refused'][reason] = arm['find']['refused'].get(reason, 0) + 1
         else:
             arm['find'][state] += 1
-        for form, left_out in (('query', 'failed' if row['failed'] else None), ('find', state if state in ('refused', 'failed') else None)):
+        asked = 'failed' if row['failed'] or 'failed' in row['query']['outcomes'] else None
+        for form, left_out in (('query', asked), ('find', state if state in ('refused', 'failed') else None)):
             runs = row[form]['seconds']
             took = {'median': None, 'max': None} if left_out else timing(runs)
             arm[form]['medians'][row['id']] = took['median']
@@ -306,7 +320,7 @@ def summary(result, line=LINE):
         arm['routes'] = [min(arm['routes']), max(arm['routes'])] if arm['routes'] else None
         sizes, first = arm.pop('sizes'), arm.pop('first')
         arm['attach_bytes'] = {'median': middle(sizes), 'max': max(sizes)} if sizes else None
-        arm['query'].update(first_slowest=max(first) if first else None, first_trees=len(first))
+        arm['query'].update(first_slowest=round(max(first), 3) if first else None, first_trees=len(first))
         for form in FORMS:
             medians = [value for value in arm[form]['medians'].values() if value is not None]
             arm[form].update(counted=len(medians), slowest=max(medians) if medians else None)
@@ -328,9 +342,11 @@ def report(found):
             continue
         for form in FORMS:
             took = arm[form]
-            first = took.get('first_trees') and f"; slowest first lookup on a tree {took['first_slowest']} s, of {took['first_trees']} trees"
-            lines.append(f"- `{form}`: slowest median {took['slowest']} s; {took['over_line']} of {took['counted']} sentences "
-                         f"above {line}{first or ''}" if took['counted'] else f'- `{form}`: 0 sentences timed')
+            timed = (f"slowest median {took['slowest']} s; {took['over_line']} of {took['counted']} sentences above {line}"
+                     if took['counted'] else '0 sentences timed')
+            first = f"; slowest first lookup on a tree {took['first_slowest']} s, of {took['first_trees']} trees" if took.get('first_trees') else ''
+            gone = sum(1 for word in took['left_out'].values() if word) if form == 'query' else 0
+            lines.append(f"- `{form}`: {timed}{first}" + (f'; {gone} sentences not timed because a run failed' if gone else ''))
         looked, refused = arm['find'], arm['find']['refused']
         detail = ' (' + ', '.join(f'{reason} {count}' for reason, count in sorted(refused.items())) + ')' if refused else ''
         lines.append(f"- `find` of {arm['cases']}: named 1 route for {looked['named']}, gave no single route for "
