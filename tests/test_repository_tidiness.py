@@ -135,9 +135,8 @@ class RepositoryTidiness(unittest.TestCase):
         kept = {name: fingerprint((ROOT / 'docs/wiki/plan-history' / name).read_text(encoding='utf-8')) for name in ARCHIVED}
         self.assertEqual(kept, ARCHIVED)
         states = (ROOT / 'docs/wiki/plan-history/version-status-log.md').read_text(encoding='utf-8')
-        # the states of the old status page from its second heading on; later ones are added above or below them
-        old = states[states.index('\n## Historical evidence\n'):]
-        self.assertGreaterEqual(len(re.findall(r'^## Current state$', old, flags=re.MULTILINE)), 16)
+        # newer states are added above this one, so the old page stands from here to the end of the file
+        self.assertEqual(fingerprint(states.split('\n## State at 0.2.39, 2026-11-17\n', 1)[1]), '7c610a72123d1e88')
         self.assertEqual(fingerprint('# T\n[a](b.md)\n'), fingerprint('# T\n[a](../c.md)\n'))
         self.assertNotEqual(fingerprint('# T\n[a](b.md)\n'), fingerprint('# T\n[b](b.md)\n'))
 

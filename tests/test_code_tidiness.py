@@ -1,10 +1,12 @@
 """This repository's own Python: names that no scope defines and imports nothing uses.
 
-Read with the standard library, so the check needs no tool. It does not judge unused local variables."""
+Read with the standard library, so the check needs no tool. A name counts as defined when any statement of its
+scope gives it a value, whether or not that statement runs first. Names inside strings and the type parameters of
+Python 3.12 are not read, an import tried under `except ImportError` counts as unused when nothing reads it, and
+unused local variables are not judged."""
 import ast
 import builtins
 import subprocess
-import symtable
 import unittest
 from pathlib import Path
 
@@ -12,54 +14,118 @@ ROOT = Path(__file__).resolve().parents[1]
 GIVEN = set(dir(builtins)) | {'__file__', '__name__', '__doc__', '__spec__', '__package__', '__loader__'}
 
 
-SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)
+FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
+COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
 
 
-def own_nodes(scope):
-    """The nodes of a module or function without those of the functions and classes inside it."""
-    waiting = list(scope.body)
-    while waiting:
-        node = waiting.pop()
-        yield node
-        if not isinstance(node, SCOPES):
-            waiting.extend(ast.iter_child_nodes(node))
+class Scope:
+    """The names one module, function, class or comprehension gives a meaning, reads and imports."""
+
+    def __init__(self, node, parent=None):
+        self.node, self.parent = node, parent
+        self.bound, self.shared, self.outer, self.reads, self.imports = set(), set(), set(), {}, []
+
+    def owner(self, name):
+        """The scope a name read here belongs to, or None where only the built-in names are left."""
+        scope = self
+        while scope.parent:
+            if name in scope.shared:
+                break
+            if name in scope.bound and name not in scope.outer and (scope is self or not isinstance(scope.node, ast.ClassDef)):
+                return scope
+            scope = scope.parent
+        while scope.parent:
+            scope = scope.parent
+        return scope if name in scope.bound else None
+
+
+def scopes(tree):
+    """Every scope of a file, the module first."""
+    found = [Scope(tree)]
+
+    def bind(name, scope):
+        if name:
+            scope.bound.add(name)
+
+    def visit(node, scope):
+        if isinstance(node, (*FUNCTIONS, ast.ClassDef)):
+            bind(getattr(node, 'name', None), scope)
+            given = node.args if isinstance(node, FUNCTIONS) else None
+            for part in [*getattr(node, 'decorator_list', []), getattr(node, 'returns', None), *getattr(node, 'bases', []),
+                         *getattr(node, 'keywords', []), given]:
+                if part:
+                    visit(part, scope)
+            own = Scope(node, scope)
+            found.append(own)
+            if given:
+                own.bound |= {part.arg for part in [*given.posonlyargs, *given.args, *given.kwonlyargs, given.vararg, given.kwarg] if part}
+            for part in node.body if isinstance(node.body, list) else [node.body]:
+                visit(part, own)
+        elif isinstance(node, COMPREHENSIONS):
+            visit(node.generators[0].iter, scope)
+            own = Scope(node, scope)
+            found.append(own)
+            for number, part in enumerate(node.generators):
+                for child in [part.target, *part.ifs, *([part.iter] if number else [])]:
+                    visit(child, own)
+            for part in (node.key, node.value) if isinstance(node, ast.DictComp) else (node.elt,):
+                visit(part, own)
+        elif isinstance(node, ast.Name):
+            while isinstance(node.ctx, ast.Store) and isinstance(scope.node, COMPREHENSIONS) and node in walrus:
+                scope = scope.parent
+            if isinstance(node.ctx, ast.Store):
+                bind(node.id, scope)
+            else:
+                scope.reads.setdefault(node.id, node.lineno)
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            if getattr(node, 'module', '') != '__future__':
+                for alias in node.names:
+                    name = alias.asname or alias.name.split('.')[0]
+                    bind(name, scope)
+                    scope.imports.append((node.lineno, name))
+        elif isinstance(node, ast.Global):
+            scope.shared.update(node.names)
+        elif isinstance(node, ast.Nonlocal):
+            scope.outer.update(node.names)
+        elif isinstance(node, ast.AnnAssign) and node.value is None:
+            visit(node.annotation, scope)  # a type without a value gives the name no meaning
+            if not isinstance(node.target, ast.Name):
+                visit(node.target, scope)
+        else:
+            if isinstance(node, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)):
+                bind(node.name, scope)
+            elif isinstance(node, ast.MatchMapping):
+                bind(node.rest, scope)
+            for child in ast.iter_child_nodes(node):
+                visit(child, scope)
+
+    walrus = {node.target for node in ast.walk(tree) if isinstance(node, ast.NamedExpr)}
+    for node in tree.body:
+        visit(node, found[0])
+    for scope in found:  # what a function assigns under `global` is a name of the module
+        found[0].bound |= scope.shared & scope.bound
+    return found
 
 
 def untidy_names(source, name):
     """Undefined global names and unused imports of one file, in the order of their lines."""
     tree = ast.parse(source)
-    module = symtable.symtable(source, name, 'exec')
-    lines, wanted, defined = {}, set(), set(GIVEN)
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Name):
-            lines.setdefault(node.id, node.lineno)
-
-    def visit(table):
-        for symbol in table.get_symbols():
-            # symtable calls the names of any function called `top` global, so a bound name counts only if declared so.
-            bound = symbol.is_parameter() or symbol.is_assigned() or symbol.is_imported()
-            at_top = table is module or symbol.is_declared_global()
-            if at_top and bound:
-                defined.add(symbol.get_name())
-            if symbol.is_referenced() and (at_top or symbol.is_global() and not bound):
-                wanted.add(symbol.get_name())
-        for child in table.get_children():
-            visit(child)
-
-    visit(module)
-    problems = [(lines.get(found, 0), f'{name}: {found} is not defined') for found in wanted - defined]
+    read = scopes(tree)
+    module, used, missing = read[0], set(), {}
+    for scope in read:
+        for found, line in scope.reads.items():
+            owner = scope.owner(found)
+            used.add((owner, found))
+            if owner is None and found not in GIVEN:
+                missing[found] = min(line, missing.get(found, line))
+    problems = [(line, f'{name}: {found} is not defined') for found, line in missing.items()]
     exported = next((ast.literal_eval(node.value) for node in tree.body if isinstance(node, ast.Assign)
                      and any(isinstance(target, ast.Name) and target.id == '__all__' for target in node.targets)), [])
-    for scope in [tree] + [node for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))]:
-        inside = list(own_nodes(scope))
-        shared = {found for node in inside if isinstance(node, ast.Global) for found in node.names}
-        used = wanted | set(exported) if scope is tree else {node.id for node in ast.walk(scope) if isinstance(node, ast.Name)}
-        for node in inside:
-            if isinstance(node, (ast.Import, ast.ImportFrom)) and getattr(node, 'module', '') != '__future__':
-                for alias in node.names:
-                    bound = alias.asname or alias.name.split('.')[0]
-                    if bound not in (wanted if bound in shared else used):
-                        problems.append((node.lineno, f'{name}:{node.lineno}: {bound} is imported and not used'))
+    for scope in read:
+        for line, found in scope.imports:
+            owner = scope.owner(found)
+            if (owner, found) not in used and not (owner is module and found in exported) and not isinstance(scope.node, ast.ClassDef):
+                problems.append((line, f'{name}:{line}: {found} is imported and not used'))
     return [problem for _, problem in sorted(problems)]
 
 
@@ -84,8 +150,15 @@ class CodeTidiness(unittest.TestCase):
         # S-625, S-626
         self.assertEqual(untidy_names('def f():\n    global locate\n    return locate\n', 'one.py'), ['one.py: locate is not defined'])
         self.assertEqual(untidy_names('def f():\n    import copy\n    return 1\n', 'two.py'), ['two.py:2: copy is imported and not used'])
-        fine = ('def top():\n    import copy\n    return copy.copy([])\n\n\ndef f():\n    import json\n\n    def g():\n        return json\n'
-                '    return g\n\n\ndef h():\n    global late\n    import re as late\n\n\ndef k():\n    return late\n')
+        self.assertEqual(untidy_names('import typing\nlocate: typing.Any\n\n\ndef f():\n    global locate\n    return locate\n', 'four.py'),
+                         ['four.py: locate is not defined'])
+        self.assertEqual(untidy_names('def f():\n    import copy\n\n    def g(copy):\n        return copy\n    return g\n', 'five.py'),
+                         ['five.py:2: copy is imported and not used'])
+        fine = ('import typing\nseen: typing.Any = 1\nlater: typing.Any\nlater = seen\nprint(later)\n'
+                'def top():\n    import copy\n    return copy.copy([])\n\n\ndef f():\n    import json\n\n    def g():\n        return json\n'
+                '    return g\n\n\ndef h():\n    global late\n    import re as late\n\n\ndef k():\n    return late\n'
+                'def m():\n    import os\n    return [os for a in b for c in [os.sep]]\n\n\nb = 1\nsizes = [json for a in b]\nimport json\n'
+                'def n(rows):\n    return [(late := row) for row in rows], late\n')
         self.assertEqual(untidy_names(fine, 'three.py'), [])
 
 

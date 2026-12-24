@@ -31,7 +31,7 @@ class FrontPage(unittest.TestCase):
         return [(ROOT / name).read_text(encoding='utf-8') for name in ('README.md', 'README.zh-CN.md')]
 
     def test_the_front_pages_are_short_and_agree(self):
-        # S-609
+        # S-609, S-628
         english, chinese = self.pages()
         self.assertEqual(front_page_problems(english, chinese), [])
         before_the_question = english[:re.search('^> ', english, re.MULTILINE).start()]
