@@ -1268,6 +1268,29 @@ class History(BranchCase):
                          [{'note': 'invalid_utf8', 'file_number': place}])
         self.assertEqual((code, place > 1, printed.count(marker)), (1, True, 0))
 
+    def test_a_file_name_that_no_other_part_of_the_output_prints_is_given_by_its_number_here_too(self):
+        # S-521, S-522
+        # a backslash is no part of a file name on some systems, so the trees are made by hand
+        self.start('public')
+        self.names()
+        first = self.git('rev-parse', 'HEAD')
+        for name, word in (('note' + chr(92) + 'tacme-internal.py', 'acme-internal'),
+                           ('notes ' + KEY_LINE + ' old.md', 'PRIVATE KEY')):
+            made = self.child(self.with_files((b'100644', self.blob((HOME + '\n').encode()), name.encode())), first)
+            code, report, printed = self.check()
+            self.assertEqual(report['private_information']['entries'],
+                             [{'place': 'content', 'categories': ['machine_path'], 'commit': made, 'file_number': 1, 'line': 1}], word)
+            self.assertEqual((code, printed.count(word)), (1, 0), word)
+
+    def test_a_snapshot_whose_file_is_another_kind_of_object_is_an_incomplete_history(self):
+        # S-523
+        self.start('public')
+        body = b'100644 f\0' + bytes.fromhex(self.git('rev-parse', 'HEAD^{tree}'))
+        self.child(self.raw('hash-object', '-w', '-t', 'tree', '--literally', '--stdin', given=body).decode(), 'HEAD')
+        entries, found = self.listed('--snapshot')
+        self.assertEqual(found['entries'], [{'place': 'history', 'categories': ['history_incomplete'],
+                                             'reason': 'Git gave an answer this check cannot read'}])
+
     def test_a_snapshot_reads_each_entry_of_a_tree_that_holds_one_name_twice(self):
         # S-506
         self.start('public')
