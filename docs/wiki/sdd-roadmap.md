@@ -2,7 +2,7 @@
 
 本页是计划本身：原则、需求、设计、任务。每一阶段的工作记录、试验数据和回顾不在本页，
 在[计划记录](plan-history/README.md)里，由各条需求和任务链接过去。
-[当前架构](architecture.md) · [已验证的版本和宿主](status.md) · [发布交接](release-approval-handoff.md)
+[当前架构](architecture.md) · [已验证的版本和宿主](status.md) · [发布交接](plan-history/release-0.2.40-handoff.md)
 
 <!-- pws:plan -->
 
@@ -494,7 +494,7 @@ sequenceDiagram
 | T-2 | 本仓库 CI 的基线对照失败即拦截 | R-2、R-13 | 无 | 已验证 | [#72](https://github.com/sairaisaika/projectWikiSkill/pull/72) · [#73](https://github.com/sairaisaika/projectWikiSkill/pull/73) | 四条引用其他脚本 `main` 的规则没有改绑 | | | |
 | T-3 | 过期点名覆盖「规则 id 重复且重复项在前」 | R-2 | 无 | 已验证 | [#68](https://github.com/sairaisaika/projectWikiSkill/pull/68) | — | | | |
 | T-4 | 三台机器实际加载的 PWS 与 main 生成的包一致 | R-5 | 每次合入 | 已部署 | 每次合入后核对，最近一次见 PR 记录 | 真实新会话的验证没有覆盖全部机器 | | | |
-| T-5 | 正式 beta 和 stable 发布 | R-5 | 无 | 已部署 | 使用者 2026-12-12 决定：第八次三步回顾合入后发首个 beta，版本号 0.2.41；[发布交接](release-approval-handoff.md)。同日使用者确认后写入 `beta`（`b753f5d`），见[首个 beta 写入](plan-history/release-and-hosts.md#write-the-first-beta-0241)；Ubuntu 上在单独的配置里从 `beta` 安装和新会话使用通过，回退到 0.2.40 再回来只核对了文件，见[验收](plan-history/release-and-hosts.md#accept-the-beta-on-a-clean-host)。使用者随后批准 stable、tag 和 Release：`stable` 指向 `1bfd6e8`，tag `v0.2.41` 在 `62f5bb4`，Release `v0.2.41` 是第一个正式发行版，见[记录](plan-history/release-and-hosts.md#promote-stable-and-publish-the-first-release) | 回退和回来之后没有开新会话验证；验收时的新会话是用 `--plugin-dir` 加载安装好的文件，没有经过单独配置自己的市场记录（单独配置没有登录），切到 `beta` 后的默认配置会话见 T-65；单独配置验收时没有 Codex 模型会话用过 beta、macOS 没试（切到 `beta` 后的默认配置覆盖见 T-65）；没有会话用过 stable；Release 通知没验证 | | | |
+| T-5 | 正式 beta 和 stable 发布 | R-5 | 无 | 已部署 | 使用者 2026-12-12 决定：第八次三步回顾合入后发首个 beta，版本号 0.2.41；[发布交接](plan-history/release-0.2.40-handoff.md)。同日使用者确认后写入 `beta`（`b753f5d`），见[首个 beta 写入](plan-history/release-and-hosts.md#write-the-first-beta-0241)；Ubuntu 上在单独的配置里从 `beta` 安装和新会话使用通过，回退到 0.2.40 再回来只核对了文件，见[验收](plan-history/release-and-hosts.md#accept-the-beta-on-a-clean-host)。使用者随后批准 stable、tag 和 Release：`stable` 指向 `1bfd6e8`，tag `v0.2.41` 在 `62f5bb4`，Release `v0.2.41` 是第一个正式发行版，见[记录](plan-history/release-and-hosts.md#promote-stable-and-publish-the-first-release) | 回退和回来之后没有开新会话验证；验收时的新会话是用 `--plugin-dir` 加载安装好的文件，没有经过单独配置自己的市场记录（单独配置没有登录），切到 `beta` 后的默认配置会话见 T-65；单独配置验收时没有 Codex 模型会话用过 beta、macOS 没试（切到 `beta` 后的默认配置覆盖见 T-65）；没有会话用过 stable；Release 通知没验证 | | | |
 | T-6 | 路线图进入 main | R-13 | 无 | 已验证 | 2026-12-09 进入 main | — | | | |
 | T-7 | M4-W 的里程碑依赖图通过读者验证 | R-7 | 无 | 已入源码 | [里程碑图的读者验证](plan-history/reviews-and-retrospectives.md#里程碑图的读者验证) | 人类读者作答 | | | |
 | T-8 | 在基线有余量的任务上测出阅读成本 | R-9 | T-21、T-15 | 已入源码 | [只读检索的成本](plan-history/adoption-and-trials.md#只读检索的成本) · [大项目上的入口实测](plan-history/adoption-and-trials.md#大项目上的入口实测) | 基线会答错的任务没有出现 | | | |

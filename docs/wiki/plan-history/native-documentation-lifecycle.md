@@ -2190,7 +2190,7 @@ main, beta approval and the chosen writer still determine publication.
 
 #### 审批交接与跨阶段检查
 
-本阶段的[首版审批交接](../release-approval-handoff.md)给 #46–#51 固定
+本阶段的[首版审批交接](release-0.2.40-handoff.md)给 #46–#51 固定
 每一层的 head、原预览和完整 Git 树。隔离合入从实际远端
 `2fbe0d1239c7c02d731f335eb56773dd686894fd` 起步，六层文件树逐层匹配。
 演练末端与 #51 预览的 ZIP 一致，但回执绑定不同提交。实际 main 的
@@ -2687,7 +2687,7 @@ release and observer regressions passed and the Wiki check was ready
 with 12 current routes.
 
 **Independent review and downstream gates.** Claude reviewed the
-revised [handoff](../release-approval-handoff.md#实际审批点) in Edge
+revised [handoff](release-0.2.40-handoff.md#实际审批点) in Edge
 incognito and approved it for approval review. The final graph
 separates M1-C endpoint approval from M1-B first beta and inserts
 M1-V actual native beta activation, Wiki use and rollback before

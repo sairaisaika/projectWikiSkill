@@ -3771,7 +3771,7 @@
         "docs/wiki/plan-history/reviews-and-retrospectives.md#第六次三步回顾",
         "docs/wiki/plan-history/reviews-and-retrospectives.md#第七次三步回顾",
         "docs/wiki/known-failures.md",
-        "docs/wiki/release-approval-handoff.md"
+        "docs/wiki/plan-history/release-0.2.40-handoff.md"
       ],
       "tests": [
         "tests/test_sbts_criteria.py"
