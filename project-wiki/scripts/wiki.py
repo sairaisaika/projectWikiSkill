@@ -5747,7 +5747,9 @@ def require_supported_python(argv=None) -> None:
 
 class CommandParser(argparse.ArgumentParser):
     """A parser that says of a refused argument what argparse says, except for the arguments of `check`, where
-    refused_argument keeps back what private_information would list."""
+    refused_argument keeps back what private_information would list. `given` holds the arguments parsed_arguments
+    handed over last and `for_check` is set by it and by build_parser: a parser that is used by itself reads what
+    the last call left there."""
     for_check = False
     given = ()
 
@@ -5968,10 +5970,10 @@ def print_check_error(error, manifest, foreseen):
 def refused_argument(message, given=()):
     """What is said of an argument of `check` that argparse refuses: its message, with the part after the first
     colon replaced by the fixed sentence when the message holds what private_information would list, and the
-    whole message when the part before the colon does or no colon parts them. An argument the message repeats,
-    or the value joined to an option with `=`, is also read by itself, as it was given: argparse writes a value
-    in quotes with its escapes, and a rule may read a whole line. No manifest is read by then, so no string is
-    allowed."""
+    whole message when the part before the colon does or no colon parts them. The message is read as every text
+    of the output is, so with the escapes undone that argparse writes a value with, and a value joined to the
+    option `-h` is kept back that way. An argument the message repeats, or the value joined to an option with
+    `=`, is also read by itself, as it was given. No manifest is read by then, so no string is allowed."""
     try:
         shown = without_kept_back_text({})
         fixed = shown([message])[0]
@@ -5996,6 +5998,8 @@ def parsed_arguments(argv):
     parser = build_parser()
     argv = list(sys.argv[1:] if argv is None else argv)  # read once: the arguments may be given as an iterator
     CommandParser.given = [str(given) for given in argv]
+    # an option before the word `check` is refused by this parser, and it is an argument of `check` all the same
+    parser.for_check = [given for given in CommandParser.given if not given.startswith('-')][:1] == ['check']
     args, extra = parser.parse_known_args(argv)
     if extra:
         message = 'unrecognized arguments: ' + ' '.join(extra)

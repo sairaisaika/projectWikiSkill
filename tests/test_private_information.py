@@ -1,5 +1,5 @@
 """R-24 and T-80: `check` lists private information in the commits of a branch, by the visibility the manifest states
-for the repository (S-34 to S-49, S-53 to S-62, S-64 to S-70 and S-345 to S-515 in docs/wiki/sdd-roadmap.md)."""
+for the repository (S-34 to S-49, S-53 to S-62, S-64 to S-70 and S-345 to S-520 in docs/wiki/sdd-roadmap.md)."""
 import contextlib
 from datetime import date, timedelta
 import importlib.util
@@ -699,18 +699,21 @@ class ByVisibility(BranchCase):
         return report['diagram_coverage']['not_applicable'], entries, printed
 
     def test_a_text_of_two_lines_is_printed_by_no_part_of_check_when_one_of_its_lines_would_be_listed(self):
-        # S-481
+        # S-481, S-520
         fixed, marker = rules_module().KEPT_BACK, '-----BEGIN my PRIV' + 'ATE KEY-----'  # listed only where it fills its line
         shown, entries, printed = self.waived(reason='two lines\n' + marker)
         self.assertEqual(shown, [{'kind': 'deployment', 'reason': fixed}])
         self.assertEqual((printed.count('two lines'), printed.count('PRIV' + 'ATE KEY')), (0, 0))
         self.assertEqual(entries, [])  # in the manifest the text is one JSON string on one line, which the marker does not fill
-        # the same marker inside a line, and two lines that hold nothing, are printed as they are written
-        for reason in ('one line with ' + marker + ' in it', 'two lines\nand nothing more'):
-            self.doCleanups()
-            self.setUp()
-            shown, entries, printed = self.waived(reason=reason)
-            self.assertEqual((shown, entries), ([{'kind': 'deployment', 'reason': reason}], []))
+        # S-520: the same marker inside a line is kept back too, though the section lists it only where it fills its line
+        self.doCleanups()
+        self.setUp()
+        shown, entries, printed = self.waived(reason='one line with ' + marker + ' in it')
+        self.assertEqual((shown, entries, printed.count('PRIV' + 'ATE KEY')), ([{'kind': 'deployment', 'reason': fixed}], [], 0))
+        self.doCleanups()  # two lines that hold nothing are printed as they are written
+        self.setUp()
+        shown, entries, printed = self.waived(reason='two lines\nand nothing more')
+        self.assertEqual((shown, entries), ([{'kind': 'deployment', 'reason': 'two lines\nand nothing more'}], []))
 
     def test_a_key_that_would_be_listed_is_printed_by_no_part_of_check_and_two_of_them_stay_apart(self):
         # S-482
@@ -909,7 +912,7 @@ class ErrorOutput(BranchCase):
             self.check()  # nor before a manifest is read
 
     def test_an_argument_that_is_refused_is_not_repeated_where_it_would_be_listed(self):
-        # S-492, S-493, S-494, S-511, S-512, S-515
+        # S-492, S-493, S-494, S-511, S-512, S-515, S-519
         fixed, secret = rules_module().KEPT_BACK, token('ghp_', 36)
         code, _, printed = self.check('--visibility', secret)
         self.assertEqual((code, printed.count(secret), printed.count('error: argument --visibility: ' + fixed + '\n')), (2, 0, 1), printed)
@@ -935,10 +938,18 @@ class ErrorOutput(BranchCase):
         for head, options in ((stray, (KEY_LINE,)), (stray, ('--', KEY_LINE)), (stray, ('--snapshot', 'x', KEY_LINE)), (choice, ('--visibility', KEY_LINE)),
                               (choice, ('--visibility=' + KEY_LINE,)), ('argument --snapshot', ('--snapshot=' + KEY_LINE,)),
                               ('argument --reviews', ('--reviews=x\nalice smith',)), (stray, ('--zzz=' + KEY_LINE,)),
-                              ('ambiguous option', ('--r=' + KEY_LINE,)), (choice, ('--visibility=x\n' + SHARE,))):  # S-512: a line only listed whole
+                              ('ambiguous option', ('--r=' + KEY_LINE,)), (choice, ('--visibility=x\n' + SHARE,)),
+                              ('argument -h/--help', ('-h' + KEY_LINE,)), ('argument -h/--help', ('-h-\talice smith',)),
+                              ('argument -h/--help', ('-h-\n' + SHARE,))):  # S-512: a line only listed whole; S-519: joined to -h
             code, _, printed = self.check(*options)
             self.assertEqual((code, printed.count('PRIVATE KEY'), printed.count('alice'), printed.count('fileserver'), printed.count(fixed),
                               printed.count('error: ' + head + ': ' + fixed + '\n')), (2, 0, 0, 0, 1, 1), (options, printed))
+        for argv in (['-h' + KEY_LINE, 'check'], ['--help=' + KEY_LINE, 'check', '--root', str(self.root)]):
+            errors = io.StringIO()  # no scenario: an option before the word `check` is refused for check too
+            with contextlib.redirect_stderr(errors), self.assertRaises(SystemExit) as stopped:
+                wiki.main(argv)
+            self.assertEqual((stopped.exception.code, errors.getvalue().count('PRIVATE KEY'),
+                              errors.getvalue().count('error: argument -h/--help: ' + fixed + '\n')), (2, 0, 1), errors.getvalue())
         output = io.StringIO()  # no scenario: the arguments may be handed over as anything that gives them once
         with contextlib.redirect_stdout(output):
             self.assertEqual(wiki.main(iter(['list', '--root', str(self.root)])), 0)
@@ -978,6 +989,46 @@ class ErrorOutput(BranchCase):
         self.assertEqual((code, printed.count(secret), printed.count('error: ' + wiki.ERROR_KEPT_BACK + '\n')), (2, 0, 1), printed)
         with unittest.mock.patch.object(wiki, 'emit', side_effect=OSError('nothing can be written')):
             self.assertEqual(self.check(), (1, None, ''))
+
+
+class WrittenAnotherWay(BranchCase):
+    """A text the section lists is printed by no other part of the same output where that part writes it another
+    way: with the escapes Python writes in a quoted value, or with words around a line that is listed whole."""
+
+    def route(self, **source):
+        """The manifest of the fixture with the first source of its first route changed, as text."""
+        changed = json.loads((self.root / 'docs/wiki/routes.json').read_text(encoding='utf-8'))
+        changed['routes'][0]['sources'][0] = {'id': 'impl', 'role': 'implementation', 'reason': 'the code', **source}
+        return json.dumps(changed, ensure_ascii=False)
+
+    def test_a_manifest_path_that_an_error_writes_with_its_escapes_is_kept_back(self):
+        # S-516, S-517; the other three paths have no scenario
+        self.start('public')
+        self.names(b"O'Brien\nacme-internal\n")
+        back = chr(92)
+        drive = chr(7) + 'C:' + back + 'Us' + 'ers' + back + 'alice' + back + 'x'
+        for path, word, kind in (('/say "hi" to O' + "'" + 'Brien', 'Brien', 'private_name'),
+                                 ('/see\u3000' + HOME, 'alice', 'machine_path'),
+                                 ('/see\u00a0' + HOME, 'alice', 'machine_path'),
+                                 (drive, 'alice', None),  # JSON writes the first character as an escape, so the line is not listed
+                                 ('/at\tacme-internal', 'acme-internal', None)):
+            self.commit('docs/wiki/routes.json', self.route(path=path, symbol='total'))
+            code, report, printed = self.check('--snapshot')
+            listed = [entry['categories'] for entry in report['private_information']['entries'] if entry.get('file') == 'docs/wiki/routes.json']
+            self.assertEqual((code, listed, printed.count(word)), (1, [[kind]] if kind else [], 0), ascii(path) + ascii(printed[:900]))
+
+    def test_a_file_named_as_a_key_line_is_printed_by_no_error_of_a_route(self):
+        # S-518
+        self.start('public')
+        self.put(KEY_LINE, 'nothing listed in here\n')
+        self.commit('docs/wiki/routes.json', self.route(path=KEY_LINE, needle='absent words'))
+        code, report, printed = self.check()
+        self.assertEqual([(entry['place'], entry['categories'], entry.get('file_number'), 'file' in entry)
+                          for entry in report['private_information']['entries']], [('path', ['secret'], 1, False)])
+        self.assertEqual((code, printed.count('PRIVATE KEY')), (1, 0), printed[:900])
+        self.commit('docs/wiki/routes.json', self.route(path='gone/' + KEY_LINE, symbol='total'))  # no scenario: a file that is not there
+        code, report, printed = self.check()
+        self.assertEqual((code, printed.count('PRIVATE KEY')), (1, 0), printed[:900])
 
 
 class History(BranchCase):
@@ -1601,7 +1652,7 @@ class ThisRepository(unittest.TestCase):
         symbols = {source['id']: source.get('symbol') for source in route['sources']}
         self.assertLessEqual({'wiring', 'asked'}, cited['no-block-no-reading'])
         self.assertLessEqual({'kept-back', 'shown', 'error-text', 'refused-argument', 'name-lines', 'entry', 'arguments', 'parser',
-                              'error-print', 'interpreter'}, cited['found-text-is-never-printed'])
+                              'error-print', 'interpreter', 'unescaped'}, cited['found-text-is-never-printed'])
         self.assertEqual([symbols[name] for name in ('asked', 'error-text', 'refused-argument', 'name-lines', 'entry', 'arguments', 'parser',
                                                      'error-print', 'interpreter')],
                          ['private_information_asked', 'check_error', 'refused_argument', 'kinds_of', 'main', 'parsed_arguments',
@@ -1711,6 +1762,7 @@ class Categories(unittest.TestCase):
         for line in ('    ' + begin + ' RSA ' + end, '"private_key": "' + begin + ' ' + end + '\\nMIIE"', begin + ' OPENSSH ' + end + ' and more'):
             self.assertEqual(self.found(line), ('secret',), line)
         self.assertEqual(self.found('a line that starts with `' + begin + '` and ends with `' + end + '`'), ())
+        self.assertEqual(self.found(begin + ' PGP PRIV' + 'ATE KEY BLOCK-----'), ())  # no scenario: it does not end as the rule reads
 
     def test_a_dash_counts_in_the_shapes_whose_prefix_ends_in_one(self):
         # S-397, S-398, S-399
@@ -2110,6 +2162,47 @@ class Report(unittest.TestCase):
         with unittest.mock.patch.dict(os.environ, {'PROJECT_WIKI_PRIVATE_NAMES': ''}):
             allowing = wiki.without_kept_back_text({'repository': {'allowed': [twice]}})
         self.assertEqual(allowing(['at ' + twice, 'at ' + twice.replace(back * 2, back)]), ['at ' + twice, fixed])
+        # the second reading keeps back a text with doubled escapes that is no path, and prints one with single pairs
+        frac = "FRAC = re.compile('" + back * 4 + 'frac' + back * 2 + '{a' + back * 2 + '}' + back * 2 + '{b' + back * 2 + "}')"
+        digits = "SEP = re.compile('" + back * 2 + 'd+' + back * 2 + '.' + back * 2 + "d+')"
+        self.assertEqual((shown([frac, digits]), self.rules.kinds_of(frac, self.rules.Rules(True, None, frozenset()))), ([fixed, digits], []))
+        # an allowed string that is never read as one whole path allows nothing here either, as its note says
+        with unittest.mock.patch.dict(os.environ, {'PROJECT_WIKI_PRIVATE_NAMES': ''}):
+            allowing = wiki.without_kept_back_text({'repository': {'allowed': [SHARE.replace(back, back * 2)]}})
+        self.assertEqual(allowing(['P = "' + SHARE.replace(back, back * 2) + '"']), [fixed])
+
+    def test_a_text_python_writes_with_its_escapes_is_read_with_them_undone(self):
+        # no scenario: what the filter does with one string; S-516 and S-517 run the command
+        fixed = self.rules.KEPT_BACK
+        with unittest.mock.patch.dict(os.environ, {'PROJECT_WIKI_PRIVATE_NAMES': ''}):
+            shown = wiki.without_kept_back_text({'repository': {'visibility': 'public'}})
+        back = chr(92)
+        missing = FileNotFoundError(2, 'No such file or directory', 'docs/notes\u3000' + HOME)
+        key = KeyError('say "hi" at\n' + HOME + " and 'so'")
+        plain = "Expected a repository-relative path: 'src" + back * 2 + "orders.py'"
+        texts = [str(missing), str(key), repr(['a\x07' + MAC]), ascii('caf\u00e9' + MAC)]
+        self.assertEqual(shown(texts + [plain]), [fixed, fixed, fixed, fixed, plain])
+        self.assertEqual(self.rules.unescaped(back + 'x41' + back + 'u00e9' + back + 'U0001f600' + back * 2 + 'n' + back + 't' + back + "'"),
+                         'A\u00e9\U0001f600' + back + 'n\t' + "'")
+
+    def test_an_allowed_path_whose_folders_start_like_escapes_is_still_printed(self):
+        # no scenario: undoing escapes cuts no path that is read as it is written
+        fixed, back = self.rules.KEPT_BACK, chr(92)
+        deep = back.join(('C:', 'Us' + 'ers', 'alice', 'docs', 'notes.md'))
+        tabbed = back.join(('C:', 'Us' + 'ers', 'alice', 'work', 'tools', 'x.json'))
+        with unittest.mock.patch.dict(os.environ, {'PROJECT_WIKI_PRIVATE_NAMES': ''}):
+            allowing = wiki.without_kept_back_text({'repository': {'allowed': [deep, tabbed]}})
+        texts = ['at ' + deep, 'Missing source: ' + tabbed, repr(deep), "open: '" + back + 'x07' + deep.replace(back, back * 2) + "'"]
+        self.assertEqual(allowing(texts + ['at ' + deep + 'x']), texts + [fixed])
+
+    def test_a_key_line_with_text_around_it_is_kept_back_and_ordinary_text_is_not(self):
+        # no scenario: what the filter does with one string; S-518 and S-520 run the command
+        fixed, begin, end = self.rules.KEPT_BACK, '-----BEGIN', 'PRIV' + 'ATE KEY-----'
+        with unittest.mock.patch.dict(os.environ, {'PROJECT_WIKI_PRIVATE_NAMES': ''}):
+            shown = wiki.without_kept_back_text({})
+        ordinary = ['the header ' + begin + ' CERTIFICATE-----', 'ends with ' + end + ' and starts with ' + begin, 'src/orders.py',
+                    begin + ' of one line\nand ' + end + ' of the next']
+        self.assertEqual(shown(ordinary + ['Missing source: ' + KEY_LINE, 'got 0: ' + KEY_LINE + '::absent words']), ordinary + [fixed, fixed])
 
     def test_an_answer_nobody_foresaw_is_an_incomplete_history_and_so_is_an_object_git_calls_missing(self):
         # S-483

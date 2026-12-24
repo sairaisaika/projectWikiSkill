@@ -227,7 +227,7 @@ of each, and reads a symbolic link, a file with a NUL byte and bytes that are no
 | `machine_path` | a path that starts with a user folder on a drive (`X:`, then `Users`, then a name, with `\` or `/` between), with `/Users/<name>/` or `/home/<name>/`, or with a share on a host (two backslashes, host, share) | `public`, `internal`, `unknown` |
 | `session_link` | `claude.ai/chat/`, `claude.ai/code/`, `chatgpt.com/c/`, `chatgpt.com/share/` or `codex://threads/` with at least one letter, digit, `-` or `_` after it | `public`, `internal`, `unknown` |
 | `private_name` | a name from your names list, as a whole word in any case; text is composed (NFC) first, which makes the Kelvin sign the ASCII letter K and makes one other letter of a letter and a combining mark after it where such a letter exists, so a name whose last letter takes the mark is then another word; in the composed text only an ASCII letter or digit or `_` right beside the name makes it part of a longer word | `public`, `internal`, `unknown` |
-| `secret` | `ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_` or `github_pat_` with 20 or more letters, digits or `_` after it; `xoxa-`, `xoxb-`, `xoxp-` or `sk-ant-` with 20 or more letters, digits, `_` or `-` after it; `AKIA` with 16 or more capitals or digits; the first line of a private key block | every visibility |
+| `secret` | `ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_` or `github_pat_` with 20 or more letters, digits or `_` after it; `xoxa-`, `xoxb-`, `xoxp-` or `sk-ant-` with 20 or more letters, digits, `_` or `-` after it; `AKIA` with 16 or more capitals or digits; a line that starts with `-----BEGIN` and ends with `PRIVATE KEY-----`, or that marker inside a line with only capitals, digits and blanks between; the first line of a PGP block, which ends in `KEY BLOCK-----`, is not listed | every visibility |
 
 `Users` is read in any case, the name on a drive may hold single blanks, and a drive path may be written with
 doubled backslashes. A path is read where no longer path or word runs into it.
@@ -255,18 +255,21 @@ visibility. Any entry makes `ready` false and the exit code 1.
 
 An error keeps the same texts back. Where `check` ends in an error in place of its report, an error text that
 holds what would be listed is replaced by the same fixed text, and the output then names the kind of error as
-`error_type` and the line of the helper that raised it as `raised_at`. A text is read as it is and with each
-pair of backslashes as one, since an error that names a file writes each backslash of its path twice; this
-holds for every string of the output. The strings in `allowed` are read the same way for that second reading,
-which keeps back more than the section lists: a text with doubled escapes that reads as a share path once they
-are halved is replaced too. An error nobody foresaw ends the same
-way, with `error_code: unexpected_error` and exit code 1, and not in a traceback, which would name the folders
+`error_type` and the line of the helper that raised it as `raised_at`.
+
+Every string of the output is read three times: as it is; with each pair of backslashes as one, since an error
+that names a file writes each backslash of its path twice; and with the escapes undone that Python writes in a
+quoted value. A line with the marker of a key block anywhere in it is kept back too. So the output is held to
+more than the section lists: a pattern with doubled escapes that reads as a share path once they are halved is
+replaced, and the error of a route then names no source. A string in `allowed` that is read as one whole path
+or link lets its other writing through as well.
+
+An error nobody foresaw ends the same way, with `error_code: unexpected_error` and exit code 1, and not in a traceback, which would name the folders
 the helper is in. This holds where the section is asked for, with the strings in `allowed`, and where the
 manifest cannot be read, so that nothing says the section is not asked for. An argument of `check` that is
 refused is not repeated where it would be listed: the message after its first colon is replaced, whatever
 `allowed` holds, since no manifest is read by then. An argument the message repeats, or the value joined to an
-option with `=`, is also read by itself, as it was given, because the message writes a value with its escapes
-and a rule may read a whole line. A Python
+option with `=`, is also read by itself, as it was given. A Python
 older than 3.10 is refused without the path of the interpreter where the first word of the command line that
 is no option is `check`. If the rules themselves cannot be read, one fixed sentence stands for the error.
 Errors of a manifest that is read, has no `repository` block and gets none of the three options are printed as

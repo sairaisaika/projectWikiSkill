@@ -5331,6 +5331,13 @@
           "symbol": "kept_back"
         },
         {
+          "id": "unescaped",
+          "role": "implementation",
+          "path": "project-wiki/scripts/private_information.py",
+          "reason": "Undoes the escapes Python writes in a quoted value before a text is read again",
+          "symbol": "unescaped"
+        },
+        {
           "id": "change",
           "role": "implementation",
           "reason": "One changed file as the report reads it",
@@ -5476,7 +5483,7 @@
       "rules": [
         {
           "id": "found-text-is-never-printed",
-          "statement": "The report names kinds, commit, file and line and never the text that was found; a file whose own name would be listed under the stricter rules is given by its number among the files the commit changed, under every visibility, and every other string of the same check output that holds such a text is replaced by one fixed text; where the section is asked for or the manifest cannot be read an error of check keeps the same texts back, a refused argument of check always does, a Python older than 3.10 is refused for check without the path of the interpreter, a text is also read with each pair of backslashes as one, and a file name of several lines is read line by line.",
+          "statement": "The report names kinds, commit, file and line and never the text that was found; a file whose own name would be listed under the stricter rules is given by its number among the files the commit changed, under every visibility, and every other string of the same check output that holds such a text is replaced by one fixed text; where the section is asked for or the manifest cannot be read an error of check keeps the same texts back, a refused argument of check always does, a Python older than 3.10 is refused for check without the path of the interpreter, a text is also read with each pair of backslashes as one and with the escapes of a quoted Python value undone, a line with the marker of a key block anywhere in it is kept back, and a file name of several lines is read line by line.",
           "source_ids": [
             "report",
             "rules",
@@ -5489,7 +5496,8 @@
             "arguments",
             "parser",
             "error-print",
-            "interpreter"
+            "interpreter",
+            "unescaped"
           ],
           "tests": [
             "tests/test_private_information.py"

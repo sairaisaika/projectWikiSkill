@@ -155,20 +155,49 @@ SCOPE = ('fixed patterns for machine paths, private session links, secret-lookin
          'a supplement to the publication review, not a replacement')
 
 
+# What Python writes in a quoted value for a character it does not write as itself, and a key line with text around it.
+ESCAPE = re.compile(r'''\\(?:(?P<one>[\\'"nrt])|x(?P<x>[0-9A-Fa-f]{2})|u(?P<u>[0-9A-Fa-f]{4})|U(?P<U>00(?:0[0-9A-Fa-f]|10)[0-9A-Fa-f]{4}))''')
+KEY_LINE_INSIDE = re.compile(r'-----BEGIN.*PRIVATE KEY-----')
+
+
+def unescaped(text):
+    """A text with the escapes undone that Python writes in a quoted value: a backslash before a backslash, a quote
+    or one of n, r and t, and the forms with x, u and U and their hexadecimal digits. What the text as written
+    already holds as a machine path or a session link is left as it is: a path with single backslashes may hold a
+    folder whose name starts with one of these letters, and the reading of the text as written has judged it."""
+    if chr(92) not in text:
+        return text
+    read = [found.span() for shapes in (MACHINE_PATHS, SESSION_LINKS) for found in shapes.finditer(text)]
+
+    def undone(found):
+        if any(start <= found.start() < end for start, end in read):
+            return found.group()
+        return ({'n': '\n', 'r': '\r', 't': '\t'}.get(found['one'], found['one']) if found['one']
+                else chr(int(found['x'] or found['u'] or found['U'], 16)))
+    return ESCAPE.sub(undone, text)
+
+
 def kept_back(stated):
     """The test for a text `check` prints nowhere: one with a line that would be listed anywhere, so under the strict
-    rules and with the names list when it can be read, or that would be once each pair of backslashes is read as
-    one. The second reading keeps back more than the section lists: an error that names a file writes each
-    backslash of its path twice, a share path is only listed with single ones, and a text with doubled escapes
-    that is no path is replaced with it. The allowed strings are read the same way for it, so that a string
-    allowed in the doubled writing still lets its text through."""
+    rules and with the names list when it can be read. It keeps back more than the section lists, because a text
+    is printed in other writings than the one a file holds. A text is read three times: as it is; with each pair
+    of backslashes as one, since an error that names a file writes each backslash of its path twice and a share
+    path is only listed with single ones; and with the escapes undone that Python writes in a quoted value, since
+    a letter or digit of an escape right before a path or a name hides it. A line with the marker of a key block
+    anywhere in it is kept back too, where the section lists some of these lines only when the marker fills them.
+    So a text with doubled escapes that is no path, and a sentence that quotes both ends of a key line, are
+    replaced with the rest. For the second and third reading an allowed string that is itself read as one whole
+    path or link also allows the same text with each pair of backslashes as one; a string that is never read
+    whole allows nothing, as its note says."""
     from os import environ
 
     state, names = read_names(environ.get(NAMES_VARIABLE))
     naming = Rules(True, names_pattern(names) if state == 'read' else None, frozenset(stated.get('allowed', ())))
     pair, one = chr(92) * 2, chr(92)
-    halved = naming._replace(allowed=naming.allowed | {said.replace(pair, one) for said in naming.allowed if isinstance(said, str)})
-    return lambda text: any(categories(line, rules) for form, rules in ((text, naming), (text.replace(pair, one), halved))
+    whole = [said for said in naming.allowed if isinstance(said, str) and (MACHINE_PATHS.fullmatch(said) or SESSION_LINKS.fullmatch(said))]
+    halved = naming._replace(allowed=naming.allowed | {said.replace(pair, one) for said in whole})
+    return lambda text: any(categories(line, rules) or KEY_LINE_INSIDE.search(line)
+                            for form, rules in ((text, naming), (text.replace(pair, one), halved), (unescaped(text), halved))
                             for line in form.split('\n'))
 
 
