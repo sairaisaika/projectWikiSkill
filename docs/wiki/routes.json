@@ -5577,7 +5577,61 @@
           "tests": [
             "tests/test_private_information.py"
           ],
-          "review": {"section": "project-wiki/references/repository-hygiene.md#what-check-lists-by-the-stated-visibility"}
+          "review": {
+            "section": "project-wiki/references/repository-hygiene.md#what-check-lists-by-the-stated-visibility",
+            "baseline": {
+              "revision": "f08aaa4bf477922c27c908634d9d2abc0004727d",
+              "statement_sha256": "eec9147c4a166a4478e47f525a1a0d546ae3509d9aed9fe7ee9482acc6c6cc2f",
+              "targets": [
+                {
+                  "key": "section",
+                  "kind": "section",
+                  "path": "project-wiki/references/repository-hygiene.md",
+                  "selector": "what-check-lists-by-the-stated-visibility",
+                  "sha256": "333708b40f0b01577c88490d39ac3e94c7fa026fcea28f89b528a0e0ba00c9d9",
+                  "line": 186,
+                  "git_path": "project-wiki/references/repository-hygiene.md"
+                },
+                {
+                  "key": "source:branch",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/private_information.py",
+                  "selector": "read_branch",
+                  "sha256": "584dfe028b71d1a25336469c9a0eaaeb464600bb0d4f8cebac67f643a6325e08",
+                  "line": 455,
+                  "git_path": "project-wiki/scripts/private_information.py"
+                },
+                {
+                  "key": "source:change",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/private_information.py",
+                  "selector": "file_change",
+                  "sha256": "a905ff2a1362b652affffc48a6f00c04a1e9b083fce372022aaf36d89916ba87",
+                  "line": 432,
+                  "git_path": "project-wiki/scripts/private_information.py"
+                },
+                {
+                  "key": "source:message",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/private_information.py",
+                  "selector": "commit_fields",
+                  "sha256": "18af537caf99fd5af6c6e249d7ce2e082193aa272a6b8b60dabd35d0f486a973",
+                  "line": 344,
+                  "git_path": "project-wiki/scripts/private_information.py"
+                },
+                {
+                  "key": "test:tests/test_private_information.py",
+                  "kind": "file",
+                  "path": "tests/test_private_information.py",
+                  "selector": "",
+                  "sha256": "2a2709c9f0b6e168cc98c2a3c8108f2f8012d1fdcba5235948ef993d58a49178",
+                  "line": 1,
+                  "git_path": "tests/test_private_information.py"
+                }
+              ],
+              "repository_url": null
+            }
+          }
         },
         {
           "id": "gate-reads-the-whole-branch",
