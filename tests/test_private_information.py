@@ -31,6 +31,7 @@ RUNNER = 'C:/Us' + 'ers/runneradmin/Temp/x.json'
 LINK = 'https://claude' + '.ai/chat/abc-123'
 NAMES = ('acme-internal',)
 TODAY = date(2026, 12, 23)
+THE_DAY = wiki.visibility_today  # the helper's own, which the fixtures replace with TODAY
 UNREADABLE = 'the names list is named but cannot be opened or read as UTF-8 text of at most 1 MiB'
 
 
@@ -272,6 +273,23 @@ class ByVisibility(BranchCase):
         self.state(visibility='private', observed_at=(TODAY - timedelta(days=30)).isoformat(), basis='seen')
         entries, found = self.listed()
         self.assertEqual((entries, found['notes'], found['visibility']['effective']), ([], [], 'private'))
+
+    def test_a_date_of_tomorrow_is_valid_once_that_day_has_begun_somewhere(self):
+        # S-454, S-455
+        import datetime as real
+        self.start('public')
+        self.state(visibility='public', observed_at='2026-12-24', basis='seen')
+
+        class At(real.datetime):
+            minutes = 0
+
+            @classmethod
+            def now(cls, zone=None):
+                return cls(2026, 12, 23, cls.minutes // 60, cls.minutes % 60, tzinfo=zone)
+        with unittest.mock.patch.object(wiki, 'visibility_today', THE_DAY), unittest.mock.patch.object(real, 'datetime', At):
+            for At.minutes, valid, reasons in ((9 * 60 + 59, False, 1), (10 * 60, True, 0)):
+                code, report, printed = self.check()
+                self.assertEqual((code, report['valid'], 'observed_at' in report.get('error', '')), (reasons, valid, not valid), printed[:300])
 
     def test_the_destination_named_on_the_command_line_is_checked_when_it_is_stricter(self):
         # S-46
@@ -522,6 +540,7 @@ class ByVisibility(BranchCase):
                                                         'file': 'elsewhere.md', 'line': 1}])
 
     def test_a_manifest_with_no_statement_and_no_option_is_not_checked_and_starts_no_program(self):
+        # no scenario: this is the first of the points that wait for the owner under the open decisions of the plan
         self.start('public')
         self.commit('notes.md', HOME + '\n')
         self.put('docs/wiki/routes.json', json.dumps(plans.manifest()))
@@ -533,7 +552,7 @@ class ByVisibility(BranchCase):
         self.assertEqual(self.listed('--snapshot')[0], [('content', ['machine_path'])])
 
     def test_git_that_does_not_answer_is_one_entry_and_the_check_still_ends(self):
-        # S-362, S-363
+        # S-362, S-363, S-483
         self.start('public')
         self.commit('notes.md', HOME + '\n')
         with unittest.mock.patch.object(wiki.subprocess, 'run', side_effect=subprocess.TimeoutExpired('git', 1)):
@@ -543,6 +562,10 @@ class ByVisibility(BranchCase):
         with unittest.mock.patch.object(wiki, 'git_program', side_effect=FileNotFoundError('git')):
             entries, found = self.listed()
         self.assertEqual(found['entries'][0]['reason'], 'Git is not installed or cannot be started')
+        with unittest.mock.patch.object(wiki, 'history_git', side_effect=RuntimeError('an error nobody foresaw')):
+            entries, found = self.listed()
+        self.assertEqual((found['entries'], found['commits']), ([{'place': 'history', 'categories': ['history_incomplete'],
+                                                                 'reason': 'Git gave an answer this check cannot read'}], 0))
 
     def test_a_file_name_that_is_kept_back_is_printed_by_no_other_list_of_check(self):
         # S-48: with the tree of the base given, check also lists the code files the branch added
@@ -616,6 +639,21 @@ class ByVisibility(BranchCase):
         entries, found = self.listed()
         self.assertEqual((entries, found['names_checked']), ([('content', ['private_name'])] * 2, True))
 
+    def test_a_names_list_that_starts_with_a_byte_order_mark_gives_its_first_name(self):
+        # S-444
+        self.start('public')
+        self.commit('notes.md', 'by acme-internal\n')
+        self.names(b'\xef\xbb\xbfacme-internal\r\n')
+        entries, found = self.listed()
+        self.assertEqual((entries, found['names_checked']), ([('content', ['private_name'])], True))
+
+    def test_a_name_with_blanks_around_it_and_an_empty_line_after_it_is_one_name(self):
+        # S-445
+        self.start('public')
+        self.commit('notes.md', 'and Other Name here\n')
+        self.names(b'  Other Name \t\n\n')
+        self.assertEqual(self.listed()[0], [('content', ['private_name'])])
+
     def test_a_line_of_the_names_list_that_starts_with_a_hash_is_a_name_too(self):
         # S-446
         self.start('public')
@@ -635,9 +673,20 @@ class ByVisibility(BranchCase):
 
     def test_a_git_that_does_not_know_the_fixed_options_is_said_to_be_too_old(self):
         # S-449
-        # simulated: the options are given one that no Git knows, and the question about the version is answered for it
         self.start('public')
         self.commit('notes.md', 'fine\n')
+        real = wiki.subprocess.run
+
+        def old_git(argv, *args, **kwargs):
+            if '--no-lazy-fetch' in argv:
+                return subprocess.CompletedProcess(argv, 129, b'', b'unknown option: --no-lazy-fetch')
+            if '--version' in argv:
+                return subprocess.CompletedProcess(argv, 0, b'git version 2.39.2\n', b'')
+            return real(argv, *args, **kwargs)
+        with unittest.mock.patch.object(wiki.subprocess, 'run', side_effect=old_git):
+            self.assertEqual(self.listed()[1]['entries'], [{'place': 'history', 'categories': ['history_incomplete'],
+                                                            'reason': 'Git 2.45 or newer is needed'}])
+        # simulated: the options are given one that no Git knows, and the question about the version is answered for it
         with unittest.mock.patch.object(wiki, 'GIT_SAFE', wiki.GIT_SAFE + ('--no-such-option',)):
             with unittest.mock.patch.object(wiki, 'history_refusal', return_value='git_too_old'):
                 self.assertEqual(self.listed()[1]['entries'], [{'place': 'history', 'categories': ['history_incomplete'],
@@ -971,16 +1020,19 @@ class Gate(unittest.TestCase):
 
     def checks(self, base, on_main=True):
         """The arguments of every `check` of this repository that the steps start for a base, by step name, on main
-        itself or on a branch that holds commits main does not."""
+        itself or on a branch that holds commits main does not; with None the repository of the script is asked."""
         started = []
 
         def run(*args, **more):
             started.append(args)
             return SimpleNamespace(returncode=0, stdout='{}', stderr='')
         found = {}
-        with unittest.mock.patch.object(self.prepush, 'run', run), unittest.mock.patch.object(self.prepush, 'base_tree'), \
-                unittest.mock.patch.object(self.prepush, 'route_ids', return_value=set()), \
-                unittest.mock.patch.object(self.prepush, 'on_main', return_value=on_main, create=True):
+        with contextlib.ExitStack() as replaced:
+            replaced.enter_context(unittest.mock.patch.object(self.prepush, 'run', run))
+            replaced.enter_context(unittest.mock.patch.object(self.prepush, 'base_tree'))
+            replaced.enter_context(unittest.mock.patch.object(self.prepush, 'route_ids', return_value=set()))
+            if on_main is not None:
+                replaced.enter_context(unittest.mock.patch.object(self.prepush, 'on_main', return_value=on_main, create=True))
             for name, step in self.prepush.steps(SimpleNamespace(no_tests=True, base=base, report=None)):
                 if name in ('check --reviews', 'base comparison', 'fixture check'):
                     del started[:]
@@ -1031,7 +1083,7 @@ class Gate(unittest.TestCase):
 
     def test_a_first_push_without_a_base_is_read_from_where_it_left_main(self):
         # S-364
-        found = self.checks('none')
+        found = self.checks('none', on_main=False)
         self.assertEqual(found['check --reviews'], [('check', '--root', '.', '--reviews', '--base', 'refs/remotes/origin/main')])
         self.assertEqual(found['base comparison'], [])
 
@@ -1057,10 +1109,16 @@ class Gate(unittest.TestCase):
         git('commit', '-q', '--allow-empty', '-m', 'on the branch')
         with unittest.mock.patch.object(self.prepush, 'ROOT', root):
             self.assertEqual((self.prepush.on_main(), self.prepush.private_base('HEAD~1')), (False, 'refs/remotes/origin/main'))
+            found = self.checks('HEAD~1', on_main=None)  # the steps themselves, in this state of the names
+            self.assertEqual(found['check --reviews'], [('check', '--root', '.', '--reviews', '--base', 'refs/remotes/origin/main')])
+            self.assertEqual([compared[5:] for compared in found['base comparison']], [('--base', 'refs/remotes/origin/main')])
             # a tag or a local branch of the short name is what Git would take first
             git('tag', 'origin/main', 'HEAD')
             git('branch', 'origin/main', 'HEAD')
             self.assertEqual((self.prepush.on_main(), self.prepush.private_base('HEAD~1')), (False, 'refs/remotes/origin/main'))
+            found = self.checks('HEAD~1', on_main=None)  # the steps themselves, in this state of the names
+            self.assertEqual(found['check --reviews'], [('check', '--root', '.', '--reviews', '--base', 'refs/remotes/origin/main')])
+            self.assertEqual([compared[5:] for compared in found['base comparison']], [('--base', 'refs/remotes/origin/main')])
             git('update-ref', 'refs/remotes/origin/main', 'HEAD')
             self.assertEqual((self.prepush.on_main(), self.prepush.private_base(main), self.prepush.private_base('none')),
                              (True, main, 'refs/remotes/origin/main'))
@@ -1086,7 +1144,7 @@ class ThisRepository(unittest.TestCase):
 
     def test_every_tracked_file_of_the_commit_lists_nothing(self):
         # S-367
-        # the section alone, as check builds it: the whole check of this repository is run by the pre-push command
+        # the section alone, as check builds it for --snapshot; no test runs the whole `check --snapshot` on this repository
         manifest = json.loads((ROOT / 'docs/wiki/routes.json').read_text(encoding='utf-8'))
         with unittest.mock.patch.dict(os.environ, {'PROJECT_WIKI_PRIVATE_NAMES': ''}):
             found = wiki.private_information(ROOT, manifest, SimpleNamespace(base=None, snapshot=True, visibility=None))
@@ -1124,17 +1182,17 @@ class Categories(unittest.TestCase):
         # S-382, S-421, S-422, S-423, S-424, S-425
         # a Windows profile folder is often named with a blank; an account of the other systems is not, and a share
         # form with blanks would read runs of escapes in ordinary text as paths
-        named = 'C:/Us' + 'ers/John Smith/notes.md'
-        for line in (named, 'C:\\Us' + 'ers\\John Smith\\notes.md', '"' + named + '"', 'see ' + named + ' there',
-                     'C:/Us' + 'ers/Mary Jane Smith/x'):
+        named = 'C:/Us' + 'ers/alice b/notes.md'
+        for line in (named, 'C:\\Us' + 'ers\\alice b\\notes.md', '"' + named + '"', 'see ' + named + ' there',
+                     'C:/Us' + 'ers/alice b c/x'):
             self.assertEqual(self.found(line), ('machine_path',), line)
-        for line in ('C:/Us' + 'ers/ alice/x', 'C:/Us' + 'ers/alice /x', 'C:/Us' + 'ers/John  Smith/x', '/Us' + 'ers/John Smith/notes.md',
-                     '/ho' + 'me/john smith/x', '\\\\' + 'fileserver\\share name', '\\\\' + 'fileserver\\Shared Documents\\a.txt',
+        for line in ('C:/Us' + 'ers/ alice/x', 'C:/Us' + 'ers/alice /x', 'C:/Us' + 'ers/alice  b/x', '/Us' + 'ers/alice b/notes.md',
+                     '/ho' + 'me/alice b/x', '\\\\' + 'fileserver\\share name', '\\\\' + 'fileserver\\Shared Documents\\a.txt',
                      '"a\\\\' + '&#0; |' + '\\n| T-2 | Totals |' + '\\n"'):
             self.assertEqual(self.found(line), (), line)
         self.assertEqual(self.found('see ' + named + ' there', allowed=(named,)), ())
-        self.assertEqual(self.found('C:/Us' + 'ers/John Smith/My Documents/a.txt', allowed=('C:/Us' + 'ers/John Smith/My',)), ())
-        self.assertEqual(self.found(named, allowed=('C:/Us' + 'ers/John',)), ('machine_path',))
+        self.assertEqual(self.found('C:/Us' + 'ers/alice b/My Documents/a.txt', allowed=('C:/Us' + 'ers/alice b/My',)), ())
+        self.assertEqual(self.found(named, allowed=('C:/Us' + 'ers/alice',)), ('machine_path',))
 
     def test_a_path_right_after_an_escape_a_flag_letter_or_a_colour_code_is_read(self):
         # S-383, S-426, S-427, S-428, S-429
@@ -1220,6 +1278,9 @@ class Categories(unittest.TestCase):
         self.assertEqual(self.found('by ' + apart + ' today', names=(composed,)), ('private_name',))
         self.assertEqual(self.found('by ' + composed + ' today', names=(apart,)), ('private_name',))
         self.assertEqual(self.found('by Jose Munoz today', names=(composed,)), ())
+        composed, apart = 'acm\u00e9-internal', 'acme\u0301-internal'
+        self.assertEqual(self.found('by ' + apart + ' today', names=(composed,)), ('private_name',))
+        self.assertEqual(self.found('by acme-internal today', names=(composed,)), ())
 
     def test_a_name_is_read_as_text_and_no_name_gives_no_pattern(self):
         # S-409
@@ -1324,6 +1385,7 @@ class Statement(unittest.TestCase):
                                                           'source': 'manifest', 'reason': None})
 
     def test_no_statement_is_unknown_and_strict(self):
+        # S-38
         self.assertEqual(self.effective(), {'stated': None, 'effective': 'unknown', 'strict': True, 'source': 'manifest',
                                             'reason': 'not_stated'})
         self.assertEqual(self.rules.effective_visibility({}, self.TODAY, None)['reason'], 'not_stated')
@@ -1394,6 +1456,7 @@ class Report(unittest.TestCase):
         self.assertEqual(self.scan(self.reading(('change', [self.change('notes.md', (1, HOME))])), 'private')['ready'], True)
 
     def test_each_place_is_one_entry_that_names_all_its_kinds(self):
+        # S-410
         line = WINDOWS_PATH + ' ' + token('ghp_', 36)
         found = self.scan(self.reading(('change', [self.change('notes.md', (7, line), (9, HOME))])))
         self.assertEqual([(entry['line'], entry['categories']) for entry in found['entries']],
@@ -1416,12 +1479,12 @@ class Report(unittest.TestCase):
 
     def test_entries_follow_the_commits_and_in_a_commit_the_message_then_each_file(self):
         # S-375
-        first = (HOME, [self.change('b.md', (2, HOME), (1, HOME)), self.change('a.md', (5, HOME), number=2)])
-        second = ('fine', [self.change('b.md', (4, HOME))])
+        first = (HOME, [self.change('a.md', (2, HOME), (1, HOME)), self.change('b.md', (5, HOME), number=2)])
+        second = ('fine', [self.change('a.md', (4, HOME))])
         found = self.scan(self.reading(first, second))
         self.assertEqual([(entry['commit'][-1], entry['place'], entry.get('file'), entry.get('line')) for entry in found['entries']],
-                         [('1', 'message', None, None), ('1', 'content', 'b.md', 1), ('1', 'content', 'b.md', 2),
-                          ('1', 'content', 'a.md', 5), ('2', 'content', 'b.md', 4)])
+                         [('1', 'message', None, None), ('1', 'content', 'a.md', 1), ('1', 'content', 'a.md', 2),
+                          ('1', 'content', 'b.md', 5), ('2', 'content', 'a.md', 4)])
         self.assertEqual(found['commits'], 2)
 
     def test_a_new_file_whose_name_holds_a_private_name_is_one_path_entry_under_its_number(self):
@@ -1433,7 +1496,7 @@ class Report(unittest.TestCase):
 
     def test_a_file_that_is_not_new_has_no_path_entry_and_its_lines_are_listed_under_its_number(self):
         # S-376
-        files = [self.change('plain.md', number=1), self.change('notes-acme-internal.md', (4, HOME), number=2, new_path=False)]
+        files = [self.change('a.md', number=1), self.change('notes-acme-internal.md', (4, HOME), number=2, new_path=False)]
         found = self.scan(self.reading(('change', files)), names=NAMES, names_state='read')
         self.assertEqual(found['entries'], [{'place': 'content', 'categories': ['machine_path'], 'commit': f'{1:040x}', 'file_number': 2, 'line': 4}])
         self.assertNotIn('acme', json.dumps(found).lower())
@@ -1553,6 +1616,7 @@ class Report(unittest.TestCase):
         self.assertEqual(self.rules.INCOMPLETE[raised.exception.args[0]], 'objects of the history are missing')
 
     def test_a_commit_message_whose_bytes_were_replaced_gets_one_note_that_names_the_commit(self):
+        # S-460
         reading = self.reading(('fine', ()), ('fine too', ()))
         reading = reading._replace(commits=(reading.commits[0]._replace(replaced=True), reading.commits[1]))
         found = self.scan(reading)
@@ -1580,6 +1644,139 @@ class Report(unittest.TestCase):
         for text in (*texts, 'alice', 'fileserver', 'abc-123', 'acme', 'a' * 20):
             self.assertNotIn(text.lower(), printed, text)
             self.assertNotIn(json.dumps(text).strip('"').lower(), printed, text)
+
+
+def each(count, kind):
+    """One entry of that kind on each of the first lines."""
+    return [(line, [kind]) for line in range(1, count + 1)]
+
+
+def row_cases():
+    """Scenarios S-368 to S-415 of the plan as (scenario, visibility, lines, options, fixture, entries, report): the
+    lines one commit of a branch adds, and what `check` then lists as (line, kinds) and writes in its report."""
+    back, begin, end = chr(92), '-----BEGIN', 'PRIVATE KEY-----'
+    drive = 'C:/Us' + 'ers/'
+    prefixes = ['gho_', 'ghu_', 'ghs_', 'ghr_', 'github_pat_', 'xoxa-', 'xoxb-', 'xoxp-', 'sk-ant-']
+    dashed = ['xoxa-', 'xoxb-', 'xoxp-', 'sk-ant-']
+    links = ['claude' + '.ai/chat/', 'claude' + '.ai/code/', 'chatgpt' + '.com/c/', 'chatgpt' + '.com/share/', 'codex:' + '//threads/']
+    named = {'names': ['acme-internal']}
+    private = {'stated': 'private', 'effective': 'private', 'source': 'manifest'}
+    several = ['machine_path', 'private_name', 'secret', 'session_link']
+    return [
+        ('S-368', 'private', ['fine'], (), {}, [], {'visibility': private, 'notes': []}),
+        ('S-369', 'public', ['fine'], (), {'days': 400}, [], {'notes': ['observation_expired']}),
+        ('S-370', 'private', ['fine'], ('--visibility', 'internal'), {}, [],
+         {'visibility': {'stated': 'private', 'effective': 'internal', 'source': 'option'}}),
+        ('S-371', None, ['fine'], ('--visibility', 'public'), {}, [],
+         {'visibility': {'stated': None, 'effective': 'public', 'source': 'option'}, 'notes': []}),
+        ('S-372', 'public', [HOME], ('--visibility', 'private'), {}, each(1, 'machine_path'),
+         {'visibility': {'stated': 'public', 'effective': 'public', 'source': 'manifest'}}),
+        ('S-373', 'private', [HOME], ('--visibility', 'private'), {'days': 31}, each(1, 'machine_path'),
+         {'visibility': {'stated': 'private', 'effective': 'unknown', 'source': 'manifest'}}),
+        ('S-374', 'public', ['plain text'], (), {}, [], {'ready': True, 'notes': [], 'reasons': [], 'binary_files': 0}),
+        ('S-378', 'public', ['c:' + back + 'us' + 'ers' + back + 'alice' + back + 'notes.md', 'X:' + back + 'US' + 'ERS' + back + 'alice' + back,
+                             '/us' + 'ers/alice/x'], (), {}, each(3, 'machine_path'), {}),
+        ('S-379', 'public', ['see ' + HOME + ' for more', 'dir=' + HOME, 'root: ' + MAC, 'file://' + HOME, '(' + HOME + ')', '\u7528' + HOME],
+         (), {}, each(6, 'machine_path'), {}),
+        ('S-380', 'public', ['"C:' + back * 2 + 'Us' + 'ers' + back * 2 + 'alice' + back * 2 + 'notes.md"'], (), {}, each(1, 'machine_path'), {}),
+        ('S-381', 'public', ["re.compile('" + back * 2 + 'd+' + back * 2 + 's' + back * 2 + "w')"], (), {}, [], {}),
+        ('S-382', 'public', [drive + ' alice/x', drive + 'alice /x', drive + 'alice  b/x'], (), {}, [], {}),
+        ('S-383', 'public', ['src' + HOME, 'item' + HOME, 'in' + HOME, '~' + HOME, '.' + HOME, 'https://example.com' + HOME,
+                             'abC:' + back + 'Us' + 'ers' + back + 'alice' + back + 'x', 'a' + SHARE], (), {}, [], {}),
+        ('S-384', 'public', ['/ho' + 'me/alice', drive + 'alice', '/ho' + 'me//x', back * 2 + 'fileserver' + back + 'share'], (), {}, [], {}),
+        ('S-385', 'public', ['/HO' + 'ME/alice/x.md'], (), {}, [], {}),
+        ('S-386', 'public', ['/ho' + 'me/<user>/x.md'], (), {}, [], {}),
+        ('S-387', 'public', [token(prefix, 20) for prefix in prefixes], (), {}, each(9, 'secret'), {}),
+        ('S-388', 'public', [token(prefix, 19) for prefix in prefixes], (), {}, [], {}),
+        ('S-389', 'public', [token('AKIA', 16, 'A'), token('AKIA', 12, '7') + 'ABCD'], (), {}, each(2, 'secret'), {}),
+        ('S-390', 'public', [token('AKIA', 15, 'A'), token('AKIA', 16, 'a')], (), {}, [], {}),
+        ('S-391', 'public', [token('AKIA', 17, 'A')], (), {}, each(1, 'secret'), {}),
+        ('S-392', 'public', [begin + ' RSA ' + end, begin + ' ' + end, begin + ' anything at all ' + end], (), {}, each(3, 'secret'), {}),
+        ('S-393', 'public', [begin + ' CERTIFICATE-----'], (), {}, [], {}),
+        ('S-394', 'public', ['\ufeff' + begin + ' rsa ' + end], (), {}, each(1, 'secret'), {}),
+        ('S-395', 'public', ['    ' + begin + ' RSA ' + end, '"private_key": "' + begin + ' ' + end + back + 'nMIIE"',
+                             begin + ' OPENSSH ' + end + ' and more'], (), {}, each(3, 'secret'), {}),
+        ('S-396', 'public', ['a line that starts with `' + begin + '` and ends with `' + end + '`'], (), {}, [], {}),
+        ('S-397', 'public', [prefix + 'api03-' + 'a' * 14 for prefix in dashed], (), {}, each(4, 'secret'), {}),
+        ('S-398', 'public', [prefix + 'api03-' + 'a' * 13 for prefix in dashed], (), {}, [], {}),
+        ('S-399', 'public', ['ghp_' + 'a' * 10 + '-' + 'a' * 10], (), {}, [], {}),
+        ('S-400', 'public', ['see https://' + link + 'abc-123_x' for link in links], (), {}, each(5, 'session_link'), {}),
+        ('S-401', 'public', [link + 'a' for link in links], (), {}, each(5, 'session_link'), {}),
+        ('S-402', 'public', links + ['`' + link + '` and a name after it' for link in links], (), {}, [], {}),
+        ('S-403', 'public', ['claude' + '.ai/settings/abc'], (), {}, [], {}),
+        ('S-404', 'public', ['notclaude' + '.ai/chat/abc'], (), {}, each(1, 'session_link'), {}),
+        ('S-405', 'public', ['the acme-internal project', 'notes-acme-internal.md', '(Acme-Internal)'], (), named, each(3, 'private_name'), {}),
+        ('S-406', 'public', ['\u7528acme-internal\u7684', '\u00e9acme-internal', 'acme-internal\u00e9', 'acme-internal\uff19'], (), named,
+         each(4, 'private_name'), {}),
+        ('S-407', 'public', ['xacme-internal', 'acme-internal_2', '_acme-internal', '7acme-internal'], (), named, [], {}),
+        ('S-408', 'public', ['acme internal'], (), named, [], {}),
+        ('S-409', 'public', ['a.c', 'abc'], (), {'names': ['a.c']}, each(1, 'private_name'), {}),
+        ('S-410', 'public', [' '.join([token('ghp_', 36), HOME, MAC, LINK, 'acme-internal'])], (), named, [(1, several)], {}),
+        ('S-411', 'private', [' '.join([token('ghp_', 36), HOME, LINK, 'acme-internal'])], (), named, each(1, 'secret'), {}),
+        ('S-412', 'public', ['open "' + WINDOWS_PATH + '" first', '\u201c' + WINDOWS_PATH + '\u201d'], (), {'allowed': [WINDOWS_PATH]}, [], {}),
+        ('S-413', 'public', [WINDOWS_PATH[:-1]], (), {'allowed': [WINDOWS_PATH]}, each(1, 'machine_path'), {}),
+        ('S-414', 'public', [WINDOWS_PATH + ' ' + HOME], (), {'allowed': [WINDOWS_PATH]}, each(1, 'machine_path'), {}),
+        ('S-415', 'public', [LINK, 'see (' + LINK + ') first'], (), {'allowed': [LINK]}, [], {}),
+    ]
+
+
+class EachRow(BranchCase):
+    """Scenarios S-368 to S-415 as a person meets them: a branch whose one commit adds the lines of the row, `check`
+    run on it, and what its report lists. The classes above hold the same rules one function at a time."""
+
+    def test_each_row_lists_what_it_says(self):
+        for scenario, visibility, lines, options, fixture, entries, report in row_cases():
+            with self.subTest(scenario=scenario):
+                self.setUp()  # a repository of its own for every row
+                fixture = dict(fixture)
+                names, days = fixture.pop('names', None), fixture.pop('days', 0)
+                self.start(visibility, days=days, **fixture)
+                if names:
+                    self.names(('\n'.join(names) + '\n').encode('utf-8'))
+                (self.root / 'notes.md').write_bytes(('\n'.join(lines) + '\n').encode('utf-8'))
+                self.commit()
+                found = self.listed(*options)[1]
+                self.assertEqual([(entry['place'], entry['line'], entry['categories']) for entry in found['entries']],
+                                 [('content', line, kinds) for line, kinds in entries])
+                found['notes'] = [note['note'] for note in found['notes']]
+                self.assertEqual({key: found[key] for key in report}, report)
+                self.doCleanups()
+
+    def test_entries_follow_the_commits_and_in_a_commit_the_message_then_each_file(self):
+        # S-375
+        self.put('b.md', 'one\ntwo\nthree\nfour\n')
+        self.start('public')
+        self.put('a.md', HOME + '\n' + HOME + '\n')
+        self.put('b.md', 'one\ntwo\nthree\nfour\n' + HOME + '\n')
+        first = self.commit(message=HOME)
+        self.put('a.md', HOME + '\n' + HOME + '\nthree\n' + HOME + '\n')
+        second = self.commit(message='fine')
+        found = self.listed()[1]
+        self.assertEqual([(entry['commit'], entry['place'], entry.get('file'), entry.get('line')) for entry in found['entries']],
+                         [(first, 'message', None, None), (first, 'content', 'a.md', 1), (first, 'content', 'a.md', 2),
+                          (first, 'content', 'b.md', 5), (second, 'content', 'a.md', 4)])
+        self.assertEqual(found['commits'], 2)
+
+    def test_a_file_whose_name_is_kept_back_is_named_by_its_number_where_its_lines_are_listed(self):
+        # S-376, S-377
+        self.put('notes-acme-internal.md', 'one\ntwo\nthree\n')
+        self.start('public')
+        self.names()
+        self.put('a.md', 'fine\n')
+        self.put('notes-acme-internal.md', 'one\ntwo\nthree\n' + HOME + '\n')
+        change = self.commit()
+        found = self.listed()[1]
+        self.assertEqual(found['entries'], [{'place': 'content', 'categories': ['machine_path'], 'commit': change, 'file_number': 2, 'line': 4}])
+        self.assertNotIn('acme', json.dumps(found).lower())
+        self.setUp()
+        self.start('private')
+        self.names()
+        self.put('a.md', 'fine\n')
+        self.put('b.md', 'fine\n')
+        self.put('notes-acme-internal.md', 'one\ntwo\nthree\n' + token('ghp_', 36) + '\n')
+        change = self.commit()
+        self.assertEqual(self.listed()[1]['entries'],
+                         [{'place': 'content', 'categories': ['secret'], 'commit': change, 'file_number': 3, 'line': 4}])
 
 
 if __name__ == '__main__':
