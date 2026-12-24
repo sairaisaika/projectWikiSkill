@@ -94,7 +94,7 @@ when usage grows unexpectedly or a selected maintenance review is due.
 Use the shipped [closeout sweep](../../project-wiki/references/maintenance.md#closeout-and-maintenance-sweeps)
 at closeout, handoff, pause or resume. Return stable facts to the owner routes above.
 Record execution evidence in [reports](../../evals/reports/README.md), open work in
-[the task record](../../PROJECT.md) or [known failures](known-failures.md), and use
+[the plan](sdd-roadmap.md#3-任务) or [known failures](known-failures.md), and use
 the [existing checks](#per-change-surface-convention). Optional packet finish only
 applies to packet work.
 
@@ -188,7 +188,8 @@ preview changes. Rerunning an older run keeps its original event SHA.
 | Purpose | Existing location or disposition | Owner | Retention and boundary |
 |---|---|---|---|
 | Design record to preserve | [`docs/wiki/`](#where-knowledge-lives), in its existing fact/contract section | Native module or contract owner | Version in place; move superseded facts into dated history. Return durable conclusions by distillation, not by importing drafts or logs. |
-| Open development work and next action | [`PROJECT.md`](../../PROJECT.md), sanitized task status only | Task owner | Pending work and follow-up, not current design authority. Existing dated plans outside `docs/wiki/` are not moved by this rule. |
+| Open development work and next action | [`sdd-roadmap.md`](sdd-roadmap.md#3-任务), sanitized task status only | Task owner | Pending work and follow-up, not current design authority. |
+| Finished plan, superseded status, session log | [`docs/wiki/plan-history/`](plan-history/README.md) | Task owner | Moved whole once the work is done; only link targets change. Nothing finished stays in the root, in `docs/` or on a page about now. |
 | Retained publishable development evidence | [`evals/reports/`](../../evals/reports/README.md), sanitized and approved for public visibility | Task/evidence owner | Bind to exact revision, method and limits. Independent audit, rollback/restore, compliance/retention holds and other approved evidence are protected even when not cited. |
 | Raw evidence, working drafts, disposable output and personal scratch | No approved universal in-clone location. Use an approved scoped private location if one exists; otherwise stop and resolve with the owner. | Task and data owner | Retention applies before any cleanup. Ignored, old, duplicate or unreferenced is not permission to publish, move or delete. Do not publish raw logs, private paths or credentials. |
 
@@ -203,15 +204,13 @@ Each fact has one home. Other surfaces link to that home and do not restate it.
 |---|---|---|---|
 | [project-wiki/SKILL.md](../../project-wiki/SKILL.md) and [project-wiki/references/](../../project-wiki/references/) | The shipped user method: how to build, route, maintain and evolve a project wiki, and how to drive the workflow CLI | Agents in consumer projects (this is packaged) | Maintainer internals, version narrative, evidence |
 | `docs/wiki/` (this wiki) | Current engineering facts about the skill itself: modules, CLIs, packet kinds, path kinds, hooks, ownership; the invariant → test index; known failure classes | Maintainers of this repo | User method; history narrative; raw dated evidence (summarize in one row and link the report) |
-| [docs/wiki/status.md](status.md) | Per-version status (CI, main, package, installed hosts, hooks, delivery, use): one table with links to evidence | Anyone asking "is X verified?" | Caveat paragraphs (link the report) |
+| [docs/wiki/status.md](status.md) | What is released and checked now: one short table with links to evidence | Anyone asking "is X verified?" | Caveat paragraphs (link the report) |
 | [evals/reports/](../../evals/reports/README.md) | Dated evidence: trials, host observations, adoption reviews | Anyone checking a claim | Current-state instructions |
 | [CHANGELOG.md](../../CHANGELOG.md) | Version history: what changed, when, with links to reports | Release readers | Current state |
-| [PROJECT.md](../../PROJECT.md) | Agent session state: current task, checks, recent session log | The next agent session | Durable facts, version history or caveats (CHANGELOG.md, the report or a page here) |
+| [docs/wiki/sdd-roadmap.md](sdd-roadmap.md) | The plan: requirements, scenarios, tasks and what is still open | Anyone starting or resuming work | Finished records ([plan-history](plan-history/README.md)), version history |
 
 `README.md` is a current-state introduction: what the tool is, how to install it, the
-commands, and links; it carries no version number or status. `docs/PLUGIN_PLAN.md` is meant
-to hold only the plan and its open verification items; its current per-version narrative is
-recorded drift (see [known-failures.md](known-failures.md#open-drift-found-2026-11-03)).
+commands, and links; it carries no version number or status.
 Version narrative belongs in CHANGELOG.md.
 
 ## Per-change surface convention
@@ -230,12 +229,11 @@ A change touches at most these surfaces:
    `project-wiki/references/` file for a user-method change. Update its `> Reviewed:` line.
 6. **Evidence (only if produced)**: one dated report under `evals/reports/` plus its
    index line in `evals/reports/README.md`.
-7. **Version (only for a release)**: `plugin.json` `version`, a new row in
-   [status.md](status.md), and the CHANGELOG heading that replaces "Unreleased".
-8. **PROJECT.md**: update Current task and Checks only; new History lines link
-   [status.md](status.md) instead of restating status or caveats.
+7. **Version (only for a release)**: `plugin.json` `version`, the rows of
+   [status.md](status.md) (the old ones move to the [log](plan-history/version-status-log.md)), and the CHANGELOG heading that replaces "Unreleased".
+8. **The plan**: update the row of the task in [sdd-roadmap.md](sdd-roadmap.md).
 
-Do not add a version paragraph to `README.md`, `docs/PLUGIN_PLAN.md` or the top of
+Do not add a version paragraph to `README.md` or the top of
 `SKILL.md`. Do not restate caveats. Link to the report that measured them.
 
 | If you change… | Guarding tests | Also check |
@@ -250,19 +248,10 @@ Do not add a version paragraph to `README.md`, `docs/PLUGIN_PLAN.md` or the top 
 | `hooks/*.json` | `test_lifecycle.py`, `test_legacy_hooks.py`, `test_edit_gate.py`, `test_portable_hooks.py`, `test_codex_hooks.py` | Packaging profile, [hooks-and-gates.md](hooks-and-gates.md) |
 | `project-wiki/references/repository-hygiene.md` | `test_repository_hygiene.py`, `test_repository_visibility.py`, `test_file_placement.py` (real temporary Git repositories, synthetic metadata and native routes) | Existing Maintenance entries, fixture routes/evaluation and retention protections |
 | `engineering-depth.md` diagnostic path | `test_log_contract_navigation.py`; fixture `test_diagnostic_evidence.py` | Default packaged entry, ordinary-task skip cue and the existing fixture contract owner |
-| `project-wiki/SKILL.md`, `project-wiki/references/*.md`, `project-wiki/agents/openai.yaml`, `README.md` | `test_skill_package.py` (metadata; every link and anchor resolves inside the repo) | The owning reference only; no version or caveat paragraph |
+| `project-wiki/SKILL.md`, `project-wiki/references/*.md`, `project-wiki/agents/openai.yaml`, `README.md`, `README.zh-CN.md` | `test_skill_package.py` (metadata; every link and anchor resolves inside the repo), `test_front_page.py` (length, the same commands in both languages, no version number) | The owning reference only; no version or caveat paragraph |
 
-Before handing back, run the steps of
-[.github/workflows/check.yml](../../.github/workflows/check.yml) (CI runs them on
-Ubuntu, Windows and macOS × Python 3.10 and 3.13):
-
-```sh
-python -m unittest discover -s tests -v
-python -m unittest discover -s evals/fixture-project/tests -v
-python project-wiki/scripts/wiki.py check --root evals/fixture-project
-python project-wiki/scripts/wiki.py evaluate --root evals/fixture-project --tasks evals/tasks.json
-python project-wiki/scripts/wiki.py check --root .
-```
+Before handing back, run `python scripts/prepush.py`. CI runs the same script on Ubuntu, Windows and macOS with
+Python 3.10 and 3.13 ([check.yml](../../.github/workflows/check.yml)).
 
 This is a public repository. Never name a consumer project, its paths, page numbers,
 pull requests, commits or task names. Write "the pilot project" or describe the

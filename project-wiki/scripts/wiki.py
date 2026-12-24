@@ -5772,6 +5772,7 @@ def build_parser():
     selector.add_argument('--needle', help='Literal text that occurs on exactly one line')
     locate.add_argument('--revision', help='Full local Git commit for verified permalinks')
     locate.add_argument('--repository-url', help='Explicit HTTPS repository URL for verified permalinks')
+    locate.set_defaults(usage_error=locate.error)
     adopt = commands.add_parser('adopt', help='Survey an existing wiki and list what the manifest form still lacks')
     adopt.add_argument('--root', type=Path, default=Path.cwd())
     adopt.add_argument('--docs', action='append', default=[], metavar='DIR',
@@ -5888,17 +5889,17 @@ def main(argv=None):
     try:
         if args.command == 'locate':
             if (args.revision is None) != (args.repository_url is None):
-                locate.error('--revision and --repository-url must be supplied together')
+                args.usage_error('--revision and --repository-url must be supplied together')
             permalink_for = (locate_permalink_verifier(root, args.repository_url, args.revision)
                              if args.revision is not None else None)
             if args.at:
                 if args.symbol is not None or args.needle is not None:
-                    locate.error('--at supplies its own selector')
+                    args.usage_error('--at supplies its own selector')
                 result = locate_batch(root, args.at, permalink_for)
                 emit(result)
                 return 0 if result['valid'] else 1
             if args.symbol is None and args.needle is None:
-                locate.error('--file requires --symbol or --needle')
+                args.usage_error('--file requires --symbol or --needle')
             if permalink_for is not None:
                 selector_arg = 'symbol:' + args.symbol if args.symbol is not None else 'needle:' + args.needle
                 result = locate_batch(root, [(args.path, selector_arg)], permalink_for)

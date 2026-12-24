@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Repository clean-up (R-26 to R-28). Every evaluation report is linked from its index and every single-line local link resolves; a test names the page and line when one does not (T-85). Finished plans, superseded states and the session log moved whole into `docs/wiki/plan-history`, so `PROJECT.md` and the plans in `docs/` have new addresses, and the status page says only what is released now (T-86). The front pages are cut from 1,043 to 361 words: one install command for Claude Code, two for Codex, then one question; the other ways to install are on the release channel page (T-87).
+- `locate` called with `--file` alone, with only one of `--revision` and `--repository-url`, or with `--at` beside `--symbol` or `--needle` answers with a usage message and exit code 2 instead of a Python traceback (T-88).
 ## 0.2.43 — beta
 
 - Prepared for the beta; written to `beta` only after the release read-back is checked, then tested in three rounds on the three working machines before `stable` is asked for. The entries below cover every change since 0.2.42.
@@ -211,8 +213,8 @@ Compact optional SessionStart routing delivery with all file-owner edges and sou
 Version history, newest first. Current per-version status (CI, main, package,
 installation, hooks, use) is one table in [docs/wiki/status.md](docs/wiki/status.md);
 evidence lives in [evals/reports/](evals/reports/README.md). The fuller per-version
-plan narrative stays in [docs/PLUGIN_PLAN.md](docs/PLUGIN_PLAN.md) and the session
-log in [PROJECT.md » History](PROJECT.md#history); entries below point to them
+plan narrative stays in [docs/PLUGIN_PLAN.md](docs/wiki/plan-history/plugin-plan.md) and the session
+log in [PROJECT.md » History](docs/wiki/plan-history/session-log.md#history); entries below point to them
 instead of copying them.
 
 The version entries from 0.2.19 down to 0.2.6 were moved from README.md on 2026-11-03
@@ -301,7 +303,7 @@ hunk-by-hunk merges and a post-merge authored-line guard, see
 pre-edit gate boundaries (shell writes, stamp writers, waiver binding, shell-hook
 pitfalls), acknowledgement, keyword and stamp-freshness rules, selector exactness,
 and a designed-not-implemented state for design-first pages. Session log:
-[PROJECT.md » History](PROJECT.md#history) (2026-10-30 to 2026-11-03).
+[PROJECT.md » History](docs/wiki/plan-history/session-log.md#history) (2026-10-30 to 2026-11-03).
 
 ## 0.2.19
 
@@ -311,10 +313,10 @@ copies pinned to 68f9db4 now match all 19 source files on the selected Mac Codex
 and Linux Claude hosts; the new Claude invocation advertised and natively loaded
 the skill. The subsequent Mac catalog also advertises it and Root read the
 installed entry. Correct adoption and lower rework/context cost remain separate checks. No plugin hooks, trust or access settings changed.
-See the [plan](docs/WIKI_EVOLUTION_PIPELINE_PLAN_20261029.md) and
+See the [plan](docs/wiki/plan-history/wiki-evolution-pipeline-plan.md) and
 [evaluation](evals/reports/wiki-evolution-pipeline-20261029.md).
 
-- Session log: [PROJECT.md » History](PROJECT.md#history) (2026-10-29 to 2026-10-31).
+- Session log: [PROJECT.md » History](docs/wiki/plan-history/session-log.md#history) (2026-10-29 to 2026-10-31).
 
 ## 0.2.18
 
@@ -328,7 +330,7 @@ adoption remained pending. The linked evaluation and this repository's PR #40 re
 mobile adoption and cross-platform CI. That change did not alter skill instructions,
 hooks or host trust settings.
 
-- Plan: [docs/EVIDENCE_SELECTION_DIAGNOSTICS_PLAN.md](docs/EVIDENCE_SELECTION_DIAGNOSTICS_PLAN.md); session log: [PROJECT.md » History](PROJECT.md#history) (2026-10-29).
+- Plan: [docs/EVIDENCE_SELECTION_DIAGNOSTICS_PLAN.md](docs/wiki/plan-history/evidence-selection-diagnostics-plan.md); session log: [PROJECT.md » History](docs/wiki/plan-history/session-log.md#history) (2026-10-29).
 
 ## 0.2.17
 
@@ -337,7 +339,7 @@ snapshot alongside matching installation inventory. It reports one working
 directory's plugin SessionStart enabled/trust state and lexical source association;
 it never grants trust or claims execution, context delivery or use. Received paths
 and commands are not opened or executed. See the
-[bounded design and acceptance plan](docs/DOCTOR_HOOK_OBSERVATION_PLAN.md).
+[bounded design and acceptance plan](docs/wiki/plan-history/doctor-hook-observation-plan.md).
 The [bounded replay](evals/reports/supplied-hook-observations-c179-20261025.md)
 separates package/source checks from a supplied real host observation.
 Source, package, installed host and actual lifecycle acceptance remain separate.
@@ -349,7 +351,7 @@ unverified. Hook definitions and the delivery script were unchanged; no trust
 settings or running scoped worker were modified. See the
 [bounded host adoption return](evals/reports/supplied-hook-observations-c179-20261025.md#normal-source-and-bounded-host-adoption).
 
-- Plan: [docs/PLUGIN_PLAN.md » 0.2.17](docs/PLUGIN_PLAN.md#0217-candidate-supplied-hook-listing-observations).
+- Plan: [docs/PLUGIN_PLAN.md » 0.2.17](docs/wiki/plan-history/plugin-plan.md#0217-candidate-supplied-hook-listing-observations).
 
 ## 0.2.16
 
@@ -361,7 +363,7 @@ or scope drift during capture refuses the operation without automatic retry.
 Review, source/main adoption, host installation and product acceptance remain separate.
 See [the bounded actual-return case](evals/reports/actual-return-capture-c134-20261024.md).
 
-- Plan: [docs/PLUGIN_PLAN.md » 0.2.16](docs/PLUGIN_PLAN.md#0216-candidate-capture-the-complete-actual-return).
+- Plan: [docs/PLUGIN_PLAN.md » 0.2.16](docs/wiki/plan-history/plugin-plan.md#0216-candidate-capture-the-complete-actual-return).
 
 ## 0.2.15
 
@@ -384,7 +386,7 @@ copy loses them. At the recorded host cutoff, the new hook is **modified** and
 awaits normal user review; installation does not imply trust or automatic context
 delivery. The same report separates these observations from semantic use.
 
-- Plan: [docs/PLUGIN_PLAN.md » 0.2.14](docs/PLUGIN_PLAN.md#0214-candidate-complete-explicit-file-groups) and [» installed CLI adoption](docs/PLUGIN_PLAN.md#repeated-file-groups-source-and-installed-cli-adoption-2026-10-24).
+- Plan: [docs/PLUGIN_PLAN.md » 0.2.14](docs/wiki/plan-history/plugin-plan.md#0214-candidate-complete-explicit-file-groups) and [» installed CLI adoption](docs/wiki/plan-history/plugin-plan.md#repeated-file-groups-source-and-installed-cli-adoption-2026-10-24).
 
 ## 0.2.13
 
@@ -394,7 +396,7 @@ page keys at the checkout root instead of the Wiki root. The new metadata uses
 the existing captured base, retains native keys and snapshot-only limits, and
 does not add a new router. See [the bounded case and scope](evals/reports/wiki-path-basis-c122-20261024.md).
 
-- Plan: [docs/PLUGIN_PLAN.md » 0.2.13](docs/PLUGIN_PLAN.md#0213-candidate-saved-wiki-path-basis).
+- Plan: [docs/PLUGIN_PLAN.md » 0.2.13](docs/wiki/plan-history/plugin-plan.md#0213-candidate-saved-wiki-path-basis).
 
 ## 0.2.12
 
@@ -409,7 +411,7 @@ At that 0.2.12 checkpoint, the host discovered SessionStart as **untrusted**;
 automatic execution and use are still awaiting normal review and their own
 evidence. See [the bounded adoption return](evals/reports/runtime-hook-layout-c120-20261024.md#normal-adoption-and-actual-discovery).
 
-- Plan: [docs/PLUGIN_PLAN.md » 0.2.12](docs/PLUGIN_PLAN.md#0212-candidate-observed-host-compatibility-container).
+- Plan: [docs/PLUGIN_PLAN.md » 0.2.12](docs/wiki/plan-history/plugin-plan.md#0212-candidate-observed-host-compatibility-container).
 
 ## 0.2.11
 
@@ -418,7 +420,7 @@ manifest, with a named source-to-package projection and legacy receipt support.
 This follows an actual 0.2.10 installation whose hook list was empty; source/package
 checks are not runtime discovery. See the [observation and remaining acceptance](evals/reports/portable-hook-declaration-c119-20261024.md).
 
-- Plan: [docs/PLUGIN_PLAN.md » 0.2.11](docs/PLUGIN_PLAN.md#0211-candidate-explicit-portable-hook-declaration).
+- Plan: [docs/PLUGIN_PLAN.md » 0.2.11](docs/wiki/plan-history/plugin-plan.md#0211-candidate-explicit-portable-hook-declaration).
 
 ## 0.2.10
 
@@ -430,7 +432,7 @@ installation, native execution or completion policy is changed by packaging.
 See [scope and host requirements](project-wiki/references/collaboration-workflow.md#optional-lifecycle-delivery).
 Source tests, package closure and actual trusted host triggering remain separate.
 
-- Plan: [docs/PLUGIN_PLAN.md » 0.2.10](docs/PLUGIN_PLAN.md#0210-candidate-optional-saved-task-lifecycle-delivery).
+- Plan: [docs/PLUGIN_PLAN.md » 0.2.10](docs/wiki/plan-history/plugin-plan.md#0210-candidate-optional-saved-task-lifecycle-delivery).
 
 ## 0.2.9
 
@@ -448,13 +450,13 @@ active scoped Claude worker remains 0.2.4.
 The following README overview paragraphs were last revised at the 0.2.9 identity
 and are kept here as written:
 
-[内部协作插件计划](docs/PLUGIN_PLAN.md)：以现有 Skill/工具为唯一内核，补可复现打包、来源自检与宿主接线，再用真实工程验证开工、委派、收尾与接管。内部插件已在一台 Codex 主机通过官方 CLI 安装并核对缓存，Linux Claude 已做临时加载与真实任务试用；桌面自动生命周期、hooks 与完整跨宿主验收仍待，未公开发布到插件目录。根 `plugin.json` 是身份源，不能单凭它声称运行已验证。0.2.9源码已正常采用，一台 Windows 宿主已更新并实际调用；目录送达、主动读取、hooks 与自动接管分别核验；[换行来源机制](evals/reports/package-newline-provenance-20261022.md)保留原始输入指纹，区分规范文本来源一致与包文件字节完整；[有限宿主采用记录](evals/reports/host-adoption-v025-20261022.md)另证历史官方 Windows CLI 安装0.2.5及实际有限使用。既有 scoped 0.2.4 工程任务不由此自动升级。
+[内部协作插件计划](docs/wiki/plan-history/plugin-plan.md)：以现有 Skill/工具为唯一内核，补可复现打包、来源自检与宿主接线，再用真实工程验证开工、委派、收尾与接管。内部插件已在一台 Codex 主机通过官方 CLI 安装并核对缓存，Linux Claude 已做临时加载与真实任务试用；桌面自动生命周期、hooks 与完整跨宿主验收仍待，未公开发布到插件目录。根 `plugin.json` 是身份源，不能单凭它声称运行已验证。0.2.9源码已正常采用，一台 Windows 宿主已更新并实际调用；目录送达、主动读取、hooks 与自动接管分别核验；[换行来源机制](evals/reports/package-newline-provenance-20261022.md)保留原始输入指纹，区分规范文本来源一致与包文件字节完整；[有限宿主采用记录](evals/reports/host-adoption-v025-20261022.md)另证历史官方 Windows CLI 安装0.2.5及实际有限使用。既有 scoped 0.2.4 工程任务不由此自动升级。
 
 [协作工作流](project-wiki/references/collaboration-workflow.md)提供原生任务 JSON 的快照、任务包、范围受限的委派和真实 diff 收尾；全部卫星、能力缺口、未展开候选与跨仓版本保留。脚本不派 agent、不自动执行页内检查，也不把结构闭环认证成业务完成。内部插件已有限采用，宿主生命周期与项目试用按计划分别验收。
 
 协同仓库开工时，先核项目实际支持的来源选择参数。原生命令退出成功或印记有效，仍可能读了默认旧仓库；若原生报告提供来源身份，声明 peer 后使用[所选来源核对](project-wiki/references/collaboration-workflow.md#context-capture)，在派工前比较真实 root / HEAD。[C116 使用复盘](evals/reports/native-selection-invocation-c116-20261024.md)保留一次协调者误传环境变量的失败与已有核对能力的实际拒收；这是调用方法修正，没有新增插件或修改宿主。
 
-- Plan: [docs/PLUGIN_PLAN.md » 0.2.9](docs/PLUGIN_PLAN.md#adopted029-saved-record-reading-under-command-restrictions).
+- Plan: [docs/PLUGIN_PLAN.md » 0.2.9](docs/wiki/plan-history/plugin-plan.md#adopted029-saved-record-reading-under-command-restrictions).
 
 ## 0.2.8
 
@@ -466,7 +468,7 @@ See [selected evidence](project-wiki/references/collaboration-workflow.md#select
 Source/package/host adoption remain separate. Its later bounded 0.2.8 host receipt
 is distinguished from the historical 0.2.7 exercise below.
 
-- Plan: [docs/PLUGIN_PLAN.md » 0.2.8](docs/PLUGIN_PLAN.md#historical028-candidate-explicit-preservation-observations-for-selected-evidence).
+- Plan: [docs/PLUGIN_PLAN.md » 0.2.8](docs/wiki/plan-history/plugin-plan.md#historical028-candidate-explicit-preservation-observations-for-selected-evidence).
 
 ## 0.2.7
 
@@ -479,7 +481,7 @@ Windows update to 0.2.7. A real task started using the installed helper's bytes
 with strict native-source comparison. Scoped 0.2.4 workers remain pinned;
 automatic host lifecycle, physical reads and semantic adoption stay separate.
 
-- Plan: [docs/PLUGIN_PLAN.md » 0.2.7](docs/PLUGIN_PLAN.md#adopted027-native-selected-source-identity-comparison-c91).
+- Plan: [docs/PLUGIN_PLAN.md » 0.2.7](docs/wiki/plan-history/plugin-plan.md#adopted027-native-selected-source-identity-comparison-c91).
 
 ## 0.2.6
 
@@ -488,19 +490,19 @@ official CLI, with installed bytes/source and inventory/version observations
 checked separately. The new doctor only reads caller-captured host evidence;
 installation/enabling does not establish hook execution or agent adoption.
 Running scoped workers were not upgraded. See [actual host adoption](evals/reports/codex-inventory-doctor-c77-20261023.md#host-adoption-after-source-merge)
-and [doctor observations](docs/PLUGIN_PLAN.md#codex-inventory-observations-026-candidate).
+and [doctor observations](docs/wiki/plan-history/plugin-plan.md#codex-inventory-observations-026-candidate).
 
-- Plan: [docs/PLUGIN_PLAN.md » 0.2.6](docs/PLUGIN_PLAN.md#codex-inventory-observations-026-candidate).
+- Plan: [docs/PLUGIN_PLAN.md » 0.2.6](docs/wiki/plan-history/plugin-plan.md#codex-inventory-observations-026-candidate).
 
 ## 0.2.5 and earlier
 
 README carried no separate entry for these versions. Pointers only:
 
-- 0.2.5 newline provenance and host adoption: [docs/PLUGIN_PLAN.md » 0.2.6 section, historical checkpoints](docs/PLUGIN_PLAN.md#codex-inventory-observations-026-candidate),
+- 0.2.5 newline provenance and host adoption: [docs/PLUGIN_PLAN.md » 0.2.6 section, historical checkpoints](docs/wiki/plan-history/plugin-plan.md#codex-inventory-observations-026-candidate),
   [package newline provenance](evals/reports/package-newline-provenance-20261022.md),
   [actual 0.2.5 host adoption](evals/reports/host-adoption-v025-20261022.md).
-- 0.2.4 review-template return preparation: [docs/PLUGIN_PLAN.md » 0.2.6 section, 2026-10-22 review checkpoint](docs/PLUGIN_PLAN.md#codex-inventory-observations-026-candidate).
-- 0.2.3 read-only task packets: [docs/PLUGIN_PLAN.md » read-only task packets](docs/PLUGIN_PLAN.md#read-only-task-packets-023-source-adopted-2026-10-22).
-- 0.2.2 native return context: [docs/PLUGIN_PLAN.md » native return context](docs/PLUGIN_PLAN.md#native-return-context-candidate-v022).
+- 0.2.4 review-template return preparation: [docs/PLUGIN_PLAN.md » 0.2.6 section, 2026-10-22 review checkpoint](docs/wiki/plan-history/plugin-plan.md#codex-inventory-observations-026-candidate).
+- 0.2.3 read-only task packets: [docs/PLUGIN_PLAN.md » read-only task packets](docs/wiki/plan-history/plugin-plan.md#read-only-task-packets-023-source-adopted-2026-10-22).
+- 0.2.2 native return context: [docs/PLUGIN_PLAN.md » native return context](docs/wiki/plan-history/plugin-plan.md#native-return-context-candidate-v022).
 - 0.1.0 to 0.2.1 internal plugin and native workflow: [internal plugin package](evals/reports/internal-plugin-package-20261021.md),
   [native workflow](evals/reports/native-workflow-20261021.md).

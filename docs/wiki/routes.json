@@ -2656,6 +2656,10 @@
         {
           "command": "python -m unittest discover -s tests -p test_tracked_text.py",
           "scope": "This repository's own tracked text files hold no merge conflict markers; it reads files, not Git history."
+        },
+        {
+          "command": "python -m unittest discover -s tests -p test_repository_tidiness.py",
+          "scope": "Every single-line local link in this repository's tracked Markdown resolves, and its report index links every report."
         }
       ],
       "boundary": "Synthetic workflow plan; no hosted-project settings or natural agent adoption is asserted.",
@@ -2671,7 +2675,10 @@
         "tests/test_repository_hygiene.py",
         "tests/test_repository_visibility.py",
         "tests/test_file_placement.py",
-        "tests/test_tracked_text.py"
+        "tests/test_tracked_text.py",
+        "tests/test_repository_tidiness.py",
+        "tests/test_code_tidiness.py",
+        "tests/test_front_page.py"
       ]
     },
     {
@@ -3766,7 +3773,7 @@
         "docs/wiki/plan-history/reviews-and-retrospectives.md#第六次三步回顾",
         "docs/wiki/plan-history/reviews-and-retrospectives.md#第七次三步回顾",
         "docs/wiki/known-failures.md",
-        "docs/wiki/release-approval-handoff.md"
+        "docs/wiki/plan-history/release-0.2.40-handoff.md"
       ],
       "tests": [
         "tests/test_sbts_criteria.py"
@@ -4068,7 +4075,7 @@
           "review": {
             "section": "docs/wiki/engineering-entry.md#per-change-surface-convention",
             "baseline": {
-              "revision": "28b3ff6154041453b1571c9c80b64aa95b9c5de3",
+              "revision": "5e2be1733ab13511113364f4aeff744c70f1abc4",
               "statement_sha256": "8a66ba6418848725d66b486b4643f5106b7bf865842612845029909d311070a6",
               "targets": [
                 {
@@ -4076,8 +4083,8 @@
                   "kind": "section",
                   "path": "docs/wiki/engineering-entry.md",
                   "selector": "per-change-surface-convention",
-                  "sha256": "7ef74d14865fe304c3713a133c63eeff7c9b5d621e2f8f7678ee7f413fa54f03",
-                  "line": 217,
+                  "sha256": "e10942a1ca312fca9891efa9e59a29ceee5586577c1fd1a7ef63d7c7e4892f15",
+                  "line": 216,
                   "git_path": "docs/wiki/engineering-entry.md"
                 },
                 {

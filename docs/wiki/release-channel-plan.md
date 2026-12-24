@@ -304,6 +304,40 @@ be active in a profile while switching is unverified.
 核对实际选中的包，再用新会话确认使用。只有在未发刷新或更新命令的情况下观察到
 相应版本才记为自动更新。用户需要的实际支持范围以本页证据矩阵为准。
 
+### Other ways to install
+
+The [front page](../../README.md#install) has the shortest way. Use one channel per profile.
+
+**Claude Code before 2.1.292** takes two commands:
+
+```sh
+claude plugin marketplace add https://github.com/sairaisaika/projectWikiSkill.git#stable
+claude plugin install project-wiki@pws-stable
+```
+
+**One project only**, without a plugin: copy the whole `project-wiki/` directory, with its references and scripts,
+to `.claude/skills/project-wiki/` and invoke `/project-wiki` in
+[Claude Code](https://code.claude.com/docs/en/skills), or to `.agents/skills/project-wiki/` and invoke
+`$project-wiki` in [Codex](https://developers.openai.com/codex/skills). Another host needs its own documented path.
+
+**The development version** follows `main` and is not a release:
+
+```sh
+claude plugin marketplace add sairaisaika/projectWikiSkill
+claude plugin install project-wiki@project-wiki
+```
+
+A plugin is invoked with `/project-wiki:project-wiki`. It holds one Skill and no hooks; the
+[optional ones](../../project-wiki/references/collaboration-workflow.md#optional-lifecycle-delivery) are set up
+separately. If two marketplaces supply the name, `claude plugin list` shows which one is in use.
+
+#### 其他安装方式
+
+2.1.292 之前的 Claude Code 用上面的两条命令。只装进一个项目时，把整个 `project-wiki/` 目录复制到
+`.claude/skills/project-wiki/`（Claude Code 用 `/project-wiki` 调用）或 `.agents/skills/project-wiki/`
+（Codex 用 `$project-wiki` 调用）。开发版跟随 `main`，不是发行版。插件用 `/project-wiki:project-wiki` 调用，
+只有一个 Skill，不带 hook。
+
 ### Receive updates by host
 
 | Host | How to get updates |

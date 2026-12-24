@@ -35,5 +35,5 @@ Run the whole original suite/fixture/navigation gates, package source-closure an
 a bounded real supplied host replay. Source/main adoption, installation, trust,
 actual hook execution and project business acceptance remain separate deliverables.
 
-The [bounded implementation and replay report](../evals/reports/supplied-hook-observations-c179-20261025.md)
+The [bounded implementation and replay report](../../../evals/reports/supplied-hook-observations-c179-20261025.md)
 records observed tests and the installed-version/source-candidate distinction.
