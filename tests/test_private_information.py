@@ -1745,10 +1745,10 @@ class Categories(unittest.TestCase):
         for line in ('src' + HOME, 'item' + HOME, 'x-I' + HOME, 'a-b' + HOME, 'in' + HOME, '10m' + 'C:\\Us' + 'ers\\alice\\x'):
             self.assertEqual(self.found(line), (), line)
 
-    def test_a_drive_form_with_doubled_backslashes_is_allowed_by_the_string_with_single_ones(self):
+    def test_an_allowed_string_does_not_allow_its_other_spelling(self):
         # S-430, S-431
         single, doubled = 'C:\\Us' + 'ers\\alice\\notes.md', 'C:\\\\Us' + 'ers\\\\alice\\\\notes.md'
-        self.assertEqual(self.found('"' + doubled + '"', allowed=(single,)), ())
+        self.assertEqual(self.found('"' + doubled + '"', allowed=(single,)), ('machine_path',))
         self.assertEqual(self.found('"' + doubled + '"', allowed=(doubled,)), ())
         self.assertEqual(self.found(single, allowed=(doubled,)), ('machine_path',))
         self.assertEqual(self.found('"' + doubled + 'x"', allowed=(single,)), ('machine_path',))
@@ -1761,7 +1761,7 @@ class Categories(unittest.TestCase):
             self.assertEqual(self.found(line), (), line)
 
     def test_a_secret_looking_string_has_one_of_the_listed_shapes(self):
-        # S-387, S-388, S-389, S-390, S-391, S-392, S-393, S-394
+        # S-387, S-388, S-389, S-390, S-391, S-392, S-393, S-394, S-524
         for prefix in ('ghp_', 'gho_', 'ghu_', 'ghs_', 'ghr_', 'github_pat_', 'xoxa-', 'xoxb-', 'xoxp-', 'sk-ant-'):
             self.assertEqual(self.found(token(prefix, 20)), ('secret',), prefix)
             self.assertEqual(self.found(token(prefix, 19)), (), prefix)
@@ -2276,7 +2276,7 @@ def each(count, kind):
     return [(line, [kind]) for line in range(1, count + 1)]
 
 
-TABLE_ROWS = (34, 39, 59, 60, 67, *range(368, 375), *range(378, 419), *range(421, 434), 485, 501, 502, 513, 514)
+TABLE_ROWS = (34, 39, 59, 60, 67, *range(368, 375), *range(378, 419), *range(421, 434), 485, 501, 502, 513, 514, 524)
 
 
 def row_cases():
@@ -2330,7 +2330,8 @@ def row_cases():
         ('S-387', 'public', [token(prefix, 20) for prefix in prefixes], (), {}, each(9, 'secret'), {}),
         ('S-388', 'public', [token(prefix, 19) for prefix in prefixes], (), {}, [], {}),
         ('S-389', 'public', [token('AKIA', 16, 'A'), token('AKIA', 12, '7') + 'ABCD'], (), {}, each(2, 'secret'), {}),
-        ('S-390', 'public', [token('AKIA', 15, 'A'), token('AKIA', 16, 'a')], (), {}, [], {}),
+        ('S-390', 'public', [token('AKIA', 15, 'A')], (), {}, [], {}),
+        ('S-524', 'public', [token('AKIA', 16, 'a')], (), {}, [], {}),
         ('S-391', 'public', [token('AKIA', 17, 'A')], (), {}, each(1, 'secret'), {}),
         ('S-392', 'public', [begin + ' RSA ' + end, begin + ' ' + end, begin + ' anything at all ' + end], (), {}, each(3, 'secret'), {}),
         ('S-393', 'public', [begin + ' CERTIFICATE-----'], (), {}, [], {}),
@@ -2380,7 +2381,7 @@ def row_cases():
         ('S-428', 'public', [chr(27) + '[0m' + HOME, chr(27) + '[1;31m' + WINDOWS_PATH, chr(27) + '[m' + MAC], (), {},
          each(3, 'machine_path'), {}),
         ('S-429', 'public', ['x-I' + HOME, 'a-b' + HOME, '10m' + user(back, 'alice', 'x')], (), {}, [], {}),
-        ('S-430', 'public', ['"' + doubled + '"'], (), {'allowed': [single]}, [], {}),
+        ('S-430', 'public', ['"' + doubled + '"'], (), {'allowed': [single]}, each(1, 'machine_path'), {}),
         ('S-431', 'public', [single], (), {'allowed': [doubled]}, each(1, 'machine_path'), {}),
         ('S-432', 'public', ['by acme\u0301-internal today'], (), accented, each(1, 'private_name'), {}),
         ('S-433', 'public', ['by acme-internal today'], (), accented, [], {}),
