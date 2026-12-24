@@ -1,5 +1,5 @@
 """R-24 and T-80: `check` lists private information in the commits of a branch, by the visibility the manifest states
-for the repository (S-34 to S-70 and S-345 to S-508 in docs/wiki/sdd-roadmap.md)."""
+for the repository (S-34 to S-49, S-53 to S-62, S-64 to S-70 and S-345 to S-514 in docs/wiki/sdd-roadmap.md)."""
 import contextlib
 from datetime import date, timedelta
 import importlib.util
@@ -30,6 +30,7 @@ SHARE = '\\\\' + 'fileserver\\share\\a.txt'
 RUNNER = 'C:/Us' + 'ers/runneradmin/Temp/x.json'
 LINK = 'https://claude' + '.ai/chat/abc-123'
 NAMES = ('acme-internal',)
+KEY_LINE = '-----BEGIN lower ' + 'PRIVATE KEY-----'  # the first line of a key block that only the whole-line rule lists
 TODAY = date(2026, 12, 23)
 THE_DAY = wiki.visibility_today  # the helper's own, which the fixtures replace with TODAY
 UNREADABLE = 'the names list is named but cannot be opened or read as UTF-8 text of at most 1 MiB'
@@ -844,6 +845,24 @@ class ErrorOutput(BranchCase):
         self.assertIn(report['error_type'], ('PermissionError', 'IsADirectoryError'))
         self.assertRegex(report['raised_at'], r'^wiki\.py:[0-9]+ in read_json$')
 
+    def test_a_share_path_an_error_writes_with_doubled_backslashes_is_kept_back(self):
+        # S-509, S-510; the error after the manifest was read and the allowed share have no scenario
+        fixed, share = rules_module().KEPT_BACK, SHARE
+        self.put('docs/wiki/routes.json', json.dumps(plans.manifest()))
+        with unittest.mock.patch.object(wiki, 'load', side_effect=PermissionError(13, 'Permission denied', share)):
+            code, report, printed = self.check()
+        self.assertEqual((code, report['error'], report['error_type'], printed.count('fileserver')), (1, fixed, 'PermissionError', 0), printed)
+        code, _, printed = self.check('--visibility', share)
+        self.assertEqual((code, printed.count('fileserver'), printed.count('error: argument --visibility: ' + fixed + '\n')), (2, 0, 1), printed)
+        self.start('public')
+        refused = wiki.Invalid('Expected a repository-relative path: ' + repr(share))
+        with unittest.mock.patch.object(wiki, 'audit', side_effect=refused):
+            code, report, printed = self.check()
+        self.assertEqual((code, report['error'], printed.count('fileserver')), (1, fixed, 0), printed)
+        self.state(visibility='public', observed_at=TODAY.isoformat(), basis='seen', allowed=[share])
+        with unittest.mock.patch.object(wiki, 'audit', side_effect=refused):  # an allowed share path is printed in either writing
+            self.assertEqual(self.check()[:2], (1, {'valid': False, 'error': str(refused)}))
+
     def test_an_error_nobody_foresaw_ends_in_one_report_and_no_traceback(self):
         # S-490
         self.put('docs/wiki/routes.json', '[' * 100000)  # deeper than any reader of JSON goes
@@ -855,7 +874,7 @@ class ErrorOutput(BranchCase):
         self.names()  # a traceback names the folder the helper is in
         code, printed = self.started(script=self.helper_in('acme-internal'))
         self.assertEqual((code, printed.count('Traceback'), printed.lower().count('acme-internal')), (1, 0, 0), printed[-600:])
-        self.assertEqual(json.loads(printed)['error_type'], 'RecursionError')
+        self.assertEqual((json.loads(printed)['error_code'], json.loads(printed)['error_type']), ('unexpected_error', 'RecursionError'))
 
     def test_an_error_after_the_manifest_was_read_is_kept_back_by_its_allowed_strings_and_only_where_the_section_is_asked_for(self):
         # S-491; the rest has no scenario
@@ -880,9 +899,11 @@ class ErrorOutput(BranchCase):
             self.put('docs/wiki/routes.json', json.dumps({**plans.manifest(), **statement}))
             with unittest.mock.patch.object(wiki, 'audit', side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
                 self.check()
+        with unittest.mock.patch.object(wiki, 'load', side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            self.check()  # nor before a manifest is read
 
     def test_an_argument_that_is_refused_is_not_repeated_where_it_would_be_listed(self):
-        # S-492, S-493, S-494
+        # S-492, S-493, S-494, S-511, S-512
         fixed, secret = rules_module().KEPT_BACK, token('ghp_', 36)
         code, _, printed = self.check('--visibility', secret)
         self.assertEqual((code, printed.count(secret), printed.count('error: argument --visibility: ' + fixed + '\n')), (2, 0, 1), printed)
@@ -899,6 +920,15 @@ class ErrorOutput(BranchCase):
         self.state(visibility='public', observed_at=TODAY.isoformat(), basis='seen', allowed=[RUNNER])
         code, _, printed = self.check('--visibility', RUNNER)  # no manifest is read by then, so nothing is allowed
         self.assertEqual((code, printed.count('runneradmin'), printed.count('error: argument --visibility: ' + fixed + '\n')), (2, 0, 1))
+        self.names(b'alice smith\n')
+        for value in ('x\nalice smith', 'x\talice smith'):  # S-511: argparse writes the value with its escapes
+            code, _, printed = self.check('--visibility', value)
+            self.assertEqual((code, printed.count('alice'), printed.count('error: argument --visibility: ' + fixed + '\n')), (2, 0, 1), printed)
+        for options in ((KEY_LINE,), ('--', KEY_LINE), ('--visibility', KEY_LINE), ('--snapshot', 'x', KEY_LINE)):  # S-512: a line only listed whole
+            code, _, printed = self.check(*options)
+            self.assertEqual((code, printed.count('PRIVATE KEY'), printed.count(fixed)), (2, 0, 1), printed)
+        code, _, printed = self.check(HOME + '/proj', '--visibility', 'bogus')  # an argument the message does not repeat changes nothing
+        self.assertEqual((code, printed.count("argument --visibility: invalid choice: 'bogus'")), (2, 1), printed)
         for argv, said in ((['status', '--root', str(self.root), HOME], 'error: unrecognized arguments: ' + HOME + '\n'),
                            (['audit', '--diagram-limit', secret], "error: argument --diagram-limit: invalid int value: '" + secret + "'\n")):
             errors = io.StringIO()  # the other commands say what they said
@@ -907,15 +937,20 @@ class ErrorOutput(BranchCase):
             self.assertEqual((stopped.exception.code, errors.getvalue().count(said)), (2, 1), errors.getvalue())
 
     def test_an_interpreter_that_is_too_old_is_not_named_by_its_path_for_check(self):
-        # S-495
+        # S-495; the line that begins with an option has no scenario
         program = 'C:/Us' + 'ers/alice/python.exe'
+        said = {}
         with unittest.mock.patch.object(sys, 'version_info', (3, 9, 6, 'final', 0)), unittest.mock.patch.object(sys, 'executable', program):
-            code, _, printed = self.check()
-            errors = io.StringIO()
-            with contextlib.redirect_stderr(errors), self.assertRaises(SystemExit):
-                wiki.main(['status', '--root', str(self.root)])
-        self.assertEqual((code, printed.count('alice'), printed.count('needs Python 3.10+; this interpreter is 3.9.6. ')), (2, 0, 1), printed)
-        self.assertEqual(errors.getvalue().count('needs Python 3.10+; ' + program + ' is 3.9.6. '), 1)
+            for argv in (['check', '--root', str(self.root)], ['--zz', 'check'], ['status', '--root', str(self.root)], ['status', '--root', 'check']):
+                output, errors = io.StringIO(), io.StringIO()
+                with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors), self.assertRaises(SystemExit) as stopped:
+                    wiki.main(argv)
+                said[argv[0], argv[-1]] = (stopped.exception.code, output.getvalue(), errors.getvalue())
+        for line in (('check', str(self.root)), ('--zz', 'check')):  # the command is the first word that is no option
+            code, output, errors = said[line]
+            self.assertEqual((code, output, errors.count('alice'), errors.count('needs Python 3.10+; this interpreter is 3.9.6. ')), (2, '', 0, 1), errors)
+        for line in (('status', str(self.root)), ('status', 'check')):
+            self.assertEqual(said[line][2].count('needs Python 3.10+; ' + program + ' is 3.9.6. '), 1, said[line])
 
     def test_where_the_rules_cannot_be_read_or_nothing_can_be_printed_no_text_of_the_error_is_printed(self):
         # S-496
@@ -1032,7 +1067,7 @@ class History(BranchCase):
             self.assertEqual(self.listed()[0], [], name)
 
     def test_a_snapshot_that_lacks_an_object_head_tracks_is_one_entry_and_never_nothing_found(self):
-        # S-504
+        # S-504; the valid private statement and the tree of HEAD have no scenario
         self.start('public')
         self.commit('notes.md', 'one\n')
         self.assertEqual(self.listed('--snapshot')[0], [])
@@ -1141,6 +1176,13 @@ class History(BranchCase):
         marker = '-----BEGIN lower PRIV' + 'ATE KEY-----'  # a shape that is listed only where it fills a line
         name, body = ('prefix\n' + marker + '\nsuffix.md').encode(), marker.encode() + b'\n\xff\n'
         first = self.child(self.with_files((b'100644', self.blob(body), name)), 'HEAD')
+        code, report, printed = self.check()
+        found = report['private_information']
+        self.assertEqual(found['entries'], [{'place': 'path', 'categories': ['secret'], 'commit': first, 'file_number': 1},
+                                            {'place': 'content', 'categories': ['secret'], 'commit': first, 'file_number': 1, 'line': 1}])
+        self.assertEqual([{key: note[key] for key in note if key != 'text'} for note in found['notes']],
+                         [{'note': 'invalid_utf8', 'commit': first, 'file_number': 1}])
+        self.assertEqual((code, printed.count(marker), printed.count('suffix.md')), (1, 0, 0))
         second = self.child(self.with_files((b'100644', self.blob(body + HOME.encode() + b'\n'), name)), first)
         code, report, printed = self.check()
         found = report['private_information']
@@ -1343,7 +1385,7 @@ class Gate(unittest.TestCase):
         return found
 
     def test_on_a_branch_both_checks_read_every_commit_main_does_not_hold(self):
-        # S-364, S-450
+        # no scenario: the arguments each step hands to check; S-364, S-365, S-450, S-479 and S-480 are held by Pushed
         # a push is compared with the commit it replaced, and a line an earlier push added must still be read
         for base in ('HEAD', 'HEAD~1', 'none'):
             found = self.checks(base, on_main=False)
@@ -1351,7 +1393,7 @@ class Gate(unittest.TestCase):
             self.assertEqual([compared[5:] for compared in found['base comparison']], [] if base == 'none' else [('--base', 'refs/remotes/origin/main')], base)
 
     def test_a_check_that_fails_for_private_information_says_so_before_anything_else(self):
-        # S-451, S-452, S-453
+        # S-451, S-453; the reason of a names list that cannot be read is held by GateOnABranch
         entries = [{'place': 'content', 'categories': ['machine_path'], 'commit': 'c' * 40, 'file': 'a.md', 'line': 3},
                    {'place': 'path', 'categories': ['private_name', 'secret'], 'commit': 'c' * 40, 'file_number': 2},
                    {'place': 'content', 'categories': ['machine_path'], 'commit': 'c' * 40, 'file': 'b.md', 'line': 1}]
@@ -1375,7 +1417,7 @@ class Gate(unittest.TestCase):
                             self.assertNotIn('a.md', detail.split('last lines')[0])
 
     def test_both_checks_of_this_repository_are_told_the_base_of_the_branch(self):
-        # S-365
+        # no scenario: the arguments each step hands to check; S-364, S-365, S-450, S-479 and S-480 are held by Pushed
         head = subprocess.run(['git', '-C', str(ROOT), 'rev-parse', 'HEAD'], capture_output=True, check=True).stdout.decode().strip()
         found = self.checks('HEAD')
         self.assertEqual(found['check --reviews'], [('check', '--root', '.', '--reviews', '--base', 'HEAD')])
@@ -1384,14 +1426,14 @@ class Gate(unittest.TestCase):
         self.assertEqual(found['fixture check'], [('check', '--root', self.prepush.FIXTURE)])
 
     def test_a_first_push_without_a_base_is_read_from_where_it_left_main(self):
-        # S-364
+        # no scenario: the arguments each step hands to check; S-364, S-365, S-450, S-479 and S-480 are held by Pushed
         found = self.checks('none', on_main=False)
         self.assertEqual(found['check --reviews'], [('check', '--root', '.', '--reviews', '--base', 'refs/remotes/origin/main')])
         self.assertEqual(found['base comparison'], [])
 
 
     def test_main_is_the_branch_of_the_remote_whatever_else_has_its_short_name(self):
-        # S-364, S-365, S-450, S-479, S-480
+        # no scenario: the arguments each step hands to check; S-364, S-365, S-450, S-479 and S-480 are held by Pushed
         if not git_is_new_enough():
             self.skipTest('This test needs Git 2.45 or newer')
         temp = tempfile.TemporaryDirectory()
@@ -1536,6 +1578,17 @@ class ThisRepository(unittest.TestCase):
         self.assertRegex(stated.get('observed_at', ''), r'^\d{4}-\d{2}-\d{2}$')
         self.assertTrue(stated.get('basis', '').strip())
 
+    def test_the_rules_of_the_route_cite_the_code_that_keeps_text_back_and_that_decides_whether_to_read(self):
+        # no scenario: a change of these functions is then named for review by the base comparison
+        routes = json.loads((ROOT / 'docs/wiki/routes.json').read_text(encoding='utf-8'))['routes']
+        route, = [route for route in routes if route['id'] == 'private-information']
+        cited = {rule['id']: set(rule['source_ids']) for rule in route['rules']}
+        symbols = {source['id']: source.get('symbol') for source in route['sources']}
+        self.assertLessEqual({'wiring', 'asked'}, cited['no-block-no-reading'])
+        self.assertLessEqual({'kept-back', 'shown', 'error-text', 'refused-argument', 'name-lines'}, cited['found-text-is-never-printed'])
+        self.assertEqual([symbols[name] for name in ('asked', 'error-text', 'refused-argument', 'name-lines')],
+                         ['private_information_asked', 'check_error', 'refused_argument', 'kinds_of'])
+
     def test_every_tracked_file_of_the_commit_lists_nothing(self):
         # S-367
         # the whole `check --snapshot` of this repository, as a person runs it, with no names list
@@ -1668,7 +1721,7 @@ class Categories(unittest.TestCase):
         self.assertEqual(self.found('ACME-Internal'), ())  # without a list no name is looked for
 
     def test_a_letter_that_is_ascii_only_in_another_case_does_not_make_a_name_part_of_a_longer_word(self):
-        # S-501, S-502
+        # S-501, S-502, S-513, S-514
         # in another case the long s is S, the dotless i is I and the capital I with a dot is i; none of them is ASCII
         for letter in ('\u017f', '\u0131', '\u0130'):
             for line in (letter + 'acme-internal', 'acme-internal' + letter, letter + 'ACME-Internal' + letter,
@@ -1677,6 +1730,9 @@ class Categories(unittest.TestCase):
         # a line is read in its composed form, and there the Kelvin sign is the ASCII letter K
         for line in ('\u212aacme-internal', 'acme-internal\u212a', 'Kacme-internal', 'acme-internalK'):
             self.assertEqual(self.found(line, names=NAMES), (), ascii(line))
+        # S-513, S-514: composed, a letter and the mark after it are one other letter where there is such a letter
+        self.assertEqual(self.found('acme-internal\u0301', names=NAMES), ())
+        self.assertEqual(self.found('acme-internal\u0302', names=NAMES), ('private_name',))
 
     def test_a_name_is_found_whichever_way_its_accents_are_written(self):
         # S-432, S-433
@@ -1769,7 +1825,7 @@ class Statement(unittest.TestCase):
                 self.assertEqual(wiki.visibility_today(), date(2026, 12, day), At.hour)
 
     def test_all_questions_to_git_share_one_time(self):
-        # S-456
+        # no scenario: the limit each question to Git is given; S-456 is held by ByVisibility
         clock, asked = [1000.0], []
 
         def history_git(root, *args, timeout, raw, given=None):
@@ -1923,8 +1979,8 @@ class Report(unittest.TestCase):
                                                 {'place': 'content', 'categories': ['secret'], **at, 'line': 1}], visibility)
             self.assertEqual(found['notes'], [{'note': 'invalid_utf8', 'text': self.rules.NOTES['invalid_utf8'], **at}], visibility)
             self.assertNotIn(marker, json.dumps(found, ensure_ascii=False), visibility)
-        later = self.scan(self.reading(('change', [self.change(name, (4, HOME), new_path=False)])))
-        self.assertEqual(later['entries'], [{'place': 'content', 'categories': ['machine_path'], **at, 'line': 4}])
+        later = self.scan(self.reading(('change', [self.change(name, (3, HOME), new_path=False)])))
+        self.assertEqual(later['entries'], [{'place': 'content', 'categories': ['machine_path'], **at, 'line': 3}])
         for name in (marker + '\nsuffix.md', 'prefix\n' + marker, 'prefix\r\n' + marker + '\r\nsuffix.md'):
             found = self.scan(self.reading(('change', [self.change(name)])))
             self.assertEqual(found['entries'], [{'place': 'path', 'categories': ['secret'], **at}], name.count('\n'))
@@ -2011,7 +2067,7 @@ class Report(unittest.TestCase):
         self.assertEqual((found['mode'], found['commits'], found['base'], found['head']), ('snapshot', 0, None, 'f' * 40))
 
     def test_every_text_of_a_report_that_would_be_listed_is_replaced_by_one_fixed_text(self):
-        # S-481, S-482
+        # no scenario: the filter on its own; S-481 and S-482 are held by ByVisibility
         fixed, secret = self.rules.KEPT_BACK, '-----BEGIN my PRIV' + 'ATE KEY-----'  # a shape that fills its line
         self.assertEqual(fixed, 'text that is not printed: it holds what private_information lists for a repository that is not private')
         with unittest.mock.patch.dict(os.environ, {'PROJECT_WIKI_PRIVATE_NAMES': ''}):
@@ -2024,6 +2080,13 @@ class Report(unittest.TestCase):
             'private_information': section, 'plain': 'src/orders.py', 'count': 3, 'none': None, 'yes': True,
             'reuse_notices': {'notices': [{'file': fixed, 'like': [HOME, fixed, fixed]}]},
             fixed + ' (1)': [fixed], fixed + ' (2)': 1})
+        # a text that names a share with each backslash twice, as an error that names a file writes it, is read both ways
+        doubled = 'Expected a repository-relative path: ' + repr(SHARE)
+        self.assertEqual((shown([SHARE, doubled, repr('src' + chr(92) + 'orders.py')]), SHARE in doubled),
+                         ([fixed, fixed, repr('src' + chr(92) + 'orders.py')], False))
+        with unittest.mock.patch.dict(os.environ, {'PROJECT_WIKI_PRIVATE_NAMES': ''}):
+            allowing = wiki.without_kept_back_text({'repository': {'allowed': [SHARE]}})
+        self.assertEqual(allowing([SHARE, doubled]), [SHARE, doubled])
 
     def test_an_answer_nobody_foresaw_is_an_incomplete_history_and_so_is_an_object_git_calls_missing(self):
         # S-483
@@ -2073,7 +2136,7 @@ def each(count, kind):
     return [(line, [kind]) for line in range(1, count + 1)]
 
 
-TABLE_ROWS = (34, 39, 59, 60, 67, *range(368, 375), *range(378, 419), *range(421, 434), 485, 501, 502)
+TABLE_ROWS = (34, 39, 59, 60, 67, *range(368, 375), *range(378, 419), *range(421, 434), 485, 501, 502, 513, 514)
 
 
 def row_cases():
@@ -2148,6 +2211,8 @@ def row_cases():
          each(4, 'private_name'), {}),
         ('S-501', 'public', [letter + 'acme-internal' for letter in '\u017f\u0131\u0130'] +
          ['acme-internal' + letter for letter in '\u017f\u0131\u0130'], (), named, each(6, 'private_name'), {}),
+        ('S-513', 'public', ['acme-internal\u0301'], (), {'names': NAMES}, [], {'names_checked': True}),
+        ('S-514', 'public', ['acme-internal\u0302'], (), {'names': NAMES}, each(1, 'private_name'), {}),
         ('S-502', 'public', ['\u212aacme-internal', 'acme-internal\u212a'], (), named, [], {}),
         ('S-407', 'public', ['xacme-internal', 'acme-internal_2', '_acme-internal', '7acme-internal'], (), named, [], {}),
         ('S-408', 'public', ['acme internal'], (), named, [], {}),
@@ -2190,7 +2255,7 @@ class EachRow(BranchCase):
 
     def test_the_table_holds_the_rows_it_says_it_holds_each_once(self):
         # no scenario: the count that is written about this file is the length of TABLE_ROWS
-        self.assertEqual((sorted(case[0] for case in row_cases()), len(TABLE_ROWS)), (sorted(f'S-{number}' for number in TABLE_ROWS), 69))
+        self.assertEqual((sorted(case[0] for case in row_cases()), len(TABLE_ROWS)), (sorted(f'S-{number}' for number in TABLE_ROWS), 71))
 
     def test_each_row_lists_what_it_says(self):
         for scenario, visibility, lines, options, fixture, entries, report in row_cases():
@@ -2276,11 +2341,12 @@ class EachRow(BranchCase):
 
 
 class GateOnABranch(BranchCase):
-    """The two steps of the pre-push command that check a repository, run on a temporary one: the script is pointed at
-    it and each step starts `check` itself, as `python scripts/prepush.py --base HEAD` does in a checkout."""
+    """The pre-push command run on a temporary repository, without its two test suites: the script is pointed at the
+    repository and starts `check` itself, as `python scripts/prepush.py --no-tests --base HEAD` does in a checkout."""
 
     def steps(self, **manifest):
-        """The status and the detail of both steps by step name, and the private_information of the report the base
+        """What the summary of the command says of the two steps that check the repository, by step name: the status
+        and the words before the lines of output it repeats; and the private_information of the report the base
         comparison wrote. What the manifest states is committed with the day of this machine as the day it was
         observed: the `check` a step starts reads the real clock."""
         spec = importlib.util.spec_from_file_location('private_information_prepush_branch', ROOT / 'scripts/prepush.py')
@@ -2291,11 +2357,15 @@ class GateOnABranch(BranchCase):
         self.commit()
         written = self.root.parent / (self.root.name + '-report.json')
         self.addCleanup(lambda: written.unlink(missing_ok=True))
-        asked = SimpleNamespace(no_tests=True, base='HEAD', report=str(written))
-        with unittest.mock.patch.object(prepush, 'ROOT', self.root):
-            found = {name: step() for name, step in prepush.steps(asked) if name in ('check --reviews', 'base comparison')}
+        output = io.StringIO()
+        with unittest.mock.patch.object(prepush, 'ROOT', self.root), contextlib.redirect_stdout(output):
+            code = prepush.main(['--no-tests', '--base', 'HEAD', '--report', str(written)])
+        summary, found = output.getvalue().partition('\nSummary\n')[2], {}
+        for name in ('check --reviews', 'base comparison'):
+            status, _, detail = summary.partition(f' {name}: ')
+            found[name] = (status.rsplit('\n', 1)[-1].strip(), detail.partition('last lines of its output:')[0])
         report = json.loads(written.read_text(encoding='utf-8'))
-        self.assertEqual((sorted(found), report['ready']), (['base comparison', 'check --reviews'], False))
+        self.assertEqual((code, report['ready']), (1, False))
         return found, report['private_information']
 
     def test_a_check_that_lists_three_entries_fails_both_steps_with_one_line_that_counts_them(self):
@@ -2311,10 +2381,9 @@ class GateOnABranch(BranchCase):
             {'place': 'content', 'categories': ['machine_path'], 'commit': added, 'file': 'a.md', 'line': 3},
             {'place': 'path', 'categories': ['private_name', 'secret'], 'commit': added, 'file_number': 2},
             {'place': 'content', 'categories': ['machine_path'], 'commit': added, 'file': 'b.md', 'line': 1}]))
-        for name, (status, detail) in found.items():
-            said = detail.partition('last lines of its output:')[0]
+        for name, (status, said) in found.items():
             self.assertEqual((status, said.count('private information: 3 entries (machine_path 2, private_name 1, secret 1)'), said.count('a.md')),
-                             ('FAIL', 1, 0), (name, detail))
+                             ('FAIL', 1, 0), (name, said))
 
     def test_a_check_that_fails_for_a_names_list_it_cannot_read_says_so_in_one_line_of_both_steps(self):
         # S-452
@@ -2323,10 +2392,9 @@ class GateOnABranch(BranchCase):
         self.names(b'acme-internal\nbroken \xff line\n')
         found, private = self.steps()
         self.assertEqual((private['ready'], private['entries'], private['reasons']), (False, [], [UNREADABLE]))
-        for name, (status, detail) in found.items():
-            said = detail.partition('last lines of its output:')[0]
+        for name, (status, said) in found.items():
             self.assertEqual((status, said.count('private information: not ready (' + UNREADABLE + ')'), said.count('private information')),
-                             ('FAIL', 1, 1), (name, detail))
+                             ('FAIL', 1, 1), (name, said))
 
     def test_a_check_that_fails_for_another_reason_says_nothing_about_private_information(self):
         # S-453
@@ -2334,8 +2402,8 @@ class GateOnABranch(BranchCase):
         self.commit('notes.md', 'fine\n')
         found, private = self.steps(quality={'min_structural_score': 100})
         self.assertEqual((private['ready'], private['entries'], private['reasons']), (True, [], []))
-        for name, (status, detail) in found.items():
-            self.assertEqual((status, detail.count('private information')), ('FAIL', 0), (name, detail))
+        for name, (status, said) in found.items():
+            self.assertEqual((status, said.count('private information')), ('FAIL', 0), (name, said))
 
 
 if __name__ == '__main__':

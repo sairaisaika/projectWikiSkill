@@ -91,7 +91,8 @@ def categories(line, rules):
 
 def kinds_of(text, rules):
     """The kinds a text holds in any of its lines, each once in the fixed order. The rules read one line, and a
-    commit message or a file name may hold several: a line feed ends a line, as in a file."""
+    commit message or a file name may hold several: a line feed ends a line, as in a file; a carriage return before
+    it stays on the line, where a line of a file loses one."""
     return sorted({kind for line in text.split('\n') for kind in categories(line, rules)})
 
 
@@ -156,12 +157,16 @@ SCOPE = ('fixed patterns for machine paths, private session links, secret-lookin
 
 def kept_back(stated):
     """The test for a text `check` prints nowhere: one with a line that would be listed anywhere, so under the strict
-    rules and with the names list when it can be read."""
+    rules and with the names list when it can be read. A text is read as it is and with each pair of backslashes
+    as one: an error that names a file writes each backslash of its path twice, and a share path is only read
+    with single ones."""
     from os import environ
 
     state, names = read_names(environ.get(NAMES_VARIABLE))
     naming = Rules(True, names_pattern(names) if state == 'read' else None, frozenset(stated.get('allowed', ())))
-    return lambda text: any(categories(line, naming) for line in text.split('\n'))
+    pair = chr(92) * 2
+    return lambda text: any(categories(line, naming) for form in (text, text.replace(pair, chr(92)))
+                            for line in form.split('\n'))
 
 
 def scan(reading, visibility, names=(), allowed=(), names_state='absent'):

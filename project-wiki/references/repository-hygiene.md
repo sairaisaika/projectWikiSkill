@@ -226,7 +226,7 @@ of each, and reads a symbolic link, a file with a NUL byte and bytes that are no
 |---|---|---|
 | `machine_path` | a path that starts with a user folder on a drive (`X:`, then `Users`, then a name, with `\` or `/` between), with `/Users/<name>/` or `/home/<name>/`, or with a share on a host (two backslashes, host, share) | `public`, `internal`, `unknown` |
 | `session_link` | `claude.ai/chat/`, `claude.ai/code/`, `chatgpt.com/c/`, `chatgpt.com/share/` or `codex://threads/` with at least one letter, digit, `-` or `_` after it | `public`, `internal`, `unknown` |
-| `private_name` | a name from your names list, as a whole word in any case; text is composed (NFC) first, which makes the Kelvin sign the ASCII letter K; only an ASCII letter or digit or `_` right beside the name makes it part of a longer word | `public`, `internal`, `unknown` |
+| `private_name` | a name from your names list, as a whole word in any case; text is composed (NFC) first, which makes the Kelvin sign the ASCII letter K and makes one other letter of a letter and a combining mark after it where such a letter exists, so a name whose last letter takes the mark is then another word; in the composed text only an ASCII letter or digit or `_` right beside the name makes it part of a longer word | `public`, `internal`, `unknown` |
 | `secret` | `ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_` or `github_pat_` with 20 or more letters, digits or `_` after it; `xoxa-`, `xoxb-`, `xoxp-` or `sk-ant-` with 20 or more letters, digits, `_` or `-` after it; `AKIA` with 16 or more capitals or digits; the first line of a private key block | every visibility |
 
 `Users` is read in any case, the name on a drive may hold single blanks, and a drive path may be written with
@@ -255,15 +255,20 @@ visibility. Any entry makes `ready` false and the exit code 1.
 
 An error keeps the same texts back. Where `check` ends in an error in place of its report, an error text that
 holds what would be listed is replaced by the same fixed text, and the output then names the kind of error as
-`error_type` and the line of the helper that raised it as `raised_at`. An error nobody foresaw ends the same
+`error_type` and the line of the helper that raised it as `raised_at`. A text is read as it is and with each
+pair of backslashes as one, since an error that names a file writes each backslash of its path twice; this
+holds for every string of the output. An error nobody foresaw ends the same
 way, with `error_code: unexpected_error` and exit code 1, and not in a traceback, which would name the folders
 the helper is in. This holds where the section is asked for, with the strings in `allowed`, and where the
 manifest cannot be read, so that nothing says the section is not asked for. An argument of `check` that is
 refused is not repeated where it would be listed: the message after its first colon is replaced, whatever
-`allowed` holds, since no manifest is read by then. A Python older than 3.10 is refused without the path of
-the interpreter. If the rules themselves cannot be read, one fixed sentence stands for the error. Errors of a
-manifest that is read, has no `repository` block and gets none of the three options are printed as before, and
-an interrupt from the keyboard is not caught under any manifest: Python prints its traceback for it.
+`allowed` holds, since no manifest is read by then. An argument the message repeats is also read by itself, as
+it was given, because the message writes a value with its escapes and a rule may read a whole line. A Python
+older than 3.10 is refused without the path of the interpreter where the first word of the command line that
+is no option is `check`. If the rules themselves cannot be read, one fixed sentence stands for the error.
+Errors of a manifest that is read, has no `repository` block and gets none of the three options are printed as
+before, and an interrupt from the keyboard is not caught under any manifest: Python prints its traceback for
+it. The other commands print their errors and name the interpreter as before.
 
 A history, or a snapshot, that cannot be read whole is one `history_incomplete` entry under every visibility
 and is never taken for nothing found. Where commits are read, a shallow checkout, a base that names no commit, a

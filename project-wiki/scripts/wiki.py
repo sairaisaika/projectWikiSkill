@@ -5737,7 +5737,8 @@ def require_supported_python(argv=None) -> None:
     not named by its path: a path is what `check` keeps back, and the rules that read one need the newer Python."""
     if sys.version_info < (3, 10):
         found = '.'.join(map(str, sys.version_info[:3]))
-        for_check = list(sys.argv[1:] if argv is None else argv)[:1] == ['check']
+        given = [str(given) for given in (sys.argv[1:] if argv is None else argv)]
+        for_check = [given for given in given if not given.startswith('-')][:1] == ['check']
         sys.stderr.write(
             f'project-wiki needs Python 3.10+; {"this interpreter" if for_check else sys.executable} is {found}. '
             'Rerun with an installed Python 3.10+ interpreter.\n')
@@ -5748,9 +5749,10 @@ class CommandParser(argparse.ArgumentParser):
     """A parser that says of a refused argument what argparse says, except for the arguments of `check`, where
     refused_argument keeps back what private_information would list."""
     for_check = False
+    given = ()
 
     def error(self, message):
-        super().error(refused_argument(message) if self.for_check else message)
+        super().error(refused_argument(message, CommandParser.given) if self.for_check else message)
 
 
 def build_parser():
@@ -5963,16 +5965,23 @@ def print_check_error(error, manifest, foreseen):
     return 1
 
 
-def refused_argument(message):
+def refused_argument(message, given=()):
     """What is said of an argument of `check` that argparse refuses: its message, with the part after the first
     colon replaced by the fixed sentence when the message holds what private_information would list, and the
-    whole message when the part before the colon does or no colon parts them. No manifest is read by then, so
-    no string is allowed."""
+    whole message when the part before the colon does or no colon parts them. An argument the message repeats
+    is also read by itself, as it was given: argparse writes a value in quotes with its escapes, and a rule
+    may read a whole line. No manifest is read by then, so no string is allowed."""
     try:
         shown = without_kept_back_text({})
         fixed = shown([message])[0]
         head, colon, rest = message.partition(': ')
-        if fixed == message or not colon or shown([head, rest]) != [head, fixed]:
+        if fixed == message:
+            repeated = [text for text in given if text and (text in message or repr(text) in message)]
+            replaced = [new for old, new in zip(repeated, shown(repeated)) if new != old]
+            if not replaced:
+                return message
+            return head + colon + replaced[0] if colon and shown([head]) == [head] else replaced[0]
+        if not colon or shown([head, rest]) != [head, fixed]:
             return fixed
         return head + colon + fixed
     except Exception:
@@ -5983,10 +5992,11 @@ def parsed_arguments(argv):
     """The arguments of a command. What no parser takes is refused in the words of argparse, for `check` by
     refused_argument."""
     parser = build_parser()
+    CommandParser.given = [str(given) for given in (sys.argv[1:] if argv is None else argv)]
     args, extra = parser.parse_known_args(argv)
     if extra:
         message = 'unrecognized arguments: ' + ' '.join(extra)
-        parser.error(refused_argument(message) if args.command == 'check' else message)
+        parser.error(refused_argument(message, extra) if args.command == 'check' else message)
     return args
 
 

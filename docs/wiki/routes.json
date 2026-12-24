@@ -122,8 +122,15 @@
           "id": "cli",
           "role": "declaration",
           "path": "project-wiki/scripts/wiki.py",
-          "reason": "argparse subcommands query|task|list|audit|build|check|evaluate|find|status|eval|context and exit codes; opt-in review receipts; dispatch only, the parser is build_parser and build/check live in run_build/run_check",
+          "reason": "entry of every command: checks the interpreter, reads the arguments with parsed_arguments and, for check, turns an error into the report of check_error; the dispatch is run_command, the parser is build_parser",
           "symbol": "main"
+        },
+        {
+          "id": "dispatch",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "reason": "argparse subcommands query|task|list|audit|build|check|evaluate|find|status|eval|context and exit codes; opt-in review receipts; dispatch only, build/check live in run_build/run_check",
+          "symbol": "run_command"
         },
         {
           "id": "build-command",
@@ -5434,12 +5441,15 @@
       "rules": [
         {
           "id": "found-text-is-never-printed",
-          "statement": "The report names kinds, commit, file and line and never the text that was found; a file whose own name would be listed under the stricter rules is given by its number among the files the commit changed, under every visibility, and every other string of the same check output that holds such a text is replaced by one fixed text.",
+          "statement": "The report names kinds, commit, file and line and never the text that was found; a file whose own name would be listed under the stricter rules is given by its number among the files the commit changed, under every visibility, and every other string of the same check output that holds such a text is replaced by one fixed text; an error of check and a refused argument of check keep the same texts back, a text is also read with each pair of backslashes as one, and a file name of several lines is read line by line.",
           "source_ids": [
             "report",
             "rules",
             "kept-back",
-            "shown"
+            "shown",
+            "error-text",
+            "refused-argument",
+            "name-lines"
           ],
           "tests": [
             "tests/test_private_information.py"
@@ -5447,10 +5457,11 @@
         },
         {
           "id": "incomplete-history-is-not-clean",
-          "statement": "A history that cannot be read whole (no repository, Git missing or older than 2.45, a base that names no commit, no commit shared with origin/HEAD, a shallow checkout, a missing object, a tree that holds one name twice, a query Git fails, no answer from Git within 30 seconds shared by all questions to Git, an answer the reader cannot read) is one history_incomplete entry with ready false under every visibility; a grafts file and the caller's GIT_DIFF_OPTS, GIT_ATTR_SOURCE and GIT_REDIRECT variables do not change what is read.",
+          "statement": "A history or a snapshot that cannot be read whole (no repository, Git missing or older than 2.45, a missing object, a query Git fails, no answer from Git within 30 seconds shared by all questions to Git, an answer the reader cannot read, and where commits are read also a base that names no commit, no commit shared with origin/HEAD, a shallow checkout and a tree that holds one name twice) is one history_incomplete entry with ready false under every visibility; a snapshot of a shallow checkout is read like any other and reads each entry of a tree that holds one name twice as a file of that name; a grafts file and the caller's GIT_DIFF_OPTS, GIT_ATTR_SOURCE and GIT_REDIRECT variables do not change what is read.",
           "source_ids": [
             "reading",
             "branch",
+            "snapshot",
             "section",
             "report",
             "environment"
@@ -5484,7 +5495,8 @@
           "id": "no-block-no-reading",
           "statement": "A manifest without a repository block is not read for private information, and no Git process is started for it, unless --base, --snapshot or --visibility is given.",
           "source_ids": [
-            "wiring"
+            "wiring",
+            "asked"
           ],
           "tests": [
             "tests/test_private_information.py"
