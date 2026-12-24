@@ -26,15 +26,21 @@
       "C:\\Users\\Test\\hooks\\codex.json",
       "C:\\Users\\alice b\\notes.md",
       "C:\\Users\\alice\\notes.md",
+      "C:\\\\Users\\\\Test\\\\hooks\\\\codex.json",
+      "C:\\\\Users\\\\alice b\\\\notes.md",
       "C:\\\\Users\\\\alice\\\\a.py",
+      "C:\\\\Users\\\\alice\\\\notes.md",
       "X:/Users/名字/",
       "X:\\USERS\\alice\\",
       "X:\\Users\\名字\\",
+      "X:\\\\USERS\\\\alice\\\\",
+      "X:\\\\Users\\\\名字\\\\",
       "\\\\EOF\\nE\\\\\\nOF\\npython3",
       "\\\\example.invalid\\share\\outside.rst",
       "\\\\fileserver\\share\\a.txt",
       "\\\\主机\\共享\\",
       "c:/users/test/hooks/codex.json",
+      "c:\\\\users\\\\alice\\\\notes.md",
       "c:\\users\\alice\\notes.md"
     ]
   },
@@ -5547,7 +5553,7 @@
         },
         {
           "id": "allowed-is-whole-segment",
-          "statement": "A machine path or session link is left out only when its whole segment equals an allowed string, a drive path with doubled backslashes also when the same path with single ones is allowed; secret-looking strings and names are listed whatever is allowed.",
+          "statement": "A machine path or session link is left out only when its whole segment equals an allowed string, so a path written with doubled backslashes needs an entry of its own; secret-looking strings and names are listed whatever is allowed.",
           "source_ids": [
             "rules"
           ],

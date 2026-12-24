@@ -39,7 +39,7 @@ AFTER = r'(?<=\\[nrt])|(?<=(?<![^\s])-[A-Za-z])|' + '|'.join(rf'(?<=\[[0-9;]{{{c
 # A slash form is the start of a path only where no longer path or word runs into it.
 ROOTED = rf'(?:(?<![{WORD}.~\\/-])|(?<=file:/{{2}})|{AFTER})'
 MACHINE_PATHS = re.compile(
-    rf'(?:(?P<drive>(?:(?<![{WORD}])|{AFTER})[A-Za-z]:(?:\\{{1,2}}|/)(?i:users)(?:\\{{1,2}}|/){SPACED}(?:\\{{1,2}}|/))'
+    rf'(?:(?:(?:(?<![{WORD}])|{AFTER})[A-Za-z]:(?:\\{{1,2}}|/)(?i:users)(?:\\{{1,2}}|/){SPACED}(?:\\{{1,2}}|/))'
     rf'|{ROOTED}/(?:home|(?i:users))/{NAME}/'
     rf'|(?<![{WORD}.~\\/-])\\{{2}}{NAME}\\{NAME}\\'
     rf')[^{END}]*')
@@ -71,16 +71,13 @@ def names_pattern(names):
 def categories(line, rules):
     """The kinds of private information one line holds, as fixed words in a fixed order.
 
-    A machine path or a session link is dropped only when its whole segment equals an allowed string, a drive
-    form with doubled backslashes also when the same path with single ones does; a secret-looking string and a
-    private name are named whatever is allowed."""
+    A machine path or a session link is dropped only when its whole segment equals an allowed string, letter for
+    letter; a secret-looking string and a private name are named whatever is allowed."""
     found = set()
     if SECRETS.search(line):
         found.add(SECRET)
     if rules.strict:
-        if any(match.group() not in rules.allowed
-               and not (match.group('drive') and match.group().replace('\\\\', '\\') in rules.allowed)
-               for match in MACHINE_PATHS.finditer(line)):
+        if any(match.group() not in rules.allowed for match in MACHINE_PATHS.finditer(line)):
             found.add(MACHINE_PATH)
         if any(match.group() not in rules.allowed for match in SESSION_LINKS.finditer(line)):
             found.add(SESSION_LINK)
@@ -178,8 +175,9 @@ def unescaped(text):
 
 
 def hiding(names, allowed):
-    """The test for a text `check` prints nowhere, given the pattern of the private names or None: one with a line that would be listed anywhere, so under the strict
-    rules and with the names list when it can be read. It keeps back more than the section lists, because a text
+    """The test for a text `check` prints nowhere, given the pattern of the private names or None:
+    one with a line that would be listed anywhere, so under the strict rules and with the names list when it can be
+    read. It keeps back more than the section lists, because a text
     is printed in other writings than the one a file holds. A text is read three times: as it is; with each pair
     of backslashes as one, since an error that names a file writes each backslash of its path twice and a share
     path is only listed with single ones; and with the escapes undone that Python writes in a quoted value, since

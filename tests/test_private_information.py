@@ -2216,8 +2216,9 @@ class Report(unittest.TestCase):
         tabbed = back.join(('C:', 'Us' + 'ers', 'alice', 'work', 'tools', 'x.json'))
         with unittest.mock.patch.dict(os.environ, {'PROJECT_WIKI_PRIVATE_NAMES': ''}):
             allowing = wiki.without_kept_back_text({'repository': {'allowed': [deep, tabbed]}})
-        texts = ['at ' + deep, 'Missing source: ' + tabbed, repr(deep), "open: '" + back + 'x07' + deep.replace(back, back * 2) + "'"]
-        self.assertEqual(allowing(texts + ['at ' + deep + 'x']), texts + [fixed])
+        texts = ['at ' + deep, 'Missing source: ' + tabbed, "open: '" + back + 'x07' + deep.replace(back, back * 2) + "'"]
+        # a quoted copy has doubled backslashes, which the section would list, so it needs an entry of its own
+        self.assertEqual(allowing(texts + ['at ' + deep + 'x', repr(deep)]), texts + [fixed, fixed])
 
     def test_a_key_line_with_text_around_it_is_kept_back_and_ordinary_text_is_not(self):
         # no scenario: what the filter does with one string; S-518 and S-520 run the command
@@ -2396,7 +2397,7 @@ class EachRow(BranchCase):
 
     def test_the_table_holds_the_rows_it_says_it_holds_each_once(self):
         # no scenario: the count that is written about this file is the length of TABLE_ROWS
-        self.assertEqual((sorted(case[0] for case in row_cases()), len(TABLE_ROWS)), (sorted(f'S-{number}' for number in TABLE_ROWS), 71))
+        self.assertEqual((sorted(case[0] for case in row_cases()), len(TABLE_ROWS)), (sorted(f'S-{number}' for number in TABLE_ROWS), 72))
 
     def test_each_row_lists_what_it_says(self):
         for scenario, visibility, lines, options, fixture, entries, report in row_cases():

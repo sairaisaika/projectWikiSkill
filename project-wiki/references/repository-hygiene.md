@@ -233,8 +233,8 @@ of each, and reads a symbolic link, a file with a NUL byte and bytes that are no
 doubled backslashes. A path is read where no longer path or word runs into it.
 
 A path or link is left out only when its whole segment, up to a blank, quote, backtick, bracket or the end of
-the line, equals a string in `allowed`; a drive path with doubled backslashes is also left out when the same
-path with single ones is allowed. Secret-looking strings and names are listed whatever is allowed. An allowed
+the line, equals a string in `allowed`; a path written with doubled backslashes needs an entry of its own.
+Secret-looking strings and names are listed whatever is allowed. An allowed
 string that is never read as one whole path or link allows nothing; `notes` gives its place in the list.
 
 Keep the names outside the repository: one name per line in a UTF-8 text file of at most 1 MiB, named by the
@@ -261,8 +261,8 @@ Every string of the output is read three times: as it is; with each pair of back
 that names a file writes each backslash of its path twice; and with the escapes undone that Python writes in a
 quoted value. A line with the marker of a key block anywhere in it is kept back too. So the output is held to
 more than the section lists: a pattern with doubled escapes that reads as a share path once they are halved is
-replaced, and the error of a route then names no source. A string in `allowed` that is read as one whole path
-or link lets its other writing through as well.
+replaced, and the error of a route then names no source. In the last two readings a string in
+`allowed` that is read as one whole path or link counts with its pairs of backslashes as one.
 
 An error nobody foresaw ends the same way, with `error_code: unexpected_error` and exit code 1, and not in a traceback, which would name the folders
 the helper is in. This holds where the section is asked for, with the strings in `allowed`, and where the
