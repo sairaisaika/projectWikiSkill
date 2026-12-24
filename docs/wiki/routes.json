@@ -2656,6 +2656,10 @@
         {
           "command": "python -m unittest discover -s tests -p test_tracked_text.py",
           "scope": "This repository's own tracked text files hold no merge conflict markers; it reads files, not Git history."
+        },
+        {
+          "command": "python -m unittest discover -s tests -p test_repository_tidiness.py",
+          "scope": "Every single-line local link in this repository's tracked Markdown resolves, and its report index links every report."
         }
       ],
       "boundary": "Synthetic workflow plan; no hosted-project settings or natural agent adoption is asserted.",
@@ -2671,7 +2675,8 @@
         "tests/test_repository_hygiene.py",
         "tests/test_repository_visibility.py",
         "tests/test_file_placement.py",
-        "tests/test_tracked_text.py"
+        "tests/test_tracked_text.py",
+        "tests/test_repository_tidiness.py"
       ]
     },
     {

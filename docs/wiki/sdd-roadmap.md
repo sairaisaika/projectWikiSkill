@@ -105,7 +105,7 @@
 
 ### 场景
 
-每条场景是一条需求的一个带具体值的例子。新增或改动的任务在任务表的「场景」列指向这里（[写法](../../project-wiki/references/page-status.md#plan-section)）。
+每条场景是一条需求的一个带具体值的例子。新增或改动的任务在任务表的「场景」列指向这里（[写法](../../project-wiki/references/page-status.md#plan-section-requirements-design-and-tasks-on-the-owning-page)）。
 
 | ID | 需求 | 场景 |
 |---|---|---|
