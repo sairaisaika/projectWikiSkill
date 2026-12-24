@@ -1,5 +1,5 @@
 """R-24 and T-80: `check` lists private information in the commits of a branch, by the visibility the manifest states
-for the repository (S-34 to S-49, S-53 to S-62, S-64 to S-70 and S-345 to S-514 in docs/wiki/sdd-roadmap.md)."""
+for the repository (S-34 to S-49, S-53 to S-62, S-64 to S-70 and S-345 to S-515 in docs/wiki/sdd-roadmap.md)."""
 import contextlib
 from datetime import date, timedelta
 import importlib.util
@@ -369,9 +369,10 @@ class ByVisibility(BranchCase):
         # S-351
         self.start('public')
         plans.shutil.rmtree(self.root / '.git', onerror=lambda call, path, _: (os.chmod(path, 0o700), call(path)))
-        entries, found = self.listed()
-        self.assertEqual(found['entries'], [{'place': 'history', 'categories': ['history_incomplete'],
-                                             'reason': 'the project is not in a Git repository that can be read'}])
+        for options in ((), ('--snapshot',)):  # the snapshot has no scenario
+            entries, found = self.listed(*options)
+            self.assertEqual(found['entries'], [{'place': 'history', 'categories': ['history_incomplete'],
+                                                 'reason': 'the project is not in a Git repository that can be read'}], options)
 
     def test_a_base_given_on_the_command_line_is_where_the_branch_starts(self):
         # S-352, S-353
@@ -577,17 +578,18 @@ class ByVisibility(BranchCase):
         # S-362, S-363, S-483
         self.start('public')
         self.commit('notes.md', HOME + '\n')
-        with unittest.mock.patch.object(wiki.subprocess, 'run', side_effect=subprocess.TimeoutExpired('git', 1)):
-            entries, found = self.listed()
-        self.assertEqual(found['entries'], [{'place': 'history', 'categories': ['history_incomplete'],
-                                             'reason': 'Git did not give the history in time'}])
-        with unittest.mock.patch.object(wiki, 'git_program', side_effect=FileNotFoundError('git')):
-            entries, found = self.listed()
-        self.assertEqual(found['entries'][0]['reason'], 'Git is not installed or cannot be started')
-        with unittest.mock.patch.object(wiki, 'history_git', side_effect=RuntimeError('an error nobody foresaw')):
-            entries, found = self.listed()
-        self.assertEqual((found['entries'], found['commits']), ([{'place': 'history', 'categories': ['history_incomplete'],
-                                                                 'reason': 'Git gave an answer this check cannot read'}], 0))
+        for options in ((), ('--snapshot',)):  # the snapshot has no scenario
+            with unittest.mock.patch.object(wiki.subprocess, 'run', side_effect=subprocess.TimeoutExpired('git', 1)):
+                entries, found = self.listed(*options)
+            self.assertEqual(found['entries'], [{'place': 'history', 'categories': ['history_incomplete'],
+                                                 'reason': 'Git did not give the history in time'}], options)
+            with unittest.mock.patch.object(wiki, 'git_program', side_effect=FileNotFoundError('git')):
+                entries, found = self.listed(*options)
+            self.assertEqual(found['entries'][0]['reason'], 'Git is not installed or cannot be started', options)
+            with unittest.mock.patch.object(wiki, 'history_git', side_effect=RuntimeError('an error nobody foresaw')):
+                entries, found = self.listed(*options)
+            self.assertEqual((found['entries'], found['commits']), ([{'place': 'history', 'categories': ['history_incomplete'],
+                                                                     'reason': 'Git gave an answer this check cannot read'}], 0), options)
 
     def test_a_path_variable_that_holds_no_git_is_one_entry_and_the_check_still_ends(self):
         # S-363
@@ -596,9 +598,10 @@ class ByVisibility(BranchCase):
         empty = tempfile.TemporaryDirectory()
         self.addCleanup(empty.cleanup)
         os.environ['PATH'] = empty.name  # put back with the rest of the environment when the test ends
-        entries, found = self.listed()
-        self.assertEqual((found['entries'], found['ready'], found['commits']), ([{
-            'place': 'history', 'categories': ['history_incomplete'], 'reason': 'Git is not installed or cannot be started'}], False, 0))
+        for options in ((), ('--snapshot',)):  # the snapshot has no scenario
+            entries, found = self.listed(*options)
+            self.assertEqual((found['entries'], found['ready'], found['commits']), ([{
+                'place': 'history', 'categories': ['history_incomplete'], 'reason': 'Git is not installed or cannot be started'}], False, 0), options)
 
     def test_check_waits_30_seconds_for_a_slow_git_in_all_and_then_lists_one_entry(self):
         # S-456
@@ -608,7 +611,7 @@ class ByVisibility(BranchCase):
         self.commit('notes.md', HOME + '\n')
         real, clock = wiki.subprocess.run, [0]
 
-        def checked(seconds):
+        def checked(seconds, *options):
             def slow_git(argv, *args, timeout=None, **more):
                 if timeout is not None and timeout < seconds:
                     clock[0] += timeout
@@ -618,11 +621,13 @@ class ByVisibility(BranchCase):
             clock[0] = 0
             with unittest.mock.patch.object(wiki.subprocess, 'run', slow_git), \
                     unittest.mock.patch.object(wiki.time, 'monotonic', lambda: clock[0]):
-                code, report, _ = self.check()
+                code, report, _ = self.check(*options)
             return code, report['private_information']
         late = [{'place': 'history', 'categories': ['history_incomplete'], 'reason': 'Git did not give the history in time'}]
         for seconds in (20, 7, 15, 45):
             code, found = checked(seconds)
+            self.assertEqual((clock[0], found['entries'], found['commits'], found['ready'], code), (30, late, 0, False, 1), seconds)
+            code, found = checked(seconds, '--snapshot')  # no scenario: the same 30 seconds bound the questions of a snapshot
             self.assertEqual((clock[0], found['entries'], found['commits'], found['ready'], code), (30, late, 0, False, 1), seconds)
         code, found = checked(1)  # a Git that is fast enough is read to the end, well within the time
         self.assertEqual(([(entry['place'], entry['categories']) for entry in found['entries']], found['commits'], clock[0] < 30),
@@ -779,9 +784,10 @@ class ByVisibility(BranchCase):
             if '--version' in argv:
                 return subprocess.CompletedProcess(argv, 0, b'git version 2.39.2\n', b'')
             return real(argv, *args, **kwargs)
-        with unittest.mock.patch.object(wiki.subprocess, 'run', side_effect=old_git):
-            self.assertEqual(self.listed()[1]['entries'], [{'place': 'history', 'categories': ['history_incomplete'],
-                                                            'reason': 'Git 2.45 or newer is needed'}])
+        for options in ((), ('--snapshot',)):  # the snapshot has no scenario
+            with unittest.mock.patch.object(wiki.subprocess, 'run', side_effect=old_git):
+                self.assertEqual(self.listed(*options)[1]['entries'], [{'place': 'history', 'categories': ['history_incomplete'],
+                                                                        'reason': 'Git 2.45 or newer is needed'}], options)
         # simulated: the options are given one that no Git knows, and the question about the version is answered for it
         with unittest.mock.patch.object(wiki, 'GIT_SAFE', wiki.GIT_SAFE + ('--no-such-option',)):
             with unittest.mock.patch.object(wiki, 'history_refusal', return_value='git_too_old'):
@@ -903,7 +909,7 @@ class ErrorOutput(BranchCase):
             self.check()  # nor before a manifest is read
 
     def test_an_argument_that_is_refused_is_not_repeated_where_it_would_be_listed(self):
-        # S-492, S-493, S-494, S-511, S-512
+        # S-492, S-493, S-494, S-511, S-512, S-515
         fixed, secret = rules_module().KEPT_BACK, token('ghp_', 36)
         code, _, printed = self.check('--visibility', secret)
         self.assertEqual((code, printed.count(secret), printed.count('error: argument --visibility: ' + fixed + '\n')), (2, 0, 1), printed)
@@ -921,12 +927,21 @@ class ErrorOutput(BranchCase):
         code, _, printed = self.check('--visibility', RUNNER)  # no manifest is read by then, so nothing is allowed
         self.assertEqual((code, printed.count('runneradmin'), printed.count('error: argument --visibility: ' + fixed + '\n')), (2, 0, 1))
         self.names(b'alice smith\n')
-        for value in ('x\nalice smith', 'x\talice smith'):  # S-511: argparse writes the value with its escapes
-            code, _, printed = self.check('--visibility', value)
-            self.assertEqual((code, printed.count('alice'), printed.count('error: argument --visibility: ' + fixed + '\n')), (2, 0, 1), printed)
-        for options in ((KEY_LINE,), ('--', KEY_LINE), ('--visibility', KEY_LINE), ('--snapshot', 'x', KEY_LINE)):  # S-512: a line only listed whole
+        for value in ('x\nalice smith', 'x\talice smith'):  # S-511, S-515: argparse writes the value with its escapes
+            for options in (('--visibility', value), ('--visibility=' + value,), ('--vis=' + value,)):
+                code, _, printed = self.check(*options)
+                self.assertEqual((code, printed.count('alice'), printed.count('error: argument --visibility: ' + fixed + '\n')), (2, 0, 1), printed)
+        stray, choice = 'unrecognized arguments', 'argument --visibility'
+        for head, options in ((stray, (KEY_LINE,)), (stray, ('--', KEY_LINE)), (stray, ('--snapshot', 'x', KEY_LINE)), (choice, ('--visibility', KEY_LINE)),
+                              (choice, ('--visibility=' + KEY_LINE,)), ('argument --snapshot', ('--snapshot=' + KEY_LINE,)),
+                              ('argument --reviews', ('--reviews=x\nalice smith',)), (stray, ('--zzz=' + KEY_LINE,)),
+                              ('ambiguous option', ('--r=' + KEY_LINE,)), (choice, ('--visibility=x\n' + SHARE,))):  # S-512: a line only listed whole
             code, _, printed = self.check(*options)
-            self.assertEqual((code, printed.count('PRIVATE KEY'), printed.count(fixed)), (2, 0, 1), printed)
+            self.assertEqual((code, printed.count('PRIVATE KEY'), printed.count('alice'), printed.count('fileserver'), printed.count(fixed),
+                              printed.count('error: ' + head + ': ' + fixed + '\n')), (2, 0, 0, 0, 1, 1), (options, printed))
+        output = io.StringIO()  # no scenario: the arguments may be handed over as anything that gives them once
+        with contextlib.redirect_stdout(output):
+            self.assertEqual(wiki.main(iter(['list', '--root', str(self.root)])), 0)
         code, _, printed = self.check(HOME + '/proj', '--visibility', 'bogus')  # an argument the message does not repeat changes nothing
         self.assertEqual((code, printed.count("argument --visibility: invalid choice: 'bogus'")), (2, 1), printed)
         for argv, said in ((['status', '--root', str(self.root), HOME], 'error: unrecognized arguments: ' + HOME + '\n'),
@@ -1393,7 +1408,7 @@ class Gate(unittest.TestCase):
             self.assertEqual([compared[5:] for compared in found['base comparison']], [] if base == 'none' else [('--base', 'refs/remotes/origin/main')], base)
 
     def test_a_check_that_fails_for_private_information_says_so_before_anything_else(self):
-        # S-451, S-453; the reason of a names list that cannot be read is held by GateOnABranch
+        # no scenario: what a step says of a canned report; S-451, S-452 and S-453 are held by GateOnABranch
         entries = [{'place': 'content', 'categories': ['machine_path'], 'commit': 'c' * 40, 'file': 'a.md', 'line': 3},
                    {'place': 'path', 'categories': ['private_name', 'secret'], 'commit': 'c' * 40, 'file_number': 2},
                    {'place': 'content', 'categories': ['machine_path'], 'commit': 'c' * 40, 'file': 'b.md', 'line': 1}]
@@ -1585,9 +1600,12 @@ class ThisRepository(unittest.TestCase):
         cited = {rule['id']: set(rule['source_ids']) for rule in route['rules']}
         symbols = {source['id']: source.get('symbol') for source in route['sources']}
         self.assertLessEqual({'wiring', 'asked'}, cited['no-block-no-reading'])
-        self.assertLessEqual({'kept-back', 'shown', 'error-text', 'refused-argument', 'name-lines'}, cited['found-text-is-never-printed'])
-        self.assertEqual([symbols[name] for name in ('asked', 'error-text', 'refused-argument', 'name-lines')],
-                         ['private_information_asked', 'check_error', 'refused_argument', 'kinds_of'])
+        self.assertLessEqual({'kept-back', 'shown', 'error-text', 'refused-argument', 'name-lines', 'entry', 'arguments', 'parser',
+                              'error-print', 'interpreter'}, cited['found-text-is-never-printed'])
+        self.assertEqual([symbols[name] for name in ('asked', 'error-text', 'refused-argument', 'name-lines', 'entry', 'arguments', 'parser',
+                                                     'error-print', 'interpreter')],
+                         ['private_information_asked', 'check_error', 'refused_argument', 'kinds_of', 'main', 'parsed_arguments',
+                          'CommandParser', 'print_check_error', 'require_supported_python'])
 
     def test_every_tracked_file_of_the_commit_lists_nothing(self):
         # S-367
@@ -2087,6 +2105,11 @@ class Report(unittest.TestCase):
         with unittest.mock.patch.dict(os.environ, {'PROJECT_WIKI_PRIVATE_NAMES': ''}):
             allowing = wiki.without_kept_back_text({'repository': {'allowed': [SHARE]}})
         self.assertEqual(allowing([SHARE, doubled]), [SHARE, doubled])
+        back = chr(92)
+        twice = 'C:' + back * 2 + 'Us' + 'ers' + back * 2 + 'alice' + back * 2 + 'a.py'  # a drive path as source text writes it
+        with unittest.mock.patch.dict(os.environ, {'PROJECT_WIKI_PRIVATE_NAMES': ''}):
+            allowing = wiki.without_kept_back_text({'repository': {'allowed': [twice]}})
+        self.assertEqual(allowing(['at ' + twice, 'at ' + twice.replace(back * 2, back)]), ['at ' + twice, fixed])
 
     def test_an_answer_nobody_foresaw_is_an_incomplete_history_and_so_is_an_object_git_calls_missing(self):
         # S-483
@@ -2348,7 +2371,9 @@ class GateOnABranch(BranchCase):
         """What the summary of the command says of the two steps that check the repository, by step name: the status
         and the words before the lines of output it repeats; and the private_information of the report the base
         comparison wrote. What the manifest states is committed with the day of this machine as the day it was
-        observed: the `check` a step starts reads the real clock."""
+        observed: the `check` a step starts reads the real clock. The command line is the one the rows give plus
+        `--report FILE`, which changes no line of the summary and is there only so that the state a row states
+        can be read."""
         spec = importlib.util.spec_from_file_location('private_information_prepush_branch', ROOT / 'scripts/prepush.py')
         prepush = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(prepush)

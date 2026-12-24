@@ -257,13 +257,16 @@ An error keeps the same texts back. Where `check` ends in an error in place of i
 holds what would be listed is replaced by the same fixed text, and the output then names the kind of error as
 `error_type` and the line of the helper that raised it as `raised_at`. A text is read as it is and with each
 pair of backslashes as one, since an error that names a file writes each backslash of its path twice; this
-holds for every string of the output. An error nobody foresaw ends the same
+holds for every string of the output. The strings in `allowed` are read the same way for that second reading,
+which keeps back more than the section lists: a text with doubled escapes that reads as a share path once they
+are halved is replaced too. An error nobody foresaw ends the same
 way, with `error_code: unexpected_error` and exit code 1, and not in a traceback, which would name the folders
 the helper is in. This holds where the section is asked for, with the strings in `allowed`, and where the
 manifest cannot be read, so that nothing says the section is not asked for. An argument of `check` that is
 refused is not repeated where it would be listed: the message after its first colon is replaced, whatever
-`allowed` holds, since no manifest is read by then. An argument the message repeats is also read by itself, as
-it was given, because the message writes a value with its escapes and a rule may read a whole line. A Python
+`allowed` holds, since no manifest is read by then. An argument the message repeats, or the value joined to an
+option with `=`, is also read by itself, as it was given, because the message writes a value with its escapes
+and a rule may read a whole line. A Python
 older than 3.10 is refused without the path of the interpreter where the first word of the command line that
 is no option is `check`. If the rules themselves cannot be read, one fixed sentence stands for the error.
 Errors of a manifest that is read, has no `repository` block and gets none of the three options are printed as

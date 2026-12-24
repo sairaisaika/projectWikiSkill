@@ -157,15 +157,18 @@ SCOPE = ('fixed patterns for machine paths, private session links, secret-lookin
 
 def kept_back(stated):
     """The test for a text `check` prints nowhere: one with a line that would be listed anywhere, so under the strict
-    rules and with the names list when it can be read. A text is read as it is and with each pair of backslashes
-    as one: an error that names a file writes each backslash of its path twice, and a share path is only read
-    with single ones."""
+    rules and with the names list when it can be read, or that would be once each pair of backslashes is read as
+    one. The second reading keeps back more than the section lists: an error that names a file writes each
+    backslash of its path twice, a share path is only listed with single ones, and a text with doubled escapes
+    that is no path is replaced with it. The allowed strings are read the same way for it, so that a string
+    allowed in the doubled writing still lets its text through."""
     from os import environ
 
     state, names = read_names(environ.get(NAMES_VARIABLE))
     naming = Rules(True, names_pattern(names) if state == 'read' else None, frozenset(stated.get('allowed', ())))
-    pair = chr(92) * 2
-    return lambda text: any(categories(line, naming) for form in (text, text.replace(pair, chr(92)))
+    pair, one = chr(92) * 2, chr(92)
+    halved = naming._replace(allowed=naming.allowed | {said.replace(pair, one) for said in naming.allowed if isinstance(said, str)})
+    return lambda text: any(categories(line, rules) for form, rules in ((text, naming), (text.replace(pair, one), halved))
                             for line in form.split('\n'))
 
 

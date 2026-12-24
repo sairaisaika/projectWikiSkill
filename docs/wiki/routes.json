@@ -5399,6 +5399,41 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "Words a refused argument of check without repeating it",
           "symbol": "refused_argument"
+        },
+        {
+          "id": "entry",
+          "role": "caller",
+          "path": "project-wiki/scripts/wiki.py",
+          "reason": "Decides for check whether an error goes through check_error",
+          "symbol": "main"
+        },
+        {
+          "id": "arguments",
+          "role": "caller",
+          "path": "project-wiki/scripts/wiki.py",
+          "reason": "Hands a stray argument of check to refused_argument",
+          "symbol": "parsed_arguments"
+        },
+        {
+          "id": "parser",
+          "role": "caller",
+          "path": "project-wiki/scripts/wiki.py",
+          "reason": "Hands an argument argparse refuses for check to refused_argument",
+          "symbol": "CommandParser"
+        },
+        {
+          "id": "error-print",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "reason": "Prints the error of check, or one fixed sentence when the rules cannot be read",
+          "symbol": "print_check_error"
+        },
+        {
+          "id": "interpreter",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "reason": "Refuses an old Python for check without the path of the interpreter",
+          "symbol": "require_supported_python"
         }
       ],
       "docs": [
@@ -5441,7 +5476,7 @@
       "rules": [
         {
           "id": "found-text-is-never-printed",
-          "statement": "The report names kinds, commit, file and line and never the text that was found; a file whose own name would be listed under the stricter rules is given by its number among the files the commit changed, under every visibility, and every other string of the same check output that holds such a text is replaced by one fixed text; an error of check and a refused argument of check keep the same texts back, a text is also read with each pair of backslashes as one, and a file name of several lines is read line by line.",
+          "statement": "The report names kinds, commit, file and line and never the text that was found; a file whose own name would be listed under the stricter rules is given by its number among the files the commit changed, under every visibility, and every other string of the same check output that holds such a text is replaced by one fixed text; where the section is asked for or the manifest cannot be read an error of check keeps the same texts back, a refused argument of check always does, a Python older than 3.10 is refused for check without the path of the interpreter, a text is also read with each pair of backslashes as one, and a file name of several lines is read line by line.",
           "source_ids": [
             "report",
             "rules",
@@ -5449,7 +5484,12 @@
             "shown",
             "error-text",
             "refused-argument",
-            "name-lines"
+            "name-lines",
+            "entry",
+            "arguments",
+            "parser",
+            "error-print",
+            "interpreter"
           ],
           "tests": [
             "tests/test_private_information.py"

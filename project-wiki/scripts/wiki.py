@@ -5968,15 +5968,17 @@ def print_check_error(error, manifest, foreseen):
 def refused_argument(message, given=()):
     """What is said of an argument of `check` that argparse refuses: its message, with the part after the first
     colon replaced by the fixed sentence when the message holds what private_information would list, and the
-    whole message when the part before the colon does or no colon parts them. An argument the message repeats
-    is also read by itself, as it was given: argparse writes a value in quotes with its escapes, and a rule
-    may read a whole line. No manifest is read by then, so no string is allowed."""
+    whole message when the part before the colon does or no colon parts them. An argument the message repeats,
+    or the value joined to an option with `=`, is also read by itself, as it was given: argparse writes a value
+    in quotes with its escapes, and a rule may read a whole line. No manifest is read by then, so no string is
+    allowed."""
     try:
         shown = without_kept_back_text({})
         fixed = shown([message])[0]
         head, colon, rest = message.partition(': ')
         if fixed == message:
-            repeated = [text for text in given if text and (text in message or repr(text) in message)]
+            parts = [part for text in given for part in ((text, text.partition('=')[2]) if text.startswith('-') else (text,))]
+            repeated = [text for text in parts if text and (text in message or repr(text) in message)]
             replaced = [new for old, new in zip(repeated, shown(repeated)) if new != old]
             if not replaced:
                 return message
@@ -5992,7 +5994,8 @@ def parsed_arguments(argv):
     """The arguments of a command. What no parser takes is refused in the words of argparse, for `check` by
     refused_argument."""
     parser = build_parser()
-    CommandParser.given = [str(given) for given in (sys.argv[1:] if argv is None else argv)]
+    argv = list(sys.argv[1:] if argv is None else argv)  # read once: the arguments may be given as an iterator
+    CommandParser.given = [str(given) for given in argv]
     args, extra = parser.parse_known_args(argv)
     if extra:
         message = 'unrecognized arguments: ' + ' '.join(extra)
