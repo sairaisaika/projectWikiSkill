@@ -124,8 +124,9 @@ def untidy_names(source, name):
             if owner is None and found not in GIVEN:
                 missing[found] = min(line, missing.get(found, line))
     problems = [(line, f'{name}: {found} is not defined') for found, line in missing.items()]
-    exported = next((ast.literal_eval(node.value) for node in tree.body if isinstance(node, ast.Assign)
-                     and any(isinstance(target, ast.Name) and target.id == '__all__' for target in node.targets)), [])
+    exported = {part.value for node in tree.body if isinstance(node, (ast.Assign, ast.AugAssign, ast.AnnAssign)) and node.value
+                and '__all__' in {part.id for part in ast.walk(node) if isinstance(part, ast.Name) and isinstance(part.ctx, ast.Store)}
+                for part in ast.walk(node.value) if isinstance(part, ast.Constant)}
     for scope in read:
         for line, found in scope.imports:
             owner = scope.owner(found)
@@ -152,7 +153,7 @@ class CodeTidiness(unittest.TestCase):
         self.assertEqual(untidy_names(fine, 'three.py'), [])
 
     def test_a_global_declaration_defines_nothing_and_an_import_in_a_function_is_read(self):
-        # S-625, S-626, S-629, S-630, S-633, S-634
+        # S-625, S-626, S-629, S-630, S-633, S-634, S-636
         self.assertEqual(untidy_names('def f():\n    global locate\n    return locate\n', 'one.py'), ['one.py: locate is not defined'])
         self.assertEqual(untidy_names('def f():\n    import copy\n    return 1\n', 'two.py'), ['two.py:2: copy is imported and not used'])
         self.assertEqual(untidy_names('import typing\nlocate: typing.Any\n\n\ndef f():\n    global locate\n    return locate\n', 'four.py'),
@@ -163,6 +164,7 @@ class CodeTidiness(unittest.TestCase):
         inside = 'def f():\n    {0}\n\n    class C:\n        global copy\n\n        def m(self):\n            return copy.copy([])\n    return C\n'
         self.assertEqual(untidy_names(inside.format('import copy'), 'six.py'), [])
         self.assertEqual(untidy_names('import copy\n' + inside.format('copy = 1'), 'seven.py'), ['seven.py:1: copy is imported and not used'])
+        self.assertEqual(untidy_names('import copy\nimport json\n__all__ = ["copy"] + []\n', 'ten.py'), ['ten.py:2: json is imported and not used'])
         # the names Python itself gives a class and the functions inside it, and nothing outside them
         given = 'class C:\n    a = __module__, __qualname__\n\n    def m(self):\n        return __class__, [__class__ for _ in self.a]\n'
         self.assertEqual(untidy_names(given + 'print(__builtins__, __annotations__, __cached__)\n', 'eight.py'), [])

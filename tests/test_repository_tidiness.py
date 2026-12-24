@@ -2,7 +2,7 @@
 documents that stand among the current ones.
 
 Reads the working files Git tracks. Links to pages are read by the helper's own reader of authored pages and the
-others with its pattern, so one that spans lines or stands in code, a comment or a quote is not read."""
+others with its pattern, so one that spans lines or stands in code or a comment is not read."""
 import contextlib
 import hashlib
 import importlib.util
@@ -50,32 +50,48 @@ def tracked_files():
 
 
 def file_links(root, page):
-    """The local single-line links of a page's prose, each as its line and the path it names from the root."""
-    lines = {}
+    """The local single-line links of a page's prose: line, path from the root, heading, and whether it stands in a quote."""
+    lines, quoted = {}, set()
 
     def prose(index, line):
-        if not line.startswith(('    ', '\t', '>')):
-            lines[index] = line
+        said = re.sub(r'^(?: {0,3}> ?)+', '', line)
+        if said != line:
+            quoted.add(index + 1)
+        if not said.startswith(('    ', '\t')):
+            lines[index] = said
     content = (root / page).read_text(encoding='utf-8-sig')
     wiki.markdown_scan(content, on_prose=prose)
     read = '\n'.join(lines.get(index, '') for index in range(len(content.splitlines())))
     found = []
     for token in wiki.AUTHORED_LINK_TOKEN.finditer(read):
         url = urlsplit((token['destination'] or '').strip('<>'))
-        if url.path and not url.scheme and not url.netloc:
-            found.append((read.count('\n', 0, token.start()) + 1,
-                          posixpath.normpath(posixpath.join('' if url.path.startswith('/') else posixpath.dirname(page),
-                                                           unquote(url.path).lstrip('/')))))
+        if (url.path or url.fragment) and not url.scheme and not url.netloc:
+            line = read.count('\n', 0, token.start()) + 1
+            folder = '' if url.path.startswith('/') else posixpath.dirname(page)
+            target = posixpath.normpath(posixpath.join(folder, unquote(url.path).lstrip('/'))) if url.path else page
+            found.append((line, target, unquote(url.fragment), line in quoted))
     return found
+
+
+def leads_nowhere(root, target, heading):
+    """Whether a link finds no file or folder, or no such heading in a page."""
+    if (root / target).is_dir():
+        return False
+    try:
+        wiki.verify_ref(root, target + ('#' + heading if heading and target.lower().endswith('.md') else ''))
+    except (wiki.Invalid, OSError):
+        return True
+    return False
 
 
 def untidy(root, tracked):
     """Every broken local link as page, line and target, and every report its index does not link."""
     pages = [name for name in tracked if name.endswith('.md')]
     broken = [f"{link['source']}:{link['line']} -> {link['target']}" for link in wiki.authored_link_report(root, pages)['issues']]
-    broken += [f'{page}:{line} -> {target}' for page in pages for line, target in file_links(root, page)
-               if not target.lower().endswith('.md') and not (root / target).exists()]
-    linked = {target for _, target in file_links(root, REPORTS + 'README.md')}
+    # the helper's reader takes neither links in quotes nor links to other files than pages
+    broken += [f'{page}:{line} -> {target}' for page in pages for line, target, heading, quoted in file_links(root, page)
+               if (quoted or not target.lower().endswith('.md')) and leads_nowhere(root, target, heading)]
+    linked = {target for _, target, _, _ in file_links(root, REPORTS + 'README.md')}
     return (broken,
             [name for name in tracked if name.startswith(REPORTS) and name != REPORTS + 'README.md' and name not in linked])
 
@@ -126,6 +142,13 @@ class RepositoryTidiness(unittest.TestCase):
                  'page.md': '# Page\n\n[code](src/gone.py#L3), [here](evals/reports/first.json), [out](https://example.invalid/x.py)\n'}
         with project(pages) as root:
             self.assertEqual(untidy(root, list(pages)), (['page.md:3 -> src/gone.py'], [REPORTS + 'first.json']))
+
+    def test_a_broken_link_in_a_quote_is_listed(self):
+        # S-635
+        pages = {REPORTS + 'README.md': '# Reports\n', 'other.md': '# Other\n',
+                 'page.md': '# Page\n\n> [rule](gone.md)\n> [code](gone.py)\n> [here](other.md#other)\n> `[no](x.md)`\n'}
+        with project(pages) as root:
+            self.assertEqual(untidy(root, list(pages)), (['page.md:3 -> gone.md', 'page.md:4 -> gone.py'], []))
 
     def test_a_link_that_starts_with_a_slash_is_read_from_the_root_of_the_repository(self):
         # S-632
