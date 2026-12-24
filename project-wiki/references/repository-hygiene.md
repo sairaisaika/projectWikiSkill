@@ -280,7 +280,8 @@ A history, or a snapshot, that cannot be read whole is one `history_incomplete` 
 and is never taken for nothing found. Where commits are read, a shallow checkout, a base that names no commit, a
 missing object and a tree that holds one name twice are each such a history. A snapshot asks for no commit
 before HEAD, so a shallow checkout is read like any other, and each entry of a tree that holds one name twice
-is read as a file of that name; a snapshot is not whole when an object that HEAD tracks is missing.
+is read as a file of that name; a snapshot is not whole when an object that HEAD tracks
+is missing or is no blob where the tree names a file.
 
 Six limits list more, act early or take longer. A line that a merge took from one parent and put at another
 place while it was resolved is listed at the merge as well as at its own commit. A file whose type changes,
