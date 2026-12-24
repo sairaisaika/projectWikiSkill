@@ -5522,7 +5522,8 @@
           ],
           "tests": [
             "tests/test_private_information.py"
-          ]
+          ],
+          "review": {"section": "project-wiki/references/repository-hygiene.md#what-check-lists-by-the-stated-visibility"}
         },
         {
           "id": "incomplete-history-is-not-clean",
@@ -5549,7 +5550,8 @@
           ],
           "tests": [
             "tests/test_private_information.py"
-          ]
+          ],
+          "review": {"section": "project-wiki/references/repository-hygiene.md#what-check-lists-by-the-stated-visibility"}
         },
         {
           "id": "allowed-is-whole-segment",
