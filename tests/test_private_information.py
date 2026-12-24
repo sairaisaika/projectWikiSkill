@@ -1276,6 +1276,7 @@ class History(BranchCase):
         first = self.git('rev-parse', 'HEAD')
         for name, word in (('note' + chr(92) + 'tacme-internal.py', 'acme-internal'),
                            ('notes ' + KEY_LINE + ' old.md', 'PRIVATE KEY')):
+            self.git('update-ref', 'HEAD', first)  # with_files starts from the tree of HEAD
             made = self.child(self.with_files((b'100644', self.blob((HOME + '\n').encode()), name.encode())), first)
             code, report, printed = self.check()
             self.assertEqual(report['private_information']['entries'],

@@ -177,8 +177,8 @@ def unescaped(text):
     return ESCAPE.sub(undone, text)
 
 
-def kept_back(stated):
-    """The test for a text `check` prints nowhere: one with a line that would be listed anywhere, so under the strict
+def hiding(names, allowed):
+    """The test for a text `check` prints nowhere, given the pattern of the private names or None: one with a line that would be listed anywhere, so under the strict
     rules and with the names list when it can be read. It keeps back more than the section lists, because a text
     is printed in other writings than the one a file holds. A text is read three times: as it is; with each pair
     of backslashes as one, since an error that names a file writes each backslash of its path twice and a share
@@ -189,10 +189,7 @@ def kept_back(stated):
     replaced with the rest. For the second and third reading an allowed string that is itself read as one whole
     path or link also allows the same text with each pair of backslashes as one; a string that is never read
     whole allows nothing, as its note says."""
-    from os import environ
-
-    state, names = read_names(environ.get(NAMES_VARIABLE))
-    naming = Rules(True, names_pattern(names) if state == 'read' else None, frozenset(stated.get('allowed', ())))
+    naming = Rules(True, names, frozenset(allowed))
     pair, one = chr(92) * 2, chr(92)
     whole = [said for said in naming.allowed if isinstance(said, str) and (MACHINE_PATHS.fullmatch(said) or SESSION_LINKS.fullmatch(said))]
     halved = naming._replace(allowed=naming.allowed | {said.replace(pair, one) for said in whole})
@@ -201,11 +198,19 @@ def kept_back(stated):
                             for line in form.split('\n'))
 
 
+def kept_back(stated):
+    """The test of `hiding` with the names list of this machine and the strings the manifest allows."""
+    from os import environ
+
+    state, names = read_names(environ.get(NAMES_VARIABLE))
+    return hiding(names_pattern(names) if state == 'read' else None, stated.get('allowed', ()))
+
+
 def scan(reading, visibility, names=(), allowed=(), names_state='absent'):
     """The report of a reading under the visibility in force. `names_state` says whether the names list was `read`,
     is `absent` or is `unreadable`; names are looked for only when it was read and the visibility is not private."""
     rules = Rules(visibility['strict'], names_pattern(names) if names_state == 'read' else None, frozenset(allowed))
-    naming = rules._replace(strict=True)  # a file name that would be listed anywhere is printed nowhere
+    hidden = hiding(rules.names, allowed)  # a file name no other part of the output prints is not printed here
     entries, binary, replaced = [], set(), {}
     notes = [{'note': visibility['reason'], 'text': NOTES[visibility['reason']]}] if visibility['reason'] else []
     unread = [place for place, text in enumerate(allowed, 1)
@@ -220,7 +225,7 @@ def scan(reading, visibility, names=(), allowed=(), names_state='absent'):
         if commit.replaced:
             notes.append({'note': 'message_invalid_utf8', 'text': NOTES['message_invalid_utf8'], **at})
         for change in commit.files:
-            where = {**at, 'file_number': change.number} if kinds_of(change.path, naming) else {**at, 'file': change.path}
+            where = {**at, 'file_number': change.number} if hidden(change.path) else {**at, 'file': change.path}
             kinds = kinds_of(change.path, rules) if change.new_path else ()
             if kinds:
                 entries.append({'place': 'path', 'categories': kinds, **where})
@@ -325,6 +330,14 @@ def objects(ask, ids):
         at = end + size + 2
         if at > len(out):
             raise Incomplete('missing_objects')
+    return found
+
+
+def file_blobs(ask, ids):
+    """The blobs of files. A tree may name another kind of object as a file, and that is no history to read."""
+    found = objects(ask, ids)
+    if any(kind != b'blob' for kind, _ in found.values()):
+        raise Incomplete('unexpected')
     return found
 
 
@@ -488,12 +501,10 @@ def read_branch(ask, base=None):
     added = dict(zip(patched, added_numbers(answered(ask, *PATCH, given=''.join(pair + '\n' for pair in patched).encode()),
                                             patched, [entries[pair] for pair in patched]) if patched else []))
     # The blob a file had before is read too where a pair changes it: one Git takes as binary was never checked.
-    blobs = objects(ask, [blob for name, found in sections.items() for pair in found for entry in entries[pair]
-                          if entry[3] in shared[name]
-                          for mode, blob in ((entry[1], entry[2]), *([(entry[4], entry[5])] if entry[0] == 'M' else []))
-                          if mode in TEXT_MODES])
-    if any(kind != b'blob' for kind, _ in blobs.values()):
-        raise Incomplete('unexpected')
+    blobs = file_blobs(ask, [blob for name, found in sections.items() for pair in found for entry in entries[pair]
+                               if entry[3] in shared[name]
+                               for mode, blob in ((entry[1], entry[2]), *([(entry[4], entry[5])] if entry[0] == 'M' else []))
+                               if mode in TEXT_MODES])
     read = []
     for name in sections:
         files = []
@@ -523,7 +534,7 @@ def read_snapshot(ask):
             raise Incomplete('unexpected')
         if row:
             entries.append(('A', about.split(b' ')[0], about.split(b' ')[2].decode(), path))
-    blobs = objects(ask, [entry[2] for entry in entries if entry[1] in TEXT_MODES])
+    blobs = file_blobs(ask, [entry[2] for entry in entries if entry[1] in TEXT_MODES])
     files = tuple(file_change(number, entry, blobs) for number, entry in enumerate(entries, 1))
     return Reading('snapshot', (Commit(None, '', files),), None, head)
 
