@@ -214,16 +214,19 @@ does not shorten the history that is read. For each commit it reads the lines th
 parent, the paths of the files that are new there, and the commit message, in the encoding the commit names and
 as UTF-8; for a merge, only lines added against every parent. A message that neither reading takes whole has its
 bytes replaced and gets one note that names the commit. A renamed file counts as a new one, and the target of a
-symbolic link is read as its content. `check --snapshot` reads every tracked file of HEAD instead. A file with a
-NUL byte in its first 8000 bytes is not read, though its path is, and is counted in `binary_files` once for
-each different path; when a later commit makes such a file text, the whole file is read at that commit. Bytes
-that are not UTF-8 are replaced and the file is still read, with one note for the file.
+symbolic link is read as its content. A file with a NUL byte in its first 8000 bytes is not read, though its
+path is, and is counted in `binary_files` once for each different path; when a later commit makes such a file
+text, the whole file is read at that commit. Bytes that are not UTF-8 are replaced and the file is still read,
+with one note for the file.
+
+`check --snapshot` reads no commit and no commit message. It reads every file HEAD tracks, whole, and the path
+of each, and reads a symbolic link, a file with a NUL byte and bytes that are not UTF-8 as described above.
 
 | Kind | What is listed | Under |
 |---|---|---|
 | `machine_path` | a path that starts with a user folder on a drive (`X:`, then `Users`, then a name, with `\` or `/` between), with `/Users/<name>/` or `/home/<name>/`, or with a share on a host (two backslashes, host, share) | `public`, `internal`, `unknown` |
 | `session_link` | `claude.ai/chat/`, `claude.ai/code/`, `chatgpt.com/c/`, `chatgpt.com/share/` or `codex://threads/` with at least one letter, digit, `-` or `_` after it | `public`, `internal`, `unknown` |
-| `private_name` | a name from your names list, as a whole word in any case; only an ASCII letter, a digit or `_` right beside it makes it part of a longer word | `public`, `internal`, `unknown` |
+| `private_name` | a name from your names list, as a whole word in any case; text is composed (NFC) first, which makes the Kelvin sign the ASCII letter K; only an ASCII letter or digit or `_` right beside the name makes it part of a longer word | `public`, `internal`, `unknown` |
 | `secret` | `ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_` or `github_pat_` with 20 or more letters, digits or `_` after it; `xoxa-`, `xoxb-`, `xoxp-` or `sk-ant-` with 20 or more letters, digits, `_` or `-` after it; `AKIA` with 16 or more capitals or digits; the first line of a private key block | every visibility |
 
 `Users` is read in any case, the name on a drive may hold single blanks, and a drive path may be written with
@@ -242,23 +245,42 @@ file that is named and cannot be opened or read makes `ready` false.
 
 The report is the `private_information` object of the output. Each entry of `entries` gives the kinds, the
 commit, the file and the line, never the text that was found; a file whose own name would be listed is given as
-its number among the files the commit changed. No other part of the same output prints such a text either:
+its number among the files the commit changed. A file name that holds line feeds is read line by line. An
+entry of a snapshot names no commit, and the number is the place of the file among the files HEAD tracks.
+No other part of the same output prints such a text either:
 every string of the report that holds what would be listed for a repository that is not private, whether a file
 name, the state of a plan row or what a source was searched for, is replaced by one fixed text, under every
-visibility. Any entry makes `ready` false and the exit code 1. So does a history that cannot be read whole, such
-as a shallow checkout, a base that names no commit, a missing object or a tree that holds one name twice: it is
-one `history_incomplete` entry under every visibility and is never taken for nothing found.
+visibility. Any entry makes `ready` false and the exit code 1.
 `check --visibility public` reads by the stricter of the stated and the named visibility and never relaxes.
+
+An error keeps the same texts back. Where `check` ends in an error in place of its report, an error text that
+holds what would be listed is replaced by the same fixed text, and the output then names the kind of error as
+`error_type` and the line of the helper that raised it as `raised_at`. An error nobody foresaw ends the same
+way, with `error_code: unexpected_error` and exit code 1, and not in a traceback, which would name the folders
+the helper is in. This holds where the section is asked for, with the strings in `allowed`, and where the
+manifest cannot be read, so that nothing says the section is not asked for. An argument of `check` that is
+refused is not repeated where it would be listed: the message after its first colon is replaced, whatever
+`allowed` holds, since no manifest is read by then. A Python older than 3.10 is refused without the path of
+the interpreter. If the rules themselves cannot be read, one fixed sentence stands for the error. Errors of a
+manifest that is read, has no `repository` block and gets none of the three options are printed as before, and
+an interrupt from the keyboard is not caught under any manifest: Python prints its traceback for it.
+
+A history, or a snapshot, that cannot be read whole is one `history_incomplete` entry under every visibility
+and is never taken for nothing found. Where commits are read, a shallow checkout, a base that names no commit, a
+missing object and a tree that holds one name twice are each such a history. A snapshot asks for no commit
+before HEAD, so a shallow checkout is read like any other, and each entry of a tree that holds one name twice
+is read as a file of that name; a snapshot is not whole when an object that HEAD tracks is missing.
 
 Six limits list more, act early or take longer. A line that a merge took from one parent and put at another
 place while it was resolved is listed at the merge as well as at its own commit. A file whose type changes,
 from a symbolic link to a file or back, is read whole at that commit, and a commit that only adds the missing
-newline at the end of a file lists its last line again. A name beside a letter that is not ASCII, an accented
-one included, is listed. Today is the latest calendar date in use anywhere, so an observation counts as more
-than 30 days old up to one day early, and a date one day after yours may be accepted. The 30 seconds bound the
-questions to Git; what Git gave is read after them without a limit (measured: 7.8 s for one commit that adds a
-text file of 20 MiB, 0.3 s of it Git). The time also grows with the number of names: over the 280 tracked
-files of this repository, 1000 names that begin differently add about 25 s to one snapshot and 5000 about 126 s.
+newline at the end of a file lists its last line again. A name beside a letter that is not ASCII in composed
+text is listed, an accented one, the long s and the dotless i included. Today is the latest calendar date in use
+anywhere, so an observation counts as more than 30 days old up to one day early, and a date one day after yours
+may be accepted. The 30 seconds bound the questions to Git; what Git gave is read after them without a limit
+(measured: 7.8 s for one commit that adds a text file of 20 MiB, 0.3 s of it Git). The time also grows with the
+number of names: over the 280 tracked files of this repository, 1000 names that begin differently add about 25 s
+to one snapshot and 5000 about 126 s.
 
 Not covered: files that are not tracked, history before the base, other shapes of secrets, names that are not
 on the list, the content of binary files, the names and addresses of authors and committers, the messages of

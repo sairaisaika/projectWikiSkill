@@ -30,6 +30,7 @@ import sys
 import subprocess
 import tempfile
 import time
+import traceback
 from types import SimpleNamespace
 from urllib.parse import quote, unquote, urlsplit
 
@@ -5731,18 +5732,29 @@ def emit(value):
     print(json.dumps(value, ensure_ascii=False, indent=2))
 
 
-def require_supported_python() -> None:
-    """Fail clearly instead of with a version-specific TypeError deep in a command."""
+def require_supported_python(argv=None) -> None:
+    """Fail clearly instead of with a version-specific TypeError deep in a command. For `check` the interpreter is
+    not named by its path: a path is what `check` keeps back, and the rules that read one need the newer Python."""
     if sys.version_info < (3, 10):
         found = '.'.join(map(str, sys.version_info[:3]))
+        for_check = list(sys.argv[1:] if argv is None else argv)[:1] == ['check']
         sys.stderr.write(
-            f'project-wiki needs Python 3.10+; {sys.executable} is {found}. '
+            f'project-wiki needs Python 3.10+; {"this interpreter" if for_check else sys.executable} is {found}. '
             'Rerun with an installed Python 3.10+ interpreter.\n')
         raise SystemExit(2)
 
 
+class CommandParser(argparse.ArgumentParser):
+    """A parser that says of a refused argument what argparse says, except for the arguments of `check`, where
+    refused_argument keeps back what private_information would list."""
+    for_check = False
+
+    def error(self, message):
+        super().error(refused_argument(message) if self.for_check else message)
+
+
 def build_parser():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = CommandParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
     for command in ('query', 'task', 'list', 'audit', 'build', 'check', 'evaluate', 'find', 'status', 'eval', 'review', 'context'):
         sub = commands.add_parser(command)
@@ -5774,6 +5786,7 @@ def build_parser():
             sub.add_argument('--ledger', type=Path, default=None,
                              help='Opt-in: explicit local JSONL of vetted synthetic/public witnessed trials; any defect rejects the whole file')
         if command == 'check':
+            sub.for_check = True
             sub.add_argument('--reviews', action='store_true',
                              help='Fail if any opted-in rule or diagram lacks a current explicit review')
             sub.add_argument('--base-root', type=Path,
@@ -5878,11 +5891,18 @@ def unrouted_additions(root, manifest, base_root):
 def private_information(root, manifest, args):
     """check: private information in what the branch adds, listed by the visibility the manifest states for its
     repository, or None when neither the manifest nor the command line asks for it."""
-    stated = manifest.get('repository')
-    if stated is None and args.base is None and not args.snapshot and args.visibility is None:
+    if not private_information_asked(manifest, args):
         return None
     reader = runpy.run_path(str(Path(__file__).with_name('private_information.py')))
-    return reader['section'](SimpleNamespace(**globals()), root, stated or {}, args.base, args.snapshot, args.visibility)
+    stated = manifest.get('repository') or {}
+    return reader['section'](SimpleNamespace(**globals()), root, stated, args.base, args.snapshot, args.visibility)
+
+
+def private_information_asked(manifest, args):
+    """Whether `check` lists private information: the manifest states something about its repository, or the
+    command line names a base, a snapshot or a destination."""
+    return (manifest.get('repository') is not None or args.base is not None or bool(args.snapshot)
+            or args.visibility is not None)
 
 
 def without_kept_back_text(manifest):
@@ -5906,6 +5926,68 @@ def without_kept_back_text(manifest):
             return [shown(value) for value in found]
         return fixed if isinstance(found, str) and hidden(found) else found
     return lambda report: shown(report, True)
+
+
+FORESEEN = (ValueError, OSError, SyntaxError, TypeError, KeyError)
+ERROR_KEPT_BACK = 'an error whose text is not printed: the rules that say what check may print could not be read'
+
+
+def check_error(error, manifest, foreseen):
+    """What `check` prints for an error in place of its report: the text of the error, replaced by the fixed
+    sentence of without_kept_back_text when it holds what private_information would list, by the allowed strings
+    of the manifest when it was read and by none when it was not. An error whose text is replaced, and one nobody
+    foresaw, comes with its type and with the line of the helper that raised it, by file name, so that it can be
+    found without a traceback, which would name the folders of this machine."""
+    frames = traceback.extract_tb(error.__traceback__)
+    own = [frame for frame in frames if Path(frame.filename).parent == Path(__file__).parent] or frames
+    place = f'{Path(own[-1].filename).name}:{own[-1].lineno} in {own[-1].name}' if own else 'not known'
+    said = without_kept_back_text(manifest or {})(
+        {'valid': False, **({} if foreseen else {'error_code': 'unexpected_error'}), 'error': str(error),
+         'error_type': type(error).__name__, 'raised_at': place})
+    if foreseen and said['error'] == str(error):
+        del said['error_type'], said['raised_at']
+    return said
+
+
+def print_check_error(error, manifest, foreseen):
+    """Print what check_error gives and answer with the exit code. Where the rules cannot be read, one fixed
+    sentence stands for the error, and where nothing can be printed nothing is: an error raised from here would
+    print the first one in its traceback."""
+    try:
+        emit(check_error(error, manifest, foreseen))
+    except Exception:
+        try:
+            emit({'valid': False, 'error': ERROR_KEPT_BACK})
+        except Exception:
+            pass
+    return 1
+
+
+def refused_argument(message):
+    """What is said of an argument of `check` that argparse refuses: its message, with the part after the first
+    colon replaced by the fixed sentence when the message holds what private_information would list, and the
+    whole message when the part before the colon does or no colon parts them. No manifest is read by then, so
+    no string is allowed."""
+    try:
+        shown = without_kept_back_text({})
+        fixed = shown([message])[0]
+        head, colon, rest = message.partition(': ')
+        if fixed == message or not colon or shown([head, rest]) != [head, fixed]:
+            return fixed
+        return head + colon + fixed
+    except Exception:
+        return ERROR_KEPT_BACK
+
+
+def parsed_arguments(argv):
+    """The arguments of a command. What no parser takes is refused in the words of argparse, for `check` by
+    refused_argument."""
+    parser = build_parser()
+    args, extra = parser.parse_known_args(argv)
+    if extra:
+        message = 'unrecognized arguments: ' + ' '.join(extra)
+        parser.error(refused_argument(message) if args.command == 'check' else message)
+    return args
 
 
 def run_check(root, manifest, args, report, current, reviews, drawn, authored, private=None):
@@ -5959,8 +6041,27 @@ def run_adopt(root, args):
 
 
 def main(argv=None):
-    require_supported_python()
-    args = build_parser().parse_args(argv)
+    """Run one command. Where `check` lists private information, or its manifest could not be read and so nothing
+    says that it does not, no error ends it in a traceback or in a text the section would list."""
+    require_supported_python(argv)
+    args = parsed_arguments(argv)
+    if args.command != 'check':
+        return run_command(args)
+    read = []
+    try:
+        return run_command(args, read)
+    except Exception as error:
+        foreseen = isinstance(error, FORESEEN)
+        if not read or private_information_asked(read[0], args):
+            return print_check_error(error, read[0] if read else None, foreseen)
+        if not foreseen:
+            raise
+        emit({'valid': False, 'error': str(error)})
+        return 1
+
+
+def run_command(args, read=None):
+    """What main does for the arguments of a command; the manifest is put into `read` once it was read."""
     root = args.root.resolve()
     if args.command == 'adopt':
         return run_adopt(root, args)
@@ -6014,6 +6115,8 @@ def main(argv=None):
                 print('  owner: ' + b['owner'])
             return 0
         manifest = load(root)
+        if read is not None:
+            read.append(manifest)
         if args.command == 'review':
             emit(record_review(root, manifest, args.route_id, args.rule_id, args.revision, args.repository_url, args.diagram))
             return 0
@@ -6126,11 +6229,13 @@ def main(argv=None):
                     result['file_history'] = {'status': 'unavailable', 'reason': 'invalid_input', 'files': []}
         emit(result)
         return 2
-    except (ValueError, OSError, SyntaxError, TypeError, KeyError) as error:
+    except FORESEEN as error:
         if args.command == 'context':
             detail = (str(error).splitlines() or ['Invalid request'])[0][:400]
             print('CONTEXT UNAVAILABLE (invalid_input): ' + detail)
             return 1
+        if args.command == 'check':
+            raise  # main says it
         emit({'valid': False, 'error': str(error)})
         return 1
 

@@ -5364,6 +5364,34 @@
           "reason": "Whether the remote-tracking main holds HEAD.",
           "path": "scripts/prepush.py",
           "symbol": "on_main"
+        },
+        {
+          "id": "name-lines",
+          "role": "implementation",
+          "path": "project-wiki/scripts/private_information.py",
+          "reason": "The kinds of a text of several lines, read line by line",
+          "symbol": "kinds_of"
+        },
+        {
+          "id": "asked",
+          "role": "caller",
+          "path": "project-wiki/scripts/wiki.py",
+          "reason": "Whether check is asked for the section at all",
+          "symbol": "private_information_asked"
+        },
+        {
+          "id": "error-text",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "reason": "What check prints for an error, with the same texts kept back",
+          "symbol": "check_error"
+        },
+        {
+          "id": "refused-argument",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "reason": "Words a refused argument of check without repeating it",
+          "symbol": "refused_argument"
         }
       ],
       "docs": [

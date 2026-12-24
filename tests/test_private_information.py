@@ -1,5 +1,5 @@
 """R-24 and T-80: `check` lists private information in the commits of a branch, by the visibility the manifest states
-for the repository (S-34 to S-70 and S-345 to S-485 in docs/wiki/sdd-roadmap.md)."""
+for the repository (S-34 to S-70 and S-345 to S-508 in docs/wiki/sdd-roadmap.md)."""
 import contextlib
 from datetime import date, timedelta
 import importlib.util
@@ -462,6 +462,27 @@ class ByVisibility(BranchCase):
         self.assertEqual(found['entries'], [{'place': 'path', 'categories': ['private_name'], 'file_number': 1}])
         self.assertEqual((self.git('ls-tree', '-r', '--name-only', 'HEAD').split('\n')[0], found['binary_files']), ('acme-internal.md', 1))
 
+    def test_a_snapshot_of_a_shallow_checkout_is_read_like_any_other(self):
+        # S-503
+        # a snapshot asks for no commit before HEAD, and a shallow checkout holds everything HEAD tracks
+        self.start('public')
+        self.commit('notes.md', HOME + '\n')
+        clone = self.root.parent / (self.root.name + '-shallow')
+        self.addCleanup(plans.shutil.rmtree, clone, True)
+        self.git('clone', '-q', '--depth', '1', self.root.as_uri(), str(clone))
+        self.assertEqual(self.listed(root=clone)[0], [('history', ['history_incomplete'])])
+        entries, found = self.listed('--snapshot', root=clone)
+        self.assertEqual(found['entries'], [{'place': 'content', 'categories': ['machine_path'], 'file': 'notes.md', 'line': 1}])
+        self.assertEqual((found['mode'], found['ready'], found['head']), ('snapshot', False, self.git('rev-parse', 'HEAD')))
+
+    def test_a_snapshot_reads_no_commit_message(self):
+        # S-505
+        self.start('public')
+        self.commit('notes.md', 'fine\n', message='see ' + HOME)
+        self.assertEqual(self.listed()[0], [('message', ['machine_path'])])
+        entries, found = self.listed('--snapshot')
+        self.assertEqual((entries, found['ready'], found['mode'], found['commits']), ([], True, 'snapshot', 0))
+
     def test_a_snapshot_and_a_base_are_not_given_together(self):
         # S-356
         self.start('public')
@@ -567,6 +588,45 @@ class ByVisibility(BranchCase):
         self.assertEqual((found['entries'], found['commits']), ([{'place': 'history', 'categories': ['history_incomplete'],
                                                                  'reason': 'Git gave an answer this check cannot read'}], 0))
 
+    def test_a_path_variable_that_holds_no_git_is_one_entry_and_the_check_still_ends(self):
+        # S-363
+        self.start('public')
+        self.commit('notes.md', HOME + '\n')
+        empty = tempfile.TemporaryDirectory()
+        self.addCleanup(empty.cleanup)
+        os.environ['PATH'] = empty.name  # put back with the rest of the environment when the test ends
+        entries, found = self.listed()
+        self.assertEqual((found['entries'], found['ready'], found['commits']), ([{
+            'place': 'history', 'categories': ['history_incomplete'], 'reason': 'Git is not installed or cannot be started'}], False, 0))
+
+    def test_check_waits_30_seconds_for_a_slow_git_in_all_and_then_lists_one_entry(self):
+        # S-456
+        # the stand-ins are the program that answers and the clock: a Git that needs the same time for every answer,
+        # is stopped when the time it was given is over, and moves the clock by the time it ran
+        self.start('public')
+        self.commit('notes.md', HOME + '\n')
+        real, clock = wiki.subprocess.run, [0]
+
+        def checked(seconds):
+            def slow_git(argv, *args, timeout=None, **more):
+                if timeout is not None and timeout < seconds:
+                    clock[0] += timeout
+                    raise subprocess.TimeoutExpired(argv, timeout)
+                clock[0] += seconds
+                return real(argv, *args, timeout=60, **more)
+            clock[0] = 0
+            with unittest.mock.patch.object(wiki.subprocess, 'run', slow_git), \
+                    unittest.mock.patch.object(wiki.time, 'monotonic', lambda: clock[0]):
+                code, report, _ = self.check()
+            return code, report['private_information']
+        late = [{'place': 'history', 'categories': ['history_incomplete'], 'reason': 'Git did not give the history in time'}]
+        for seconds in (20, 7, 15, 45):
+            code, found = checked(seconds)
+            self.assertEqual((clock[0], found['entries'], found['commits'], found['ready'], code), (30, late, 0, False, 1), seconds)
+        code, found = checked(1)  # a Git that is fast enough is read to the end, well within the time
+        self.assertEqual(([(entry['place'], entry['categories']) for entry in found['entries']], found['commits'], clock[0] < 30),
+                         ([('content', ['machine_path'])], 1, True))
+
     def test_a_file_name_that_is_kept_back_is_printed_by_no_other_list_of_check(self):
         # S-48: with the tree of the base given, check also lists the code files the branch added
         self.start('public')
@@ -619,6 +679,41 @@ class ByVisibility(BranchCase):
         files = report['unrouted_additions']['files']
         self.assertEqual((len(files), allowed in files, files.count(rules_module().KEPT_BACK)), (3, True, 2))
         self.assertEqual((printed.lower().count('acme-internal'), printed.count('abd-124')), (0, 0))
+
+    def waived(self, **exception):
+        """One commit whose manifest requires a deployment diagram and waives it with this exception, which `check`
+        gives back as it is written under diagram_coverage: what `check` prints in that place, what it lists as
+        private information, and everything it printed."""
+        self.start('public')
+        stated = json.loads((self.root / 'docs/wiki/routes.json').read_text(encoding='utf-8'))['repository']
+        policy = {'scope': 'the whole project', 'required_kinds': ['deployment'], 'not_applicable': [{'kind': 'deployment', **exception}]}
+        self.commit('docs/wiki/routes.json', json.dumps({**plans.manifest(), 'repository': stated, 'diagram_policy': policy}))
+        code, report, printed = self.check()
+        entries = [(entry['place'], entry['categories']) for entry in report['private_information']['entries']]
+        return report['diagram_coverage']['not_applicable'], entries, printed
+
+    def test_a_text_of_two_lines_is_printed_by_no_part_of_check_when_one_of_its_lines_would_be_listed(self):
+        # S-481
+        fixed, marker = rules_module().KEPT_BACK, '-----BEGIN my PRIV' + 'ATE KEY-----'  # listed only where it fills its line
+        shown, entries, printed = self.waived(reason='two lines\n' + marker)
+        self.assertEqual(shown, [{'kind': 'deployment', 'reason': fixed}])
+        self.assertEqual((printed.count('two lines'), printed.count('PRIV' + 'ATE KEY')), (0, 0))
+        self.assertEqual(entries, [])  # in the manifest the text is one JSON string on one line, which the marker does not fill
+        # the same marker inside a line, and two lines that hold nothing, are printed as they are written
+        for reason in ('one line with ' + marker + ' in it', 'two lines\nand nothing more'):
+            self.doCleanups()
+            self.setUp()
+            shown, entries, printed = self.waived(reason=reason)
+            self.assertEqual((shown, entries), ([{'kind': 'deployment', 'reason': reason}], []))
+
+    def test_a_key_that_would_be_listed_is_printed_by_no_part_of_check_and_two_of_them_stay_apart(self):
+        # S-482
+        fixed, marker = rules_module().KEPT_BACK, '-----BEGIN my PRIV' + 'ATE KEY-----'
+        shown, entries, printed = self.waived(reason='none here', **{MAC: [WINDOWS_PATH], marker: 1})
+        self.assertEqual(shown, [{'kind': 'deployment', 'reason': 'none here', fixed + ' (1)': [fixed], fixed + ' (2)': 1}])
+        self.assertEqual(list(shown[0]), ['kind', 'reason', fixed + ' (1)', fixed + ' (2)'])
+        self.assertEqual((printed.count('alice'), printed.count('PRIV' + 'ATE KEY')), (0, 0))
+        self.assertEqual(entries, [('content', ['machine_path'])])  # the line of the manifest that holds them, by its place
 
     def test_the_section_is_reported_when_the_wiki_itself_is_not_ready(self):
         # S-443
@@ -692,6 +787,147 @@ class ByVisibility(BranchCase):
                 self.assertEqual(self.listed()[1]['entries'], [{'place': 'history', 'categories': ['history_incomplete'],
                                                                 'reason': 'Git 2.45 or newer is needed'}])
             self.assertEqual(self.listed()[1]['entries'][0]['reason'], 'the project is not in a Git repository that can be read')
+
+
+class ErrorOutput(BranchCase):
+    """What `check` prints in place of its report repeats no text the section would list: the error of a manifest
+    that cannot be read, an error nobody foresaw, an argument that is refused and an interpreter that is too old."""
+
+    def twice(self, name):
+        """A manifest that names one route id twice, which no command reads."""
+        route = plans.manifest()['routes'][0]
+        self.put('docs/wiki/routes.json', json.dumps({**plans.manifest(), 'routes': [dict(route, id=name)] * 2}))
+
+    def started(self, *options, script=None):
+        """The exit code and everything printed by `python wiki.py check`, started as a program."""
+        done = subprocess.run([sys.executable, '-B', str(script or ROOT / 'project-wiki/scripts/wiki.py'), 'check',
+                               '--root', str(self.root), *options], stdin=subprocess.DEVNULL, capture_output=True, timeout=120)
+        return done.returncode, (done.stdout + done.stderr).decode('utf-8', 'replace').replace('\r\n', '\n')
+
+    def helper_in(self, folder, without=()):
+        """A copy of the helper's scripts in a folder of that name, as an installation has them; its `wiki.py`."""
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        scripts = Path(temp.name).resolve() / folder / 'scripts'
+        plans.shutil.copytree(ROOT / 'project-wiki/scripts', scripts, ignore=plans.shutil.ignore_patterns('__pycache__', *without))
+        return scripts / 'wiki.py'
+
+    def test_the_error_of_a_manifest_that_cannot_be_read_repeats_no_text_that_would_be_listed(self):
+        # S-486, S-487, S-488
+        fixed = rules_module().KEPT_BACK
+        for secret in (token('sk-ant-', 20), token('xoxb-', 20, 'b')):
+            self.twice(secret)
+            code, report, printed = self.check()
+            self.assertEqual((code, printed.count(secret)), (1, 0), printed)
+            self.assertRegex(report.pop('raised_at', ''), r'^wiki\.py:[0-9]+ in load$')
+            self.assertEqual(report, {'valid': False, 'error': fixed, 'error_type': 'Invalid'})
+        code, printed = self.started()
+        self.assertEqual((code, printed.count(secret), json.loads(printed)), (1, 0, {**report, 'raised_at': json.loads(printed)['raised_at']}))
+        self.twice('acme-internal')  # without a names list nothing says that this is a name, and the error is as it was
+        self.assertEqual(self.check()[:2], (1, {'valid': False, 'error': 'Duplicate route id: acme-internal'}))
+        self.names()
+        route = plans.manifest()['routes'][0]
+        for change in ({}, {'title': ''}, {'aliases': [1]}):
+            routes = [dict(route, id='acme-internal', **change)] * (1 if change else 2)
+            self.put('docs/wiki/routes.json', json.dumps({**plans.manifest(), 'routes': routes}))
+            code, report, printed = self.check()
+            self.assertEqual((code, printed.lower().count('acme-internal'), report['error'], report['error_type']),
+                             (1, 0, fixed, 'Invalid'), change)
+
+    def test_an_error_that_names_a_file_prints_no_listed_name_of_a_folder_above_it(self):
+        # S-489
+        root = self.root / 'acme-internal'
+        (root / 'docs/wiki/routes.json').mkdir(parents=True)  # a folder where the manifest is read from
+        self.names()
+        code, report, printed = self.check(root=root)
+        self.assertEqual((code, printed.lower().count('acme-internal'), report['error']), (1, 0, rules_module().KEPT_BACK), printed)
+        self.assertIn(report['error_type'], ('PermissionError', 'IsADirectoryError'))
+        self.assertRegex(report['raised_at'], r'^wiki\.py:[0-9]+ in read_json$')
+
+    def test_an_error_nobody_foresaw_ends_in_one_report_and_no_traceback(self):
+        # S-490
+        self.put('docs/wiki/routes.json', '[' * 100000)  # deeper than any reader of JSON goes
+        code, report, printed = self.check()
+        self.assertIsNotNone(report, printed[-300:])
+        self.assertRegex(report.pop('raised_at'), r'^wiki\.py:[0-9]+ in read_json$')
+        self.assertEqual((code, report.pop('error_type'), report.pop('error_code'), report.pop('valid'), sorted(report)),
+                         (1, 'RecursionError', 'unexpected_error', False, ['error']))
+        self.names()  # a traceback names the folder the helper is in
+        code, printed = self.started(script=self.helper_in('acme-internal'))
+        self.assertEqual((code, printed.count('Traceback'), printed.lower().count('acme-internal')), (1, 0, 0), printed[-600:])
+        self.assertEqual(json.loads(printed)['error_type'], 'RecursionError')
+
+    def test_an_error_after_the_manifest_was_read_is_kept_back_by_its_allowed_strings_and_only_where_the_section_is_asked_for(self):
+        # S-491; the rest has no scenario
+        fixed = rules_module().KEPT_BACK
+        self.start('public', allowed=[RUNNER])
+        self.put('docs/wiki/route-index.json', '[' * 100000)
+        code, report, printed = self.check()
+        self.assertEqual((code, report['error_code'], report['error_type'], 'Traceback' in printed), (1, 'unexpected_error', 'RecursionError', False))
+        with unittest.mock.patch.object(wiki, 'audit', side_effect=wiki.Invalid('Missing source: ' + RUNNER)):
+            self.assertEqual(self.check()[:2], (1, {'valid': False, 'error': 'Missing source: ' + RUNNER}))
+        with unittest.mock.patch.object(wiki, 'audit', side_effect=wiki.Invalid('Missing source: ' + RUNNER + '.bak')):
+            code, report, printed = self.check()
+        self.assertEqual((code, report['error'], report['error_type'], printed.count('runneradmin')), (1, fixed, 'Invalid', 0))
+        self.put('docs/wiki/routes.json', json.dumps(plans.manifest()))  # no statement: the section is not asked for
+        with unittest.mock.patch.object(wiki, 'audit', side_effect=wiki.Invalid('Missing source: ' + HOME)):
+            self.assertEqual(self.check()[:2], (1, {'valid': False, 'error': 'Missing source: ' + HOME}))
+            code, report, printed = self.check('--visibility', 'private')
+        self.assertEqual((code, report['error'], printed.count('alice')), (1, fixed, 0))
+        with self.assertRaises(RecursionError):  # as before: what nobody foresaw is not caught where nothing is kept back
+            self.check()
+        for statement in ({}, {'repository': {}}):  # an interrupt is not caught, whether the section is asked for or not
+            self.put('docs/wiki/routes.json', json.dumps({**plans.manifest(), **statement}))
+            with unittest.mock.patch.object(wiki, 'audit', side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+                self.check()
+
+    def test_an_argument_that_is_refused_is_not_repeated_where_it_would_be_listed(self):
+        # S-492, S-493, S-494
+        fixed, secret = rules_module().KEPT_BACK, token('ghp_', 36)
+        code, _, printed = self.check('--visibility', secret)
+        self.assertEqual((code, printed.count(secret), printed.count('error: argument --visibility: ' + fixed + '\n')), (2, 0, 1), printed)
+        self.assertIn('usage: ', printed)
+        code, _, printed = self.check(HOME)
+        self.assertEqual((code, printed.count('alice'), printed.count('error: unrecognized arguments: ' + fixed + '\n')), (2, 0, 1), printed)
+        code, _, printed = self.check('--snapshot=' + LINK)
+        self.assertEqual((code, printed.count('abc-123'), printed.count('error: argument --snapshot: ' + fixed + '\n')), (2, 0, 1), printed)
+        code, _, printed = self.check('--visibility', 'acme-internal')  # what would not be listed is said as before
+        self.assertEqual((code, printed.count("argument --visibility: invalid choice: 'acme-internal'")), (2, 1), printed)
+        self.names()
+        code, _, printed = self.check('--visibility', 'Acme-Internal')
+        self.assertEqual((code, printed.lower().count('acme-internal'), printed.count('error: argument --visibility: ' + fixed + '\n')), (2, 0, 1))
+        self.state(visibility='public', observed_at=TODAY.isoformat(), basis='seen', allowed=[RUNNER])
+        code, _, printed = self.check('--visibility', RUNNER)  # no manifest is read by then, so nothing is allowed
+        self.assertEqual((code, printed.count('runneradmin'), printed.count('error: argument --visibility: ' + fixed + '\n')), (2, 0, 1))
+        for argv, said in ((['status', '--root', str(self.root), HOME], 'error: unrecognized arguments: ' + HOME + '\n'),
+                           (['audit', '--diagram-limit', secret], "error: argument --diagram-limit: invalid int value: '" + secret + "'\n")):
+            errors = io.StringIO()  # the other commands say what they said
+            with contextlib.redirect_stderr(errors), self.assertRaises(SystemExit) as stopped:
+                wiki.main(argv)
+            self.assertEqual((stopped.exception.code, errors.getvalue().count(said)), (2, 1), errors.getvalue())
+
+    def test_an_interpreter_that_is_too_old_is_not_named_by_its_path_for_check(self):
+        # S-495
+        program = 'C:/Us' + 'ers/alice/python.exe'
+        with unittest.mock.patch.object(sys, 'version_info', (3, 9, 6, 'final', 0)), unittest.mock.patch.object(sys, 'executable', program):
+            code, _, printed = self.check()
+            errors = io.StringIO()
+            with contextlib.redirect_stderr(errors), self.assertRaises(SystemExit):
+                wiki.main(['status', '--root', str(self.root)])
+        self.assertEqual((code, printed.count('alice'), printed.count('needs Python 3.10+; this interpreter is 3.9.6. ')), (2, 0, 1), printed)
+        self.assertEqual(errors.getvalue().count('needs Python 3.10+; ' + program + ' is 3.9.6. '), 1)
+
+    def test_where_the_rules_cannot_be_read_or_nothing_can_be_printed_no_text_of_the_error_is_printed(self):
+        # S-496
+        secret = token('sk-ant-', 20)
+        self.twice(secret)
+        alone = self.helper_in('helper', without=('private_information.py',))
+        code, printed = self.started(script=alone)
+        self.assertEqual((code, json.loads(printed)), (1, {'valid': False, 'error': wiki.ERROR_KEPT_BACK}), printed)
+        code, printed = self.started('--visibility', secret, script=alone)
+        self.assertEqual((code, printed.count(secret), printed.count('error: ' + wiki.ERROR_KEPT_BACK + '\n')), (2, 0, 1), printed)
+        with unittest.mock.patch.object(wiki, 'emit', side_effect=OSError('nothing can be written')):
+            self.assertEqual(self.check(), (1, None, ''))
 
 
 class History(BranchCase):
@@ -795,6 +1031,26 @@ class History(BranchCase):
             gone.write_bytes(kept)
             self.assertEqual(self.listed()[0], [], name)
 
+    def test_a_snapshot_that_lacks_an_object_head_tracks_is_one_entry_and_never_nothing_found(self):
+        # S-504
+        self.start('public')
+        self.commit('notes.md', 'one\n')
+        self.assertEqual(self.listed('--snapshot')[0], [])
+        words = ('Git could not give the history whole; objects may be missing', 'objects of the history are missing')
+        observed = {'observed_at': TODAY.isoformat(), 'basis': 'seen'}
+        for name in ('HEAD:notes.md', 'HEAD^{tree}'):
+            gone = self.loose(self.git('rev-parse', name))
+            kept = gone.read_bytes()
+            gone.unlink()
+            for visibility in ('public', 'private'):
+                self.state(visibility=visibility, **observed)
+                entries, found = self.listed('--snapshot')
+                self.assertEqual((entries, found['ready'], found['mode'], found['visibility']['effective']),
+                                 ([('history', ['history_incomplete'])], False, 'snapshot', visibility), name)
+                self.assertIn(found['entries'][0]['reason'], words, name)
+            gone.write_bytes(kept)
+            self.assertEqual(self.listed('--snapshot')[0], [], name)
+
     def test_paths_that_differ_only_in_bytes_that_are_not_utf8_are_counted_apart(self):
         # S-439
         self.start('public')
@@ -878,6 +1134,42 @@ class History(BranchCase):
                                               'reason': 'a tree of the history holds one name twice'}])
         self.assertEqual(self.listed('--snapshot')[0], [('content', ['machine_path'])])
 
+    def test_a_file_name_of_several_lines_is_given_by_its_number_wherever_the_section_names_the_file(self):
+        # S-497, S-498, S-499, S-500
+        # the work tree of some systems cannot hold such a name, so the trees are made by hand
+        self.start('public')
+        marker = '-----BEGIN lower PRIV' + 'ATE KEY-----'  # a shape that is listed only where it fills a line
+        name, body = ('prefix\n' + marker + '\nsuffix.md').encode(), marker.encode() + b'\n\xff\n'
+        first = self.child(self.with_files((b'100644', self.blob(body), name)), 'HEAD')
+        second = self.child(self.with_files((b'100644', self.blob(body + HOME.encode() + b'\n'), name)), first)
+        code, report, printed = self.check()
+        found = report['private_information']
+        self.assertEqual(found['entries'], [{'place': 'path', 'categories': ['secret'], 'commit': first, 'file_number': 1},
+                                            {'place': 'content', 'categories': ['secret'], 'commit': first, 'file_number': 1, 'line': 1},
+                                            {'place': 'content', 'categories': ['machine_path'], 'commit': second, 'file_number': 1, 'line': 3}])
+        self.assertEqual([{key: note[key] for key in note if key != 'text'} for note in found['notes']],
+                         [{'note': 'invalid_utf8', 'commit': first, 'file_number': 1}])
+        self.assertEqual((code, printed.count(marker)), (1, 0))
+        place = self.raw('ls-tree', '-r', '-z', '--name-only', 'HEAD').split(b'\0').index(name) + 1
+        code, report, printed = self.check('--snapshot')
+        found = report['private_information']
+        self.assertEqual(found['entries'], [{'place': 'path', 'categories': ['secret'], 'file_number': place},
+                                            {'place': 'content', 'categories': ['secret'], 'file_number': place, 'line': 1},
+                                            {'place': 'content', 'categories': ['machine_path'], 'file_number': place, 'line': 3}])
+        self.assertEqual([{key: note[key] for key in note if key != 'text'} for note in found['notes']],
+                         [{'note': 'invalid_utf8', 'file_number': place}])
+        self.assertEqual((code, place > 1, printed.count(marker)), (1, True, 0))
+
+    def test_a_snapshot_reads_each_entry_of_a_tree_that_holds_one_name_twice(self):
+        # S-506
+        self.start('public')
+        first, second = self.blob((HOME + '\nx\n').encode()), self.blob(('y\n' + HOME + '\n').encode())
+        body = b''.join(b'100644 f\0' + bytes.fromhex(blob) for blob in (first, second))
+        self.child(self.raw('hash-object', '-w', '-t', 'tree', '--literally', '--stdin', given=body).decode(), 'HEAD')
+        entries, found = self.listed('--snapshot')
+        self.assertEqual(found['entries'], [{'place': 'content', 'categories': ['machine_path'], 'file': 'f', 'line': line}
+                                            for line in (1, 2)])
+
     def test_a_message_is_read_in_the_encoding_the_commit_names_and_says_when_bytes_were_replaced(self):
         # S-459, S-460, S-461
         self.start('public')
@@ -940,6 +1232,16 @@ class History(BranchCase):
         self.assertEqual(([(entry['commit'], entry['file'], entry['line']) for entry in found['entries']], found['commits']),
                          ([(first, 'link', 1), (second, 'link', 1)], 3))
         self.assertNotEqual(third, second)
+
+    def test_a_snapshot_reads_the_target_of_a_link_and_a_file_with_bytes_that_are_not_utf8(self):
+        # S-507
+        self.start('public')
+        odd = self.blob(b'caf\xe9\n' + MAC.encode() + b'\n')
+        self.child(self.with_files((b'120000', self.blob(HOME.encode()), b'link'), (b'100644', odd, b'odd.txt')), 'HEAD')
+        entries, found = self.listed('--snapshot')
+        self.assertEqual(found['entries'], [{'place': 'content', 'categories': ['machine_path'], 'file': 'link', 'line': 1},
+                                            {'place': 'content', 'categories': ['machine_path'], 'file': 'odd.txt', 'line': 2}])
+        self.assertEqual([(note['note'], note['file']) for note in found['notes']], [('invalid_utf8', 'odd.txt')])
 
     def test_a_file_without_a_final_newline_is_read_past_the_mark_git_prints_for_it(self):
         # S-468, S-469
@@ -1124,6 +1426,98 @@ class Gate(unittest.TestCase):
                              (True, main, 'refs/remotes/origin/main'))
             git('update-ref', '-d', 'refs/remotes/origin/main')
             self.assertEqual((self.prepush.on_main(), self.prepush.private_base(main)), (False, 'refs/remotes/origin/main'))
+            found = self.checks(main, on_main=None)  # the steps themselves, with only the tag and the local branch left
+            self.assertEqual(found['check --reviews'], [('check', '--root', '.', '--reviews', '--base', 'refs/remotes/origin/main')])
+            self.assertEqual([compared[5:] for compared in found['base comparison']], [('--base', 'refs/remotes/origin/main')])
+            self.assertEqual([args for started in found.values() for args in started if main in args], [])
+
+
+class Pushed(BranchCase):
+    """What a person reads who runs the pre-push command: the script and the helper it starts are the ones of this
+    repository, and nothing of them is replaced; only the repository they work in is a small one made here, without
+    `origin/HEAD`, which a checkout need not have. The helper is started as a program and so reads the day of the
+    machine, on which the statement of the fixture is no younger than on the day the fixtures give. The small
+    repository has no sample project unless a test makes one, so the two steps that read it fail and are not asked."""
+    PATH = 'private information: 1 entries (machine_path 1); see private_information in the report of check'
+    NO_HISTORY = 'private information: 1 entries (history_incomplete 1); see private_information in the report of check'
+
+    def setUp(self):
+        super().setUp()
+        spec = importlib.util.spec_from_file_location('private_information_prepush_run', ROOT / 'scripts/prepush.py')
+        self.prepush = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.prepush)
+
+    def branch(self):
+        """Main, and after it a branch of 2 commits: the first adds one line with a machine path, the second a line
+        that holds nothing. The id of the commit main is at."""
+        main = self.start('public')
+        self.git('symbolic-ref', '-d', 'refs/remotes/origin/HEAD')
+        self.commit('notes.md', HOME + '\n')
+        self.commit('more.md', 'fine\n')
+        return main
+
+    def pushed(self, *options):
+        """The summary of a run without the two test suites: for each step its status and the first line of what is
+        said about it, by step name; and everything the command printed."""
+        output = io.StringIO()
+        with unittest.mock.patch.object(self.prepush, 'ROOT', self.root), contextlib.redirect_stdout(output):
+            self.prepush.main(['--no-tests', *options])
+        printed, said = output.getvalue(), {}
+        for line in printed.partition('\nSummary\n')[2].split('\n'):
+            status, _, rest = line[2:].partition(' ')
+            if line.startswith('  ') and status in ('PASS', 'FAIL', 'SKIP'):
+                name, _, detail = rest.partition(': ')
+                said[name] = (status, detail)
+        self.assertNotIn(HOME, printed)
+        return said
+
+    def test_a_first_push_is_told_of_a_line_any_commit_of_the_branch_adds(self):
+        # S-364
+        self.branch()
+        said = self.pushed('--base', 'none')
+        self.assertEqual((said['check --reviews'], said['base comparison']),
+                         (('FAIL', 'exit 1; ' + self.PATH), ('SKIP', 'no base revision given')))
+
+    def test_a_later_push_is_still_told_of_a_line_an_earlier_commit_of_the_branch_adds(self):
+        # S-450
+        main = self.branch()
+        before = self.git('rev-parse', 'HEAD~1')
+        said = self.pushed('--base', 'HEAD~1')
+        self.assertEqual((said['check --reviews'], said['base comparison']),
+                         (('FAIL', 'exit 1; ' + self.PATH), ('FAIL', f'against HEAD~1 ({before[:12]}): ' + self.PATH)))
+        self.assertNotEqual(before, main)
+
+    def test_on_main_itself_a_push_is_told_of_the_commits_after_the_one_it_replaced(self):
+        # S-365, S-508
+        for name, content in (('src/orders.py', 'def total(items):\n    return sum(items)\n'), ('docs/wiki/orders.md', '# Orders\n\nText.\n'),
+                              ('docs/wiki/routes.json', json.dumps(plans.manifest()))):
+            self.put(self.prepush.FIXTURE + '/' + name, content)  # the sample project states nothing about a repository
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(wiki.main(['build', '--root', str(self.root / self.prepush.FIXTURE)]), 0)
+        replaced = self.start('public')
+        self.git('symbolic-ref', '-d', 'refs/remotes/origin/HEAD')
+        self.commit('notes.md', HOME + '\n')
+        self.git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+        said = self.pushed('--base', 'HEAD')
+        self.assertEqual((said['check --reviews'], said['base comparison'][0], said['fixture check']), (('PASS', ''), 'PASS', ('PASS', '')))
+        self.assertNotIn('private information', said['base comparison'][1])
+        said = self.pushed('--base', 'HEAD~1')
+        self.assertEqual((said['check --reviews'], said['base comparison'], said['fixture check']),
+                         (('FAIL', 'exit 1; ' + self.PATH), ('FAIL', f'against HEAD~1 ({replaced[:12]}): ' + self.PATH), ('PASS', '')))
+
+    def test_a_tag_and_a_local_branch_of_the_short_name_change_nothing_a_push_is_told(self):
+        # S-479, S-480
+        self.branch()
+        self.git('tag', 'origin/main', 'HEAD')
+        self.git('branch', 'origin/main', 'HEAD')
+        before = self.git('rev-parse', 'HEAD~1')
+        said = self.pushed('--base', 'HEAD~1')
+        self.assertEqual((said['check --reviews'], said['base comparison']),
+                         (('FAIL', 'exit 1; ' + self.PATH), ('FAIL', f'against HEAD~1 ({before[:12]}): ' + self.PATH)))
+        self.git('update-ref', '-d', 'refs/remotes/origin/main')  # only the tag and the local branch are left
+        said = self.pushed('--base', before)
+        self.assertEqual((said['check --reviews'], said['base comparison']),
+                         (('FAIL', 'exit 1; ' + self.NO_HISTORY), ('FAIL', f'against {before} ({before[:12]}): ' + self.NO_HISTORY)))
 
 
 class ThisRepository(unittest.TestCase):
@@ -1144,10 +1538,11 @@ class ThisRepository(unittest.TestCase):
 
     def test_every_tracked_file_of_the_commit_lists_nothing(self):
         # S-367
-        # the section alone, as check builds it for --snapshot; no test runs the whole `check --snapshot` on this repository
-        manifest = json.loads((ROOT / 'docs/wiki/routes.json').read_text(encoding='utf-8'))
-        with unittest.mock.patch.dict(os.environ, {'PROJECT_WIKI_PRIVATE_NAMES': ''}):
-            found = wiki.private_information(ROOT, manifest, SimpleNamespace(base=None, snapshot=True, visibility=None))
+        # the whole `check --snapshot` of this repository, as a person runs it, with no names list
+        output = io.StringIO()
+        with unittest.mock.patch.dict(os.environ, {'PROJECT_WIKI_PRIVATE_NAMES': ''}), contextlib.redirect_stdout(output):
+            wiki.main(['check', '--root', str(ROOT), '--snapshot'])
+        found = json.loads(output.getvalue())['private_information']
         self.assertEqual((found['mode'], found['visibility']['effective'] in ('public', 'unknown'), found['entries'], found['reasons']),
                          ('snapshot', True, [], []))
 
@@ -1271,6 +1666,17 @@ class Categories(unittest.TestCase):
         for line in ('acme-internals', 'xacme-internal', 'acme-internal_2', '_acme-internal', '7acme-internal', 'acme internal'):
             self.assertEqual(self.found(line, names=NAMES), (), line)
         self.assertEqual(self.found('ACME-Internal'), ())  # without a list no name is looked for
+
+    def test_a_letter_that_is_ascii_only_in_another_case_does_not_make_a_name_part_of_a_longer_word(self):
+        # S-501, S-502
+        # in another case the long s is S, the dotless i is I and the capital I with a dot is i; none of them is ASCII
+        for letter in ('\u017f', '\u0131', '\u0130'):
+            for line in (letter + 'acme-internal', 'acme-internal' + letter, letter + 'ACME-Internal' + letter,
+                         'see ' + letter + 'acme-internal here', 'see acme-internal' + letter + ' here'):
+                self.assertEqual(self.found(line, names=NAMES), ('private_name',), ascii(line))
+        # a line is read in its composed form, and there the Kelvin sign is the ASCII letter K
+        for line in ('\u212aacme-internal', 'acme-internal\u212a', 'Kacme-internal', 'acme-internalK'):
+            self.assertEqual(self.found(line, names=NAMES), (), ascii(line))
 
     def test_a_name_is_found_whichever_way_its_accents_are_written(self):
         # S-432, S-433
@@ -1507,6 +1913,22 @@ class Report(unittest.TestCase):
         found = self.scan(self.reading(('change', files)), 'private', names=NAMES, names_state='read')
         self.assertEqual(found['entries'], [{'place': 'content', 'categories': ['secret'], 'commit': f'{1:040x}', 'file_number': 3, 'line': 4}])
 
+    def test_a_file_name_of_several_lines_is_read_line_by_line(self):
+        # S-497, S-498, S-499; the rest has no scenario
+        marker = '-----BEGIN lower PRIV' + 'ATE KEY-----'  # a shape that is listed only where it fills a line
+        name, at = 'prefix\n' + marker + '\nsuffix.md', {'commit': f'{1:040x}', 'file_number': 1}
+        for visibility in ('public', 'private'):
+            found = self.scan(self.reading(('change', [self.change(name, (1, marker), replaced=True)])), visibility)
+            self.assertEqual(found['entries'], [{'place': 'path', 'categories': ['secret'], **at},
+                                                {'place': 'content', 'categories': ['secret'], **at, 'line': 1}], visibility)
+            self.assertEqual(found['notes'], [{'note': 'invalid_utf8', 'text': self.rules.NOTES['invalid_utf8'], **at}], visibility)
+            self.assertNotIn(marker, json.dumps(found, ensure_ascii=False), visibility)
+        later = self.scan(self.reading(('change', [self.change(name, (4, HOME), new_path=False)])))
+        self.assertEqual(later['entries'], [{'place': 'content', 'categories': ['machine_path'], **at, 'line': 4}])
+        for name in (marker + '\nsuffix.md', 'prefix\n' + marker, 'prefix\r\n' + marker + '\r\nsuffix.md'):
+            found = self.scan(self.reading(('change', [self.change(name)])))
+            self.assertEqual(found['entries'], [{'place': 'path', 'categories': ['secret'], **at}], name.count('\n'))
+
     def test_a_binary_file_is_counted_once_by_path_and_only_its_path_is_read(self):
         # S-67 and S-70
         first = ('change', [self.change('a.bin', (1, HOME), binary=True), self.change('b.bin', number=2, binary=True)])
@@ -1651,11 +2073,22 @@ def each(count, kind):
     return [(line, [kind]) for line in range(1, count + 1)]
 
 
+TABLE_ROWS = (34, 39, 59, 60, 67, *range(368, 375), *range(378, 419), *range(421, 434), 485, 501, 502)
+
+
 def row_cases():
-    """Scenarios S-368 to S-415 of the plan as (scenario, visibility, lines, options, fixture, entries, report): the
-    lines one commit of a branch adds, and what `check` then lists as (line, kinds) and writes in its report."""
+    """The scenarios of the plan that TABLE_ROWS numbers, as (scenario, visibility, lines, options, fixture, entries,
+    report): the lines one commit of a branch adds, and what `check` then lists as (line, kinds) and writes in its
+    report. They are the rows whose state is such a commit; S-375 to S-377, S-419, S-420 and S-484 need more than
+    that and have tests of their own in EachRow."""
     back, begin, end = chr(92), '-----BEGIN', 'PRIVATE KEY-----'
     drive = 'C:/Us' + 'ers/'
+
+    def user(separator, *parts):
+        """A path below the folder of a Windows account, written with this separator."""
+        return separator.join(('C:', 'Us' + 'ers', *parts))
+    spaced, single, doubled = drive + 'alice b/notes.md', user(back, 'alice', 'notes.md'), user(back * 2, 'alice', 'notes.md')
+    accented = {'names': ['acm\u00e9-internal']}
     prefixes = ['gho_', 'ghu_', 'ghs_', 'ghr_', 'github_pat_', 'xoxa-', 'xoxb-', 'xoxp-', 'sk-ant-']
     dashed = ['xoxa-', 'xoxb-', 'xoxp-', 'sk-ant-']
     links = ['claude' + '.ai/chat/', 'claude' + '.ai/code/', 'chatgpt' + '.com/c/', 'chatgpt' + '.com/share/', 'codex:' + '//threads/']
@@ -1663,6 +2096,11 @@ def row_cases():
     private = {'stated': 'private', 'effective': 'private', 'source': 'manifest'}
     several = ['machine_path', 'private_name', 'secret', 'session_link']
     return [
+        ('S-39', 'internal', [MAC], (), {}, each(1, 'machine_path'), {}),
+        ('S-59', 'public', [SHARE], (), {}, each(1, 'machine_path'), {}),
+        ('S-60', 'public', ['acme-internals'], (), named, [], {}),
+        ('S-67', 'public', [chr(0) + HOME], (), {}, [], {'binary_files': 1}),
+        ('S-34', 'public', [WINDOWS_PATH], (), {}, each(1, 'machine_path'), {'ready': False}),
         ('S-368', 'private', ['fine'], (), {}, [], {'visibility': private, 'notes': []}),
         ('S-369', 'public', ['fine'], (), {'days': 400}, [], {'notes': ['observation_expired']}),
         ('S-370', 'private', ['fine'], ('--visibility', 'internal'), {}, [],
@@ -1708,6 +2146,9 @@ def row_cases():
         ('S-405', 'public', ['the acme-internal project', 'notes-acme-internal.md', '(Acme-Internal)'], (), named, each(3, 'private_name'), {}),
         ('S-406', 'public', ['\u7528acme-internal\u7684', '\u00e9acme-internal', 'acme-internal\u00e9', 'acme-internal\uff19'], (), named,
          each(4, 'private_name'), {}),
+        ('S-501', 'public', [letter + 'acme-internal' for letter in '\u017f\u0131\u0130'] +
+         ['acme-internal' + letter for letter in '\u017f\u0131\u0130'], (), named, each(6, 'private_name'), {}),
+        ('S-502', 'public', ['\u212aacme-internal', 'acme-internal\u212a'], (), named, [], {}),
         ('S-407', 'public', ['xacme-internal', 'acme-internal_2', '_acme-internal', '7acme-internal'], (), named, [], {}),
         ('S-408', 'public', ['acme internal'], (), named, [], {}),
         ('S-409', 'public', ['a.c', 'abc'], (), {'names': ['a.c']}, each(1, 'private_name'), {}),
@@ -1717,12 +2158,39 @@ def row_cases():
         ('S-413', 'public', [WINDOWS_PATH[:-1]], (), {'allowed': [WINDOWS_PATH]}, each(1, 'machine_path'), {}),
         ('S-414', 'public', [WINDOWS_PATH + ' ' + HOME], (), {'allowed': [WINDOWS_PATH]}, each(1, 'machine_path'), {}),
         ('S-415', 'public', [LINK, 'see (' + LINK + ') first'], (), {'allowed': [LINK]}, [], {}),
+        ('S-416', 'public', [LINK + 'x', LINK + '.'], (), {'allowed': [LINK]}, each(2, 'session_link'), {}),
+        ('S-417', 'public', [LINK], (), {'allowed': [LINK[len('https://'):]]}, each(1, 'session_link'), {}),
+        ('S-418', 'public', ['acme-internal'], (), {**named, 'allowed': ['acme-internal']}, each(1, 'private_name'), {}),
+        ('S-421', 'public', [spaced, user(back, 'alice b', 'notes.md'), '"' + spaced + '"', 'see ' + spaced + ' there', drive + 'alice b c/x'],
+         (), {}, each(5, 'machine_path'), {}),
+        ('S-422', 'public', ['/Us' + 'ers/alice b/notes.md', '/ho' + 'me/alice b/x', back * 2 + 'fileserver' + back + 'share name',
+                             back * 2 + 'fileserver' + back + 'Shared Documents' + back + 'a.txt'], (), {}, [], {}),
+        ('S-423', 'public', ['see ' + spaced + ' there'], (), {'allowed': [spaced]}, [], {}),
+        ('S-424', 'public', [drive + 'alice b/My Documents/a.txt'], (), {'allowed': [drive + 'alice b/My']}, [], {}),
+        ('S-425', 'public', [spaced], (), {'allowed': [drive + 'alice']}, each(1, 'machine_path'), {}),
+        ('S-426', 'public', ['"trace": "failed at' + back + 'n' + HOME + '"', 'a' + back + 't' + MAC, 'x' + back + 'r' + HOME,
+                             '"at' + back + 'n' + user(back * 2, 'alice', 'a.py') + '"', 'b' + back + 'n' + WINDOWS_PATH],
+         (), {}, each(5, 'machine_path'), {}),
+        ('S-427', 'public', ['gcc -I' + HOME + ' -o a', '-L' + MAC, 'cl -I' + WINDOWS_PATH], (), {}, each(3, 'machine_path'), {}),
+        ('S-428', 'public', [chr(27) + '[0m' + HOME, chr(27) + '[1;31m' + WINDOWS_PATH, chr(27) + '[m' + MAC], (), {},
+         each(3, 'machine_path'), {}),
+        ('S-429', 'public', ['x-I' + HOME, 'a-b' + HOME, '10m' + user(back, 'alice', 'x')], (), {}, [], {}),
+        ('S-430', 'public', ['"' + doubled + '"'], (), {'allowed': [single]}, [], {}),
+        ('S-431', 'public', [single], (), {'allowed': [doubled]}, each(1, 'machine_path'), {}),
+        ('S-432', 'public', ['by acme\u0301-internal today'], (), accented, each(1, 'private_name'), {}),
+        ('S-433', 'public', ['by acme-internal today'], (), accented, [], {}),
+        ('S-485', 'public', ['fine'], ('--snapshot',), {}, [], {'mode': 'snapshot', 'bases': []}),
     ]
 
 
 class EachRow(BranchCase):
-    """Scenarios S-368 to S-415 as a person meets them: a branch whose one commit adds the lines of the row, `check`
-    run on it, and what its report lists. The classes above hold the same rules one function at a time."""
+    """Scenarios as a person meets them: a branch whose one commit adds the lines of the row, `check` run on it, and
+    what its report lists. One test runs the rows of the table, a repository for each; the tests after it hold the
+    rows whose state the table cannot give. The classes above hold the same rules one function at a time."""
+
+    def test_the_table_holds_the_rows_it_says_it_holds_each_once(self):
+        # no scenario: the count that is written about this file is the length of TABLE_ROWS
+        self.assertEqual((sorted(case[0] for case in row_cases()), len(TABLE_ROWS)), (sorted(f'S-{number}' for number in TABLE_ROWS), 69))
 
     def test_each_row_lists_what_it_says(self):
         for scenario, visibility, lines, options, fixture, entries, report in row_cases():
@@ -1777,6 +2245,97 @@ class EachRow(BranchCase):
         change = self.commit()
         self.assertEqual(self.listed()[1]['entries'],
                          [{'place': 'content', 'categories': ['secret'], 'commit': change, 'file_number': 3, 'line': 4}])
+
+    def test_the_module_and_this_file_added_by_a_commit_list_none_of_their_lines(self):
+        # S-419
+        self.start('public')
+        for name in ('project-wiki/scripts/private_information.py', 'tests/test_private_information.py'):
+            self.put(name, '')
+            (self.root / name).write_bytes((ROOT / name).read_bytes())
+        added = self.commit()
+        self.assertEqual(len(self.git('diff-tree', '--no-commit-id', '-r', '--name-only', added).split('\n')), 2)
+        entries, found = self.listed()
+        self.assertEqual((entries, found['commits'], found['names_checked'], found['binary_files']), ([], 1, False, 0))
+
+    def test_an_allowed_string_the_rules_never_read_as_one_segment_is_noted_by_its_number(self):
+        # S-420
+        allowed = [HOME, 'C:/Us' + 'ers/alice/My Documents', token('ghp_', 30), 'just words', LINK, SHARE, 'see ' + MAC]
+        self.start('public', allowed=allowed)
+        self.commit('notes.md', 'fine\n')
+        entries, found = self.listed()
+        self.assertEqual((entries, found['ready']), ([], True))
+        self.assertEqual([(note['note'], note['allowed']) for note in found['notes']], [('allowed_never_read', [2, 3, 4, 7])])
+        self.assertIn('never', found['notes'][0]['text'])
+
+    def test_a_branch_that_starts_at_one_commit_names_it_as_its_base_and_its_only_base(self):
+        # S-484
+        base = self.start('public')
+        self.commit('notes.md', 'fine\n')
+        found = self.listed()[1]
+        self.assertEqual((found['base'], found['bases'], found['commits']), (base, [base], 1))
+
+
+class GateOnABranch(BranchCase):
+    """The two steps of the pre-push command that check a repository, run on a temporary one: the script is pointed at
+    it and each step starts `check` itself, as `python scripts/prepush.py --base HEAD` does in a checkout."""
+
+    def steps(self, **manifest):
+        """The status and the detail of both steps by step name, and the private_information of the report the base
+        comparison wrote. What the manifest states is committed with the day of this machine as the day it was
+        observed: the `check` a step starts reads the real clock."""
+        spec = importlib.util.spec_from_file_location('private_information_prepush_branch', ROOT / 'scripts/prepush.py')
+        prepush = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(prepush)
+        self.put('docs/wiki/routes.json', json.dumps({**plans.manifest(), **manifest, 'repository': {
+            'visibility': 'public', 'observed_at': THE_DAY().isoformat(), 'basis': 'a synthetic observation'}}))
+        self.commit()
+        written = self.root.parent / (self.root.name + '-report.json')
+        self.addCleanup(lambda: written.unlink(missing_ok=True))
+        asked = SimpleNamespace(no_tests=True, base='HEAD', report=str(written))
+        with unittest.mock.patch.object(prepush, 'ROOT', self.root):
+            found = {name: step() for name, step in prepush.steps(asked) if name in ('check --reviews', 'base comparison')}
+        report = json.loads(written.read_text(encoding='utf-8'))
+        self.assertEqual((sorted(found), report['ready']), (['base comparison', 'check --reviews'], False))
+        return found, report['private_information']
+
+    def test_a_check_that_lists_three_entries_fails_both_steps_with_one_line_that_counts_them(self):
+        # S-451
+        self.start('public')
+        self.names()
+        self.put('a.md', 'one\ntwo\n' + HOME + '\n')
+        self.put('acme-internal-' + token('ghp_', 36) + '.md', 'fine\n')
+        self.put('b.md', HOME + '\n')
+        added = self.commit()
+        found, private = self.steps()
+        self.assertEqual((private['ready'], private['reasons'], private['entries']), (False, [], [
+            {'place': 'content', 'categories': ['machine_path'], 'commit': added, 'file': 'a.md', 'line': 3},
+            {'place': 'path', 'categories': ['private_name', 'secret'], 'commit': added, 'file_number': 2},
+            {'place': 'content', 'categories': ['machine_path'], 'commit': added, 'file': 'b.md', 'line': 1}]))
+        for name, (status, detail) in found.items():
+            said = detail.partition('last lines of its output:')[0]
+            self.assertEqual((status, said.count('private information: 3 entries (machine_path 2, private_name 1, secret 1)'), said.count('a.md')),
+                             ('FAIL', 1, 0), (name, detail))
+
+    def test_a_check_that_fails_for_a_names_list_it_cannot_read_says_so_in_one_line_of_both_steps(self):
+        # S-452
+        self.start('public')
+        self.commit('notes.md', 'fine\n')
+        self.names(b'acme-internal\nbroken \xff line\n')
+        found, private = self.steps()
+        self.assertEqual((private['ready'], private['entries'], private['reasons']), (False, [], [UNREADABLE]))
+        for name, (status, detail) in found.items():
+            said = detail.partition('last lines of its output:')[0]
+            self.assertEqual((status, said.count('private information: not ready (' + UNREADABLE + ')'), said.count('private information')),
+                             ('FAIL', 1, 1), (name, detail))
+
+    def test_a_check_that_fails_for_another_reason_says_nothing_about_private_information(self):
+        # S-453
+        self.start('public')
+        self.commit('notes.md', 'fine\n')
+        found, private = self.steps(quality={'min_structural_score': 100})
+        self.assertEqual((private['ready'], private['entries'], private['reasons']), (True, [], []))
+        for name, (status, detail) in found.items():
+            self.assertEqual((status, detail.count('private information')), ('FAIL', 0), (name, detail))
 
 
 if __name__ == '__main__':

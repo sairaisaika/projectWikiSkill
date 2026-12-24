@@ -9,14 +9,14 @@ it knows a few fixed shapes and a list of names, and nothing else.
 The report is built from a reading of commits that holds plain values only, so it can be made by hand: which files
 each commit changed, their added lines, and whether a file is new, binary or had bytes replaced. An entry names a
 kind, a commit, a file and a line; a file whose own name would be listed is named by its number among the files the
-commit changed.
+commit changed. A name that holds line feeds is read line by line.
 
 The reading comes from Git by a few fixed read-only queries that name objects by their ids: the commits of the
 range, the trees of each commit and of its parents compared pair by pair, the numbers of the lines each pair adds,
 and the blobs. No file of the work tree or the index is asked for; Git itself still reads the attributes of the
-work tree, which change nothing the reading takes. Whatever Git cannot give whole, a shallow checkout, a base that
-names no commit, a missing object, an answer that is not understood or none in time, makes the reading incomplete,
-which is listed and never taken for nothing found.
+work tree, which change nothing the reading takes. Whatever Git cannot give whole, a shallow checkout or a base that
+names no commit where commits are read, a missing object, an answer that is not understood or none in time, makes
+the reading incomplete, which is listed and never taken for nothing found.
 """
 from collections import namedtuple
 from datetime import date
@@ -60,11 +60,12 @@ the private names or None, and `allowed` holds the strings the project allows.""
 
 def names_pattern(names):
     """The pattern of the listed names as whole words in any case, or None when there is no name. Names are kept in
-    their composed form, as the lines they are looked for in are."""
+    their composed form, as the lines they are looked for in are. Only the names are read in any case: beside a name
+    the letters stay the ASCII ones as written, where any case would add four letters that are not ASCII."""
     listed = sorted({normalize('NFC', name) for name in names if name}, key=lambda name: (-len(name), name))
     if not listed:
         return None
-    return re.compile(rf'(?<![{WORD}])(?:' + '|'.join(map(re.escape, listed)) + rf')(?![{WORD}])', re.IGNORECASE)
+    return re.compile(rf'(?<![{WORD}])(?i:' + '|'.join(map(re.escape, listed)) + rf')(?![{WORD}])')
 
 
 def categories(line, rules):
@@ -86,6 +87,12 @@ def categories(line, rules):
         if rules.names is not None and rules.names.search(line if line.isascii() else normalize('NFC', line)):
             found.add(PRIVATE_NAME)
     return tuple(sorted(found))
+
+
+def kinds_of(text, rules):
+    """The kinds a text holds in any of its lines, each once in the fixed order. The rules read one line, and a
+    commit message or a file name may hold several: a line feed ends a line, as in a file."""
+    return sorted({kind for line in text.split('\n') for kind in categories(line, rules)})
 
 
 RANK = {'private': 0, 'unknown': 1, 'internal': 2, 'public': 3}
@@ -170,16 +177,16 @@ def scan(reading, visibility, names=(), allowed=(), names_state='absent'):
         notes.append({'note': 'allowed_never_read', 'text': NOTES['allowed_never_read'], 'allowed': unread})
     for commit in () if reading.incomplete else reading.commits:
         at = {'commit': commit.id} if commit.id else {}
-        kinds = sorted({kind for line in commit.message.split('\n') for kind in categories(line, rules)})
+        kinds = kinds_of(commit.message, rules)
         if kinds:
             entries.append({'place': 'message', 'categories': kinds, **at})
         if commit.replaced:
             notes.append({'note': 'message_invalid_utf8', 'text': NOTES['message_invalid_utf8'], **at})
         for change in commit.files:
-            where = {**at, 'file_number': change.number} if categories(change.path, naming) else {**at, 'file': change.path}
-            kinds = categories(change.path, rules) if change.new_path else ()
+            where = {**at, 'file_number': change.number} if kinds_of(change.path, naming) else {**at, 'file': change.path}
+            kinds = kinds_of(change.path, rules) if change.new_path else ()
             if kinds:
-                entries.append({'place': 'path', 'categories': list(kinds), **where})
+                entries.append({'place': 'path', 'categories': kinds, **where})
             one = change.path if change.same is None else change.same
             if change.binary:
                 binary.add(one)
@@ -466,8 +473,9 @@ def read_branch(ask, base=None):
 
 
 def read_snapshot(ask):
-    """Every file HEAD tracks, whole, as one commit without an id."""
-    answered(ask, 'rev-parse', '--is-shallow-repository', key='no_repository')
+    """Every file HEAD tracks, whole, as one commit without an id. No commit before HEAD is asked for, so a shallow
+    checkout is read like any other, and a tree that holds one name twice gives each of its entries as a file."""
+    answered(ask, 'rev-parse', '--is-shallow-repository', key='no_repository')  # asked for the repository alone
     head = commit_id(ask, 'HEAD')
     if head is None:
         raise Incomplete('no_head')
