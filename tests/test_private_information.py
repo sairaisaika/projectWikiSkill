@@ -1,5 +1,5 @@
 """R-24 and T-80: `check` lists private information in the commits of a branch, by the visibility the manifest states
-for the repository (S-34 to S-70 in docs/wiki/sdd-roadmap.md)."""
+for the repository (S-34 to S-70 and S-345 to S-485 in docs/wiki/sdd-roadmap.md)."""
 import contextlib
 from datetime import date, timedelta
 import importlib.util
@@ -304,6 +304,7 @@ class ByVisibility(BranchCase):
         self.assertEqual(printed.lower().count('acme'), 0)
 
     def test_a_file_number_counts_the_files_of_the_commit_as_git_lists_them(self):
+        # S-345
         self.start('public')
         self.names()
         self.put('a.md', 'fine\n')
@@ -328,6 +329,7 @@ class ByVisibility(BranchCase):
             self.assertEqual((found['ready'], found['commits']), (False, 0))
 
     def test_a_base_that_cannot_be_read_is_one_entry_under_any_visibility(self):
+        # S-346, S-347, S-348, S-349, S-350
         self.start('private')
         self.commit('notes.md', 'fine\n')
         for base in ('no-such-revision', '--output=written.txt', '-h', 'HEAD^{tree}', ''):
@@ -345,6 +347,7 @@ class ByVisibility(BranchCase):
             self.assertEqual((entries, found['ready'], found['commits']), ([('history', ['history_incomplete'])], False, 0), stated)
 
     def test_a_project_that_is_in_no_repository_is_one_entry(self):
+        # S-351
         self.start('public')
         plans.shutil.rmtree(self.root / '.git', onerror=lambda call, path, _: (os.chmod(path, 0o700), call(path)))
         entries, found = self.listed()
@@ -352,6 +355,7 @@ class ByVisibility(BranchCase):
                                              'reason': 'the project is not in a Git repository that can be read'}])
 
     def test_a_base_given_on_the_command_line_is_where_the_branch_starts(self):
+        # S-352, S-353
         self.start('public')
         first = self.commit('notes.md', HOME + '\n')
         second = self.commit('more.md', MAC + '\n')
@@ -431,6 +435,7 @@ class ByVisibility(BranchCase):
         self.assertEqual(len(self.listed('--snapshot')[0]), 1)
 
     def test_a_snapshot_names_a_listed_file_name_by_its_place_among_the_tracked_files(self):
+        # S-354, S-355
         self.put('acme-internal.md', 'fine\n')
         self.put('blob.bin', b'\0'.decode() + HOME + '\n')
         self.start('public')
@@ -440,6 +445,7 @@ class ByVisibility(BranchCase):
         self.assertEqual((self.git('ls-tree', '-r', '--name-only', 'HEAD').split('\n')[0], found['binary_files']), ('acme-internal.md', 1))
 
     def test_a_snapshot_and_a_base_are_not_given_together(self):
+        # S-356
         self.start('public')
         code, report, printed = self.check('--snapshot', '--base', 'HEAD')
         self.assertEqual((code, report), (2, None))
@@ -478,6 +484,7 @@ class ByVisibility(BranchCase):
         self.assertEqual(([(entry['file'], entry['line']) for entry in found['entries']], found['binary_files']), ([('late.txt', 2)], 1))
 
     def test_lines_end_where_git_ends_them(self):
+        # S-357, S-358
         self.start('public')
         (self.root / 'crlf.txt').write_bytes(b'one\r\n' + ('-----BEGIN RSA ' + 'PRIVATE KEY-----').encode() + b'\r\nthree')
         (self.root / 'odd.txt').write_bytes(b'one\x0cstill one\rstill one\n' + HOME.encode())
@@ -487,6 +494,7 @@ class ByVisibility(BranchCase):
                          [('crlf.txt', 2, ['secret']), ('odd.txt', 2, ['machine_path'])])
 
     def test_a_changed_file_is_listed_by_the_lines_the_commit_added(self):
+        # S-359
         self.put('notes.md', ''.join(f'line {number}\n' for number in range(1, 41)) + HOME + '\n')
         self.start('public')
         lines = (self.root / 'notes.md').read_text(encoding='utf-8').split('\n')
@@ -497,12 +505,14 @@ class ByVisibility(BranchCase):
         self.assertEqual([(entry['commit'], entry['line']) for entry in found['entries']], [(added, 5), (added, 31)])
 
     def test_a_file_name_git_would_quote_is_read_as_it_is(self):
+        # S-360
         self.start('public')
         name = '-a b \u8bf4\u660e = c.md'
         added = self.commit(name, HOME + '\n')
         self.assertEqual(self.listed()[1]['entries'], [{'place': 'content', 'categories': ['machine_path'], 'commit': added, 'file': name, 'line': 1}])
 
     def test_a_project_below_the_top_of_its_repository_is_checked_with_the_whole_repository(self):
+        # S-361
         self.top = self.root
         self.root = self.top / 'packages/app'
         self.start('public')
@@ -523,6 +533,7 @@ class ByVisibility(BranchCase):
         self.assertEqual(self.listed('--snapshot')[0], [('content', ['machine_path'])])
 
     def test_git_that_does_not_answer_is_one_entry_and_the_check_still_ends(self):
+        # S-362, S-363
         self.start('public')
         self.commit('notes.md', HOME + '\n')
         with unittest.mock.patch.object(wiki.subprocess, 'run', side_effect=subprocess.TimeoutExpired('git', 1)):
@@ -551,6 +562,7 @@ class ByVisibility(BranchCase):
         self.assertEqual((printed.lower().count('acme-internal'), printed.count(secret)), (0, 0))
 
     def test_a_text_the_section_lists_by_place_is_printed_by_no_other_part_of_check(self):
+        # S-475, S-476
         # the plan check quotes the state of a row, and a manifest that is not valid quotes what it looked for
         self.start('public')
         stated = json.loads((self.root / 'docs/wiki/routes.json').read_text(encoding='utf-8'))['repository']
@@ -569,6 +581,7 @@ class ByVisibility(BranchCase):
         self.assertEqual(printed.lower().count('acme-internal'), 0, printed)
 
     def test_what_is_kept_back_is_the_same_under_any_statement_and_an_allowed_string_is_printed(self):
+        # S-477, S-478
         allowed, other = 'src/claude' + '.ai/chat/abc-123.py', 'src/claude' + '.ai/chat/abd-124.py'
         self.start('private', allowed=[allowed])
         before = self.root.parent / (self.root.name + '-base')
@@ -585,6 +598,7 @@ class ByVisibility(BranchCase):
         self.assertEqual((printed.lower().count('acme-internal'), printed.count('abd-124')), (0, 0))
 
     def test_the_section_is_reported_when_the_wiki_itself_is_not_ready(self):
+        # S-443
         self.start('public')
         self.commit('notes.md', HOME + '\n')
         stated = {'visibility': 'public', 'observed_at': TODAY.isoformat(), 'basis': 'seen'}
@@ -595,6 +609,7 @@ class ByVisibility(BranchCase):
                          [('content', ['machine_path'])])
 
     def test_a_names_list_is_read_past_a_mark_at_its_start_and_blanks_around_a_name(self):
+        # S-444, S-445
         self.start('public')
         self.commit('notes.md', 'by acme-internal\nand Other Name here\n')
         self.names(b'\xef\xbb\xbfacme-internal\r\n  Other Name \t\r\n\r\n')
@@ -602,12 +617,14 @@ class ByVisibility(BranchCase):
         self.assertEqual((entries, found['names_checked']), ([('content', ['private_name'])] * 2, True))
 
     def test_a_line_of_the_names_list_that_starts_with_a_hash_is_a_name_too(self):
+        # S-446
         self.start('public')
         self.commit('notes.md', 'see # internal for more\n')
         self.names(b'# internal\n')
         self.assertEqual(self.listed()[0], [('content', ['private_name'])])
 
     def test_a_names_list_of_more_than_1_mib_is_not_read(self):
+        # S-447, S-448
         self.start('public')
         self.commit('notes.md', 'by acme-internal\n')
         self.names(b'acme-internal\n' + b'\n' * ((1 << 20) - 14))
@@ -617,6 +634,7 @@ class ByVisibility(BranchCase):
         self.assertEqual((entries, found['names_checked'], found['reasons']), ([], False, [UNREADABLE]))
 
     def test_a_git_that_does_not_know_the_fixed_options_is_said_to_be_too_old(self):
+        # S-449
         # simulated: the options are given one that no Git knows, and the question about the version is answered for it
         self.start('public')
         self.commit('notes.md', 'fine\n')
@@ -638,6 +656,7 @@ class History(BranchCase):
         return done.stdout.strip()
 
     def test_a_grafts_file_does_not_shorten_the_branch(self):
+        # S-434
         base = self.start('public')
         self.commit('n.txt', 'one\n' + HOME + '\n')
         self.commit('n.txt', 'one\n')
@@ -656,6 +675,7 @@ class History(BranchCase):
         self.assertEqual((found['commits'], entries), (3, [('content', ['machine_path'])]))
 
     def test_a_file_that_was_binary_is_read_whole_at_the_commit_that_makes_it_text(self):
+        # S-435
         self.start('public')
         (self.root / 'data.txt').write_bytes(b'head\0\n' + HOME.encode() + b'\ntail\n')
         self.commit()
@@ -670,6 +690,7 @@ class History(BranchCase):
         self.assertEqual(len(self.listed()[1]['entries']), 1)  # a later change of the text file is read by its added lines
 
     def test_with_two_common_ancestors_no_commit_the_remote_holds_is_read(self):
+        # S-436
         self.start('public')
         self.git('config', 'core.autocrlf', 'false')  # a merge writes the files out, and the next commit adds them all
         self.git('checkout', '-q', '-b', 'a')
@@ -690,6 +711,7 @@ class History(BranchCase):
                          (None, sorted(self.git('merge-base', '--all', 'HEAD', 'refs/remotes/origin/HEAD').split())))
 
     def test_a_diff_setting_of_the_callers_shell_does_not_change_the_reading(self):
+        # S-437
         self.start('public')
         self.commit('f.txt', 'a\nb\nc\n')
         os.environ['GIT_DIFF_OPTS'] = '-u3'
@@ -706,6 +728,7 @@ class History(BranchCase):
         return path
 
     def test_a_missing_object_is_said_to_be_what_may_be_wrong(self):
+        # S-438
         self.start('public')
         self.commit('notes.md', 'one\n')
         middle = self.commit('notes.md', 'one\ntwo\n')
@@ -724,6 +747,7 @@ class History(BranchCase):
             self.assertEqual(self.listed()[0], [], name)
 
     def test_paths_that_differ_only_in_bytes_that_are_not_utf8_are_counted_apart(self):
+        # S-439
         self.start('public')
         binary = self.raw('hash-object', '-w', '--stdin', given=b'a\0b').decode()
         text = self.raw('hash-object', '-w', '--stdin', given=b'\xff line\n').decode()
@@ -737,6 +761,7 @@ class History(BranchCase):
                              ([], 2, ['invalid_utf8', 'invalid_utf8']), options)
 
     def test_a_message_is_read_as_its_bytes_too_whatever_encoding_the_commit_names(self):
+        # S-440
         self.start('public')
         for encoding in ('cp037', 'UTF-16', 'ISO-8859-1'):
             self.put('m.txt', encoding + '\n')
@@ -746,6 +771,7 @@ class History(BranchCase):
             self.assertEqual(self.listed('--base', 'HEAD~1')[0], [('message', ['machine_path'])], encoding)
 
     def test_a_base_named_by_the_words_of_a_commit_message_is_read(self):
+        # S-441
         self.start('public')
         self.commit('a.md', 'fine\n', message='first step')
         self.commit('notes.md', HOME + '\n', message='second')
@@ -755,6 +781,7 @@ class History(BranchCase):
 
 
     def test_a_line_a_merge_moved_while_it_was_resolved_is_listed_at_the_merge_as_well(self):
+        # S-442
         # a stated limit: the lines of a merge are told apart by their numbers against each parent
         self.start('public')
         self.git('config', 'core.autocrlf', 'false')
@@ -787,6 +814,7 @@ class History(BranchCase):
         return self.raw('mktree', '-z', given=kept + added).decode()
 
     def test_a_tree_that_holds_one_name_twice_is_not_taken_for_a_clean_history(self):
+        # S-457, S-458
         # Git compares such a tree entry by entry, so the lines of the second entry cannot be told from the first's
         self.start('public')
         plain, changed, found = self.blob(b'one\ntwo\n'), self.blob(b'one\ntwo\nthree\n'), self.blob((HOME + '\nx\n').encode())
@@ -802,6 +830,7 @@ class History(BranchCase):
         self.assertEqual(self.listed('--snapshot')[0], [('content', ['machine_path'])])
 
     def test_a_message_is_read_in_the_encoding_the_commit_names_and_says_when_bytes_were_replaced(self):
+        # S-459, S-460, S-461
         self.start('public')
         self.names('z\u00e9lande-interne\n'.encode())
         parent, tree = self.git('rev-parse', 'HEAD'), self.git('rev-parse', 'HEAD^{tree}')
@@ -838,12 +867,15 @@ class History(BranchCase):
             {'place': 'content', 'categories': ['machine_path'], 'commit': first, 'file': 'notes.md', 'line': 1}]))
 
     def test_a_branch_that_shares_no_commit_with_the_remote_says_so_and_is_read_from_a_named_base(self):
+        # S-462, S-463
         self.alone('sha1')
 
     def test_ids_of_the_longer_form_are_read_the_same_way(self):
+        # S-464
         self.alone('sha256')
 
     def test_a_link_a_mode_and_a_type_change_are_read_as_git_gives_them(self):
+        # S-465, S-466, S-467
         self.start('public')
         path = self.blob(HOME.encode())
         first = self.child(self.with_files((b'120000', path, b'link'), (b'100644', self.blob(b'fine\n'), b'z.txt')), 'HEAD',
@@ -861,6 +893,7 @@ class History(BranchCase):
         self.assertNotEqual(third, second)
 
     def test_a_file_without_a_final_newline_is_read_past_the_mark_git_prints_for_it(self):
+        # S-468, S-469
         self.start('public')
         first = self.child(self.with_files((b'100644', self.blob(('a\n' + HOME).encode()), b'n.txt')), 'HEAD')
         second = self.child(self.with_files((b'100644', self.blob(('a\n' + HOME + '\n').encode()), b'n.txt')), first)
@@ -871,6 +904,7 @@ class History(BranchCase):
                          ([(first, 'n.txt', 2), (second, 'n.txt', 2)], 3))
 
     def test_a_merge_of_three_lists_nothing_one_of_its_parents_holds(self):
+        # S-470
         self.start('public')
         self.git('checkout', '-q', '-b', 'one')
         self.commit('a.txt', 'fine\n')
@@ -886,6 +920,7 @@ class History(BranchCase):
                          ([(third, 'c.txt', 1)], 4))
 
     def test_a_merge_with_a_parent_that_held_the_file_as_binary_lists_only_what_the_merge_wrote(self):
+        # S-471
         self.start('public')
         self.git('checkout', '-q', '-b', 'text')
         text = self.commit('d.bin', 'x\n' + HOME + '\n')
@@ -900,6 +935,7 @@ class History(BranchCase):
                          ([(text, 'd.bin', 2)], 3, 1))
 
     def test_a_file_is_binary_by_a_nul_among_its_first_8000_bytes(self):
+        # S-472, S-473
         self.start('public')
         start = (HOME + '\n').encode()
         inside = start + b'a' * (7999 - len(start)) + b'\0\n'
@@ -909,6 +945,7 @@ class History(BranchCase):
         self.assertEqual(([(entry['file'], entry['line']) for entry in found['entries']], found['binary_files']), ([('after.dat', 2)], 1))
 
     def test_a_variable_that_redirects_git_or_names_other_attributes_does_not_change_the_reading(self):
+        # S-474
         self.start('public')
         self.commit('f.txt', 'a\n')
         self.commit('f.txt', 'a\n' + HOME + '\n')  # a changed file is read with the attributes Git has for it
@@ -952,6 +989,7 @@ class Gate(unittest.TestCase):
         return found
 
     def test_on_a_branch_both_checks_read_every_commit_main_does_not_hold(self):
+        # S-364, S-450
         # a push is compared with the commit it replaced, and a line an earlier push added must still be read
         for base in ('HEAD', 'HEAD~1', 'none'):
             found = self.checks(base, on_main=False)
@@ -959,6 +997,7 @@ class Gate(unittest.TestCase):
             self.assertEqual([compared[5:] for compared in found['base comparison']], [] if base == 'none' else [('--base', 'refs/remotes/origin/main')], base)
 
     def test_a_check_that_fails_for_private_information_says_so_before_anything_else(self):
+        # S-451, S-452, S-453
         entries = [{'place': 'content', 'categories': ['machine_path'], 'commit': 'c' * 40, 'file': 'a.md', 'line': 3},
                    {'place': 'path', 'categories': ['private_name', 'secret'], 'commit': 'c' * 40, 'file_number': 2},
                    {'place': 'content', 'categories': ['machine_path'], 'commit': 'c' * 40, 'file': 'b.md', 'line': 1}]
@@ -982,6 +1021,7 @@ class Gate(unittest.TestCase):
                             self.assertNotIn('a.md', detail.split('last lines')[0])
 
     def test_both_checks_of_this_repository_are_told_the_base_of_the_branch(self):
+        # S-365
         head = subprocess.run(['git', '-C', str(ROOT), 'rev-parse', 'HEAD'], capture_output=True, check=True).stdout.decode().strip()
         found = self.checks('HEAD')
         self.assertEqual(found['check --reviews'], [('check', '--root', '.', '--reviews', '--base', 'HEAD')])
@@ -990,12 +1030,14 @@ class Gate(unittest.TestCase):
         self.assertEqual(found['fixture check'], [('check', '--root', self.prepush.FIXTURE)])
 
     def test_a_first_push_without_a_base_is_read_from_where_it_left_main(self):
+        # S-364
         found = self.checks('none')
         self.assertEqual(found['check --reviews'], [('check', '--root', '.', '--reviews', '--base', 'refs/remotes/origin/main')])
         self.assertEqual(found['base comparison'], [])
 
 
     def test_main_is_the_branch_of_the_remote_whatever_else_has_its_short_name(self):
+        # S-364, S-365, S-450, S-479, S-480
         if not git_is_new_enough():
             self.skipTest('This test needs Git 2.45 or newer')
         temp = tempfile.TemporaryDirectory()
@@ -1036,12 +1078,14 @@ class ThisRepository(unittest.TestCase):
             self.skipTest('These tests need Git 2.45 or newer, which knows --no-lazy-fetch')
 
     def test_the_manifest_states_public_with_the_day_and_place_of_the_observation(self):
+        # S-366
         stated = json.loads((ROOT / 'docs/wiki/routes.json').read_text(encoding='utf-8')).get('repository', {})
         self.assertEqual(stated.get('visibility'), 'public')
         self.assertRegex(stated.get('observed_at', ''), r'^\d{4}-\d{2}-\d{2}$')
         self.assertTrue(stated.get('basis', '').strip())
 
     def test_every_tracked_file_of_the_commit_lists_nothing(self):
+        # S-367
         # the section alone, as check builds it: the whole check of this repository is run by the pre-push command
         manifest = json.loads((ROOT / 'docs/wiki/routes.json').read_text(encoding='utf-8'))
         with unittest.mock.patch.dict(os.environ, {'PROJECT_WIKI_PRIVATE_NAMES': ''}):
@@ -1066,15 +1110,18 @@ class Categories(unittest.TestCase):
         return self.rules.categories(line, rules)
 
     def test_a_machine_path_starts_with_one_of_the_five_forms(self):
+        # S-378, S-379
         for line in (WINDOWS_PATH, 'c:\\us' + 'ers\\alice\\notes.md', 'X:\\US' + 'ERS\\alice\\', HOME, MAC, '/us' + 'ers/alice/x', SHARE,
                      'see ' + HOME + ' for more', 'dir=' + HOME, 'root: ' + MAC, 'file://' + HOME, '(' + HOME + ')', '\u7528' + HOME):
             self.assertEqual(self.found(line), ('machine_path',), line)
 
     def test_a_windows_path_written_with_doubled_backslashes_is_a_machine_path(self):
+        # S-380, S-381
         self.assertEqual(self.found('"C:\\\\Us' + 'ers\\\\alice\\\\notes.md"'), ('machine_path',))
         self.assertEqual(self.found("re.compile('" + '\\\\d+' + '\\\\s' + '\\\\w' + "')"), ())  # a share is read by the letter only
 
     def test_the_name_of_a_drive_form_may_hold_single_blanks_inside(self):
+        # S-382, S-421, S-422, S-423, S-424, S-425
         # a Windows profile folder is often named with a blank; an account of the other systems is not, and a share
         # form with blanks would read runs of escapes in ordinary text as paths
         named = 'C:/Us' + 'ers/John Smith/notes.md'
@@ -1090,6 +1137,7 @@ class Categories(unittest.TestCase):
         self.assertEqual(self.found(named, allowed=('C:/Us' + 'ers/John',)), ('machine_path',))
 
     def test_a_path_right_after_an_escape_a_flag_letter_or_a_colour_code_is_read(self):
+        # S-383, S-426, S-427, S-428, S-429
         doubled = 'C:\\\\Us' + 'ers\\\\alice\\\\a.py'
         for line in ('"trace": "failed at\\n' + HOME + '"', 'a\\t' + MAC, 'x\\r' + HOME, '"at\\n' + doubled + '"', 'b\\n' + WINDOWS_PATH,
                      'gcc -I' + HOME + ' -o a', '-L' + MAC, 'cl -I' + WINDOWS_PATH,
@@ -1099,6 +1147,7 @@ class Categories(unittest.TestCase):
             self.assertEqual(self.found(line), (), line)
 
     def test_a_drive_form_with_doubled_backslashes_is_allowed_by_the_string_with_single_ones(self):
+        # S-430, S-431
         single, doubled = 'C:\\Us' + 'ers\\alice\\notes.md', 'C:\\\\Us' + 'ers\\\\alice\\\\notes.md'
         self.assertEqual(self.found('"' + doubled + '"', allowed=(single,)), ())
         self.assertEqual(self.found('"' + doubled + '"', allowed=(doubled,)), ())
@@ -1106,12 +1155,14 @@ class Categories(unittest.TestCase):
         self.assertEqual(self.found('"' + doubled + 'x"', allowed=(single,)), ('machine_path',))
 
     def test_what_only_resembles_a_machine_path_is_not_one(self):
+        # S-382, S-383, S-384, S-385, S-386
         for line in ('/ho' + 'me/alice', '/HO' + 'ME/alice/x.md', '/ho' + 'me/<user>/x.md', 'https://example.com' + HOME,
                      'src' + HOME, '~' + HOME, '.' + HOME, 'abC:\\Us' + 'ers\\alice\\x', 'C:/Us' + 'ers/alice', 'C:/Us' + 'ers/ alice/x',
                      '/ho' + 'me//x', '\\\\' + 'fileserver\\share', 'a\\\\' + 'fileserver\\share\\a.txt'):
             self.assertEqual(self.found(line), (), line)
 
     def test_a_secret_looking_string_has_one_of_the_listed_shapes(self):
+        # S-387, S-388, S-389, S-390, S-391, S-392, S-393, S-394
         for prefix in ('ghp_', 'gho_', 'ghu_', 'ghs_', 'ghr_', 'github_pat_', 'xoxa-', 'xoxb-', 'xoxp-', 'sk-ant-'):
             self.assertEqual(self.found(token(prefix, 20)), ('secret',), prefix)
             self.assertEqual(self.found(token(prefix, 19)), (), prefix)
@@ -1131,18 +1182,21 @@ class Categories(unittest.TestCase):
         self.assertEqual(self.found('\ufeff' + begin + ' rsa ' + end + '\r', strict=False), ('secret',))
 
     def test_a_key_block_marker_is_found_inside_a_line_too(self):
+        # S-395, S-396
         begin, end = '-----BEGIN', 'PRIVATE KEY-----'
         for line in ('    ' + begin + ' RSA ' + end, '"private_key": "' + begin + ' ' + end + '\\nMIIE"', begin + ' OPENSSH ' + end + ' and more'):
             self.assertEqual(self.found(line), ('secret',), line)
         self.assertEqual(self.found('a line that starts with `' + begin + '` and ends with `' + end + '`'), ())
 
     def test_a_dash_counts_in_the_shapes_whose_prefix_ends_in_one(self):
+        # S-397, S-398, S-399
         for prefix in ('xoxa-', 'xoxb-', 'xoxp-', 'sk-ant-'):
             self.assertEqual(self.found(prefix + 'api03-' + 'a' * 14), ('secret',), prefix)
             self.assertEqual(self.found(prefix + 'api03-' + 'a' * 13), (), prefix)
         self.assertEqual(self.found('ghp_' + 'a' * 10 + '-' + 'a' * 10), ())
 
     def test_a_private_session_link_is_one_of_five_prefixes_and_something_after_it(self):
+        # S-400, S-401, S-402, S-403, S-404
         for prefix in ('claude' + '.ai/chat/', 'claude' + '.ai/code/', 'chatgpt' + '.com/c/', 'chatgpt' + '.com/share/', 'codex:' + '//threads/'):
             self.assertEqual(self.found('see https://' + prefix + 'abc-123_x'), ('session_link',), prefix)
             self.assertEqual(self.found(prefix + 'a'), ('session_link',), prefix)
@@ -1152,6 +1206,7 @@ class Categories(unittest.TestCase):
         self.assertEqual(self.found('notclaude' + '.ai/chat/abc'), ('session_link',))  # whatever stands before the prefix
 
     def test_a_private_name_is_matched_as_a_whole_word_in_any_case(self):
+        # S-405, S-406, S-407, S-408
         for line in ('ACME-Internal', 'the acme-internal project', 'notes-acme-internal.md', '(Acme-Internal)', '\u7528acme-internal\u7684',
                      '\u00e9acme-internal', 'acme-internal\u00e9', 'acme-internal\uff19'):
             self.assertEqual(self.found(line, names=NAMES), ('private_name',), line)
@@ -1160,27 +1215,32 @@ class Categories(unittest.TestCase):
         self.assertEqual(self.found('ACME-Internal'), ())  # without a list no name is looked for
 
     def test_a_name_is_found_whichever_way_its_accents_are_written(self):
+        # S-432, S-433
         composed, apart = 'Jos\u00e9 Mu\u00f1oz', 'Jose\u0301 Mun\u0303oz'
         self.assertEqual(self.found('by ' + apart + ' today', names=(composed,)), ('private_name',))
         self.assertEqual(self.found('by ' + composed + ' today', names=(apart,)), ('private_name',))
         self.assertEqual(self.found('by Jose Munoz today', names=(composed,)), ())
 
     def test_a_name_is_read_as_text_and_no_name_gives_no_pattern(self):
+        # S-409
         self.assertEqual(self.found('a.c', names=('a.c',)), ('private_name',))
         self.assertEqual(self.found('abc', names=('a.c',)), ())
         self.assertIsNone(self.rules.names_pattern(()))
         self.assertIsNone(self.rules.names_pattern(('',)))
 
     def test_a_line_with_several_kinds_names_each_once_in_a_fixed_order(self):
+        # S-410
         line = ' '.join([token('ghp_', 36), HOME, MAC, LINK, 'acme-internal'])
         self.assertEqual(self.found(line, names=NAMES), ('machine_path', 'private_name', 'secret', 'session_link'))
 
     def test_under_a_valid_private_statement_only_secret_looking_strings_are_named(self):
+        # S-411
         line = ' '.join([token('ghp_', 36), HOME, LINK, 'acme-internal'])
         self.assertEqual(self.found(line, strict=False, names=NAMES), ('secret',))
         self.assertEqual(self.found(HOME, strict=False), ())
 
     def test_an_allowed_string_is_dropped_only_where_the_whole_segment_equals_it(self):
+        # S-412, S-413, S-414
         allowed = (WINDOWS_PATH,)
         self.assertEqual(self.found(WINDOWS_PATH, allowed=allowed), ())
         self.assertEqual(self.found('open "' + WINDOWS_PATH + '" first', allowed=allowed), ())
@@ -1190,6 +1250,7 @@ class Categories(unittest.TestCase):
         self.assertEqual(self.found(WINDOWS_PATH + ' ' + HOME, allowed=allowed), ('machine_path',))
 
     def test_an_allowed_link_is_dropped_only_where_the_whole_word_around_it_equals_it(self):
+        # S-415, S-416, S-417
         self.assertEqual(self.found(LINK, allowed=(LINK,)), ())
         self.assertEqual(self.found('see (' + LINK + ') first', allowed=(LINK,)), ())
         self.assertEqual(self.found(LINK + 'x', allowed=(LINK,)), ('session_link',))
@@ -1198,16 +1259,19 @@ class Categories(unittest.TestCase):
         self.assertEqual(self.found(LINK + ' ' + LINK + '2', allowed=(LINK,)), ('session_link',))
 
     def test_a_secret_looking_string_and_a_private_name_are_listed_though_allowed(self):
+        # S-418
         secret = token('ghp_', 36)
         self.assertEqual(self.found(secret, allowed=(secret,)), ('secret',))
         self.assertEqual(self.found('acme-internal', names=NAMES, allowed=NAMES), ('private_name',))
 
     def test_the_module_lists_none_of_its_own_lines(self):
+        # S-419
         source = (ROOT / 'project-wiki/scripts/private_information.py').read_text(encoding='utf-8')
         hits = [number for number, line in enumerate(source.split('\n'), 1) if self.found(line)]
         self.assertEqual(hits, [])
 
     def test_this_file_lists_none_of_its_own_lines(self):
+        # S-419
         hits = [number for number, line in enumerate(Path(__file__).read_text(encoding='utf-8').split('\n'), 1) if self.found(line)]
         self.assertEqual(hits, [])
 
@@ -1224,6 +1288,7 @@ class Statement(unittest.TestCase):
         return self.rules.effective_visibility(stated, self.TODAY, option)
 
     def test_the_day_is_the_latest_calendar_date_in_use_anywhere(self):
+        # S-454, S-455
         import datetime as real
 
         class At(real.datetime):
@@ -1237,6 +1302,7 @@ class Statement(unittest.TestCase):
                 self.assertEqual(wiki.visibility_today(), date(2026, 12, day), At.hour)
 
     def test_all_questions_to_git_share_one_time(self):
+        # S-456
         clock, asked = [1000.0], []
 
         def history_git(root, *args, timeout, raw, given=None):
@@ -1252,6 +1318,7 @@ class Statement(unittest.TestCase):
                                              'reason': 'Git did not give the history in time'}])
 
     def test_a_statement_in_force_is_taken_as_written(self):
+        # S-368
         for visibility, strict in (('public', True), ('internal', True), ('private', False)):
             self.assertEqual(self.effective(visibility), {'stated': visibility, 'effective': visibility, 'strict': strict,
                                                           'source': 'manifest', 'reason': None})
@@ -1262,6 +1329,7 @@ class Statement(unittest.TestCase):
         self.assertEqual(self.rules.effective_visibility({}, self.TODAY, None)['reason'], 'not_stated')
 
     def test_an_observation_older_than_30_days_is_unknown_and_exactly_30_days_still_holds(self):
+        # S-369
         # S-45 and S-54
         self.assertEqual(self.effective('private', days=31), {'stated': 'private', 'effective': 'unknown', 'strict': True,
                                                               'source': 'manifest', 'reason': 'observation_expired'})
@@ -1269,6 +1337,7 @@ class Statement(unittest.TestCase):
         self.assertEqual(self.effective('public', days=400)['reason'], 'observation_expired')
 
     def test_the_stricter_of_the_statement_and_the_option_is_in_force(self):
+        # S-370, S-371
         # S-46
         self.assertEqual(self.effective('private', option='public'), {'stated': 'private', 'effective': 'public', 'strict': True,
                                                                       'source': 'option', 'reason': None})
@@ -1278,6 +1347,7 @@ class Statement(unittest.TestCase):
         self.assertEqual(self.effective('private', option='private')['strict'], False)
 
     def test_an_option_never_relaxes_what_the_manifest_gives(self):
+        # S-372, S-373
         for visibility, days, effective in (('public', 0, 'public'), ('internal', 0, 'internal'), (None, 0, 'unknown'), ('private', 31, 'unknown')):
             found = self.effective(visibility, days=days, option='private')
             self.assertEqual((found['effective'], found['strict'], found['source']), (effective, True, 'manifest'), visibility)
@@ -1311,6 +1381,7 @@ class Report(unittest.TestCase):
         self.assertIn('not a replacement', found['scope'])
 
     def test_a_reading_with_nothing_to_list_is_ready(self):
+        # S-374
         found = self.scan(self.reading(('change', [self.change('notes.md', (1, 'plain text'))])))
         self.assertEqual((found['entries'], found['ready'], found['notes'], found['reasons'], found['binary_files']), ([], True, [], [], 0))
 
@@ -1329,6 +1400,7 @@ class Report(unittest.TestCase):
                          [(7, ['machine_path', 'secret']), (9, ['machine_path'])])
 
     def test_an_allowed_string_the_rules_never_read_as_one_segment_is_noted_by_its_number(self):
+        # S-420
         allowed = (HOME, 'C:/Us' + 'ers/alice/My Documents', token('ghp_', 30), 'just words', LINK, SHARE, 'see ' + MAC)
         found = self.scan(self.reading(('fine', [self.change('a.md', (1, 'fine'))])), allowed=allowed)
         self.assertEqual((found['ready'], found['entries']), (True, []))
@@ -1343,6 +1415,7 @@ class Report(unittest.TestCase):
         self.assertEqual(found['entries'], [{'place': 'message', 'categories': ['machine_path', 'session_link'], 'commit': f'{1:040x}'}])
 
     def test_entries_follow_the_commits_and_in_a_commit_the_message_then_each_file(self):
+        # S-375
         first = (HOME, [self.change('b.md', (2, HOME), (1, HOME)), self.change('a.md', (5, HOME), number=2)])
         second = ('fine', [self.change('b.md', (4, HOME))])
         found = self.scan(self.reading(first, second))
@@ -1359,12 +1432,14 @@ class Report(unittest.TestCase):
         self.assertNotIn('acme', json.dumps(found).lower())
 
     def test_a_file_that_is_not_new_has_no_path_entry_and_its_lines_are_listed_under_its_number(self):
+        # S-376
         files = [self.change('plain.md', number=1), self.change('notes-acme-internal.md', (4, HOME), number=2, new_path=False)]
         found = self.scan(self.reading(('change', files)), names=NAMES, names_state='read')
         self.assertEqual(found['entries'], [{'place': 'content', 'categories': ['machine_path'], 'commit': f'{1:040x}', 'file_number': 2, 'line': 4}])
         self.assertNotIn('acme', json.dumps(found).lower())
 
     def test_a_file_name_that_holds_a_name_is_kept_back_under_a_private_statement_too(self):
+        # S-377
         files = [self.change('notes-acme-internal.md', (4, token('ghp_', 36)), number=3)]
         found = self.scan(self.reading(('change', files)), 'private', names=NAMES, names_state='read')
         self.assertEqual(found['entries'], [{'place': 'content', 'categories': ['secret'], 'commit': f'{1:040x}', 'file_number': 3, 'line': 4}])
@@ -1451,6 +1526,7 @@ class Report(unittest.TestCase):
         self.assertEqual((found['mode'], found['commits'], found['base'], found['head']), ('snapshot', 0, None, 'f' * 40))
 
     def test_every_text_of_a_report_that_would_be_listed_is_replaced_by_one_fixed_text(self):
+        # S-481, S-482
         fixed, secret = self.rules.KEPT_BACK, '-----BEGIN my PRIV' + 'ATE KEY-----'  # a shape that fills its line
         self.assertEqual(fixed, 'text that is not printed: it holds what private_information lists for a repository that is not private')
         with unittest.mock.patch.dict(os.environ, {'PROJECT_WIKI_PRIVATE_NAMES': ''}):
@@ -1465,6 +1541,7 @@ class Report(unittest.TestCase):
             fixed + ' (1)': [fixed], fixed + ' (2)': 1})
 
     def test_an_answer_nobody_foresaw_is_an_incomplete_history_and_so_is_an_object_git_calls_missing(self):
+        # S-483
         def ask(*args, given=None):
             raise RuntimeError('an error that could hold what was read')
         for snapshot in (False, True):
@@ -1484,6 +1561,7 @@ class Report(unittest.TestCase):
             'text': 'bytes that are not UTF-8 were replaced before this commit message was checked'}]))
 
     def test_the_report_names_every_base_and_one_base_only_when_there_is_one(self):
+        # S-484, S-485
         one = self.scan(self.reading(('fine', ())))
         self.assertEqual((one['base'], one['bases']), ('0' * 40, ['0' * 40]))
         several = self.scan(self.reading(('fine', ()), base=None, bases=('1' * 40, '2' * 40)))

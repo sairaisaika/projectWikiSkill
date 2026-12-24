@@ -250,14 +250,15 @@ as a shallow checkout, a base that names no commit, a missing object or a tree t
 one `history_incomplete` entry under every visibility and is never taken for nothing found.
 `check --visibility public` reads by the stricter of the stated and the named visibility and never relaxes.
 
-Five limits list more, act early or take longer. A line that a merge took from one parent and put at another
+Six limits list more, act early or take longer. A line that a merge took from one parent and put at another
 place while it was resolved is listed at the merge as well as at its own commit. A file whose type changes,
 from a symbolic link to a file or back, is read whole at that commit, and a commit that only adds the missing
 newline at the end of a file lists its last line again. A name beside a letter that is not ASCII, an accented
 one included, is listed. Today is the latest calendar date in use anywhere, so an observation counts as more
 than 30 days old up to one day early, and a date one day after yours may be accepted. The 30 seconds bound the
 questions to Git; what Git gave is read after them without a limit (measured: 7.8 s for one commit that adds a
-text file of 20 MiB, 0.3 s of it Git).
+text file of 20 MiB, 0.3 s of it Git). The time also grows with the number of names: over the 280 tracked
+files of this repository, 1000 names that begin differently add about 25 s to one snapshot and 5000 about 126 s.
 
 Not covered: files that are not tracked, history before the base, other shapes of secrets, names that are not
 on the list, the content of binary files, the names and addresses of authors and committers, the messages of
