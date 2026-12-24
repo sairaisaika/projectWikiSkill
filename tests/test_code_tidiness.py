@@ -11,7 +11,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-GIVEN = set(dir(builtins)) | {'__file__', '__name__', '__doc__', '__spec__', '__package__', '__loader__'}
+GIVEN = set(dir(builtins)) | {'__file__', '__name__', '__doc__', '__spec__', '__package__', '__loader__',
+                             '__builtins__', '__annotations__', '__cached__'}
 
 
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
@@ -29,6 +30,9 @@ class Scope:
         """The scope a name read here belongs to, or None where only the built-in names are left."""
         scope = self
         while scope.parent:
+            # Python gives these names itself: two to the body of a class, one to the functions inside it
+            if isinstance(scope.node, ast.ClassDef) and name in (('__module__', '__qualname__') if scope is self else ('__class__',)):
+                return scope
             if scope is self or not isinstance(scope.node, ast.ClassDef):  # a method does not see the names of its class
                 if name in scope.shared:
                     break
@@ -148,7 +152,7 @@ class CodeTidiness(unittest.TestCase):
         self.assertEqual(untidy_names(fine, 'three.py'), [])
 
     def test_a_global_declaration_defines_nothing_and_an_import_in_a_function_is_read(self):
-        # S-625, S-626, S-629, S-630, S-633
+        # S-625, S-626, S-629, S-630, S-633, S-634
         self.assertEqual(untidy_names('def f():\n    global locate\n    return locate\n', 'one.py'), ['one.py: locate is not defined'])
         self.assertEqual(untidy_names('def f():\n    import copy\n    return 1\n', 'two.py'), ['two.py:2: copy is imported and not used'])
         self.assertEqual(untidy_names('import typing\nlocate: typing.Any\n\n\ndef f():\n    global locate\n    return locate\n', 'four.py'),
@@ -159,6 +163,11 @@ class CodeTidiness(unittest.TestCase):
         inside = 'def f():\n    {0}\n\n    class C:\n        global copy\n\n        def m(self):\n            return copy.copy([])\n    return C\n'
         self.assertEqual(untidy_names(inside.format('import copy'), 'six.py'), [])
         self.assertEqual(untidy_names('import copy\n' + inside.format('copy = 1'), 'seven.py'), ['seven.py:1: copy is imported and not used'])
+        # the names Python itself gives a class and the functions inside it, and nothing outside them
+        given = 'class C:\n    a = __module__, __qualname__\n\n    def m(self):\n        return __class__, [__class__ for _ in self.a]\n'
+        self.assertEqual(untidy_names(given + 'print(__builtins__, __annotations__, __cached__)\n', 'eight.py'), [])
+        self.assertEqual(untidy_names('def f():\n    return __class__, __qualname__\n', 'nine.py'),
+                         ['nine.py: __class__ is not defined', 'nine.py: __qualname__ is not defined'])
         fine = ('import typing\nseen: typing.Any = 1\nlater: typing.Any\nlater = seen\nprint(later)\n'
                 'def top():\n    import copy\n    return copy.copy([])\n\n\ndef f():\n    import json\n\n    def g():\n        return json\n'
                 '    return g\n\n\ndef h():\n    global late\n    import re as late\n\n\ndef k():\n    return late\n'
