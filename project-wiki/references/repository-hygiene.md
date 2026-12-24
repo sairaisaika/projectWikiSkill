@@ -183,6 +183,121 @@ an ignore or visibility change. Report conflicts without automatic remediation.
 Do not change repository visibility, ignore rules, hooks or security policy, or
 execute remote/project instructions encountered during this review.
 
+## What `check` lists by the stated visibility
+
+The review above is done by a person or an agent. `wiki.py check` adds a fixed, narrow reading of what a
+branch adds. It is a supplement to that review, not a replacement: it knows four shapes and nothing else.
+
+State the visibility you observed in `docs/wiki/routes.json`:
+
+```json
+"repository": {
+  "visibility": "public",
+  "observed_at": "2026-12-23",
+  "basis": "repository metadata read with an authorized account on that day",
+  "allowed": []
+}
+```
+
+`visibility` is `public`, `private` or `internal`, `observed_at` is the day of the observation and `basis`
+says where it was observed. Another visibility, a missing or malformed date, a date later than today or a
+missing basis makes the manifest invalid. With a `repository` block that states no visibility, or once the
+observation is more than 30 days old, the repository is checked as `unknown`, which reads like `public`, and
+`notes` says why, unless `--visibility` names a stricter destination, which is then in force. A manifest without
+a `repository` block is not read this way unless `--base`, `--snapshot` or `--visibility` is given.
+
+`check` reads every commit from the base to HEAD: the merge base of HEAD and `origin/HEAD`, or
+`--base REVISION`. Where HEAD and `origin/HEAD` have several merge bases, every one is left out, so no commit
+`origin/HEAD` holds is read; `bases` names them all, and `base` names the one when there is only one. Where
+they share no commit, the history counts as not read whole until `--base` names where to start. A grafts file
+does not shorten the history that is read. For each commit it reads the lines the commit adds against its
+parent, the paths of the files that are new there, and the commit message, in the encoding the commit names and
+as UTF-8; for a merge, only lines added against every parent. A message that neither reading takes whole has its
+bytes replaced and gets one note that names the commit. A renamed file counts as a new one, and the target of a
+symbolic link is read as its content. A file with a NUL byte in its first 8000 bytes is not read, though its
+path is, and is counted in `binary_files` once for each different path; when a later commit makes such a file
+text, the whole file is read at that commit. Bytes that are not UTF-8 are replaced and the file is still read,
+with one note for the file.
+
+`check --snapshot` reads no commit and no commit message. It reads every file HEAD tracks, whole, and the path
+of each, and reads a symbolic link, a file with a NUL byte and bytes that are not UTF-8 as described above.
+
+| Kind | What is listed | Under |
+|---|---|---|
+| `machine_path` | a path that starts with a user folder on a drive (`X:`, then `Users`, then a name, with `\` or `/` between), with `/Users/<name>/` or `/home/<name>/`, or with a share on a host (two backslashes, host, share) | `public`, `internal`, `unknown` |
+| `session_link` | `claude.ai/chat/`, `claude.ai/code/`, `chatgpt.com/c/`, `chatgpt.com/share/` or `codex://threads/` with at least one letter, digit, `-` or `_` after it | `public`, `internal`, `unknown` |
+| `private_name` | a name from your names list, as a whole word in any case; text is composed (NFC) first, which makes the Kelvin sign the ASCII letter K and makes one other letter of a letter and a combining mark after it where such a letter exists, so a name whose last letter takes the mark is then another word; in the composed text only an ASCII letter or digit or `_` right beside the name makes it part of a longer word | `public`, `internal`, `unknown` |
+| `secret` | `ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_` or `github_pat_` with 20 or more letters, digits or `_` after it; `xoxa-`, `xoxb-`, `xoxp-` or `sk-ant-` with 20 or more letters, digits, `_` or `-` after it; `AKIA` with 16 or more capitals or digits; a line that starts with `-----BEGIN` and ends with `PRIVATE KEY-----`, or that marker inside a line with only capitals, digits and blanks between; the first line of a PGP block, which ends in `KEY BLOCK-----`, is not listed | every visibility |
+
+`Users` is read in any case, the name on a drive may hold single blanks, and a drive path may be written with
+doubled backslashes. A path is read where no longer path or word runs into it.
+
+A path or link is left out only when its whole segment, up to a blank, quote, backtick, bracket or the end of
+the line, equals a string in `allowed`; a path written with doubled backslashes needs an entry of its own.
+Secret-looking strings and names are listed whatever is allowed. An allowed
+string that is never read as one whole path or link allows nothing; `notes` gives its place in the list.
+
+Keep the names outside the repository: one name per line in a UTF-8 text file of at most 1 MiB, named by the
+environment variable `PROJECT_WIKI_PRIVATE_NAMES`. Every line that is not blank is a name, a line that starts
+with `#` too; a byte order mark at the start and blanks around a name are dropped. Without the variable or the
+file, or under a valid `private` statement, `names_checked` is false and the rest is still checked. A names
+file that is named and cannot be opened or read makes `ready` false.
+
+The report is the `private_information` object of the output. Each entry of `entries` gives the kinds, the
+commit, the file and the line, never the text that was found; a file whose own name is kept back
+from the rest of the output, as told below, is given as its number among the files the commit changed. A file name that holds line feeds is read line by line. An
+entry of a snapshot names no commit, and the number is the place of the file among the files HEAD tracks.
+No other part of the same output prints such a text either:
+every string of the report that holds what would be listed for a repository that is not private, whether a file
+name, the state of a plan row or what a source was searched for, is replaced by one fixed text, under every
+visibility. Any entry makes `ready` false and the exit code 1.
+`check --visibility public` reads by the stricter of the stated and the named visibility and never relaxes.
+
+An error keeps the same texts back. Where `check` ends in an error in place of its report, an error text that
+holds what would be listed is replaced by the same fixed text, and the output then names the kind of error as
+`error_type` and the line of the helper that raised it as `raised_at`.
+
+Every string of the output is read three times: as it is; with each pair of backslashes as one, since an error
+that names a file writes each backslash of its path twice; and with the escapes undone that Python writes in a
+quoted value. A line with the marker of a key block anywhere in it is kept back too. So the output is held to
+more than the section lists: a pattern with doubled escapes that reads as a share path once they are halved is
+replaced, and the error of a route then names no source. In the last two readings a string in
+`allowed` that is read as one whole path or link counts with its pairs of backslashes as one.
+
+An error nobody foresaw ends the same way, with `error_code: unexpected_error` and exit code 1, and not in a traceback, which would name the folders
+the helper is in. This holds where the section is asked for, with the strings in `allowed`, and where the
+manifest cannot be read, so that nothing says the section is not asked for. An argument of `check` that is
+refused is not repeated where it would be listed: the message after its first colon is replaced, whatever
+`allowed` holds, since no manifest is read by then. An argument the message repeats, or the value joined to an
+option with `=`, is also read by itself, as it was given. A Python
+older than 3.10 is refused without the path of the interpreter where the first word of the command line that
+is no option is `check`. If the rules themselves cannot be read, one fixed sentence stands for the error.
+Errors of a manifest that is read, has no `repository` block and gets none of the three options are printed as
+before, and an interrupt from the keyboard is not caught under any manifest: Python prints its traceback for
+it. The other commands print their errors and name the interpreter as before.
+
+A history, or a snapshot, that cannot be read whole is one `history_incomplete` entry under every visibility
+and is never taken for nothing found. Where commits are read, a shallow checkout, a base that names no commit, a
+missing object and a tree that holds one name twice are each such a history. A snapshot asks for no commit
+before HEAD, so a shallow checkout is read like any other, and each entry of a tree that holds one name twice
+is read as a file of that name; a snapshot is not whole when an object that HEAD tracks
+is missing or is no blob where the tree names a file.
+
+Six limits list more, act early or take longer. A line that a merge took from one parent and put at another
+place while it was resolved is listed at the merge as well as at its own commit. A file whose type changes,
+from a symbolic link to a file or back, is read whole at that commit, and a commit that only adds the missing
+newline at the end of a file lists its last line again. A name beside a letter that is not ASCII in composed
+text is listed, an accented one, the long s and the dotless i included. Today is the latest calendar date in use
+anywhere, so an observation counts as more than 30 days old up to one day early, and a date one day after yours
+may be accepted. The 30 seconds bound the questions to Git; what Git gave is read after them without a limit
+(measured: 7.8 s for one commit that adds a text file of 20 MiB, 0.3 s of it Git). The time also grows with the
+number of names: over the 280 tracked files of this repository, 1000 names that begin differently add about 25 s
+to one snapshot and 5000 about 126 s.
+
+Not covered: files that are not tracked, history before the base, other shapes of secrets, names that are not
+on the list, the content of binary files, the names and addresses of authors and committers, the messages of
+tags, and whether content is approved for its audience.
+
 ## Read-only path checks
 
 Work from an explicitly verified repository and authorized, known paths. Establish

@@ -30,6 +30,7 @@ import sys
 import subprocess
 import tempfile
 import time
+import traceback
 from types import SimpleNamespace
 from urllib.parse import quote, unquote, urlsplit
 
@@ -114,6 +115,36 @@ def read_json(path):
     return json.loads(path.read_text(encoding='utf-8-sig'))
 
 
+def visibility_today():
+    """The day a visibility statement is read on: the latest calendar date in use anywhere at this moment, so that a
+    date written on the writer's own calendar is never later than today."""
+    from datetime import datetime, timedelta, timezone
+
+    return (datetime.now(timezone.utc) + timedelta(hours=14)).date()
+
+
+def repository_statement(manifest):
+    """What the manifest states about its repository, or None when it states nothing: a visibility with the day it
+    was observed and where, and the strings the project allows in what it publishes. A value is never repeated in
+    the reason a statement is refused with."""
+    stated = manifest.get('repository')
+    if stated is None:
+        return None
+    if not isinstance(stated, dict):
+        raise Invalid('repository must be an object')
+    if 'visibility' in stated:
+        if not text(stated['visibility']) or stated['visibility'] not in ('public', 'private', 'internal'):
+            raise Invalid('repository.visibility must be public, private or internal')
+        if not valid_date(stated.get('observed_at')) or date.fromisoformat(stated['observed_at']) > visibility_today():
+            raise Invalid('repository.observed_at must be a date YYYY-MM-DD that is not later than today')
+        if not text(stated.get('basis')):
+            raise Invalid('repository.basis must say where the visibility was observed')
+    allowed = stated.get('allowed', [])
+    if not strings(allowed) or len(set(allowed)) != len(allowed):
+        raise Invalid('repository.allowed must be an array of different non-empty strings')
+    return stated
+
+
 def load(root):
     route_file = local(root, 'docs/wiki/routes.json')
     if not route_file.exists() and not route_file.is_symlink():
@@ -159,6 +190,7 @@ def load(root):
                 or any(part in ('', '.', '..') for part in page.split('/'))):
             raise Invalid('Each plans entry needs a project-relative Markdown page, named once')
         named.add(page)
+    repository_statement(manifest)
     policy = manifest.get('diagram_policy')
     if policy is not None:
         if not isinstance(policy, dict) or not text(policy.get('scope')):
@@ -1835,12 +1867,14 @@ GIT_SAFE = ('--no-optional-locks', '--no-replace-objects', '--no-lazy-fetch')
 
 
 def git_environment():
-    """The caller's environment without variables that would point Git at another repository."""
-    from os import environ
+    """The caller's environment without variables that would point Git at another repository or change what a fixed
+    query prints, and with no grafts file in force: a graft gives a history other than the one that is pushed."""
+    from os import devnull, environ
 
     repo_env = {'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY',
-                'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_NAMESPACE', 'GIT_PREFIX', 'GIT_QUARANTINE_PATH'}
-    return {key: value for key, value in environ.items() if key not in repo_env}
+                'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_NAMESPACE', 'GIT_PREFIX', 'GIT_QUARANTINE_PATH', 'GIT_DIFF_OPTS',
+                'GIT_ATTR_SOURCE', 'GIT_REDIRECT_STDIN', 'GIT_REDIRECT_STDOUT', 'GIT_REDIRECT_STDERR'}
+    return {**{key: value for key, value in environ.items() if key not in repo_env}, 'GIT_GRAFT_FILE': devnull}
 
 
 # File history is read from Git when asked for and never stored.
@@ -1906,11 +1940,12 @@ def waited_for(call, seconds):
     return done[0][0]
 
 
-def history_git(root, *args, safe=True, timeout=15, raw=False):
+def history_git(root, *args, safe=True, timeout=15, raw=False, given=None):
     """One fixed read-only Git query as (exit code, text), or with raw its output as bytes. A failed query is an answer,
-    not an error. It is given up on a second after its time at the latest (waited_for)."""
+    not an error. It is given up on a second after its time at the latest (waited_for). What is given is what Git reads
+    as its input."""
     argv = [git_program(), *(GIT_SAFE if safe else ()), '--literal-pathspecs', '-C', str(root), *args]
-    result = waited_for(lambda: subprocess.run(argv, capture_output=True, check=False, timeout=timeout,
+    result = waited_for(lambda: subprocess.run(argv, input=given, capture_output=True, check=False, timeout=timeout,
                                                env=git_environment()), timeout + 1)
     return result.returncode, result.stdout if raw else result.stdout.decode('utf-8', errors='replace').replace('\r\n', '\n')
 
@@ -5697,18 +5732,33 @@ def emit(value):
     print(json.dumps(value, ensure_ascii=False, indent=2))
 
 
-def require_supported_python() -> None:
-    """Fail clearly instead of with a version-specific TypeError deep in a command."""
+def require_supported_python(argv=None) -> None:
+    """Fail clearly instead of with a version-specific TypeError deep in a command. For `check` the interpreter is
+    not named by its path: a path is what `check` keeps back, and the rules that read one need the newer Python."""
     if sys.version_info < (3, 10):
         found = '.'.join(map(str, sys.version_info[:3]))
+        given = [str(given) for given in (sys.argv[1:] if argv is None else argv)]
+        for_check = [given for given in given if not given.startswith('-')][:1] == ['check']
         sys.stderr.write(
-            f'project-wiki needs Python 3.10+; {sys.executable} is {found}. '
+            f'project-wiki needs Python 3.10+; {"this interpreter" if for_check else sys.executable} is {found}. '
             'Rerun with an installed Python 3.10+ interpreter.\n')
         raise SystemExit(2)
 
 
+class CommandParser(argparse.ArgumentParser):
+    """A parser that says of a refused argument what argparse says, except for the arguments of `check`, where
+    refused_argument keeps back what private_information would list. `given` holds the arguments parsed_arguments
+    handed over last and `for_check` is set by it and by build_parser: a parser that is used by itself reads what
+    the last call left there."""
+    for_check = False
+    given = ()
+
+    def error(self, message):
+        super().error(refused_argument(message, CommandParser.given) if self.for_check else message)
+
+
 def build_parser():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = CommandParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
     for command in ('query', 'task', 'list', 'audit', 'build', 'check', 'evaluate', 'find', 'status', 'eval', 'review', 'context'):
         sub = commands.add_parser(command)
@@ -5740,12 +5790,22 @@ def build_parser():
             sub.add_argument('--ledger', type=Path, default=None,
                              help='Opt-in: explicit local JSONL of vetted synthetic/public witnessed trials; any defect rejects the whole file')
         if command == 'check':
+            sub.for_check = True
             sub.add_argument('--reviews', action='store_true',
                              help='Fail if any opted-in rule or diagram lacks a current explicit review')
             sub.add_argument('--base-root', type=Path,
                              help='Checkout of the base revision: fail on a rule or diagram left unchanged while a source it cites changed')
             sub.add_argument('--authored-page', action='append', default=[], metavar='PATH',
                              help='Report literal Markdown link issues on this page without changing readiness (repeatable)')
+            sub.add_argument('--visibility', choices=('public', 'internal', 'private'),
+                             help='Visibility of the place the branch goes to; private information is listed by the '
+                                  'stricter of this and what the manifest states')
+            scope = sub.add_mutually_exclusive_group()
+            scope.add_argument('--base', metavar='REVISION',
+                               help='List private information in the commits after this revision up to HEAD '
+                                    '(default: after the common ancestor of HEAD and origin/HEAD)')
+            scope.add_argument('--snapshot', action='store_true',
+                               help='List private information in every file HEAD tracks instead of in the commits of a branch')
         if command == 'review':
             sub.add_argument('route_id')
             sub.add_argument('rule_id', nargs='?')
@@ -5832,7 +5892,122 @@ def unrouted_additions(root, manifest, base_root):
     return adoption['unrouted_additions'](SimpleNamespace(**globals()), root, base_root, manifest)
 
 
-def run_check(root, manifest, args, report, current, reviews, drawn, authored):
+def private_information(root, manifest, args):
+    """check: private information in what the branch adds, listed by the visibility the manifest states for its
+    repository, or None when neither the manifest nor the command line asks for it."""
+    if not private_information_asked(manifest, args):
+        return None
+    reader = runpy.run_path(str(Path(__file__).with_name('private_information.py')))
+    stated = manifest.get('repository') or {}
+    return reader['section'](SimpleNamespace(**globals()), root, stated, args.base, args.snapshot, args.visibility)
+
+
+def private_information_asked(manifest, args):
+    """Whether `check` lists private information: the manifest states something about its repository, or the
+    command line names a base, a snapshot or a destination."""
+    return (manifest.get('repository') is not None or args.base is not None or bool(args.snapshot)
+            or args.visibility is not None)
+
+
+def without_kept_back_text(manifest):
+    """What gives a report of `check` back with every text replaced that private_information would list for a
+    repository that is not private: what that section names by its place is printed by no other part of the same
+    output, whether a file name, the state of a plan row or what a source was searched for. The section itself is
+    left as it is; a key that is replaced is numbered, so that two of them stay apart."""
+    reader = runpy.run_path(str(Path(__file__).with_name('private_information.py')))
+    hidden, fixed = reader['kept_back'](manifest.get('repository') or {}), reader['KEPT_BACK']
+
+    def shown(found, top=False):
+        if isinstance(found, dict):
+            made, count = {}, 0
+            for key, value in found.items():
+                if isinstance(key, str) and hidden(key):
+                    count += 1
+                    key = f'{fixed} ({count})'
+                made[key] = value if top and key == 'private_information' else shown(value)
+            return made
+        if isinstance(found, list):
+            return [shown(value) for value in found]
+        return fixed if isinstance(found, str) and hidden(found) else found
+    return lambda report: shown(report, True)
+
+
+FORESEEN = (ValueError, OSError, SyntaxError, TypeError, KeyError)
+ERROR_KEPT_BACK = 'an error whose text is not printed: the rules that say what check may print could not be read'
+
+
+def check_error(error, manifest, foreseen):
+    """What `check` prints for an error in place of its report: the text of the error, replaced by the fixed
+    sentence of without_kept_back_text when it holds what private_information would list, by the allowed strings
+    of the manifest when it was read and by none when it was not. An error whose text is replaced, and one nobody
+    foresaw, comes with its type and with the line of the helper that raised it, by file name, so that it can be
+    found without a traceback, which would name the folders of this machine."""
+    frames = traceback.extract_tb(error.__traceback__)
+    own = [frame for frame in frames if Path(frame.filename).parent == Path(__file__).parent] or frames
+    place = f'{Path(own[-1].filename).name}:{own[-1].lineno} in {own[-1].name}' if own else 'not known'
+    said = without_kept_back_text(manifest or {})(
+        {'valid': False, **({} if foreseen else {'error_code': 'unexpected_error'}), 'error': str(error),
+         'error_type': type(error).__name__, 'raised_at': place})
+    if foreseen and said['error'] == str(error):
+        del said['error_type'], said['raised_at']
+    return said
+
+
+def print_check_error(error, manifest, foreseen):
+    """Print what check_error gives and answer with the exit code. Where the rules cannot be read, one fixed
+    sentence stands for the error, and where nothing can be printed nothing is: an error raised from here would
+    print the first one in its traceback."""
+    try:
+        emit(check_error(error, manifest, foreseen))
+    except Exception:
+        try:
+            emit({'valid': False, 'error': ERROR_KEPT_BACK})
+        except Exception:
+            pass
+    return 1
+
+
+def refused_argument(message, given=()):
+    """What is said of an argument of `check` that argparse refuses: its message, with the part after the first
+    colon replaced by the fixed sentence when the message holds what private_information would list, and the
+    whole message when the part before the colon does or no colon parts them. The message is read as every text
+    of the output is, so with the escapes undone that argparse writes a value with, and a value joined to the
+    option `-h` is kept back that way. An argument the message repeats, or the value joined to an option with
+    `=`, is also read by itself, as it was given. No manifest is read by then, so no string is allowed."""
+    try:
+        shown = without_kept_back_text({})
+        fixed = shown([message])[0]
+        head, colon, rest = message.partition(': ')
+        if fixed == message:
+            parts = [part for text in given for part in ((text, text.partition('=')[2]) if text.startswith('-') else (text,))]
+            repeated = [text for text in parts if text and (text in message or repr(text) in message)]
+            replaced = [new for old, new in zip(repeated, shown(repeated)) if new != old]
+            if not replaced:
+                return message
+            return head + colon + replaced[0] if colon and shown([head]) == [head] else replaced[0]
+        if not colon or shown([head, rest]) != [head, fixed]:
+            return fixed
+        return head + colon + fixed
+    except Exception:
+        return ERROR_KEPT_BACK
+
+
+def parsed_arguments(argv):
+    """The arguments of a command. What no parser takes is refused in the words of argparse, for `check` by
+    refused_argument."""
+    parser = build_parser()
+    argv = list(sys.argv[1:] if argv is None else argv)  # read once: the arguments may be given as an iterator
+    CommandParser.given = [str(given) for given in argv]
+    # an option before the word `check` is refused by this parser, and it is an argument of `check` all the same
+    parser.for_check = [given for given in CommandParser.given if not given.startswith('-')][:1] == ['check']
+    args, extra = parser.parse_known_args(argv)
+    if extra:
+        message = 'unrecognized arguments: ' + ' '.join(extra)
+        parser.error(refused_argument(message, extra) if args.command == 'check' else message)
+    return args
+
+
+def run_check(root, manifest, args, report, current, reviews, drawn, authored, private=None):
     """check: compare the stored index with current sources and report. It never writes."""
     live = current.get('route_index') == 'live'
     problems = view_problems(root, current) if live else []
@@ -5849,7 +6024,9 @@ def run_check(root, manifest, args, report, current, reviews, drawn, authored):
     ready = (not stale and (reviews is None or reviews['ready']) and (drawn is None or drawn['ready'])
              and not (calls and calls['unresolved']) and not (compared and 'next' in compared)
              and (plans is None or plans['ready']))
-    emit({'valid': True, 'snapshot_stale': stale, 'ready': ready, **({'view_problems': problems} if live else {}),
+    ready = ready and (private is None or private['ready'])
+    shown = without_kept_back_text(manifest) if private is not None else (lambda found: found)
+    emit(shown({'valid': True, 'snapshot_stale': stale, 'ready': ready, **({'view_problems': problems} if live else {}),
           **({'base_comparison': compared} if compared is not None else {}),
           **({'reuse_notices': reuse_notices(root, manifest, args.base_root.resolve()),
               'unrouted_additions': unrouted_additions(root, manifest, args.base_root.resolve())} if args.base_root else {}),
@@ -5858,12 +6035,13 @@ def run_check(root, manifest, args, report, current, reviews, drawn, authored):
           **({'section_reviews': reviews} if reviews is not None else {}),
           **({'diagram_reviews': drawn} if drawn and drawn['diagrams'] else {}),
           **({'plan_sections': plans} if plans is not None else {}),
+          **({'private_information': private} if private is not None else {}),
           **({'navigation_gate': navigation_view(STALE_INDEX_GATE if stale and not live else None)}
              if reviews and reviews['rules'] else {}),
           'route_count': len(current['routes']), 'structural_minimum': report['structural_minimum'],
           'diagram_coverage': report['diagram_coverage'],
           **({'rules_to_review': carried, 'rules_to_review_note': CARRIED_OVER_NOTE} if carried else {}),
-          'scope': 'structure and drift, not semantic truth or runtime acceptance'})
+          'scope': 'structure and drift, not semantic truth or runtime acceptance'}))
     return 0 if ready else 1
 
 
@@ -5880,8 +6058,27 @@ def run_adopt(root, args):
 
 
 def main(argv=None):
-    require_supported_python()
-    args = build_parser().parse_args(argv)
+    """Run one command. Where `check` lists private information, or its manifest could not be read and so nothing
+    says that it does not, no error ends it in a traceback or in a text the section would list."""
+    require_supported_python(argv)
+    args = parsed_arguments(argv)
+    if args.command != 'check':
+        return run_command(args)
+    read = []
+    try:
+        return run_command(args, read)
+    except Exception as error:
+        foreseen = isinstance(error, FORESEEN)
+        if not read or private_information_asked(read[0], args):
+            return print_check_error(error, read[0] if read else None, foreseen)
+        if not foreseen:
+            raise
+        emit({'valid': False, 'error': str(error)})
+        return 1
+
+
+def run_command(args, read=None):
+    """What main does for the arguments of a command; the manifest is put into `read` once it was read."""
     root = args.root.resolve()
     if args.command == 'adopt':
         return run_adopt(root, args)
@@ -5935,6 +6132,8 @@ def main(argv=None):
                 print('  owner: ' + b['owner'])
             return 0
         manifest = load(root)
+        if read is not None:
+            read.append(manifest)
         if args.command == 'review':
             emit(record_review(root, manifest, args.route_id, args.rule_id, args.revision, args.repository_url, args.diagram))
             return 0
@@ -6005,16 +6204,18 @@ def main(argv=None):
         reviews = section_reviews(root, manifest) if args.command == 'check' and args.reviews else None
         authored = ({'authored_links': authored_link_report(root, args.authored_page)}
                     if args.command == 'check' and args.authored_page else {})
+        private = private_information(root, manifest, args) if args.command == 'check' else None
         if not report['ready']:
             if reviews and reviews['rules']:
                 report.update(section_reviews=reviews, navigation_gate=navigation_view(invalid_wiki_gate(report)))
-            emit({**report, **authored})
+            shown = without_kept_back_text(manifest) if private is not None else (lambda found: found)
+            emit(shown({**report, **authored, **({'private_information': private} if private is not None else {})}))
             return 1
         drawn = diagram_reviews(root, manifest) if args.command == 'check' and args.reviews else None
         current = snapshot(root, manifest)
         if args.command == 'build':
             return run_build(root, current)
-        return run_check(root, manifest, args, report, current, reviews, drawn, authored)
+        return run_check(root, manifest, args, report, current, reviews, drawn, authored, private)
     except MissingManifest as error:
         marker_paths = ('docs/wiki/INDEX.md', 'docs/wiki/MAP.md', 'scripts/wiki-task.ts', 'scripts/wiki-task.py')
         result = {
@@ -6045,11 +6246,13 @@ def main(argv=None):
                     result['file_history'] = {'status': 'unavailable', 'reason': 'invalid_input', 'files': []}
         emit(result)
         return 2
-    except (ValueError, OSError, SyntaxError, TypeError, KeyError) as error:
+    except FORESEEN as error:
         if args.command == 'context':
             detail = (str(error).splitlines() or ['Invalid request'])[0][:400]
             print('CONTEXT UNAVAILABLE (invalid_input): ' + detail)
             return 1
+        if args.command == 'check':
+            raise  # main says it
         emit({'valid': False, 'error': str(error)})
         return 1
 

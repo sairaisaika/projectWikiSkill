@@ -9,6 +9,13 @@ cited source changed is listed for a person to review.
     python scripts/prepush.py --base REV           compare with REV, as a push compares with the commit it replaced
     python scripts/prepush.py --base none          skip the comparison, as the first push of a new branch does
     python scripts/prepush.py --no-tests           everything except the two test suites, for a quick look
+
+Private information is read in every commit origin/main does not hold, whatever the base, so that a line an earlier
+push added is still read after the next push; on main itself it is read in the commits after the base. Every run on
+a branch therefore needs origin/main in the checkout, and reads from it as the checkout has it: where that is behind
+the main the branch was cut from, or the branch is meant for another branch, commits the target already holds are
+read too. origin/main is always the remote-tracking branch refs/remotes/origin/main, never a tag or a local branch
+of that name.
 '''
 from __future__ import annotations
 
@@ -83,6 +90,35 @@ def route_ids(path):
         return set()
 
 
+MAIN = 'refs/remotes/origin/main'  # the full name: Git takes a tag or a local branch of the short name first
+
+
+def on_main():
+    '''Whether origin/main holds HEAD, as after a push to main; false too when origin/main cannot be read.'''
+    return subprocess.run(['git', '-C', str(ROOT), 'merge-base', '--is-ancestor', 'HEAD', MAIN],
+                          capture_output=True).returncode == 0
+
+
+def private_base(base):
+    '''Where private information is read from: main, unless this is main itself and a base was given.'''
+    return base if base != 'none' and on_main() else MAIN
+
+
+def private_lines(output):
+    '''What a failed check says about private information, in one line that holds nothing that was found.'''
+    try:
+        found = json.loads(output).get('private_information')
+    except (ValueError, AttributeError):
+        return []
+    if not isinstance(found, dict) or found.get('ready') is not False:
+        return []
+    kinds = [kind for entry in found.get('entries') or [] for kind in entry.get('categories') or []]
+    counted = ', '.join(f'{kind} {kinds.count(kind)}' for kind in sorted(set(kinds)))
+    reasons = '; '.join(found.get('reasons') or [])
+    said = f"{len(found.get('entries') or [])} entries ({counted})" if kinds else 'not ready'
+    return [f'private information: {said}' + (f' ({reasons})' if reasons else '') + '; see private_information in the report of check']
+
+
 def base_step(base, report_path):
     if base == 'none':
         return 'SKIP', 'no base revision given'
@@ -95,7 +131,8 @@ def base_step(base, report_path):
     behind = subprocess.run(['git', '-C', str(ROOT), 'merge-base', '--is-ancestor', revision, 'HEAD']).returncode != 0
     with tempfile.TemporaryDirectory(prefix='pws-base-') as folder:
         base_tree(revision, folder)
-        result = run(WIKI, 'check', '--root', '.', '--base-root', folder, capture=True)
+        started = revision if private_base(base) == base else MAIN
+        result = run(WIKI, 'check', '--root', '.', '--base-root', folder, '--base', started, capture=True)
         new_routes = sorted(route_ids(ROOT / 'docs/wiki/routes.json') - route_ids(Path(folder) / 'docs/wiki/routes.json'))
     try:
         report = json.loads(result.stdout)
@@ -109,7 +146,7 @@ def base_step(base, report_path):
     if report is None:
         lines = ['check printed no report: ' + (result.stdout + result.stderr).strip()[-2000:]]
     else:
-        lines = comparison_lines(report, new_routes)
+        lines = private_lines(result.stdout) + comparison_lines(report, new_routes)
     if behind:
         lines.append(f'HEAD does not contain {base}: a pull request compares the merge of both, so its list can '
                      f'differ until {base} is merged in')
@@ -129,12 +166,15 @@ def command_step(*args):
     result = run(*args, capture=True)
     if not result.returncode:
         return 'PASS', ''
-    return 'FAIL', f'exit {result.returncode}; ' + failure_excerpt(result.stdout + result.stderr)
+    said = ''.join(line + '\n      ' for line in private_lines(result.stdout))
+    return 'FAIL', f'exit {result.returncode}; ' + said + failure_excerpt(result.stdout + result.stderr)
 
 
 def steps(args):
     yield 'build', build_step
-    yield 'check --reviews', lambda: command_step(WIKI, 'check', '--root', '.', '--reviews')
+    # Each check of this repository is told where the branch starts: a checkout need not have origin/HEAD, and a
+    # first push, which is compared with nothing, still has its own commits read from where it left main.
+    yield 'check --reviews', lambda: command_step(WIKI, 'check', '--root', '.', '--reviews', '--base', private_base(args.base))
     yield 'base comparison', lambda: base_step(args.base, args.report)
     yield 'fixture check', lambda: command_step(WIKI, 'check', '--root', FIXTURE)
     yield 'fixture evaluate', lambda: command_step(WIKI, 'evaluate', '--root', FIXTURE, '--tasks', 'evals/tasks.json')
@@ -145,8 +185,8 @@ def steps(args):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--base', default='origin/main',
-                        help='revision to compare with, or none (default: origin/main, the target of a pull request)')
+    parser.add_argument('--base', default=MAIN,
+                        help='revision to compare with, or none (default: refs/remotes/origin/main, the target of a pull request)')
     parser.add_argument('--report', help='write the JSON report of the base comparison to this file')
     parser.add_argument('--no-tests', action='store_true', help='skip the two test suites')
     args = parser.parse_args(argv)
