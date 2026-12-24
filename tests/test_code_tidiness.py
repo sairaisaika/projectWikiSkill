@@ -29,10 +29,11 @@ class Scope:
         """The scope a name read here belongs to, or None where only the built-in names are left."""
         scope = self
         while scope.parent:
-            if name in scope.shared:
-                break
-            if name in scope.bound and name not in scope.outer and (scope is self or not isinstance(scope.node, ast.ClassDef)):
-                return scope
+            if scope is self or not isinstance(scope.node, ast.ClassDef):  # a method does not see the names of its class
+                if name in scope.shared:
+                    break
+                if name in scope.bound and name not in scope.outer:
+                    return scope
             scope = scope.parent
         while scope.parent:
             scope = scope.parent
@@ -147,13 +148,17 @@ class CodeTidiness(unittest.TestCase):
         self.assertEqual(untidy_names(fine, 'three.py'), [])
 
     def test_a_global_declaration_defines_nothing_and_an_import_in_a_function_is_read(self):
-        # S-625, S-626
+        # S-625, S-626, S-629, S-630, S-633
         self.assertEqual(untidy_names('def f():\n    global locate\n    return locate\n', 'one.py'), ['one.py: locate is not defined'])
         self.assertEqual(untidy_names('def f():\n    import copy\n    return 1\n', 'two.py'), ['two.py:2: copy is imported and not used'])
         self.assertEqual(untidy_names('import typing\nlocate: typing.Any\n\n\ndef f():\n    global locate\n    return locate\n', 'four.py'),
                          ['four.py: locate is not defined'])
         self.assertEqual(untidy_names('def f():\n    import copy\n\n    def g(copy):\n        return copy\n    return g\n', 'five.py'),
                          ['five.py:2: copy is imported and not used'])
+        # a method does not see what the class around it declares or defines
+        inside = 'def f():\n    {0}\n\n    class C:\n        global copy\n\n        def m(self):\n            return copy.copy([])\n    return C\n'
+        self.assertEqual(untidy_names(inside.format('import copy'), 'six.py'), [])
+        self.assertEqual(untidy_names('import copy\n' + inside.format('copy = 1'), 'seven.py'), ['seven.py:1: copy is imported and not used'])
         fine = ('import typing\nseen: typing.Any = 1\nlater: typing.Any\nlater = seen\nprint(later)\n'
                 'def top():\n    import copy\n    return copy.copy([])\n\n\ndef f():\n    import json\n\n    def g():\n        return json\n'
                 '    return g\n\n\ndef h():\n    global late\n    import re as late\n\n\ndef k():\n    return late\n'

@@ -64,7 +64,8 @@ def file_links(root, page):
         url = urlsplit((token['destination'] or '').strip('<>'))
         if url.path and not url.scheme and not url.netloc:
             found.append((read.count('\n', 0, token.start()) + 1,
-                          posixpath.normpath(posixpath.join(posixpath.dirname(page), unquote(url.path)))))
+                          posixpath.normpath(posixpath.join('' if url.path.startswith('/') else posixpath.dirname(page),
+                                                           unquote(url.path).lstrip('/')))))
     return found
 
 
@@ -126,12 +127,18 @@ class RepositoryTidiness(unittest.TestCase):
         with project(pages) as root:
             self.assertEqual(untidy(root, list(pages)), (['page.md:3 -> src/gone.py'], [REPORTS + 'first.json']))
 
+    def test_a_link_that_starts_with_a_slash_is_read_from_the_root_of_the_repository(self):
+        # S-632
+        pages = {REPORTS + 'README.md': '# Reports\n\n[First](/evals/reports/first.json), [gone](/src/gone.py)\n', REPORTS + 'first.json': '{}\n'}
+        with project(pages) as root:
+            self.assertEqual(untidy(root, list(pages)), ([REPORTS + 'README.md:3 -> src/gone.py'], []))
+
     def test_only_current_documents_stand_outside_the_history(self):
         # S-608
         self.assertEqual(out_of_place(ROOT, tracked_files()), [])
 
     def test_the_archived_documents_hold_the_text_they_had_before_the_move(self):
-        # S-608, S-627
+        # S-608, S-627, S-631
         kept = {name: fingerprint((ROOT / 'docs/wiki/plan-history' / name).read_text(encoding='utf-8')) for name in ARCHIVED}
         self.assertEqual(kept, ARCHIVED)
         states = (ROOT / 'docs/wiki/plan-history/version-status-log.md').read_text(encoding='utf-8')
