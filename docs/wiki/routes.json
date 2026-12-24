@@ -2676,7 +2676,9 @@
         "tests/test_repository_visibility.py",
         "tests/test_file_placement.py",
         "tests/test_tracked_text.py",
-        "tests/test_repository_tidiness.py"
+        "tests/test_repository_tidiness.py",
+        "tests/test_code_tidiness.py",
+        "tests/test_front_page.py"
       ]
     },
     {

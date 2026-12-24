@@ -1,5 +1,4 @@
 """Saved state review must not require printing a page-sized plan or live source."""
-import copy
 import io
 import json
 from pathlib import Path

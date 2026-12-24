@@ -1,5 +1,4 @@
 """Real-task regression: applying a review must not rebuild it from loose args."""
-import copy
 import io
 import json
 from pathlib import Path

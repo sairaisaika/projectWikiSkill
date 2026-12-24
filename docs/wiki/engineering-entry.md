@@ -248,19 +248,10 @@ Do not add a version paragraph to `README.md` or the top of
 | `hooks/*.json` | `test_lifecycle.py`, `test_legacy_hooks.py`, `test_edit_gate.py`, `test_portable_hooks.py`, `test_codex_hooks.py` | Packaging profile, [hooks-and-gates.md](hooks-and-gates.md) |
 | `project-wiki/references/repository-hygiene.md` | `test_repository_hygiene.py`, `test_repository_visibility.py`, `test_file_placement.py` (real temporary Git repositories, synthetic metadata and native routes) | Existing Maintenance entries, fixture routes/evaluation and retention protections |
 | `engineering-depth.md` diagnostic path | `test_log_contract_navigation.py`; fixture `test_diagnostic_evidence.py` | Default packaged entry, ordinary-task skip cue and the existing fixture contract owner |
-| `project-wiki/SKILL.md`, `project-wiki/references/*.md`, `project-wiki/agents/openai.yaml`, `README.md` | `test_skill_package.py` (metadata; every link and anchor resolves inside the repo) | The owning reference only; no version or caveat paragraph |
+| `project-wiki/SKILL.md`, `project-wiki/references/*.md`, `project-wiki/agents/openai.yaml`, `README.md`, `README.zh-CN.md` | `test_skill_package.py` (metadata; every link and anchor resolves inside the repo), `test_front_page.py` (length, the same commands in both languages, no version number) | The owning reference only; no version or caveat paragraph |
 
-Before handing back, run the steps of
-[.github/workflows/check.yml](../../.github/workflows/check.yml) (CI runs them on
-Ubuntu, Windows and macOS × Python 3.10 and 3.13):
-
-```sh
-python -m unittest discover -s tests -v
-python -m unittest discover -s evals/fixture-project/tests -v
-python project-wiki/scripts/wiki.py check --root evals/fixture-project
-python project-wiki/scripts/wiki.py evaluate --root evals/fixture-project --tasks evals/tasks.json
-python project-wiki/scripts/wiki.py check --root .
-```
+Before handing back, run `python scripts/prepush.py`. CI runs the same script on Ubuntu, Windows and macOS with
+Python 3.10 and 3.13 ([check.yml](../../.github/workflows/check.yml)).
 
 This is a public repository. Never name a consumer project, its paths, page numbers,
 pull requests, commits or task names. Write "the pilot project" or describe the

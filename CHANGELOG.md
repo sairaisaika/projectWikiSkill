@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Repository clean-up (R-26 to R-28). Every evaluation report is linked from its index and every single-line local link resolves; a test names the page and line when one does not (T-85). Finished plans, superseded states and the session log moved whole into `docs/wiki/plan-history`, so `PROJECT.md` and the plans in `docs/` have new addresses, and the status page says only what is released now (T-86). The front pages are cut from 1,043 to 361 words: one install command for Claude Code, two for Codex, then one question; the other ways to install are on the release channel page (T-87).
+- `locate` called with `--file` alone, with only one of `--revision` and `--repository-url`, or with `--at` beside `--symbol` or `--needle` answers with a usage message and exit code 2 instead of a Python traceback (T-88).
 ## 0.2.43 — beta
 
 - Prepared for the beta; written to `beta` only after the release read-back is checked, then tested in three rounds on the three working machines before `stable` is asked for. The entries below cover every change since 0.2.42.

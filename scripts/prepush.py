@@ -88,7 +88,7 @@ def base_step(base, report_path):
         return 'SKIP', 'no base revision given'
     try:
         revision = git('rev-parse', '--verify', base + '^{commit}').stdout.decode().strip()
-        head = git('rev-parse', 'HEAD').stdout.decode().strip()
+        git('rev-parse', 'HEAD')
     except subprocess.CalledProcessError as error:
         return 'FAIL', f'cannot read the base revision {base}: ' + error.stderr.decode(errors='replace').strip()
     # Equal commits are still compared: the working tree may hold edits that are not committed yet.
