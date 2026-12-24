@@ -5331,6 +5331,20 @@
           "symbol": "kept_back"
         },
         {
+          "id": "hiding",
+          "role": "implementation",
+          "reason": "The one test for file names in the section and for every other text of the output",
+          "path": "project-wiki/scripts/private_information.py",
+          "symbol": "hiding"
+        },
+        {
+          "id": "file-blobs",
+          "role": "implementation",
+          "reason": "Refuses an object that is no blob where a tree names a file",
+          "path": "project-wiki/scripts/private_information.py",
+          "symbol": "file_blobs"
+        },
+        {
           "id": "unescaped",
           "role": "implementation",
           "path": "project-wiki/scripts/private_information.py",
@@ -5483,11 +5497,12 @@
       "rules": [
         {
           "id": "found-text-is-never-printed",
-          "statement": "The report names kinds, commit, file and line and never the text that was found; a file whose own name would be listed under the stricter rules is given by its number among the files the commit changed, under every visibility, and every other string of the same check output that holds such a text is replaced by one fixed text; where the section is asked for or the manifest cannot be read an error of check keeps the same texts back, a refused argument of check always does, a Python older than 3.10 is refused for check without the path of the interpreter, a text is also read with each pair of backslashes as one and with the escapes of a quoted Python value undone, a line with the marker of a key block anywhere in it is kept back, and a file name of several lines is read line by line.",
+          "statement": "The report names kinds, commit, file and line and never the text that was found; a file whose own name no other part of the output would print is given by its number among the files the commit changed, under every visibility, and every other string of the same check output that holds such a text is replaced by one fixed text; where the section is asked for or the manifest cannot be read an error of check keeps the same texts back, a refused argument of check always does, a Python older than 3.10 is refused for check without the path of the interpreter, a text is also read with each pair of backslashes as one and with the escapes of a quoted Python value undone, a line with the marker of a key block anywhere in it is kept back, and a file name of several lines is read line by line.",
           "source_ids": [
             "report",
             "rules",
             "kept-back",
+            "hiding",
             "shown",
             "error-text",
             "refused-argument",
@@ -5505,11 +5520,12 @@
         },
         {
           "id": "incomplete-history-is-not-clean",
-          "statement": "A history or a snapshot that cannot be read whole (no repository, Git missing or older than 2.45, a missing object, a query Git fails, no answer from Git within 30 seconds shared by all questions to Git, an answer the reader cannot read, and where commits are read also a base that names no commit, no commit shared with origin/HEAD, a shallow checkout and a tree that holds one name twice) is one history_incomplete entry with ready false under every visibility; a snapshot of a shallow checkout is read like any other and reads each entry of a tree that holds one name twice as a file of that name; a grafts file and the caller's GIT_DIFF_OPTS, GIT_ATTR_SOURCE and GIT_REDIRECT variables do not change what is read.",
+          "statement": "A history or a snapshot that cannot be read whole (no repository, Git missing or older than 2.45, a missing object, a query Git fails, no answer from Git within 30 seconds shared by all questions to Git, an answer the reader cannot read, and where commits are read also a base that names no commit, no commit shared with origin/HEAD, a shallow checkout and a tree that holds one name twice, and in either mode an object that is no blob where a tree names a file) is one history_incomplete entry with ready false under every visibility; a snapshot of a shallow checkout is read like any other and reads each entry of a tree that holds one name twice as a file of that name; a grafts file and the caller's GIT_DIFF_OPTS, GIT_ATTR_SOURCE and GIT_REDIRECT variables do not change what is read.",
           "source_ids": [
             "reading",
             "branch",
             "snapshot",
+            "file-blobs",
             "section",
             "report",
             "environment"
@@ -5560,7 +5576,8 @@
           ],
           "tests": [
             "tests/test_private_information.py"
-          ]
+          ],
+          "review": {"section": "project-wiki/references/repository-hygiene.md#what-check-lists-by-the-stated-visibility"}
         },
         {
           "id": "gate-reads-the-whole-branch",

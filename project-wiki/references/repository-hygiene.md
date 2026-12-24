@@ -244,8 +244,8 @@ file, or under a valid `private` statement, `names_checked` is false and the res
 file that is named and cannot be opened or read makes `ready` false.
 
 The report is the `private_information` object of the output. Each entry of `entries` gives the kinds, the
-commit, the file and the line, never the text that was found; a file whose own name would be listed is given as
-its number among the files the commit changed. A file name that holds line feeds is read line by line. An
+commit, the file and the line, never the text that was found; a file whose own name is kept back
+from the rest of the output, as told below, is given as its number among the files the commit changed. A file name that holds line feeds is read line by line. An
 entry of a snapshot names no commit, and the number is the place of the file among the files HEAD tracks.
 No other part of the same output prints such a text either:
 every string of the report that holds what would be listed for a repository that is not private, whether a file
