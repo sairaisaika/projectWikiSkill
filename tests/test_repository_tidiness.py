@@ -1,16 +1,19 @@
 """This repository's own pages: local links that lead nowhere, reports their index does not link, and finished
 documents that stand among the current ones.
 
-Reads the working files Git tracks. The links are read by the helper's own reader of authored pages, so one that
-spans lines or stands in a code block is not read."""
+Reads the working files Git tracks. Links to pages are read by the helper's own reader of authored pages and the
+others with its pattern, so one that spans lines or stands in code, a comment or a quote is not read."""
 import contextlib
+import hashlib
 import importlib.util
 import json
+import posixpath
 import re
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('wiki', ROOT / 'project-wiki/scripts/wiki.py')
@@ -18,6 +21,17 @@ wiki = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(wiki)
 REPORTS = 'evals/reports/'
 SESSION = re.compile(r'\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b')
+
+# Taken from the seven documents where they stood before the move, at c2d8833.
+ARCHIVED = {
+    'doctor-hook-observation-plan.md': '75ae91bf8ab0b130',
+    'evidence-selection-diagnostics-plan.md': '1e37b678020f6f97',
+    'plugin-plan.md': 'e10553dc48c8d5ce',
+    'release-0.2.40-handoff.md': '2d80c561569349d7',
+    'session-log.md': '64026519cf764d93',
+    'wiki-evolution-claude-plan.md': '3eff21cae03b4faa',
+    'wiki-evolution-pipeline-plan.md': 'c16204b170bf0299',
+}
 
 
 @contextlib.contextmanager
@@ -35,12 +49,33 @@ def tracked_files():
     return [name for name in listed.stdout.decode('utf-8').split('\0') if name and (ROOT / name).is_file()]
 
 
+def file_links(root, page):
+    """The local single-line links of a page's prose, each as its line and the path it names from the root."""
+    lines = {}
+
+    def prose(index, line):
+        if not line.startswith(('    ', '\t', '>')):
+            lines[index] = line
+    content = (root / page).read_text(encoding='utf-8-sig')
+    wiki.markdown_scan(content, on_prose=prose)
+    read = '\n'.join(lines.get(index, '') for index in range(len(content.splitlines())))
+    found = []
+    for token in wiki.AUTHORED_LINK_TOKEN.finditer(read):
+        url = urlsplit((token['destination'] or '').strip('<>'))
+        if url.path and not url.scheme and not url.netloc:
+            found.append((read.count('\n', 0, token.start()) + 1,
+                          posixpath.normpath(posixpath.join(posixpath.dirname(page), unquote(url.path)))))
+    return found
+
+
 def untidy(root, tracked):
     """Every broken local link as page, line and target, and every report its index does not link."""
-    broken = wiki.authored_link_report(root, [name for name in tracked if name.endswith('.md')])['issues']
-    index = (root / REPORTS / 'README.md').read_text(encoding='utf-8')
-    linked = {REPORTS + target for target in re.findall(r'\]\(([^)#]+)', index)}
-    return ([f"{link['source']}:{link['line']} -> {link['target']}" for link in broken],
+    pages = [name for name in tracked if name.endswith('.md')]
+    broken = [f"{link['source']}:{link['line']} -> {link['target']}" for link in wiki.authored_link_report(root, pages)['issues']]
+    broken += [f'{page}:{line} -> {target}' for page in pages for line, target in file_links(root, page)
+               if not target.lower().endswith('.md') and not (root / target).exists()]
+    linked = {target for _, target in file_links(root, REPORTS + 'README.md')}
+    return (broken,
             [name for name in tracked if name.startswith(REPORTS) and name != REPORTS + 'README.md' and name not in linked])
 
 
@@ -52,7 +87,8 @@ def out_of_place(root, tracked):
     if len(sections) != 1:
         found.append(f'docs/wiki/status.md: {len(sections)} sections named Current state')
     version = json.loads((root / 'plugin.json').read_text(encoding='utf-8'))['version']
-    if not any(re.search(rf'(?<![\d.]){re.escape(version)}(?![\d.]*\d)', section) for section in sections):
+    current = [re.split(r'^#{1,2} ', section, flags=re.MULTILINE)[0] for section in sections]
+    if not any(re.search(rf'(?<![\d.]){re.escape(version)}(?![\d.]*\d)', section) for section in current):
         found.append(f'docs/wiki/status.md: {version} is missing')
     for name in tracked:
         if name.startswith(REPORTS):
@@ -60,6 +96,11 @@ def out_of_place(root, tracked):
                 if SESSION.search(line):
                     found.append(f'{name}:{number}: a session number')
     return found
+
+
+def fingerprint(content):
+    """The first 16 digits of the hash of a text without its link targets, which may change when a file moves."""
+    return hashlib.sha256(re.sub(r'\]\([^)\n]*\)', ']()', content).encode('utf-8')).hexdigest()[:16]
 
 
 class RepositoryTidiness(unittest.TestCase):
@@ -77,12 +118,31 @@ class RepositoryTidiness(unittest.TestCase):
         with project(pages) as root:
             self.assertEqual(untidy(root, list(pages)), (['page.md:3 -> other.md#gone'], [REPORTS + 'second.json']))
 
+    def test_a_link_shown_as_code_links_no_report_and_a_link_to_a_missing_file_of_any_kind_is_listed(self):
+        # S-622, S-623
+        pages = {REPORTS + 'README.md': '# Reports\n\n`[First](first.json)`\n\n```\n[First](first.json)\n```\n',
+                 REPORTS + 'first.json': '{}\n',
+                 'page.md': '# Page\n\n[code](src/gone.py#L3), [here](evals/reports/first.json), [out](https://example.invalid/x.py)\n'}
+        with project(pages) as root:
+            self.assertEqual(untidy(root, list(pages)), (['page.md:3 -> src/gone.py'], [REPORTS + 'first.json']))
+
     def test_only_current_documents_stand_outside_the_history(self):
         # S-608
         self.assertEqual(out_of_place(ROOT, tracked_files()), [])
 
+    def test_the_archived_documents_hold_the_text_they_had_before_the_move(self):
+        # S-608, S-627
+        kept = {name: fingerprint((ROOT / 'docs/wiki/plan-history' / name).read_text(encoding='utf-8')) for name in ARCHIVED}
+        self.assertEqual(kept, ARCHIVED)
+        states = (ROOT / 'docs/wiki/plan-history/version-status-log.md').read_text(encoding='utf-8')
+        # the states of the old status page from its second heading on; later ones are added above or below them
+        old = states[states.index('\n## Historical evidence\n'):]
+        self.assertGreaterEqual(len(re.findall(r'^## Current state$', old, flags=re.MULTILINE)), 16)
+        self.assertEqual(fingerprint('# T\n[a](b.md)\n'), fingerprint('# T\n[a](../c.md)\n'))
+        self.assertNotEqual(fingerprint('# T\n[a](b.md)\n'), fingerprint('# T\n[b](b.md)\n'))
+
     def test_each_document_out_of_place_is_listed(self):
-        # S-603, S-604, S-605, S-606, S-607
+        # S-603, S-604, S-605, S-606, S-607, S-624
         state = '# Version status\n\n## Current state\n\nstable 0.2.43\n'
         tidy = {'plugin.json': '{"version": "0.2.43"}\n', 'docs/wiki/status.md': state, REPORTS + 'one.md': '# One\n',
                 'docs/wiki/plan-history/old.md': '# Old\n'}
@@ -96,6 +156,8 @@ class RepositoryTidiness(unittest.TestCase):
                                ['docs/wiki/status.md: 0.2.43 is missing']),
             'a longer version': ({'docs/wiki/status.md': state.replace('0.2.43', '0.2.431')},
                                  ['docs/wiki/status.md: 0.2.43 is missing']),
+            'a version in another section': ({'docs/wiki/status.md': state.replace('0.2.43', '0.2.42') + '\n## History\n\n0.2.43\n'},
+                                             ['docs/wiki/status.md: 0.2.43 is missing']),
             'a session number': ({REPORTS + 'one.md': '# One\nsession ' + session + '\n'},
                                  [REPORTS + 'one.md:2: a session number']),
             'nothing': ({}, []),
