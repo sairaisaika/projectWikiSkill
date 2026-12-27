@@ -2839,3 +2839,89 @@ What the rounds did not cover or found:
 - The Windows Codex sessions read Codex's own memory file, which may hold notes from
   earlier reviews; the sessions cannot rule out that it helped.
 - Installs from `stable` and release notifications were not checked.
+
+### Release 0.2.43 through beta, three test rounds and stable
+
+The second release in the flow the owner decided on 2026-12-13. The owner approved the
+beta write on 2026-12-23 after a read-back of the exact commits and digests, and
+stable, the tag and the GitHub Release on 2026-12-24, after the three rounds. The
+writer was the maintainer's Claude Code session.
+
+| Item | Value |
+| --- | --- |
+| Source | `main` at `c2d88337f1012766cce614f5a8d332cebd2a623a` (#125), version 0.2.43 |
+| Push CI | Run 51327777286: six check jobs and `channel-candidates` passed, `release` skipped |
+| ZIP | `f9a4ea7143ed5355adc407e3432d8767f947f31ea798c37f417a05f4a8805603` |
+| Release receipt | `c5a5aa4ea45ac10345b7e106e3cb1a281ce48b4f1344e20f040b3c166aa2d780` |
+| Beta catalog receipt | `9403b06b8084763df0c29d647c7b71936a258c2b9aa23255f43390d642841665` |
+| Stable catalog receipt | `07bd07b6065aaa847b9f74cc54dcddda2a23fc9f14fff1dae10ba5c251ad85cf` |
+| Beta catalog commit | `65310ef1ad8907b7bdf72082940fd04269632e60`, child of `b7b3ac6`; its tree is the run's `catalogs/beta` |
+| Stable catalog commit | `6f49b2999884736ff890797f3bfaf2eb7ddeb859`, child of `4dcf308`; it differs from `65310ef` only in the two marketplaces and the channel receipt |
+| Tag and release | Lightweight `v0.2.43` on `c2d8833`; Release `v0.2.43`, formal and latest since 2026-12-27, with `package.zip` and `release-receipt.json` |
+
+```sh
+git push --porcelain --force-with-lease=refs/heads/beta:b7b3ac67… <repo> 65310ef1…:refs/heads/beta   # b7b3ac6..65310ef
+git push --porcelain --force-with-lease=refs/heads/stable:4dcf3080… <repo> 6f49b299…:refs/heads/stable   # 4dcf308..6f49b29
+```
+
+After each write `git ls-remote` showed the other channel, `main` and the older tags
+unchanged, a fresh clone of the written branch verified against its receipt and equalled
+the run's catalog, and `plan-promotion` returned `unchanged` with the bundle verified
+(history counts 3 and 3 after stable).
+
+**Why the release was made by hand.** The publisher in `scripts/release_plugin.py`
+refuses this push: #125 only set the version, and the payload changes since 0.2.42 came
+in with the merges before it ("Unreleased earlier inputs require explicit review; no
+automatic backfill"). Approving stable was also the owner's review of those changes, the
+0.2.43 entries of `CHANGELOG.md`. A local script called the publisher's own
+`run_github()` with the released baseline as the commit before the push, and `gh api` as
+its connection.
+
+**The first attempt stopped at the first upload.** `stable` and the tag were written and
+the draft was made; GitHub then answered the upload of `package.zip` with HTTP 400. The
+script stopped as designed and removed or retried nothing, so from 2026-12-24 to
+2026-12-27 `stable` and the tag were at 0.2.43 while the latest release was still
+`v0.2.42`. A probe on the maintainer's machine showed the difference: `gh api --input -`
+sends a body from standard input in chunks without a length, `gh api --input FILE` sends
+the length. That GitHub needs the length is inferred from this and from the second
+attempt, which read each asset from a file and passed. The owner agreed to finish the
+same draft. A second script made only the two uploads and the publication, repeated the
+publisher's checks before and after them, had been rehearsed against a stand-in for
+GitHub's writes (one success, four failures), and had been read by Codex twice; the
+first reading found two defects, which were corrected. Both assets downloaded again
+after publication are byte-identical to the preserved files.
+
+#### Three test rounds of 0.2.43 on the working machines
+
+Each round compared the caches with the release receipt through `pws-sync --check`, on a
+copy without the marker a running Claude keeps in its cache, and ran fresh sessions in
+the default profiles on a clone of `main`. Ubuntu and macOS rebuilt the bundle from
+`c2d8833` in every round; Windows used one bundle built from it before the beta write.
+
+Starting one Claude session again did not update the plugin on Ubuntu or macOS; the
+commands of the 0.2.42 record did, on all three machines. Windows Codex no longer had the
+`pws-beta` marketplace in its configuration, so it was added again at ref `beta` and the
+plugin installed from it.
+
+| Round | Question | Caches | Sessions |
+| --- | --- | --- | --- |
+| 1 | Where does the helper decide that a review receipt is owed again for a rule, and what changes make it owed? | Ubuntu and macOS: four of four `same` 0.2.43. Windows: both read as `same` in the session, output not kept; a check after round 3 is kept, both `same` | Ubuntu Claude and Codex, Windows Claude and Codex: each ran the `wiki.py` of its 0.2.43 cache and named `rule_review()` |
+| 2 | Which script builds the release channel catalogs, and what must hold before it plans a promotion to stable? | Six of six `same` | The same four: `scripts/release_channels.py` and the conditions of `plan-promotion` |
+| 3 | How does the adopt command decide that an existing page is left out, and where must the reason be written? | Six of six `same` | The same four ran the 0.2.43 helper. The question was loose: `left_out` records files, not pages. Both Codex sessions and Windows Claude said so; Ubuntu Claude described it as if it covered a page |
+
+What the rounds did not cover or found:
+
+- macOS ran no session: its Claude CLI is not logged in, and its Codex rejected
+  `gpt-6.1-sol` and its default model for this account.
+- The first Ubuntu run of round 1 used a shallow clone without `AGENTS.md` and
+  `CLAUDE.md`; its Claude session reported `invalid_wiki` for the route `project-record`.
+  Run again with the two files replaced by a neutral note, Codex's `context` still exited
+  1. On Windows the same question exits 1 with `needs_review` on a clone of depth 1 and 0
+  on a full clone; that this was also the cause on Ubuntu is inferred. Rounds 2 and 3
+  used full clones, and every exit code kept there for a Codex `context` call is 0.
+- Round 1's question selects `packaging`, not `wiki-helper`, which owns `rule_review`;
+  the sessions found the function by reading.
+- The Windows Codex sessions read Codex's own memory file, which may hold notes from
+  earlier reviews; the sessions cannot rule out that it helped.
+- The kept evidence holds the first part of each answer, not whole transcripts.
+- Installs from `stable` and release notifications were not checked.
