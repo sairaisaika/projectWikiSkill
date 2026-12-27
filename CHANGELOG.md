@@ -3,6 +3,7 @@
 ## Unreleased
 
 - 0.2.43 is released: `beta` and `stable` carry it, and the GitHub Release `v0.2.43` holds its package and receipt. It reached the three working machines through `beta` and went through three test rounds there before `stable`; no round ran a session on macOS. The record, with what the rounds found and the upload that failed on the first attempt, is in `docs/wiki/plan-history/release-and-hosts.md`.
+- `evals/lookup_budget_trial.py` measures one wiki lookup per requirement sentence on trees that carry a manifest (T-37): seconds for `query --brief` and `find` started as their own process, the seconds of each sentence's single lookup, the bytes of the `query --brief` text, and whether the answer names the function to reuse, only its file, or something else. It writes the case ids, the arm names given on the command line, the platform, the Python version, the reason word of a `find` that named no route, and numbers; no sentence, route id or path. On seven sentences from one project history, the median of `query --brief` stayed under 1 second up to 1306 routes (0.664 s on Ubuntu; 0.420 s at 233 routes on Windows) and no single `query --brief --json` lookup was above 1 second, while the median and the first run of `find` were above 1 second for all seven sentences on the 234-route and 233-route copies (slowest medians 1.235 s and 2.515 s). On the current code none of the five sentences that can be judged reached the function. Not measured: macOS, where the time of `find` goes, and the time a host needs to start a hook.
 
 ## 0.2.43 — beta
 
