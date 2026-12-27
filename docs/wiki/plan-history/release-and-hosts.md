@@ -2893,11 +2893,10 @@ after publication are byte-identical to the preserved files.
 
 #### Three test rounds of 0.2.43 on the working machines
 
-Each round compared both caches on each machine with the release receipt through
-`pws-sync --check`, on a copy without the marker a running Claude keeps in its cache, and
-ran fresh sessions in the default profiles on a clone of `main`. Ubuntu and macOS rebuilt
-the bundle from `c2d8833` in every round; Windows used one bundle built from it before
-the beta write.
+Each round compared the caches with the release receipt through `pws-sync --check`, on a
+copy without the marker a running Claude keeps in its cache, and ran fresh sessions in
+the default profiles on a clone of `main`. Ubuntu and macOS rebuilt the bundle from
+`c2d8833` in every round; Windows used one bundle built from it before the beta write.
 
 Starting one Claude session again did not update the plugin on Ubuntu or macOS; the
 commands of the 0.2.42 record did, on all three machines. Windows Codex no longer had the
@@ -2906,7 +2905,7 @@ plugin installed from it.
 
 | Round | Question | Caches | Sessions |
 | --- | --- | --- | --- |
-| 1 | Where does the helper decide that a review receipt is owed again for a rule, and what changes make it owed? | Six of six `same` 0.2.43 | Ubuntu Claude and Codex, Windows Claude and Codex: each ran the `wiki.py` of its 0.2.43 cache and named `rule_review()` |
+| 1 | Where does the helper decide that a review receipt is owed again for a rule, and what changes make it owed? | Ubuntu and macOS: four of four `same` 0.2.43. Windows: both read as `same` in the session, output not kept; a check after round 3 is kept, both `same` | Ubuntu Claude and Codex, Windows Claude and Codex: each ran the `wiki.py` of its 0.2.43 cache and named `rule_review()` |
 | 2 | Which script builds the release channel catalogs, and what must hold before it plans a promotion to stable? | Six of six `same` | The same four: `scripts/release_channels.py` and the conditions of `plan-promotion` |
 | 3 | How does the adopt command decide that an existing page is left out, and where must the reason be written? | Six of six `same` | The same four ran the 0.2.43 helper. The question was loose: `left_out` records files, not pages. Both Codex sessions and Windows Claude said so; Ubuntu Claude described it as if it covered a page |
 
@@ -2914,9 +2913,12 @@ What the rounds did not cover or found:
 
 - macOS ran no session: its Claude CLI is not logged in, and its Codex rejected
   `gpt-6.1-sol` and its default model for this account.
-- On a clone of depth 1, `context` for round 1's question exits 1 with `needs_review`;
-  on a full clone it exits 0. The first Ubuntu run of round 1 used a shallow clone and
-  was run again; rounds 2 and 3 used full clones.
+- The first Ubuntu run of round 1 used a shallow clone without `AGENTS.md` and
+  `CLAUDE.md`; its Claude session reported `invalid_wiki` for the route `project-record`.
+  Run again with the two files replaced by a neutral note, Codex's `context` still exited
+  1. On Windows the same question exits 1 with `needs_review` on a clone of depth 1 and 0
+  on a full clone; that this was also the cause on Ubuntu is inferred. Rounds 2 and 3
+  used full clones, and every exit code kept there for a Codex `context` call is 0.
 - Round 1's question selects `packaging`, not `wiki-helper`, which owns `rule_review`;
   the sessions found the function by reading.
 - The Windows Codex sessions read Codex's own memory file, which may hold notes from

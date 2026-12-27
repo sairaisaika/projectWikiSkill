@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- 0.2.43 is released: `beta` and `stable` carry it, and the GitHub Release `v0.2.43` holds its package and receipt. It reached the three working machines through `beta` and passed three test rounds there before `stable`; no round ran a session on macOS. The record, with the upload that failed on the first attempt, is in `docs/wiki/plan-history/release-and-hosts.md`.
+- 0.2.43 is released: `beta` and `stable` carry it, and the GitHub Release `v0.2.43` holds its package and receipt. It reached the three working machines through `beta` and went through three test rounds there before `stable`; no round ran a session on macOS. The record, with what the rounds found and the upload that failed on the first attempt, is in `docs/wiki/plan-history/release-and-hosts.md`.
 
 ## 0.2.43 — beta
 
