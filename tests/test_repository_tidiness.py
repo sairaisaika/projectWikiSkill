@@ -2,7 +2,8 @@
 documents that stand among the current ones.
 
 Reads the working files Git tracks. Links to pages are read by the helper's own reader of authored pages and the
-others with its pattern, so one that spans lines or stands in code or a comment is not read."""
+others with its pattern, so one that spans lines or stands in code or a comment is not read. A line indented by four
+spaces counts as code, also where Markdown joins it to the paragraph above."""
 import contextlib
 import hashlib
 import importlib.util
@@ -49,27 +50,39 @@ def tracked_files():
     return [name for name in listed.stdout.decode('utf-8').split('\0') if name and (ROOT / name).is_file()]
 
 
-def file_links(root, page):
-    """The local single-line links of a page's prose: line, path from the root, heading, and whether it stands in a quote."""
-    lines, quoted = {}, set()
-
-    def prose(index, line):
-        said = re.sub(r'^(?: {0,3}> ?)+', '', line)
-        if said != line:
-            quoted.add(index + 1)
-        if not said.startswith(('    ', '\t')):
-            lines[index] = said
-    content = (root / page).read_text(encoding='utf-8-sig')
-    wiki.markdown_scan(content, on_prose=prose)
-    read = '\n'.join(lines.get(index, '') for index in range(len(content.splitlines())))
+def link_tokens(content, quoted=False):
+    """Each link of a text as its line, its destination and whether it stands in a quote. A quote is read as a text of
+    its own, so code and comments count there as they do outside."""
+    lines, count = {}, len(content.splitlines())
+    wiki.markdown_scan(content, on_prose=lambda index, line: lines.update({index: line}))
+    inner = {index: re.sub(r'^ {0,3}> ?', '', line) for index, line in lines.items() if re.match(r' {0,3}>', line)}
+    read = '\n'.join('' if index in inner or lines.get(index, '').startswith(('    ', '\t')) else lines.get(index, '')
+                     for index in range(count)) + '\n.'  # so that a comment nothing closes reaches the last line
     found = []
     for token in wiki.AUTHORED_LINK_TOKEN.finditer(read):
-        url = urlsplit((token['destination'] or '').strip('<>'))
+        first, last = (read.count('\n', 0, end) for end in token.span())
+        if token['destination']:
+            found.append((first + 1, token['destination'].strip('<>'), quoted))
+        for index in range(first, last + 1):  # a comment around a quote hides it
+            inner.pop(index, None)
+    for index in sorted(inner):
+        if index - 1 not in inner:
+            block = []
+            while index + len(block) in inner:
+                block.append(inner[index + len(block)])
+            found += [(index + line, target, True) for line, target, _ in link_tokens('\n'.join(block), True)]
+    return found
+
+
+def file_links(root, page):
+    """The local single-line links of a page: line, path from the root, heading, and whether it stands in a quote."""
+    found = []
+    for line, destination, quoted in link_tokens((root / page).read_text(encoding='utf-8-sig')):
+        url = urlsplit(destination)
         if (url.path or url.fragment) and not url.scheme and not url.netloc:
-            line = read.count('\n', 0, token.start()) + 1
             folder = '' if url.path.startswith('/') else posixpath.dirname(page)
             target = posixpath.normpath(posixpath.join(folder, unquote(url.path).lstrip('/'))) if url.path else page
-            found.append((line, target, unquote(url.fragment), line in quoted))
+            found.append((line, target, unquote(url.fragment), quoted))
     return found
 
 
@@ -149,6 +162,13 @@ class RepositoryTidiness(unittest.TestCase):
                  'page.md': '# Page\n\n> [rule](gone.md)\n> [code](gone.py)\n> [here](other.md#other)\n> `[no](x.md)`\n'}
         with project(pages) as root:
             self.assertEqual(untidy(root, list(pages)), (['page.md:3 -> gone.md', 'page.md:4 -> gone.py'], []))
+
+    def test_a_quote_is_read_as_a_page_of_its_own(self):
+        # S-637
+        pages = {REPORTS + 'README.md': '# Reports\n', 'page.md': '# Page\n\n> ```\n> [rule](gone.md)\n> ```\n>\n>     [code](gone.md)\n>\n'
+                 '> <!-- [note](gone.md) -->\n>\n> > ~~~\n> > [deep](gone.md)\n> > ~~~\n> > [last](gone.md)\n\n```\n> [shown](gone.md)\n```\n\n<!--\n> [hidden](gone.md)\n-->\n\n<!--\n> [open](gone.md)\n'}
+        with project(pages) as root:
+            self.assertEqual(untidy(root, list(pages)), (['page.md:14 -> gone.md'], []))
 
     def test_a_link_that_starts_with_a_slash_is_read_from_the_root_of_the_repository(self):
         # S-632
