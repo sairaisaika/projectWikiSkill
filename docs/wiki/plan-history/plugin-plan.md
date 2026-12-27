@@ -15,7 +15,7 @@ unverified. Snapshot authenticity, freshness and completeness remain unknown.
 
 Top-level installation/trust/execution/delivery/use/semantic/business fields and
 package exit semantics remain unchanged. The adapter grants no trust, changes no
-host and starts no process. See [design and scoped acceptance](DOCTOR_HOOK_OBSERVATION_PLAN.md).
+host and starts no process. See [design and scoped acceptance](doctor-hook-observation-plan.md).
 Source/main adoption, a newly installed package and actual automatic delivery
 must each have their own evidence; this candidate does not install itself.
 
@@ -37,7 +37,7 @@ Changed declared runtime bytes require a fresh explicit manual review/capture
 boundary; the same argv cannot silently authorize an edited program body.
 Existing manual captures and final reconciliation remain supported and independent.
 The candidate source is not an installed update; running scoped workers stay pinned.
-The [bounded actual-return case](../evals/reports/actual-return-capture-c134-20261024.md)
+The [bounded actual-return case](../../../evals/reports/actual-return-capture-c134-20261024.md)
 records the retained refusal, focused controls and real paired-source return.
 
 ## 0.2.14 candidate: complete explicit file groups
@@ -52,7 +52,7 @@ group. Existing single/absent/empty behavior is covered separately.
 This repairs explicit argument loss, not inferred dependency completeness or
 semantic review. Packaging, normal source adoption, installed version and hook
 review remain separate. No running host or scoped worker is patched by this
-candidate. See [the bounded evidence](../evals/reports/repeated-file-groups-c126-20261024.md).
+candidate. See [the bounded evidence](../../../evals/reports/repeated-file-groups-c126-20261024.md).
 
 ## 0.2.13 candidate: saved Wiki path basis
 
@@ -68,7 +68,7 @@ pages under its declared Wiki root, while saved views omitted that root. The
 reader recovered by search. The candidate now exposes the already captured
 `wiki_root` and an explicit distinction between native page and source-file
 bases, without changing native keys or snapshot/live checks. The old run remains
-intact. See [the scoped observation and fix](../evals/reports/wiki-path-basis-c122-20261024.md).
+intact. See [the scoped observation and fix](../../../evals/reports/wiki-path-basis-c122-20261024.md).
 Source/package, normal adoption, a future installed update and repeated actual
 reader behavior remain separate evidence layers; the current trusted host is not
 silently patched.
@@ -91,7 +91,7 @@ The reader, hooks, task protocol and trust policy do not change. Doctor validate
 the new named projection, requires schema2 plus the hook profile, rejects mixed
 root layouts and retains older projections. Actual installed discovery remains
 required before asking a human to review/trust a listed hook. See the
-[bounded runtime-format evidence](../evals/reports/runtime-hook-layout-c120-20261024.md).
+[bounded runtime-format evidence](../../../evals/reports/runtime-hook-layout-c120-20261024.md).
 The exact source/PR/main matrices subsequently passed, followed by normal
 official Windows installation. A fresh actual host list now discovers the
 enabled SessionStart command with `untrusted` status in two workspace roots.
@@ -116,7 +116,7 @@ canonical source identity. Doctor checks both without executing candidate code;
 old receipts keep their identity-only interpretation and remain inspectable.
 Default packaging is unchanged. Runtime hook discovery must be checked again
 after normal source/main adoption; this declaration change alone is not a host fix
-certificate. See the [bounded observation](../evals/reports/portable-hook-declaration-c119-20261024.md).
+certificate. See the [bounded observation](../../../evals/reports/portable-hook-declaration-c119-20261024.md).
 
 ## 0.2.10 candidate: optional saved-task lifecycle delivery
 
@@ -137,7 +137,7 @@ Linux Claude uses Python3. Current host support was checked against official
 Codex/Claude references; actual trusted host triggering still requires its own
 normal review and runtime evidence. Active scoped0.2.4 engineering stays pinned.
 
-The [bounded candidate review](../evals/reports/lifecycle-delivery-c118-20261024.md)
+The [bounded candidate review](../../../evals/reports/lifecycle-delivery-c118-20261024.md)
 retains the independent Windows directory-junction finding, full synthetic
 pre-fix package reproduction and both-profile rejection after repair. Canonical
 inputs now reject resolved aliases/escapes before reads and during final closure;
@@ -178,10 +178,10 @@ saved data in this view, not approved local paths.
 Default live display and capture/start/delegate/review-template/finish keep their
 original checks; no snapshot switch is accepted by dispatch/return commands.
 This change adds no MCP server, hook trust, host permission or installation.
-The [bounded evaluation](../evals/reports/snapshot-reading-c103-20261024.md)
+The [bounded evaluation](../../../evals/reports/snapshot-reading-c103-20261024.md)
 keeps interface-negative evidence, regressions and unmeasured adoption separate.
 The source/main and selected Windows0.2.9 adoption are recorded in the
-[normal adoption return](../evals/reports/snapshot-reading-c103-20261024.md#normal-adoption-and-bounded-host-observation).
+[normal adoption return](../../../evals/reports/snapshot-reading-c103-20261024.md#normal-adoption-and-bounded-host-observation).
 Official inventory, direct installed helper use and subsequent catalog delivery
 were observed separately. Automatic lifecycle, hooks, broad semantic and business
 acceptance remain unverified. Active scoped0.2.4 workers remain pinned until a
@@ -242,7 +242,7 @@ The installed helper's bytes then started an actual paired Native implementation
 task with strict reported-source comparison; no worker was dispatched by the CLI.
 This is explicit helper use, not automatic desktop lifecycle or Linux installation.
 Running scoped Claude0.2.4, hooks and trust were unchanged. See the
-[bounded source and host return](../evals/reports/native-source-consistency-c91-20261023.md#adoption-after-the-candidate-checkpoint).
+[bounded source and host return](../../../evals/reports/native-source-consistency-c91-20261023.md#adoption-after-the-candidate-checkpoint).
 
 Historical checkpoint (2026-10-23):0.2.6 normally adopted via PR18, source `6e66c08`
 and main `5167405` have identical trees. Both source workflow runs and exact main
@@ -250,7 +250,7 @@ workflow39935649839 passed Ubuntu/Windows Python3.10/3.13. One Windows host was
 updated through the existing official plugin entry, with package/source closure,
 inventory and direct installed-doctor invocation checked. The prior cache was
 archived before the host removed it; running scoped workers stayed pinned.
-See [the bounded host receipt](../evals/reports/codex-inventory-doctor-c77-20261023.md#host-adoption-after-source-merge).
+See [the bounded host receipt](../../../evals/reports/codex-inventory-doctor-c77-20261023.md#host-adoption-after-source-merge).
 Desktop refresh, hooks, full collaboration and business acceptance remain separate.
 
 ## Codex inventory observations (0.2.6 candidate)
@@ -293,11 +293,11 @@ review is recorded independently. Desktop current-chat refresh, trusted hooks,
 comparative efficiency and business acceptance are not implied. The official
 update removed the old cache directory; source workers on other scoped packages
 must not be mistaken for that cache. See the
-[actual host receipt](../evals/reports/host-adoption-v025-20261022.md).
+[actual host receipt](../../../evals/reports/host-adoption-v025-20261022.md).
 
 The following paragraphs retain earlier checkpoints and their evidence scope.
 
-C60 adds a [bounded source-selection follow-up](../evals/reports/evidence-source-selection-c60-20261022.md):
+C60 adds a [bounded source-selection follow-up](../../../evals/reports/evidence-source-selection-c60-20261022.md):
 real native comparison/executor failures, a corrected parent capability summary,
 and existing workflow regressions for equal bytes across different checkouts and
 scoped router-execution metadata. The README's old0.2.4/current summary is corrected
@@ -309,7 +309,7 @@ scope are implemented in the adopted 0.2.3 payload. Scoped Linux Claude Skill us
 and guided native recovery have separate receipts below. On 2026-10-22 a valid
 but stale Codex 0.2.2 cache was detected and updated through the official CLI to
 0.2.3; inventory, installed source closure and a fresh read-only CLI query were
-checked. See the [bounded refresh receipt](../evals/reports/codex-host-refresh-20261022.md).
+checked. See the [bounded refresh receipt](../../../evals/reports/codex-host-refresh-20261022.md).
 Automatic lifecycle behavior and desktop GUI fresh-session discovery remain
 unverified. This is not publicly released.
 The skill and its Python helper remain the canonical method and tool sources.
@@ -321,15 +321,15 @@ machine return contract. The candidate generated unreviewed fields, and the same
 reviewer actually used them in a guided retry; old/new helpers accepted the
 corrected shape while retaining a capability gap. This is separate from normal
 source adoption, official installed-cache refresh and automatic lifecycle support.
-See the [bounded native return receipt](../evals/reports/native-readonly-return-20261022.md).
+See the [bounded native return receipt](../../../evals/reports/native-readonly-return-20261022.md).
 
-The later [paired implementation return](../evals/reports/native-implementation-return-c50-20261022.md)
+The later [paired implementation return](../../../evals/reports/native-implementation-return-c50-20261022.md)
 observed an actual source worker, coordinator async counterexamples/corrections,
 original-page return and post-commit reconciliation with gaps. This extends the
 read-only pilot; it does not establish automatic hooks, device acceptance or a
 measured reduction in effort. Payload stays0.2.4.
 
-The [0.2.5 newline source change](../evals/reports/package-newline-provenance-20261022.md)
+The [0.2.5 newline source change](../../../evals/reports/package-newline-provenance-20261022.md)
 addresses an observed installed0.2.4 versus clean-checkout byte mismatch. Receipt
 schema2 makes canonical UTF-8/CRLF-to-LF source comparison explicit, preserves raw
 input hashes, keeps package-byte integrity strict and still reads legacy raw
@@ -406,14 +406,14 @@ plugin must help expose these distinctions rather than give them passing stamps.
 ## Verification still required
 
 - Actual package build and eight adversarial packaging/doctor cases passed locally;
-  see [bounded receipt](../evals/reports/internal-plugin-package-20261021.md).
+  see [bounded receipt](../../../evals/reports/internal-plugin-package-20261021.md).
 - Linux Claude manifest validation and one real packaged-skill invocation passed;
   v0.2 also loaded its packaged Skill and read the native index/selected records.
   Complete automatic host lifecycle behavior remains unverified.
 - Codex desktop fresh-session component discovery and current hook trust behavior.
   Official CLI installation/inventory and cached source identity passed separately.
   A fresh read-only CLI session also read the installed Skill and ran its actual
-  fixture query; see [bounded host receipt](../evals/reports/codex-host-discovery-20261021.md).
+  fixture query; see [bounded host receipt](../../../evals/reports/codex-host-discovery-20261021.md).
   Neither result is a desktop GUI, hook or real-project adoption result.
 - Full start/delegate/finish/recovery cycle, runtime source closure and task latency.
 - Fresh agent comparison; the current coordinator's familiar self-review is not a
@@ -434,7 +434,7 @@ payload and its receipt. Versioned distribution and trusted origin remain separa
 Doctor does not execute hook scripts, scan project secrets or claim host installation.
 It is also distributed in the built package. The native JSON task-card bridge now
 has capture/start/show/delegate/finish commands and explicit peer selection; see
-[workflow instructions](../project-wiki/references/collaboration-workflow.md).
+[workflow instructions](../../../project-wiki/references/collaboration-workflow.md).
 Its isolated scenarios are mechanism tests, not a host lifecycle or independent
 adoption result. The real recovery trial and host lifecycle hooks remain
 required; a valid archive alone does not satisfy this plan's exit criteria.
@@ -447,14 +447,14 @@ The CLI now defaults to an explicit index and offers exact feature/file expansio
 all records remain available. This is a guided same-worker recovery, not measured
 speedup or blind adoption. The actual return now reconciles structurally and keeps
 viewport acceptance as a gap; it does not certify the worker's semantic claims.
-See the [workflow receipt](../evals/reports/native-workflow-20261021.md).
+See the [workflow receipt](../../../evals/reports/native-workflow-20261021.md).
 
 ## Native return context candidate (v0.2.2)
 
 Actual pilot adoption exposed a late native commit acknowledgement requirement.
 The bounded follow-up keeps that format/parser in the project and transports its
 optional workflow metadata in every plugin reading view. Old reports say undeclared;
-commands remain quoted, never executed. [Mechanism receipt](../evals/reports/native-return-context-20261022.md)
+commands remain quoted, never executed. [Mechanism receipt](../../../evals/reports/native-return-context-20261022.md)
 separates passing transport/negative tests from fresh-agent adoption, CI and runtime
 acceptance still pending. This does not implement or claim trusted host hooks.
 
@@ -467,7 +467,7 @@ used the Skill, source-backed feature/impact records and an explicit scope
 amendment, then returned implementation. Independent visual review rejected part
 of the first result and a fresh packet was used for the resumed task. Full
 finish/runtime closure and efficiency measurements remain open. The
-[bounded receipt](../evals/reports/live-collaboration-c22-20261022.md) preserves
+[bounded receipt](../../../evals/reports/live-collaboration-c22-20261022.md) preserves
 wrong-path, audience-policy and native generation gaps without adding global
 reading or hook requirements. This checkpoint does not change the plugin payload.
 
@@ -490,14 +490,14 @@ bundled workflow/reference payload. PR5 normally merged to main968a0d7 after bot
 CI matrix runs passed. A fresh scoped Linux invocation used the candidate Skill
 and native per-file structures, then returned an empty repository diff; initial
 CLI/display/section-reading misses were preserved rather than called first-pass
-success. The [bounded report](../evals/reports/source-structure-readonly-adoption-c22-20261022.md)
+success. The [bounded report](../../../evals/reports/source-structure-readonly-adoption-c22-20261022.md)
 records native follow-up fixes and remaining acceptance. This docs checkpoint
 does not change the 0.2.3 payload. Permanent host updates/discovery, hooks and
 semantic/business acceptance still need their own evidence.
 
 ## Native source changes and parent/child adoption (C23)
 
-The [ongoing guided case](../evals/reports/source-delta-and-child-adoption-c23-20261022.md)
+The [ongoing guided case](../../../evals/reports/source-delta-and-child-adoption-c23-20261022.md)
 separates current source facts from baseline/current investigation, and a worker's
 return from coordinator integration and runtime verification. Two actual Linux
 Claude child reviews and their source-level use are observed; root integration,
@@ -514,7 +514,7 @@ feature/impact expansion, source-level findings and a normal clean return led to
 three reproduced corrections. Finish preserved a capability gap rather than
 turning its own success into feature acceptance. The existing doctor validated
 the package and one inline Skill launch while leaving global installation/hooks
-and business acceptance unverified. The [bounded report](../evals/reports/native-appearance-adoption-c49-20261022.md)
+and business acceptance unverified. The [bounded report](../../../evals/reports/native-appearance-adoption-c49-20261022.md)
 retains executor/test-manifest counterexamples and actual device limits. This is
 a docs/evaluation update only: payload0.2.4 and host configuration are unchanged.
 
@@ -527,7 +527,7 @@ copy preserves them through the existing native router. Snapshot reading keeps
 the actual path bases, selected impacts and explicit capture-time limits.
 At the recorded cutoff the host marks the new hook modified, so normal review
 and automatic delivery are separate pending evidence; a running scoped worker
-is unchanged. See the existing [counterexample and bounded host return](../evals/reports/repeated-file-groups-c126-20261024.md#subsequent-official-host-adoption-2026-10-24).
+is unchanged. See the existing [counterexample and bounded host return](../../../evals/reports/repeated-file-groups-c126-20261024.md#subsequent-official-host-adoption-2026-10-24).
 
 The same use found a project feature entry with a stale negative implementation
 claim despite a registered consumer. Correcting the original functional table,

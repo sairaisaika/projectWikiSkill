@@ -398,6 +398,23 @@ class TerminalCliTests(unittest.TestCase):
         self.assertNotIn('permalink', result)
         self.assertIn('No regular file', result['error'])
 
+    def test_a_wrong_locate_call_gets_usage(self):
+        # S-613, S-614, S-615
+        pair = ('--at', 'a.py', 'symbol:f')
+        for args, reason in ((('--file', 'a.py'), '--file requires --symbol or --needle'),
+                             ((*pair, '--revision', '0' * 40), '--revision and --repository-url must be supplied together'),
+                             ((*pair, '--repository-url', 'https://example.invalid/a'),
+                              '--revision and --repository-url must be supplied together'),
+                             ((*pair, '--symbol', 'f'), '--at supplies its own selector'),
+                             ((*pair, '--needle', 'f'), '--at supplies its own selector')):
+            with self.subTest(args):
+                result = subprocess.run([sys.executable, '-B', str(HELPER), 'locate', '--root', str(self.root), *args],
+                                        capture_output=True, text=True, encoding='utf-8')
+                self.assertEqual((result.returncode, result.stdout), (2, ''))
+                self.assertIn('usage: ', result.stderr)
+                self.assertIn(reason, result.stderr)
+                self.assertNotIn('Traceback', result.stderr)
+
     def test_locate_reports_ambiguous_symbols_and_rejects_paths_outside_checkout(self):
         test_file = self.root / 'test_sample.py'
         test_file.write_text('class TestA:\n    def test_same(self): pass\n\n'

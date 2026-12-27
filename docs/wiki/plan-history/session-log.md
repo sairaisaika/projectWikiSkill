@@ -47,10 +47,10 @@ Implementation (uncommitted, 2026-11-09): lifecycle.py adds routing_index (compl
 
 Root independent verification:397 unit tests (one platform skip),12 fixtures, check/evaluate/maintainer index, all3package closures and actual private packet source replay pass. Source repair complete, PR/main CI, quiet Linux install and fresh real review still pending. Private worker artifacts moved outside checkout before any staging.
 
-- 2026-11-16: Installed0.2.36 and a fresh guided real-use observation returned to [version status](docs/wiki/status.md#current-state); complete reading and independent adoption remain unproven.
+- 2026-11-16: Installed0.2.36 and a fresh guided real-use observation returned to [version status](../status.md#current-state); complete reading and independent adoption remain unproven.
 
-- 2026-11-16: Default capture file text and the explicit-JSON attribution correction are returned to [version status](docs/wiki/status.md#current-state); source/package/install/use remain separate.
+- 2026-11-16: Default capture file text and the explicit-JSON attribution correction are returned to [version status](../status.md#current-state); source/package/install/use remain separate.
 
-- 2026-11-17: Saved current-section view source candidate returned to [version status](docs/wiki/status.md#current-state); no release or installation.
+- 2026-11-17: Saved current-section view source candidate returned to [version status](../status.md#current-state); no release or installation.
 
-- 2026-11-27: Two reference additions from one real feature task (generic observation): reachability as a chain of gates in feature-completeness.md, and sender-asserted versus transport-attested identity fields plus multi-writer ordering in engineering-depth.md. Documentation only; unit suite and maintainer check pass locally; see [the report](evals/reports/trust-and-admission-20261127.md).
+- 2026-11-27: Two reference additions from one real feature task (generic observation): reachability as a chain of gates in feature-completeness.md, and sender-asserted versus transport-attested identity fields plus multi-writer ordering in engineering-depth.md. Documentation only; unit suite and maintainer check pass locally; see [the report](../../../evals/reports/trust-and-admission-20261127.md).

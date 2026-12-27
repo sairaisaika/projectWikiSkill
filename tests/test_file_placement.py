@@ -86,7 +86,8 @@ class FilePlacementTests(unittest.TestCase):
         table = page.split('### File placement', 1)[1].split('## Where knowledge lives', 1)[0]
         rows = {line.split('|')[1].strip(): line for line in table.splitlines() if line.startswith('|')}
         self.assertIn('`docs/wiki/`', rows['Design record to preserve'])
-        self.assertIn('`PROJECT.md`', rows['Open development work and next action'])
+        self.assertIn('`sdd-roadmap.md`', rows['Open development work and next action'])
+        self.assertIn('`docs/wiki/plan-history/`', rows['Finished plan, superseded status, session log'])
         evidence = rows['Retained publishable development evidence']
         self.assertIn('`evals/reports/`', evidence)
         for needed in ('sanitized', 'public visibility', 'exact revision', 'Independent audit',

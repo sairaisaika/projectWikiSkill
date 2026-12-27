@@ -891,7 +891,7 @@ requested files exactly. A registered row with empty
 `pages` is rejected, and every page must exist under `wiki_root`. Each `cards` entry needs a
 string `title` and a `path` that exists under `wiki_root`. An optional `workflow` object is
 quoted to readers. Rationale:
-[PLUGIN_PLAN.md#architecture-and-ownership](../PLUGIN_PLAN.md#architecture-and-ownership).
+[PLUGIN_PLAN.md#architecture-and-ownership](plan-history/plugin-plan.md#architecture-and-ownership).
 
 ## Historical evidence
 
