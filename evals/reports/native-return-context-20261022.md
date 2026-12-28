@@ -36,7 +36,7 @@ host lifecycle hook adoption or desktop discovery acceptance.
 Pinned native source was captured with the helper in its explicit runtime closure
 and a pinned Mobile main bound separately. A child
 packet narrowed edits to the helper; this trial was read-only and made no edits.
-Session fb9449e7-d1d6-46ed-9fdf-7603e2af5349 loaded the private v0.2.2 plugin
+Session <host session id, withheld> loaded the private v0.2.2 plugin
 Skill and its workflow reference. Two preliminary broad discovery Bash calls were
 denied by the bounded tool allowlist, not executed. It then used Read plus the
 permitted exact workflow show commands successfully. Their actual tool results

@@ -12,7 +12,7 @@ not multiple production incidents; correcting guessed paths remains the caller's
 responsibility. Public fixtures contain no real product paths or evidence contents.
 
 ## Plan and smallest seam
-[Plan](../../docs/EVIDENCE_SELECTION_DIAGNOSTICS_PLAN.md) began with the native
+[Plan](../../docs/wiki/plan-history/evidence-selection-diagnostics-plan.md) began with the native
 [Selected evidence reference](../../project-wiki/references/collaboration-workflow.md#selected-evidence-files).
 Only `artifact_snapshot` per-item messages change: append `(selection item N)`
 to each existing safe prefix. List-level validation, JSON keys, exit 1, hashing,

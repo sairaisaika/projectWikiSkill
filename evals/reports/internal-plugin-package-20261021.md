@@ -28,6 +28,6 @@ No host configuration was changed, no hook installed or trusted, no MCP server
 created and no package publicly released. There is no lifecycle/efficiency or
 product-acceptance result yet. Package hashes are not signatures or trust proofs.
 
-Remaining work is owned by the [plugin plan](../../docs/PLUGIN_PLAN.md). Native
+Remaining work is owned by the [plugin plan](../../docs/wiki/plan-history/plugin-plan.md). Native
 wiki adapters and actual start/delegate/finish/recovery remain required. Do not
 convert these static results into a claim that all agents now follow the wiki.

@@ -339,8 +339,6 @@ class LifecycleTests(unittest.TestCase):
         for name in deferred['keys']:
             self.lookup(index, name)
         # Nothing else in the full saved index view is silently absent.
-        shown = {'native_index', 'reading', 'reader', 'not_delivered', 'packet_selection', 'index_delivered',
-                 'routing_delivered', 'index_bytes', 'budget_bytes', 'current_inputs_checked'}
         top = {name.split('.', 1)[0] for name in deferred['keys']}
         self.assertEqual(set(index) - set(data) - top, {'expansion', 'native_source_comparison_observation'} - top)
 

@@ -419,7 +419,7 @@ records a separate Mac run with its own environment and source pin.
 | Two candidate sources ship identical ZIP bytes | A passing build and one ZIP digest authorize either source or its stable promotion. | Bind the exact source, receipt and applicable CI. Verify the approved beta identity. [Composition acceptance](#verify-hygiene-and-doctor-together-before-choosing-a-release-identity) |
 
 Apply these checks at the same decision points in the
-[release handoff](../release-approval-handoff.md). The remaining formal gate is
+[release handoff](release-0.2.40-handoff.md). The remaining formal gate is
 the chosen exact main integration and its independently approved channel
 and working-profile acceptance. Keep the observer service decision tied to
 an unmet need in repeatable real tasks.
@@ -1974,7 +1974,7 @@ approved artifact from a public beta catalog under the chosen update mode.
 The three rehearsals provide comparison inputs for that step. Stable and
 the three daily installations follow only after the chosen version's
 channel acceptance. The public release remains separate from this local
-rehearsal. [Release approval handoff](../release-approval-handoff.md#实际审批点)
+rehearsal. [Release approval handoff](release-0.2.40-handoff.md#实际审批点)
 
 ### Verify Windows native discovery in the same authenticated session
 

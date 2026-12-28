@@ -219,7 +219,7 @@ class Shown(html.parser.HTMLParser):
         line_start = True
         for index, (kind, text) in enumerate(pieces):
             if kind == 'b' and line_start:
-                rest, value = '', ''
+                rest = ''
                 for _, more in pieces[index + 1:]:
                     if '\n' in more:
                         rest += more.split('\n', 1)[0]

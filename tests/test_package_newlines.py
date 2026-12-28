@@ -1,6 +1,4 @@
 """Actual cross-host newline drift: canonical text, strict package bytes and legacy receipts."""
-import hashlib
-import json
 from pathlib import Path
 import shutil
 import tempfile
