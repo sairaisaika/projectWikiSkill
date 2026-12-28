@@ -573,7 +573,7 @@ class ByVisibility(BranchCase):
         self.put('docs/wiki/routes.json', json.dumps(plans.manifest()))
         with unittest.mock.patch.object(wiki.subprocess, 'run', side_effect=AssertionError('no program is started')):
             code, report, printed = self.check()
-        self.assertEqual((code, 'private_information' in report), (0, False))
+        self.assertEqual((code, printed.count('private_information')), (0, 0))
         self.assertEqual(self.listed('--base', 'refs/remotes/origin/HEAD')[0], [('content', ['machine_path'])])
         self.assertEqual(self.listed('--visibility', 'internal')[1]['visibility'], {'stated': None, 'effective': 'internal', 'source': 'option'})
         self.assertEqual(self.listed('--snapshot')[0], [('content', ['machine_path'])])
@@ -1799,12 +1799,15 @@ class Categories(unittest.TestCase):
         self.assertEqual(self.found('x-----BEGIN RSA ' + 'PRIVATE KEY-----'), ('secret',))  # the marker is no word
 
     def test_a_secret_right_after_what_is_no_part_of_a_word_is_read(self):
-        # S-528, S-529, S-530
+        # S-528, S-529, S-530, S-532, S-533
+        escape = '\x1b['
         for secret in SECRET_SHAPES:
-            for before in ('-', '=', '/', '.', '\u7528', '\u017f', 'at\\n', 'a\\t', 'x\\r', 'mysql -p', '-p', '\x1b[0m', '\x1b[1;31m',
-                           'token%3D', 'token%3d', 'token\\x3d', 'token\\u003d'):
+            for before in ('-', '=', '/', '.', ':', 'a\\', '\u7528', '\u017f', 'at\\n', 'a\\t', 'x\\r', 'a\\b', 'a\\0', 'a\\075', 'mysql -p', '-p',
+                           'curl\t-U', '["mysql", "-p', "'-p", '`-H', '(-p', escape + 'm', escape + '0m', escape + '01;31m', escape + '1;38;5;196m',
+                           escape + '38;2;255;100;0m', escape + '0K', escape + 'K', 'token%3D', 'token%3d', 'a%20', 'a%2F', 'token%253D',
+                           'token\\x3d', 'a\\x0A', 'token\\u003d', 'a\\u00AF', 'a\\U0000003d'):
                 self.assertEqual(self.found(before + secret), ('secret',), before + secret)
-            for before in ('x-p', '10m', '%3', '3D', 'x3d', 'u003d'):
+            for before in ('x-p', '7-p', '_-p', '--p', '10m', '0K', '%3', '%zz', '3D', 'x3d', 'u003d', 'a\\d', 'a\\xzz', 'a\\uzzzz', 'a\\Uzzzzzzzz'):
                 self.assertEqual(self.found(before + secret), (), before + secret)
 
     def test_a_key_block_marker_is_found_inside_a_line_too(self):
@@ -2304,7 +2307,7 @@ def each(count, kind):
     return [(line, [kind]) for line in range(1, count + 1)]
 
 
-TABLE_ROWS = (34, 39, 59, 60, 67, *range(368, 375), *range(378, 419), *range(421, 434), 485, 501, 502, 513, 514, 524, *range(526, 532))
+TABLE_ROWS = (34, 39, 59, 60, 67, *range(368, 375), *range(378, 419), *range(421, 434), 485, 501, 502, 513, 514, 524, *range(526, 534))
 
 
 def row_cases():
@@ -2349,10 +2352,11 @@ def row_cases():
         ('S-526', 'public', ['x' + secret for secret in SECRET_SHAPES], (), {}, [], {}),
         ('S-527', 'public', ['7' + token('ghp_', 36), '_' + token('ghp_', 36)], (), {}, [], {}),
         ('S-528', 'public', [before + token('ghp_', 36) for before in ('a-', 'token=', '\u7528')], (), {}, each(3, 'secret'), {}),
-        ('S-529', 'public', [before + token('ghp_', 36) for before in ('at' + back + 'n', 'a' + back + 't', 'x' + back + 'r', 'mysql -p',
-                                                                       chr(27) + '[0m')], (), {}, each(5, 'secret'), {}),
-        ('S-530', 'public', [before + token('ghp_', 36) for before in ('token%3D', 'token' + back + 'x3d', 'token' + back + 'u003d')],
-         (), {}, each(3, 'secret'), {}),
+        ('S-529', 'public', [before + token('ghp_', 36) for before in ('at' + back + 'n', 'a' + back + 't', 'x' + back + 'r')], (), {}, each(3, 'secret'), {}),
+        ('S-530', 'public', [before + token('ghp_', 36) for before in ('token%3D', 'token%253D', 'token' + back + 'x3d', 'token' + back + 'u003d')],
+         (), {}, each(4, 'secret'), {}),
+        ('S-532', 'public', ['mysql -p' + token('ghp_', 36), '["mysql", "-p' + token('ghp_', 36) + '"]'], (), {}, each(2, 'secret'), {}),
+        ('S-533', 'public', [chr(27) + code + token('ghp_', 36) for code in ('[0m', '[38;2;255;100;0m', '[0K')], (), {}, each(3, 'secret'), {}),
         ('S-379', 'public', ['see ' + HOME + ' for more', 'dir=' + HOME, 'root: ' + MAC, 'file://' + HOME, '(' + HOME + ')', '\u7528' + HOME],
          (), {}, each(6, 'machine_path'), {}),
         ('S-380', 'public', ['"C:' + back * 2 + 'Us' + 'ers' + back * 2 + 'alice' + back * 2 + 'notes.md"'], (), {}, each(1, 'machine_path'), {}),
@@ -2432,7 +2436,7 @@ class EachRow(BranchCase):
 
     def test_the_table_holds_the_rows_it_says_it_holds_each_once(self):
         # no scenario: the count that is written about this file is the length of TABLE_ROWS
-        self.assertEqual((sorted(case[0] for case in row_cases()), len(TABLE_ROWS)), (sorted(f'S-{number}' for number in TABLE_ROWS), 78))
+        self.assertEqual((sorted(case[0] for case in row_cases()), len(TABLE_ROWS)), (sorted(f'S-{number}' for number in TABLE_ROWS), 80))
 
     def test_each_row_lists_what_it_says(self):
         for scenario, visibility, lines, options, fixture, entries, report in row_cases():
