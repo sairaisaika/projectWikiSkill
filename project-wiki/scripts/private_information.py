@@ -37,19 +37,23 @@ WORD = 'A-Za-z0-9_'
 # letter of a command-line flag, or ends a colour code.
 AFTER = r'(?<=\\[nrt])|(?<=(?<![^\s])-[A-Za-z])|' + '|'.join(rf'(?<=\[[0-9;]{{{count}}}m)' for count in range(9))
 # A slash form is the start of a path only where no longer path or word runs into it.
+# The other systems write their folder one way, and a web route may well start with the same word in small letters.
 ROOTED = rf'(?:(?<![{WORD}.~\\/-])|(?<=file:/{{2}})|{AFTER})'
 MACHINE_PATHS = re.compile(
     rf'(?:(?:(?:(?<![{WORD}])|{AFTER})[A-Za-z]:(?:\\{{1,2}}|/)(?i:users)(?:\\{{1,2}}|/){SPACED}(?:\\{{1,2}}|/))'
-    rf'|{ROOTED}/(?:home|(?i:users))/{NAME}/'
+    rf'|{ROOTED}/(?:home|Users)/{NAME}/'
     rf'|(?<![{WORD}.~\\/-])\\{{2}}{NAME}\\{NAME}\\'
     rf')[^{END}]*')
 SESSION_LINKS = re.compile(
     rf'(?<![^{END}])[^{END}]*?(?:claude\.ai/(?:chat|code)/|chatgpt\.com/(?:c|share)/|codex:/{{2}}threads/)[A-Za-z0-9_-]'
     rf'[^{END}]*')
+# A prefix inside a longer word starts no secret. The end of a written escape is no word: what a log or an address
+# holds right after a line end or an equals sign is still read.
+APART = rf'(?:(?<![{WORD}])|{AFTER}|(?<=\\x[0-9A-Fa-f]{{2}})|(?<=\\u[0-9A-Fa-f]{{4}})|(?<=%[0-9A-Fa-f]{{2}}))'
 SECRETS = re.compile(
-    r'(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]{20,}'
+    rf'(?=[gxsA]){APART}(?:(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]{{20,}}'
     r'|(?:xox[abp]-|sk-ant-)[A-Za-z0-9_-]{20,}'
-    r'|AKIA[A-Z0-9]{16}'
+    r'|AKIA[A-Z0-9]{16})'
     r'|^\ufeff?-----BEGIN.*PRIVATE KEY-----\r?$'
     r'|-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----')
 

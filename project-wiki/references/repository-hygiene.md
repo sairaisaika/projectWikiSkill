@@ -229,8 +229,14 @@ of each, and reads a symbolic link, a file with a NUL byte and bytes that are no
 | `private_name` | a name from your names list, as a whole word in any case; text is composed (NFC) first, which makes the Kelvin sign the ASCII letter K and makes one other letter of a letter and a combining mark after it where such a letter exists, so a name whose last letter takes the mark is then another word; in the composed text only an ASCII letter or digit or `_` right beside the name makes it part of a longer word | `public`, `internal`, `unknown` |
 | `secret` | `ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_` or `github_pat_` with 20 or more letters, digits or `_` after it; `xoxa-`, `xoxb-`, `xoxp-` or `sk-ant-` with 20 or more letters, digits, `_` or `-` after it; `AKIA` with 16 or more capitals or digits; a line that starts with `-----BEGIN` and ends with `PRIVATE KEY-----`, or that marker inside a line with only capitals, digits and blanks between; the first line of a PGP block, which ends in `KEY BLOCK-----`, is not listed | every visibility |
 
-`Users` is read in any case, the name on a drive may hold single blanks, and a drive path may be written with
+`Users` is read in any case on a drive and only as `/Users/` in the slash form, so a web route such as
+`/users/42/orders` is no path. The name on a drive may hold single blanks, and a drive path may be written with
 doubled backslashes. A path is read where no longer path or word runs into it.
+
+A prefix of the `secret` row with an ASCII letter, digit or `_` right before it is part of a longer word and is
+not listed. It is listed where that character ends a written escape (`\n`, `\t`, `\r`, `\x3d`, `\u003d` or
+`%3D`, with any hexadecimal digits in the last three) or a colour code, or is the letter of a command-line
+flag. The marker of a key block is listed whatever stands before it.
 
 A path or link is left out only when its whole segment, up to a blank, quote, backtick, bracket or the end of
 the line, equals a string in `allowed`; a path written with doubled backslashes needs an entry of its own.
