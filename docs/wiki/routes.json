@@ -5541,7 +5541,7 @@
           "review": {
             "section": "project-wiki/references/repository-hygiene.md#what-check-lists-by-the-stated-visibility",
             "baseline": {
-              "revision": "883840e289639851d9bd41f3ac1abbbe9a6fd782",
+              "revision": "a864d4e7932c6dd05955f0a2f0069ea16c5af921",
               "statement_sha256": "ffae6d2d842944e46af67c5faddd8c10068748ed6dfac3a5c4cc91cc9b25dd02",
               "targets": [
                 {
@@ -5549,7 +5549,7 @@
                   "kind": "section",
                   "path": "project-wiki/references/repository-hygiene.md",
                   "selector": "what-check-lists-by-the-stated-visibility",
-                  "sha256": "86e0b75615011ecd8035cf3358ea9499029eb6bb4c1f464429d91c85f42688e1",
+                  "sha256": "e3357d806b28dfa5e9e510993d32faed237db6bb565b9fff3ec4ff977b70880e",
                   "line": 186,
                   "git_path": "project-wiki/references/repository-hygiene.md"
                 },
@@ -5559,7 +5559,7 @@
                   "path": "project-wiki/scripts/private_information.py",
                   "selector": "scan",
                   "sha256": "dae83a6e5c7d49a25206e838582a79f5a21ac69bb51c5d5d3ed20f20de56a11d",
-                  "line": 207,
+                  "line": 213,
                   "git_path": "project-wiki/scripts/private_information.py"
                 },
                 {
@@ -5568,7 +5568,7 @@
                   "path": "project-wiki/scripts/private_information.py",
                   "selector": "categories",
                   "sha256": "72edb9d254ab5289f01a05941b6dc9b60f837e3c6c399e21ca7e113ffebf8b01",
-                  "line": 71,
+                  "line": 77,
                   "git_path": "project-wiki/scripts/private_information.py"
                 },
                 {
@@ -5577,7 +5577,7 @@
                   "path": "project-wiki/scripts/private_information.py",
                   "selector": "kept_back",
                   "sha256": "84e61061896105883dad6ee292783fd6ce2225612b3d7a1a5c7a9f6e6f3441ec",
-                  "line": 199,
+                  "line": 205,
                   "git_path": "project-wiki/scripts/private_information.py"
                 },
                 {
@@ -5586,7 +5586,7 @@
                   "path": "project-wiki/scripts/private_information.py",
                   "selector": "hiding",
                   "sha256": "d5cbeb91b75d13b544b7b32c797a00ee952341a1a9073c4ce009d432c133cb25",
-                  "line": 177,
+                  "line": 183,
                   "git_path": "project-wiki/scripts/private_information.py"
                 },
                 {
@@ -5595,7 +5595,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "without_kept_back_text",
                   "sha256": "0b1c0d9e151bc70f67ae247502bc0309e1bee514a63a6bef5edd173dc0541250",
-                  "line": 5912,
+                  "line": 5913,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -5604,7 +5604,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "check_error",
                   "sha256": "25392fb3d167af2041bc23c5f32aa16eb0d4f0ab4bfbdf5147ac0894fbdc8ef0",
-                  "line": 5939,
+                  "line": 5940,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -5613,7 +5613,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "refused_argument",
                   "sha256": "f2825d4e257373e35ef39ef2ad6f7095f670c6295fe3085607555c5ee0a787f0",
-                  "line": 5970,
+                  "line": 5971,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -5622,7 +5622,7 @@
                   "path": "project-wiki/scripts/private_information.py",
                   "selector": "kinds_of",
                   "sha256": "4fef0721d361ac3a258411715484168560f7bf97fbd2176857bc40dd558317e0",
-                  "line": 89,
+                  "line": 95,
                   "git_path": "project-wiki/scripts/private_information.py"
                 },
                 {
@@ -5631,7 +5631,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "main",
                   "sha256": "68e9d948f24ba110272a85bfedb5952c514aa2814d96a68043c97f6f676c5beb",
-                  "line": 6060,
+                  "line": 6061,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -5640,7 +5640,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "parsed_arguments",
                   "sha256": "8e4c0a69b741e059531fe83641fed280558fa91f81d91be167c9c28ff2294d79",
-                  "line": 5995,
+                  "line": 5996,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -5658,7 +5658,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "print_check_error",
                   "sha256": "1cd0da63787b13c458efed36d0669e9f77825e383d3df5b1466c4d14d318559f",
-                  "line": 5956,
+                  "line": 5957,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -5676,7 +5676,7 @@
                   "path": "project-wiki/scripts/private_information.py",
                   "selector": "unescaped",
                   "sha256": "7ac2a8c754c62de3e42319abe97ec991f0a663f3ea5423ac9c73604d9c8105ac",
-                  "line": 160,
+                  "line": 166,
                   "git_path": "project-wiki/scripts/private_information.py"
                 },
                 {
@@ -5684,7 +5684,7 @@
                   "kind": "file",
                   "path": "tests/test_private_information.py",
                   "selector": "",
-                  "sha256": "97ed08ab18d00f703e48b89e84ad36f4e8ce37ec95ec06cff31c787e4bdefba8",
+                  "sha256": "9a34c286d893824d197d2f5e2cb2df79a94d11300b3234c194bf35ab1352421e",
                   "line": 1,
                   "git_path": "tests/test_private_information.py"
                 }
@@ -5722,7 +5722,7 @@
           "review": {
             "section": "project-wiki/references/repository-hygiene.md#what-check-lists-by-the-stated-visibility",
             "baseline": {
-              "revision": "883840e289639851d9bd41f3ac1abbbe9a6fd782",
+              "revision": "a864d4e7932c6dd05955f0a2f0069ea16c5af921",
               "statement_sha256": "db48dfe112d71ee566a0c1c140b5a8338de71194f5249eaf855dc71fbca794fa",
               "targets": [
                 {
@@ -5730,7 +5730,7 @@
                   "kind": "section",
                   "path": "project-wiki/references/repository-hygiene.md",
                   "selector": "what-check-lists-by-the-stated-visibility",
-                  "sha256": "86e0b75615011ecd8035cf3358ea9499029eb6bb4c1f464429d91c85f42688e1",
+                  "sha256": "e3357d806b28dfa5e9e510993d32faed237db6bb565b9fff3ec4ff977b70880e",
                   "line": 186,
                   "git_path": "project-wiki/references/repository-hygiene.md"
                 },
@@ -5740,7 +5740,7 @@
                   "path": "project-wiki/scripts/private_information.py",
                   "selector": "effective_visibility",
                   "sha256": "85d677bde0389314d1afe0c23401bc88b96901a79e89874cd0ed0ccd77e1b693",
-                  "line": 99,
+                  "line": 105,
                   "git_path": "project-wiki/scripts/private_information.py"
                 },
                 {
@@ -5749,7 +5749,7 @@
                   "path": "project-wiki/scripts/private_information.py",
                   "selector": "categories",
                   "sha256": "72edb9d254ab5289f01a05941b6dc9b60f837e3c6c399e21ca7e113ffebf8b01",
-                  "line": 71,
+                  "line": 77,
                   "git_path": "project-wiki/scripts/private_information.py"
                 },
                 {
@@ -5757,7 +5757,7 @@
                   "kind": "file",
                   "path": "tests/test_private_information.py",
                   "selector": "",
-                  "sha256": "97ed08ab18d00f703e48b89e84ad36f4e8ce37ec95ec06cff31c787e4bdefba8",
+                  "sha256": "9a34c286d893824d197d2f5e2cb2df79a94d11300b3234c194bf35ab1352421e",
                   "line": 1,
                   "git_path": "tests/test_private_information.py"
                 }
@@ -5801,7 +5801,7 @@
           "review": {
             "section": "project-wiki/references/repository-hygiene.md#what-check-lists-by-the-stated-visibility",
             "baseline": {
-              "revision": "883840e289639851d9bd41f3ac1abbbe9a6fd782",
+              "revision": "a864d4e7932c6dd05955f0a2f0069ea16c5af921",
               "statement_sha256": "eec9147c4a166a4478e47f525a1a0d546ae3509d9aed9fe7ee9482acc6c6cc2f",
               "targets": [
                 {
@@ -5809,7 +5809,7 @@
                   "kind": "section",
                   "path": "project-wiki/references/repository-hygiene.md",
                   "selector": "what-check-lists-by-the-stated-visibility",
-                  "sha256": "86e0b75615011ecd8035cf3358ea9499029eb6bb4c1f464429d91c85f42688e1",
+                  "sha256": "e3357d806b28dfa5e9e510993d32faed237db6bb565b9fff3ec4ff977b70880e",
                   "line": 186,
                   "git_path": "project-wiki/references/repository-hygiene.md"
                 },
@@ -5819,7 +5819,7 @@
                   "path": "project-wiki/scripts/private_information.py",
                   "selector": "read_branch",
                   "sha256": "584dfe028b71d1a25336469c9a0eaaeb464600bb0d4f8cebac67f643a6325e08",
-                  "line": 453,
+                  "line": 459,
                   "git_path": "project-wiki/scripts/private_information.py"
                 },
                 {
@@ -5828,7 +5828,7 @@
                   "path": "project-wiki/scripts/private_information.py",
                   "selector": "file_change",
                   "sha256": "a905ff2a1362b652affffc48a6f00c04a1e9b083fce372022aaf36d89916ba87",
-                  "line": 430,
+                  "line": 436,
                   "git_path": "project-wiki/scripts/private_information.py"
                 },
                 {
@@ -5837,7 +5837,7 @@
                   "path": "project-wiki/scripts/private_information.py",
                   "selector": "commit_fields",
                   "sha256": "18af537caf99fd5af6c6e249d7ce2e082193aa272a6b8b60dabd35d0f486a973",
-                  "line": 342,
+                  "line": 348,
                   "git_path": "project-wiki/scripts/private_information.py"
                 },
                 {
@@ -5845,7 +5845,7 @@
                   "kind": "file",
                   "path": "tests/test_private_information.py",
                   "selector": "",
-                  "sha256": "97ed08ab18d00f703e48b89e84ad36f4e8ce37ec95ec06cff31c787e4bdefba8",
+                  "sha256": "9a34c286d893824d197d2f5e2cb2df79a94d11300b3234c194bf35ab1352421e",
                   "line": 1,
                   "git_path": "tests/test_private_information.py"
                 }
