@@ -47,11 +47,13 @@ MACHINE_PATHS = re.compile(
 SESSION_LINKS = re.compile(
     rf'(?<![^{END}])[^{END}]*?(?:claude\.ai/(?:chat|code)/|chatgpt\.com/(?:c|share)/|codex:/{{2}}threads/)[A-Za-z0-9_-]'
     rf'[^{END}]*')
-# A prefix inside a longer word starts no secret. The end of a written escape is no word: what a log or an address
-# holds right after a line end or an equals sign is still read.
-APART = rf'(?:(?<![{WORD}])|{AFTER}|(?<=\\x[0-9A-Fa-f]{{2}})|(?<=\\u[0-9A-Fa-f]{{4}})|(?<=%[0-9A-Fa-f]{{2}}))'
+# A prefix inside a longer word starts no secret. No word is what ends a written escape of a string or an address, a
+# colour or erase code of a terminal, or is the letter of a command-line flag: a secret right after it is read.
+HEX = '[0-9A-Fa-f]'
+APART = (rf'(?:(?<![{WORD}])|\\(?:[abfnrtv]|[0-7]{{1,3}}|x{HEX}{{2}}|u{HEX}{{4}}|U{HEX}{{8}})|%(?:25)*{HEX}{{2}}'
+         rf'|\[[0-9;]*[mK]|(?<![{WORD}-])-[A-Za-z])')
 SECRETS = re.compile(
-    rf'(?=[gxsA]){APART}(?:(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]{{20,}}'
+    rf'{APART}(?:(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]{{20,}}'
     r'|(?:xox[abp]-|sk-ant-)[A-Za-z0-9_-]{20,}'
     r'|AKIA[A-Z0-9]{16})'
     r'|^\ufeff?-----BEGIN.*PRIVATE KEY-----\r?$'

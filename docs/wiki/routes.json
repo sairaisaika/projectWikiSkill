@@ -5881,7 +5881,6 @@
       ],
       "boundary": "Fixed shapes read from Git objects of the local repository; not the visibility of a hosted repository, which the manifest only states.",
       "unknowns": [
-        "Whether a manifest that states nothing should be read as unknown, as the letter of R-24 says, waits for the owner.",
         "Reading on a partial clone and with a Git older than 2.45 is run by no test; the old Git is simulated.",
         "What Git gave is read without a time limit; one commit that adds a text file of 20 MiB took 7.8 s.",
         "scripts/prepush.py reads from origin/main as the checkout has it: where that is behind the main a branch was cut from, or the branch is meant for another branch, commits the target already holds are read too."

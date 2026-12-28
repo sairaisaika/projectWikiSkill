@@ -234,9 +234,11 @@ of each, and reads a symbolic link, a file with a NUL byte and bytes that are no
 doubled backslashes. A path is read where no longer path or word runs into it.
 
 A prefix of the `secret` row with an ASCII letter, digit or `_` right before it is part of a longer word and is
-not listed. It is listed where that character ends a written escape (`\n`, `\t`, `\r`, `\x3d`, `\u003d` or
-`%3D`, with any hexadecimal digits in the last three) or a colour code, or is the letter of a command-line
-flag. The marker of a key block is listed whatever stands before it.
+not listed. It is listed where that character belongs to something that is no word: a written escape of a string
+(`\n` and the other single letters `a`, `b`, `f`, `r`, `t`, `v`, one to three octal digits, or `\x3d`, `\u003d`,
+`\U0000003d` with any hexadecimal digits), an escape of an address (`%3D`, also encoded again as `%253D`), a
+colour or erase-line code of a terminal, or the letter of a command-line flag such as `-p`. The marker of a key
+block is listed whatever stands before it.
 
 A path or link is left out only when its whole segment, up to a blank, quote, backtick, bracket or the end of
 the line, equals a string in `allowed`; a path written with doubled backslashes needs an entry of its own.
