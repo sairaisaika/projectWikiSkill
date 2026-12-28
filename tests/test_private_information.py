@@ -50,6 +50,10 @@ def token(prefix, count, letter='a'):
     return prefix + letter * count
 
 
+SECRET_SHAPES = (*(token(prefix, 20) for prefix in ('ghp_', 'gho_', 'ghu_', 'ghs_', 'ghr_', 'github_pat_', 'xoxa-', 'xoxb-', 'xoxp-', 'sk-ant-')),
+                 token('AKIA', 16, 'A'))
+
+
 class BranchCase(unittest.TestCase):
     """A temporary repository whose manifest states a visibility, with `origin/HEAD` at its first commit."""
     top = None
@@ -563,7 +567,7 @@ class ByVisibility(BranchCase):
                                                         'file': 'elsewhere.md', 'line': 1}])
 
     def test_a_manifest_with_no_statement_and_no_option_is_not_checked_and_starts_no_program(self):
-        # no scenario: this is the first of the points that wait for the owner under the open decisions of the plan
+        # S-525
         self.start('public')
         self.commit('notes.md', HOME + '\n')
         self.put('docs/wiki/routes.json', json.dumps(plans.manifest()))
@@ -1710,9 +1714,15 @@ class Categories(unittest.TestCase):
 
     def test_a_machine_path_starts_with_one_of_the_five_forms(self):
         # S-378, S-379
-        for line in (WINDOWS_PATH, 'c:\\us' + 'ers\\alice\\notes.md', 'X:\\US' + 'ERS\\alice\\', HOME, MAC, '/us' + 'ers/alice/x', SHARE,
+        for line in (WINDOWS_PATH, 'c:\\us' + 'ers\\alice\\notes.md', 'X:\\US' + 'ERS\\alice\\', HOME, MAC, SHARE,
                      'see ' + HOME + ' for more', 'dir=' + HOME, 'root: ' + MAC, 'file://' + HOME, '(' + HOME + ')', '\u7528' + HOME):
             self.assertEqual(self.found(line), ('machine_path',), line)
+
+    def test_the_slash_form_reads_users_only_as_a_mac_writes_it(self):
+        # S-531
+        for line in ('/us' + 'ers/alice/x', '/US' + 'ERS/alice/x', '/us' + 'ers/42/orders', 'file:///us' + 'ers/alice/x'):
+            self.assertEqual(self.found(line), (), line)
+        self.assertEqual(self.found('c:/us' + 'ers/alice/x'), ('machine_path',))  # a drive form is read in any case
 
     def test_a_windows_path_written_with_doubled_backslashes_is_a_machine_path(self):
         # S-380, S-381
@@ -1779,6 +1789,23 @@ class Categories(unittest.TestCase):
         self.assertEqual(self.found(begin + ' rsa ' + end + '\r'), ('secret',))  # a line Git ended with LF keeps its CR
         self.assertEqual(self.found('\ufeff' + begin + ' rsa ' + end), ('secret',))  # the first line of a file with a mark
         self.assertEqual(self.found('\ufeff' + begin + ' rsa ' + end + '\r', strict=False), ('secret',))
+
+    def test_a_prefix_inside_a_longer_word_starts_no_secret(self):
+        # S-526, S-527
+        for secret in SECRET_SHAPES:
+            for before in ('x', 'Z', '7', '_'):
+                self.assertEqual(self.found(before + secret), (), before + secret)
+        self.assertEqual(self.found('x' + token('ghp_', 36) + ' ' + token('ghp_', 36)), ('secret',))
+        self.assertEqual(self.found('x-----BEGIN RSA ' + 'PRIVATE KEY-----'), ('secret',))  # the marker is no word
+
+    def test_a_secret_right_after_what_is_no_part_of_a_word_is_read(self):
+        # S-528, S-529, S-530
+        for secret in SECRET_SHAPES:
+            for before in ('-', '=', '/', '.', '\u7528', '\u017f', 'at\\n', 'a\\t', 'x\\r', 'mysql -p', '-p', '\x1b[0m', '\x1b[1;31m',
+                           'token%3D', 'token%3d', 'token\\x3d', 'token\\u003d'):
+                self.assertEqual(self.found(before + secret), ('secret',), before + secret)
+            for before in ('x-p', '10m', '%3', '3D', 'x3d', 'u003d'):
+                self.assertEqual(self.found(before + secret), (), before + secret)
 
     def test_a_key_block_marker_is_found_inside_a_line_too(self):
         # S-395, S-396
@@ -2277,7 +2304,7 @@ def each(count, kind):
     return [(line, [kind]) for line in range(1, count + 1)]
 
 
-TABLE_ROWS = (34, 39, 59, 60, 67, *range(368, 375), *range(378, 419), *range(421, 434), 485, 501, 502, 513, 514, 524)
+TABLE_ROWS = (34, 39, 59, 60, 67, *range(368, 375), *range(378, 419), *range(421, 434), 485, 501, 502, 513, 514, 524, *range(526, 532))
 
 
 def row_cases():
@@ -2316,8 +2343,16 @@ def row_cases():
         ('S-373', 'private', [HOME], ('--visibility', 'private'), {'days': 31}, each(1, 'machine_path'),
          {'visibility': {'stated': 'private', 'effective': 'unknown', 'source': 'manifest'}}),
         ('S-374', 'public', ['plain text'], (), {}, [], {'ready': True, 'notes': [], 'reasons': [], 'binary_files': 0}),
-        ('S-378', 'public', ['c:' + back + 'us' + 'ers' + back + 'alice' + back + 'notes.md', 'X:' + back + 'US' + 'ERS' + back + 'alice' + back,
-                             '/us' + 'ers/alice/x'], (), {}, each(3, 'machine_path'), {}),
+        ('S-378', 'public', ['c:' + back + 'us' + 'ers' + back + 'alice' + back + 'notes.md', 'X:' + back + 'US' + 'ERS' + back + 'alice' + back],
+         (), {}, each(2, 'machine_path'), {}),
+        ('S-531', 'public', ['/us' + 'ers/alice/x', '/US' + 'ERS/alice/x', '/us' + 'ers/42/orders'], (), {}, [], {}),
+        ('S-526', 'public', ['x' + secret for secret in SECRET_SHAPES], (), {}, [], {}),
+        ('S-527', 'public', ['7' + token('ghp_', 36), '_' + token('ghp_', 36)], (), {}, [], {}),
+        ('S-528', 'public', [before + token('ghp_', 36) for before in ('a-', 'token=', '\u7528')], (), {}, each(3, 'secret'), {}),
+        ('S-529', 'public', [before + token('ghp_', 36) for before in ('at' + back + 'n', 'a' + back + 't', 'x' + back + 'r', 'mysql -p',
+                                                                       chr(27) + '[0m')], (), {}, each(5, 'secret'), {}),
+        ('S-530', 'public', [before + token('ghp_', 36) for before in ('token%3D', 'token' + back + 'x3d', 'token' + back + 'u003d')],
+         (), {}, each(3, 'secret'), {}),
         ('S-379', 'public', ['see ' + HOME + ' for more', 'dir=' + HOME, 'root: ' + MAC, 'file://' + HOME, '(' + HOME + ')', '\u7528' + HOME],
          (), {}, each(6, 'machine_path'), {}),
         ('S-380', 'public', ['"C:' + back * 2 + 'Us' + 'ers' + back * 2 + 'alice' + back * 2 + 'notes.md"'], (), {}, each(1, 'machine_path'), {}),
@@ -2397,7 +2432,7 @@ class EachRow(BranchCase):
 
     def test_the_table_holds_the_rows_it_says_it_holds_each_once(self):
         # no scenario: the count that is written about this file is the length of TABLE_ROWS
-        self.assertEqual((sorted(case[0] for case in row_cases()), len(TABLE_ROWS)), (sorted(f'S-{number}' for number in TABLE_ROWS), 72))
+        self.assertEqual((sorted(case[0] for case in row_cases()), len(TABLE_ROWS)), (sorted(f'S-{number}' for number in TABLE_ROWS), 78))
 
     def test_each_row_lists_what_it_says(self):
         for scenario, visibility, lines, options, fixture, entries, report in row_cases():
