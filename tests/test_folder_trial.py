@@ -5,6 +5,7 @@ import collections
 import importlib.util
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -28,7 +29,7 @@ def name(path):
     return path.rpartition('/')[2]
 
 
-class Mixing(unittest.TestCase):
+class Projects(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
@@ -49,6 +50,8 @@ class Mixing(unittest.TestCase):
     def read(self, root, path):
         return (root / path).read_text(encoding='utf-8')
 
+
+class Mixing(Projects):
     def test_files_change_places_only_inside_their_range(self):
         """S-735: 1,000 source files, 40 of them entry files, in 2 build ranges and 2 languages."""
         files = {'py/pyproject.toml': '[project]\nname = "p"\n', 'web/package.json': '{"name": "w"}\n'}
@@ -135,6 +138,33 @@ class Mixing(unittest.TestCase):
             if {'a/one/same.ts', 'b/one/same.ts'} & {old for old, new in report['moves'].items() if old != new}:
                 break
         self.assertEqual(report['old_in_text'], 1)
+
+
+class Preparing(Projects):
+    def git(self, *arguments):
+        return subprocess.run(['git', '-C', str(self.root), '-c', 'user.name=x', '-c', 'user.email=x@example.org', '-c', 'commit.gpgsign=false',
+                               '-c', 'core.autocrlf=false', *arguments], check=True, capture_output=True, text=True).stdout.strip()
+
+    def test_every_question_gets_the_project_as_it_was_before_its_change(self):
+        """S-751: the 2nd of 3 commits is the change, so readers get the 1st: neither what it brought nor what came later."""
+        self.put({'package.json': '{"name": "x"}\n', **{f'{part}/f{part}{n}.ts': 'one\n' for part in 'abc' for n in range(4)}, 'a/index.ts': 'one\n'})
+        self.git('init', '-q')
+        commits = []
+        for text in ('one', 'two', 'three'):
+            self.put({'a/fa0.ts': text + '\n', **({} if text == 'one' else {f'c/{text}.ts': ''})})
+            self.git('add', '-A')
+            self.git('commit', '-qm', text)
+            commits.append(self.git('rev-parse', 'HEAD'))
+        questions = [{'id': 'q1', 'need': 'n', 'commit': commits[1], 'main': 'a/fa0.ts', 'others': ['b/fb0.ts']},
+                     {'id': 'q2', 'need': 'n', 'commit': commits[1], 'main': 'a/index.ts', 'others': []}]
+        base = self.kept.parent / 'base'
+        said = load().prepare(self.root, questions, base, ('k', 'm'), 5)
+        self.assertEqual({one['id']: one['asked'] for one in said}, {'q1': True, 'q2': False})
+        self.assertEqual(self.read(base / 'q1/k', 'a/fa0.ts'), 'one\n')
+        self.assertEqual([path for path in self.listed(base) if path.endswith(('two.ts', 'three.ts'))], [])
+        moves = json.loads((base / 'q1.json').read_text(encoding='utf-8'))['moves']
+        self.assertEqual(self.read(base / 'q1/m', moves['a/fa0.ts']), 'one\n')
+        self.assertEqual(sorted(path.name for path in base.iterdir()), ['q1', 'q1.json', 'q2.json'])
 
 
 class Verdicts(unittest.TestCase):
