@@ -2961,7 +2961,32 @@
             "delete-branches"
           ],
           "review": {
-            "section": "docs/wiki/engineering-entry.md#maintenance"
+            "section": "docs/wiki/engineering-entry.md#maintenance",
+            "baseline": {
+              "revision": "6647a5f55839712142ab639f8a4317647c10a501",
+              "statement_sha256": "c8887665cd55094120dd45f05306b407f5474adbee2d06f097976a3b38b9a13f",
+              "targets": [
+                {
+                  "key": "section",
+                  "kind": "section",
+                  "path": "docs/wiki/engineering-entry.md",
+                  "selector": "maintenance",
+                  "sha256": "56e0c8d4d2e804105c13a0854f2e040ab005618554a8a5544341c4b64fbcabb1",
+                  "line": 51,
+                  "git_path": "docs/wiki/engineering-entry.md"
+                },
+                {
+                  "key": "source:delete-branches",
+                  "kind": "symbol",
+                  "path": "scripts/delete_branches.py",
+                  "selector": "reason_to_keep",
+                  "sha256": "f0ce8fbbb0d990ba9927a1561dd1a9b01738030c8531c23b9f24332b76c972d4",
+                  "line": 20,
+                  "git_path": "scripts/delete_branches.py"
+                }
+              ],
+              "repository_url": null
+            }
           }
         }
       ],
