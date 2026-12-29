@@ -1,0 +1,453 @@
+[
+ {
+  "id": "i01",
+  "repository": "umutkeltek/healthsave-observatory",
+  "commit": "36e1fc160962f6d4df852b346008f20546f39e37",
+  "need": "A home that has sent only single walks, and no totals for a whole day, is greeted on Today with \"Welcome\" as if it had sent nothing. The overview of which metrics have data, which the server gives to the web pages, names only metrics that the analysis can read, and the analysis reads day totals. It should also name metrics for which only parts of a day arrived, both for the main person and for any other person whose data is viewed. For such a metric the server's answer must state that the analysis cannot use it yet, with the reason that there are no day totals; how the pages display such a verdict can stay as it is. The answer that the phone app gets must stay as it is, and the server must not read more data for it than today.",
+  "main": "packages/py/storage/timescale/analysis.py",
+  "others": [
+   "apps/api/server/api/v2_readiness.py",
+   "packages/py/storage/ports.py"
+  ]
+ },
+ {
+  "id": "i02",
+  "repository": "umutkeltek/healthsave-observatory",
+  "commit": "fdbc282c7bd0be1efcbb206563fda0164ccd84b8",
+  "need": "Older versions of the iPhone app sent readings without Apple Health's own identifier. When a newer version sends the same reading again with the identifier, both copies are kept and the reading is counted twice. Count it once: when person, kind of reading, device, start time and value are the same, the copy without the identifier no longer counts, in whichever order the two arrive, and nothing is deleted. Sleep stages and readings from Android phones stay as they are. The information about itself that the server gives the app when a connection is set up must also say that this now works, so that the app knows it may send the single readings of old workouts again.",
+  "main": "apps/api/server/api/sync.py",
+  "others": [
+   "packages/py/storage/timescale/observations.py"
+  ]
+ },
+ {
+  "id": "i03",
+  "repository": "umutkeltek/healthsave-observatory",
+  "commit": "6433fd655a94a5cc8ba43b8dd75abdf2a044c353",
+  "need": "On the page where people build their own charts, and in the charts they have saved from it to the Today page, a line by day or week and a chart by day of the week refuse to show dense readings such as heart rate, saying the range may include more than 5,000 readings. These charts must show the whole chosen range, with the right mean, lowest and highest value for each day, week or weekday, computed from all readings. A saved weekday chart must also show the weekday values, not the single readings, and saved charts must use the calendar that belongs to each signal. The summary of how much data is behind the charts must count all these readings too and give the true first and last time. Only charts that need every single reading may still ask for a shorter range.",
+  "main": "apps/web/app/lib/exploreReadings.ts",
+  "others": [
+   "apps/web/app/lib/loadExplore.ts",
+   "apps/web/app/components/sections/ExploreSections.tsx",
+   "apps/web/app/components/ExplorePanelCard.tsx"
+  ]
+ },
+ {
+  "id": "i05",
+  "repository": "umutkeltek/healthsave-observatory",
+  "commit": "defc013143660c57a036ae7caa89545d538428a6",
+  "need": "Step charts over a long period, and step counts in homes with a very large history, often do not appear. For 90 days, a year or everything, the web page gives up waiting before a slow home server has read all readings; it should wait as long as it already does for the day-by-day chart, both for a single chart and when several are loaded together. For short periods it must keep giving up quickly, so that a hanging server is noticed. With very many readings the quick calculation of steps per day, which also has to check for readings that two devices share, can fail in the database itself; it must work there too and give the same numbers.",
+  "main": "packages/py/storage/timescale/observations.py",
+  "others": [
+   "apps/web/app/lib/api.ts"
+  ]
+ },
+ {
+  "id": "i08",
+  "repository": "umutkeltek/healthsave-observatory",
+  "commit": "0df853ca3edd4b00ff419618480edec1bdc55ef1",
+  "need": "Someone who has a personal access key can read the single readings of a metric for themselves, but is refused the day-by-day view of the same metric; allow that view too, for their own data only. If this person has saved no time settings, their days are grouped by the main person's settings, and the answer must not give those away. In that case it should leave the time zone empty and show no local midnight or time offset from which it could be guessed, while the grouping into days stays the same. People with their own settings see their own time zone as usual. The web app must accept that the time zone in this answer can be missing.",
+  "main": "apps/api/server/api/v2_metrics.py",
+  "others": [
+   "apps/web/app/lib/api.ts",
+   "apps/api/server/api/access.py"
+  ]
+ },
+ {
+  "id": "i16",
+  "repository": "umutkeltek/healthsave-observatory",
+  "commit": "7a0ea329582283153a013befdf5bca567c110793",
+  "need": "A night's sleep is shown wrongly: Grafana puts two nights into one bar when bedtime moves over midnight and splits a night that was stored in pieces, and a nap or a second sleep app can take the place of the night in Home Assistant and in the sleep answers given to AI assistants. In these three places, not on our own website, the same should hold: pieces from one device less than four hours apart are one sleep, less than an hour asleep is not a night, a night belongs to the evening it began in the person's saved time zone, and the longest sleep of an evening counts. In Home Assistant this goes for the hours slept, for the sleep efficiency and for the value of each source, and a nap this afternoon or a night still running is not last night. Assistants must get only one night for each evening.",
+  "main": "packages/py/storage/timescale/homeassistant.py",
+  "others": [
+   "packages/mcp/healthsave_mcp/derive.py"
+  ]
+ },
+ {
+  "id": "i17",
+  "repository": "umutkeltek/healthsave-observatory",
+  "commit": "3ff2b340953448a2536efdb3e28699ca53a7b312",
+  "need": "For someone with years of data, opening our web pages or the phone's check of what the server holds makes the database lock every weekly part of the big tables at once, and the server can run out of locks. When we change old data we already work through half a year at a time and give the locks back in between; reading must do the same, and this way of working should exist only once, shared by changing and reading, not as a second copy. This concerns the summary per metric of how much data there is and on how many days, and the summary per source of what it delivered. The two answers for the phone, the number of records with oldest and newest entry and the latest entry per metric, go through many tables one after another and must release the locks after each. All figures must stay the same, and our tool that produces sample server answers for testing the phone app must still work and give the same samples.",
+  "main": "packages/py/storage/timescale/analysis.py",
+  "others": [
+   "packages/py/storage/timescale/history.py",
+   "scripts/generate_ios_response_corpus.py",
+   "apps/api/server/api/coverage.py",
+   "apps/api/server/api/status.py"
+  ]
+ },
+ {
+  "id": "i18",
+  "repository": "umutkeltek/healthsave-observatory",
+  "commit": "9650575dc3a3f57ba8fae920aa5ab19d66b0f1c5",
+  "need": "When the server is temporarily out of locks, memory, disk space or database connections, it tells the phone that the uploaded data is invalid, so the phone gives the upload up for good, and deletions in it can never be recovered. In such a case the server must answer that the problem is on its side and temporary, so that the phone tries again later. The same must hold when saving lab results: running out of room there has to count as a failure worth retrying, not as a final one. Data that really is invalid must still be refused as before.",
+  "main": "apps/api/server/api/ingest.py",
+  "others": [
+   "packages/py/storage/timescale/labs.py"
+  ]
+ },
+ {
+  "id": "i23",
+  "repository": "umutkeltek/healthsave-observatory",
+  "commit": "e4b9096d0771d5fb7fcf1beda41b87fed441e0f0",
+  "need": "Data that comes in through the iPhone app Health Auto Export is shown with a technical identifier. In the list of connected sources it should appear as Health Auto Export and be marked as an iOS app, like Apple Health is. The card that tells how fresh and complete the data is should also give every source its everyday name instead of the identifier. Wherever else the site turns such an identifier into a readable name, Health Auto Export should be known as well and not be mistaken for another source.",
+  "main": "apps/web/app/components/ReadinessCard.tsx",
+  "others": [
+   "apps/web/app/components/sections/IntegrationsSections.tsx",
+   "apps/web/app/lib/provenance.ts"
+  ]
+ },
+ {
+  "id": "i30",
+  "repository": "umutkeltek/healthsave-observatory",
+  "commit": "aef420f62502f20a222b4e06575e3bf243b65b5c",
+  "need": "After a press on Refresh the user often sees nothing, or a wrong hint; it should say for each check, that is recovery, relationships and the brief, what happened: done, nothing new, switched off or failed. The button that computes relationships now should answer in the same words, also when all went well, and not guess from the wording of an error that the analysis is off. When the server does not answer within the time the page waits, say that the check is still running, not that it failed. The server should also report, together with the latest briefs, which checks run by themselves and when, and in its privacy information whether any brief is switched on at all; the site's description of these answers must know both, and older servers may leave them out. Showing these two on the pages is not part of this work.",
+  "main": "apps/web/app/components/RefreshInsightsButton.tsx",
+  "others": [
+   "apps/web/app/components/RunCorrelationButton.tsx",
+   "apps/api/server/api/v2_insights.py",
+   "apps/web/app/lib/actions.ts",
+   "apps/web/app/lib/api.ts",
+   "apps/api/server/api/v2_privacy.py"
+  ]
+ },
+ {
+  "id": "i31",
+  "repository": "umutkeltek/healthsave-observatory",
+  "commit": "18bc468bad8fe28cece65bddd4e8abd55583eaec",
+  "need": "Our AI brief sometimes presents a higher heart rate or a lower HRV as a sign of better recovery or fitness, which is the wrong way round. The AI must be instructed never to say this; it may only say that the value changed, or that this often follows a hard day. Since it will not always obey, any sentence that still makes this claim must be removed from the text before the reader sees it, just as we already remove diagnoses and medication advice.",
+  "main": "packages/py/analysis/llm/safety.py",
+  "others": [
+   "packages/py/analysis/llm/prompts/base.py"
+  ]
+ },
+ {
+  "id": "i32",
+  "repository": "umutkeltek/healthsave-observatory",
+  "commit": "357a7deba5f4526b45ddcb47772fe90decdf69a4",
+  "need": "The recovery score is calculated from heart rate variability, resting heart rate, respiratory rate and temperature, but our texts suggest that sleep is part of it. Say plainly which four signals it uses and that sleep is not one of them, both in the explanation under the score on the Today page and in the finding about the score; there, count the available signals out of four, name missing ones in normal words and do not ask about sleep. Findings that were stored earlier with the old wording must show the new wording too, and the new sentences must be translatable like the others. The same score must get the same word everywhere: next to the number, in the summary sentence on Today, which must no longer advise looking at sleep when recovery is low, and on the public example page. That example page must also show only signals that really count, with a score that fits them.",
+  "main": "apps/web/app/lib/findingPresentation.ts",
+  "others": [
+   "packages/py/analysis/statistical/finding_cards.py",
+   "apps/web/app/components/sections/TodaySections.tsx",
+   "apps/web/app/components/RecoveryHero.tsx",
+   "apps/web/app/demo/page.tsx",
+   "apps/web/app/lib/pageText.ts"
+  ]
+ },
+ {
+  "id": "i33",
+  "repository": "umutkeltek/healthsave-observatory",
+  "commit": "0497489618d0c05b7e4feecfb73ac10f1f0ca7f4",
+  "need": "Results about trends and relationships only name the length of the period, for example 90 days, although perhaps only 61 of them hold data, and for relationships that length is even given as the number of days. Both should be worked out and stored with the number of days that really hold data, and the cards, the short summaries and the text handed to the AI for the briefs should say it, as in on 61 days with data in the last 90. Under its title a result should say in plain words, in English and Portuguese, that a signal went up or down or that two signals moved together or in opposite directions; the old full sentences about a trend and about a relationship with its correlation figure are then no longer needed and should be taken out of the texts we translate. Results stored by an older version must still read properly, without a wrong number of days. When a relationship offers no experiment to try, the reason belongs under the limitations and not under the next question, also for results already stored.",
+  "main": "packages/py/analysis/statistical/finding_cards.py",
+  "others": [
+   "apps/web/app/lib/findingPresentation.ts",
+   "packages/py/analysis/engine.py",
+   "apps/web/app/lib/findingGroups.ts",
+   "packages/py/analysis/types.py",
+   "apps/web/app/lib/pageText.ts",
+   "packages/py/analysis/statistical/correlations.py",
+   "packages/py/analysis/statistical/trends.py"
+  ]
+ },
+ {
+  "id": "i34",
+  "repository": "umutkeltek/healthsave-observatory",
+  "commit": "84fbdb48f2abb99225fdeb69b79863f98ad7dbd9",
+  "need": "Experiments and the comparison of lab results with wearable data still cut days at midnight UTC, although the user has saved a time zone and an hour at which their day starts. For experiments, \"today\", which determines the default start and the progress shown, must be the user's own current day. The measurements an experiment reads and assigns to its days must also cover the user's own days from beginning to end, both in the look back at earlier data and in the running experiment. When a lab result is compared with the wearable readings around it, those readings must be averaged per day of the user as well, not per UTC day.",
+  "main": "packages/py/analysis/experiments.py",
+  "others": [
+   "apps/api/server/api/v2_experiments.py",
+   "apps/api/server/api/v2_labs.py",
+   "packages/py/analysis/statistical/labs.py"
+  ]
+ },
+ {
+  "id": "i38",
+  "repository": "umutkeltek/healthsave-observatory",
+  "commit": "1482e05f95b73ddb01ea8ff57f597d60e83dd364",
+  "need": "The findings page is flooded, because every single unusual reading and every refresh of a result makes its own entry, and the few findings picked for the Today page each describe only one single stored row, not the whole event. Show one plain warning for each event, with its days in the person's own time zone, and one card for each result however often it was refreshed, with the single stored rows still available underneath on the findings page. This should hold for the new cards, for the older findings recorded before the cards existed, where it also replaces the special summary of recovery scores, and for the choice of the few findings for Today, which must be made among these events and results and no longer among the rows; the counts must count these entries, not the rows. The technical figures on a card should be folded away behind a heading, with an explanation of what the usual range and the z figure mean, and be open only when someone looks at one single finding.",
+  "main": "apps/web/app/lib/findingPresentation.ts",
+  "others": [
+   "apps/web/app/components/EvidenceCard.tsx",
+   "apps/web/app/components/FindingCard.tsx",
+   "apps/web/app/components/sections/FindingsSections.tsx",
+   "apps/web/app/lib/todayPresentation.ts",
+   "apps/web/app/components/TodayFindings.tsx",
+   "apps/web/app/components/sections/TodaySections.tsx"
+  ]
+ },
+ {
+  "id": "i39",
+  "repository": "umutkeltek/healthsave-observatory",
+  "commit": "65678a86d5494b838e2cd7ecca51f3a4ce69047f",
+  "need": "With the web app set to Brazilian Portuguese, several texts still appear in English. The names of the focus goals are not translated in the buttons for choosing a goal, in the focus strip, or in the first steps shown on Today when there is no data yet (\"Working toward: ...\"). In the focus strip the wanted direction and the names of the metrics are also still English. The short notes on the metric cards, both the general cards and the ones on Today, and the fixed note at the bottom of the weekly brief need translating as well. The text of a saved brief itself stays in the language in which it was written.",
+  "main": "apps/web/app/components/GoalRibbon.tsx",
+  "others": [
+   "apps/web/app/components/MetricCard.tsx",
+   "apps/web/app/components/FocusGoalPicker.tsx",
+   "apps/web/app/components/TodayMetricCard.tsx",
+   "apps/web/app/components/WeeklyBriefCard.tsx",
+   "apps/web/app/components/sections/TodaySections.tsx"
+  ]
+ },
+ {
+  "id": "i46",
+  "repository": "umutkeltek/healthsave-observatory",
+  "commit": "a361f133bb4d8bce5325ddea94d0f745755f0be7",
+  "need": "I want to offer a first preview of the web app in Brazilian Portuguese. It should be selectable as a language, with the menus, page titles and shared controls translated. The settings card for the analytical day, where one chooses the time zone and the hour the day starts, is fixed in English today and its own texts must follow the chosen language: title, explanation, time zone suggestion, field names, buttons, the confirmation after saving, the card's own words when saving did not work, and the lines with the current and the unsaved choice. A detailed error text that the card only passes on from the save request may stay in English for now. The message shown in place of the card when the server cannot be reached must follow the language too. For the other languages this card may stay in English for now.",
+  "main": "apps/web/app/lib/i18n.ts",
+  "others": [
+   "apps/web/app/components/AnalyticalTimeSettings.tsx",
+   "apps/web/app/components/sections/SettingsSections.tsx"
+  ]
+ },
+ {
+  "id": "b03",
+  "repository": "TedLin1993/all-set-tw",
+  "commit": "623bd7712110253a06e37499f7bb579764bf7034",
+  "need": "Fractions are rounded away when we show how much was bought. In the activity list, stock trades and securities entries show the number of shares as a whole number, so odd-lot or fractional holdings look wrong. When I open an entry, the shares and the deal price of the trade and the quantity of each invoice line (for example litres of petrol) are rounded in the same way. Please show these numbers with their decimals in all these places, and without added zeros when the number is whole. All other numbers in the app stay rounded exactly as they are today.",
+  "main": "shared/activity/items.ts",
+  "others": [
+   "apps/web/src/features/activity/ActivityPage.svelte"
+  ]
+ },
+ {
+  "id": "b05",
+  "repository": "TedLin1993/all-set-tw",
+  "commit": "8c6a7db4032779067617f1081e3160f6318efebb",
+  "need": "Finding my regular expenses goes wrong in two ways when the AI is asked which merchants are regular ones. Bank transfers to a person whose name is partly masked are still sent to the AI when the mask has a less common form, such as two visible characters first, the mask at the start, or a space next to it; these must be treated as transfers to a person and not be sent. The AI check also runs in several background steps, and each step only passes on how many merchants at the front of the list to skip because their answer was unusable. When new transactions arrive between two steps the list changes and a new merchant can be skipped, so the next step must then notice this and start from the top again.",
+  "main": "apps/worker/src/features/classification/recurring-merchant-service.ts",
+  "others": [
+   "apps/worker/src/platform/env.ts",
+   "apps/worker/src/features/sync/scheduling/queue.ts",
+   "apps/worker/src/features/activity/recurring.ts"
+  ]
+ },
+ {
+  "id": "b06",
+  "repository": "TedLin1993/all-set-tw",
+  "commit": "90aba7e1aa3ccd133d1592ec36abfb5fd093671f",
+  "need": "The AI check that decides which merchants are regular expenses loses or invents plans: a plan the user has merged with a hand-entered one must stay even if the AI says no, and a merchant not judged yet may only keep plans already followed, never add new ones. When the AI's answer for a merchant cannot be read, the run must pass over that merchant and go on with the ones after it, also when the run is continued in the next background job, without anything about that merchant being stored, and only ask about it again in a later run; today the merchants not yet asked are treated as finished. Judgements saved while the list of regular expenses is being worked out, also one that was ready just before that work began but was stored only after it had begun, must lead to one more update of that list, and this update must also happen on a day when the AI allowance is used up. If saving a judgement fails, the AI calls already made must still count towards the daily allowance.",
+  "main": "apps/worker/src/features/classification/recurring-merchant-service.ts",
+  "others": [
+   "apps/worker/src/features/activity/recurring.ts",
+   "apps/worker/src/features/sync/scheduling/queue.ts",
+   "apps/worker/src/features/activity/recurring-service.ts",
+   "apps/worker/src/features/classification/ai-repository.ts",
+   "apps/worker/src/platform/env.ts"
+  ]
+ },
+ {
+  "id": "b08",
+  "repository": "TedLin1993/all-set-tw",
+  "commit": "b583d7b04ad07c9c7cde97f4c4e1ec4bd00ca71f",
+  "need": "Every recalculation of the stored transaction results (category, matches, counted or not) reads far too much from the database, even when little has changed. Removing outdated results and finding the oldest transaction that is not yet posted must no longer go through all transactions. When everything is recalculated, the categories I set by hand and the categories given by the AI must each be read in one go, instead of being looked up against a huge list of transaction numbers. Partial recalculations and normal page views keep looking up only the transactions they need, and the results stay the same.",
+  "main": "apps/worker/src/features/bank/result-repository.ts",
+  "others": [
+   "apps/worker/src/features/classification/ai-repository.ts",
+   "apps/worker/src/features/bank/service.ts",
+   "apps/worker/src/features/classification/repository.ts"
+  ]
+ },
+ {
+  "id": "b09",
+  "repository": "TedLin1993/all-set-tw",
+  "commit": "4bcf911d8d7bfb4f3c87537b48d6c6652a1997af",
+  "need": "From Hua Nan Bank we only get deposit balances, no deposit transactions, but when the central depository (TDCC) delivers the same account, the Hua Nan copy wins and the transactions from TDCC disappear. For such an account the TDCC copy should be the one shown; Hua Nan accounts that TDCC does not know stay visible as they are, and for all other banks nothing changes. Today we keep in one place which banks' own copies go before the one from TDCC; that must remain the only place that decides it. Paying accounts have to follow: if I chose a paying account that is now shown through its other copy, the choice must point to the copy that is shown, and when we guess the paying account of a Hua Nan card, the TDCC account at the same bank must count as a candidate too. Also, the query time printed at the top of Hua Nan's account overview is taken for an account number and creates a deposit account that does not exist; that must stop.",
+  "main": "apps/worker/src/features/sync/connector-repository.ts",
+  "others": [
+   "apps/worker/src/sources/deposit-source-registry.ts",
+   "apps/worker/src/sources/hncb/protocol.ts",
+   "apps/worker/src/features/bank/payment-accounts.ts",
+   "apps/worker/src/features/bank/repository.ts"
+  ]
+ },
+ {
+  "id": "b10",
+  "repository": "TedLin1993/all-set-tw",
+  "commit": "b41d4ac9e8285844099d4636fd6b7b037f83bffb",
+  "need": "The activity list is cramped and it is hard to see where one day ends and the next begins. Give it more room: a bold date with a darker line under it, light lines between the entries, and on the desktop no column headings but two lines per entry, with the status below the amount, on the same line as the original foreign amount if there is one. On the phone the second line should show time, category and bank, and always keep the last digits of the account. In the list the category should be just a coloured dot, slightly larger than today, with text, without the filled background; elsewhere the category keeps its background and its present dot. Only an overdue entry that has still not been posted gets the warning colour. The last digits of an account must stay readable for all the ways our account names are written, also when a long name has to be cut.",
+  "main": "apps/web/src/features/activity/ActivityPage.svelte",
+  "others": [
+   "apps/web/src/features/activity/components/CategoryBadge.svelte",
+   "apps/web/src/features/activity/components/ActivityAmount.svelte"
+  ]
+ },
+ {
+  "id": "b13",
+  "repository": "TedLin1993/all-set-tw",
+  "commit": "e7d9d06d8e8385d76f922b5b47e55e74a055bb04",
+  "need": "The notice that Next Bank's website is suspended appears at the wrong moments. It should show only when the bank has never been synchronised or the last synchronisation failed, also when a scheduled one fails after a successful manual one, and not when the user has to act, for example because of a wrong password. It may say that the password is not the cause only after a failed synchronisation, not when none has run yet. When the bank refuses our request for the picture code because its website is closed, we also leave its reply hanging unread; it should be read and released as with every other refusal, while the user still gets the message about the suspension.",
+  "main": "apps/worker/src/sources/nextbank/api.ts",
+  "others": [
+   "apps/web/src/features/settings/connectors/ConnectorPanel.svelte"
+  ]
+ },
+ {
+  "id": "b14",
+  "repository": "TedLin1993/all-set-tw",
+  "commit": "950c0bb1e7d9ff5e9e436f3010842cefd549b955",
+  "need": "During the automatic scheduled round, the transaction results (categories and matches) are calculated again after every single source, and again for the analysis of recurring expenses at the end, which wastes a lot of our computing allowance. While a scheduled round is still running they should not be recalculated after each source; they should be calculated once when the round closes, and the recurring expense analysis should then use that result. Closing the round, including its summary notification, should be a separate piece of background work that does nothing else, and no longer be tacked on to the sync of the last source. This also applies when the last source to finish is the e-invoice or the TDCC sync, which run in several background steps of their own: they should only ask for the round to be closed, without starting further syncs. Syncs outside a scheduled round keep refreshing the results as they do today.",
+  "main": "apps/worker/src/features/sync/scheduling/scheduler.ts",
+  "others": [
+   "apps/worker/src/sources/tdcc/sync.ts",
+   "apps/worker/src/sources/einvoice/sync.ts",
+   "apps/worker/src/features/sync/scheduling/queue.ts",
+   "apps/worker/src/features/sync/scheduling/batch-repository.ts",
+   "apps/worker/src/index.ts",
+   "apps/worker/src/platform/env.ts"
+  ]
+ },
+ {
+  "id": "b15",
+  "repository": "TedLin1993/all-set-tw",
+  "commit": "0c04982d606b7c0502cadaaaffe7a4904dc1180d",
+  "need": "Every sync of CTBC, E.SUN, Hua Nan and SinoPac still searches for duplicate card transactions that older versions of our app left behind, and merges them. Do this clean-up once and for all for the data already stored, keeping the users' notes, categories and invoice links, and then take it out of the regular syncs of these four banks. It concerns the old statement copies at CTBC, the separate posted and unposted copies at E.SUN, the entries with the old kind of identifier at Hua Nan and SinoPac, and SinoPac's old card payment entries. Whatever in the common merging of duplicates served only this old clean-up should go too. The merging that is still needed for current data, such as SinoPac's outdated entries and E.SUN's per-card accounts, must keep working.",
+  "main": "apps/worker/src/sources/ctbc/authorizations.ts",
+  "others": [
+   "apps/worker/src/sources/sinopac/repository.ts",
+   "apps/worker/src/sources/hncb/repository.ts",
+   "apps/worker/src/sources/esun/repository.ts",
+   "apps/worker/src/sources/sinopac/sync.ts",
+   "apps/worker/src/features/sync/transaction-merge.ts",
+   "apps/worker/src/sources/hncb/sync.ts",
+   "apps/worker/src/sources/esun/sync.ts"
+  ]
+ },
+ {
+  "id": "b19",
+  "repository": "TedLin1993/all-set-tw",
+  "commit": "8e11f8ed6f8982920ca39d87837ca7e15c3bddeb",
+  "need": "Cathay United Bank now asks for a five-digit picture code at login, so our synchronisation no longer gets in. The code should be read automatically, with a new picture when it was misread, and when that does not succeed the user should be able to fetch the picture in the bank's settings, type the code and then go on with the usual one-time password and trusted device steps, without a second set of usage instructions appearing there. Scheduled synchronisations must never use a code typed by a person, what we keep for such a typed code is temporary and must be discarded when the login details change, and a failure to fetch the picture needs its own error. Login also fails because the bank's announcement still covers the buttons after we close it, so wait until it is really gone and try a covered button again for a moment. If the bank's page refuses to send the login, show its reason to the user with the login details blanked out.",
+  "main": "apps/worker/src/sources/cathaybk/connector.ts",
+  "others": [
+   "apps/worker/src/sources/cathaybk/sync.ts",
+   "apps/web/src/features/settings/connectors/ConnectorPanel.svelte",
+   "apps/web/src/features/settings/connectors/CaptchaBankConnectionHelp.svelte",
+   "apps/worker/src/features/sync/registry.ts",
+   "shared/connector-catalog.ts",
+   "apps/worker/src/sources/cathaybk/protocol.ts",
+   "shared/api/errors.ts"
+  ]
+ },
+ {
+  "id": "b20",
+  "repository": "TedLin1993/all-set-tw",
+  "commit": "b98d0d2c6476375c0eb7aa161a308ce028a31e8a",
+  "need": "When users have confirmed by hand which payment belongs to which due date of a regular expense, the plan and these confirmations must survive a change of card or account, and settings saved on the plan must then belong to the account that is charged now; two equally priced plans at one merchant may be joined again only if both clearly come from the same earlier plan. Undo must take back the confirmation that was made last, not the one with the latest due date, so the order in which confirmations are made has to be recorded. An undo sent from an outdated screen must not remove a confirmation that was made anew in the meantime, so each undo has to say exactly which confirmation it means, and the instructions we give to AI assistants must tell them to send this too. A payment already confirmed for one plan must not lead to a hand-entered plan based on it being merged automatically into another plan or being counted a second time in the forecast.",
+  "main": "apps/worker/src/features/activity/recurring.ts",
+  "others": [
+   "apps/worker/src/features/activity/repository.ts",
+   "apps/worker/src/db/schema/bank.ts",
+   "shared/api/activity.ts",
+   "apps/worker/src/features/mcp/api.ts",
+   "apps/worker/src/features/activity/recurring-service.ts",
+   "apps/worker/src/features/activity/route.ts"
+  ]
+ },
+ {
+  "id": "b24",
+  "repository": "TedLin1993/all-set-tw",
+  "commit": "462c3ee1ff77612e39432e575c0e8f5a43f758fe",
+  "need": "On the overview, replace the summary block about regular expenses with a list of what I have to pay in the next 10 days: credit card bills, loan instalments and the regular expenses that are not charged to a credit card. Show a hint when the bank account that pays the card bills and loans does not hold enough for them; when it is not known how much of a card bill I already paid, show the bill amount as such and use the full bill as an estimate for that check. The existing payment reminders keep their own period and behaviour. From a card or loan payment in the list I must be able to go to the assets page with the right bank opened, and jump to exactly that loan or that bill, with the list of card bills unfolded.",
+  "main": "apps/web/src/features/overview/OverviewPage.svelte",
+  "others": [
+   "shared/payment-reminders.ts",
+   "apps/web/src/features/assets/AssetsPage.svelte",
+   "apps/web/src/features/assets/components/InstitutionDetails.svelte",
+   "apps/web/src/app/App.svelte"
+  ]
+ },
+ {
+  "id": "b27",
+  "repository": "TedLin1993/all-set-tw",
+  "commit": "c89f3fd8dfe1cd11e84179eb0df43f22cf850572",
+  "need": "The asset trend on the overview does far too much repeated calculation, and it gets worse the longer someone's history is. In the browser the whole trend is worked out twice, once for the chosen period and once for the comparison, again whenever another period is chosen, and for each day every series is read again from its beginning. On the server, working out the invested cost of the stocks for each day has the same waste: it goes through the Taiwanese and foreign cost series from the start for every date. Please remove this repeated work in both places. All figures shown must stay exactly the same, also on days for which one of the series has no value of its own.",
+  "main": "apps/web/src/features/overview/model/net-worth-chart.ts",
+  "others": [
+   "apps/worker/src/features/net-worth/service.ts",
+   "apps/web/src/features/overview/components/NetWorthHistoryChart.svelte"
+  ]
+ },
+ {
+  "id": "b31",
+  "repository": "TedLin1993/all-set-tw",
+  "commit": "c24ca6d41dee4e451b0c199d50d3da1c51fa252d",
+  "need": "People who log in to Taishin Bank with a residence permit or a mainland Chinese document cannot sync: for such numbers the bank's login page demands a choice between foreign and mainland identity, and without it the login is never sent. In the settings of the Taishin source the user should be able to choose national, foreign (residence permit) or mainland identity, national being the default. The sync must remember this choice and make it on the bank's login page when the number is not a Taiwanese national ID. If the number needs the choice and it has not been made, stop before the login is attempted and tell the user clearly what to select.",
+  "main": "apps/worker/src/sources/taishin/connector.ts",
+  "others": [
+   "apps/worker/src/sources/taishin/protocol.ts",
+   "shared/connector-catalog.ts"
+  ]
+ },
+ {
+  "id": "b33",
+  "repository": "TedLin1993/all-set-tw",
+  "commit": "319b55d5ea7d31d3243ab7f1a9906fb96fddfbd6",
+  "need": "I want the entry \"Support this project\" to disappear as a separate item with its own window: from the sidebar, from the navigation at the top and from the \"More\" page on the phone. Instead, the window with our past updates should show links to star us on GitHub and to donate at its bottom. That window should become a timeline which shows the latest 5 versions each time it is opened and lets the reader load older ones. On the phone, the home page should show a notice when a new version is out, from which this window can be opened; once closed, the notice stays away until the next version.",
+  "main": "apps/web/src/features/settings/components/ReleaseHistoryDialog.svelte",
+  "others": [
+   "apps/web/src/features/settings/components/SupportDialog.svelte",
+   "apps/web/src/app/App.svelte",
+   "apps/web/src/features/settings/components/MobileMore.svelte"
+  ]
+ },
+ {
+  "id": "b35",
+  "repository": "TedLin1993/all-set-tw",
+  "commit": "8296cdde5d89762a05573e529903501d763700d4",
+  "need": "In dark mode the blue-green and the red accent colour are too dark for amounts, texts and marks on the dark background and must become clearly lighter. White text on a background in one of these colours must nevertheless be clearly readable in all places where it occurs: the delete button when I remove an asset I entered by hand, the chosen period, view and comparison buttons of the net worth chart, the button in the status block of the settings overview, the chosen theme, and the coloured heading of the notification settings on a phone. The lines and areas of the net worth chart, both the total and each kind of asset, and the matching colours wherever the kinds of assets are listed, need colours that stand out on a dark background. The selected tab at the top of the settings must also be clearly recognisable in dark mode; light mode stays as it is.",
+  "main": "apps/web/src/features/overview/components/NetWorthHistoryChart.svelte",
+  "others": [
+   "apps/web/src/features/overview/model/net-worth-chart.ts",
+   "apps/web/src/features/settings/SettingsPage.svelte",
+   "apps/web/src/features/assets/ManualAssets.svelte",
+   "apps/web/src/features/settings/components/AppearancePanel.svelte",
+   "apps/web/src/features/settings/components/NotificationPanel.svelte"
+  ]
+ },
+ {
+  "id": "b37",
+  "repository": "TedLin1993/all-set-tw",
+  "commit": "b3c5afea377a78be39661becdc400d9547cae782",
+  "need": "Most people do not discover that the AI can sort their transactions into categories, because it is only offered on the settings page about categories. Show it as a block on the settings overview and also on the \"More\" page on the phone: when it is off, invite the user and let them switch it on right there; when it is on, show how many transactions were sorted and lead to the categories page. Before switching on, the same explanation window must appear as on the categories page, and there must be only one version of that window for all these places. On the settings overview, remove the data health block, which only repeats what the status and schedule blocks already say, and arrange the rest in two columns.",
+  "main": "apps/web/src/features/settings/SettingsPage.svelte",
+  "others": [
+   "apps/web/src/features/settings/components/AiClassificationPanel.svelte",
+   "apps/web/src/features/settings/components/MobileMore.svelte"
+  ]
+ },
+ {
+  "id": "b43",
+  "repository": "TedLin1993/all-set-tw",
+  "commit": "2e675de803250ad1098b263bae20aff93f57039f",
+  "need": "The app refreshes itself when a newer version is available, but this has gaps. It should also look for a new version when the browser's back and forward buttons bring the user to another page of the app, just as it does when the user chooses a page in the menu; if the buttons leave the user on the same page, it need not look. If the refresh has to wait because the user is busy, it should be tried again by itself shortly afterwards until it is possible, and not only at the next time the user returns to the window or changes page. It must also never throw away changes to the automatic sync schedule in the settings that are not saved yet or are just being saved; the refresh has to wait for those.",
+  "main": "apps/web/src/app/version-reload.ts",
+  "others": [
+   "apps/web/src/features/settings/components/DefaultSchedulePanel.svelte",
+   "apps/web/src/app/App.svelte"
+  ]
+ },
+ {
+  "id": "b46",
+  "repository": "TedLin1993/all-set-tw",
+  "commit": "28328ac92eecd3352e6a233282ac68184d1b529d",
+  "need": "Two things mislead users while they connect SinoPac Securities. While the system itself is still confirming the connection and the user has nothing to do, the countdown asking them to finish the verification in time must be hidden. And when the connection to the broker's website breaks for a moment while its login page is being opened, before any login details are sent, we should wait a second and try once more. If it still fails, or the network breaks at another stage of fetching the data, say in plain words that the broker's website cannot be reached and to try later, treat it as an ordinary failure and keep the saved login.",
+  "main": "apps/worker/src/sources/sinotrade/connector.ts",
+  "others": [
+   "apps/web/src/features/settings/connectors/SinotradeConnection.svelte"
+  ]
+ },
+ {
+  "id": "b48",
+  "repository": "TedLin1993/all-set-tw",
+  "commit": "b8d8666abd5733587c36ffdb02f24d97b4a9ba93",
+  "need": "Pairing e-invoices with card and bank payments has two faults. When I have linked a payment by hand to an invoice from an earlier month, and I look at a period that starts after that invoice's date, the link is not known and the payment gets paired again automatically or by a rule; my decisions must also be taken into account for invoices up to 45 days before the period. And when I create a pairing rule on the activity page and choose to match on the beginning of the card description, the suggested beginning stops too early if a normal hyphen comes before the full-width dash \"－\". It should run up to the first full-width dash, and only use the normal hyphen when there is no full-width one.",
+  "main": "apps/worker/src/features/activity/repository.ts",
+  "others": [
+   "apps/web/src/features/activity/ActivityPage.svelte"
+  ]
+ }
+]
