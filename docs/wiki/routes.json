@@ -2287,7 +2287,10 @@
           "tests": [
             "tests/test_plugin_package.py",
             "tests/test_package_integrity.py"
-          ]
+          ],
+          "review": {
+            "section": "docs/wiki/architecture.md#packaging"
+          }
         },
         {
           "id": "layout-default",
@@ -2550,7 +2553,10 @@
           "tests": [
             "tests/test_codex_hooks.py",
             "tests/test_codex_inventory.py"
-          ]
+          ],
+          "review": {
+            "section": "docs/wiki/architecture.md#doctor"
+          }
         },
         {
           "id": "claude-launch-attribution",
@@ -2575,7 +2581,7 @@
         },
         {
           "id": "tamper-detected",
-          "statement": "Tampered, extra or stale payload and changed support tools are reported.",
+          "statement": "Tampered, extra or stale payload, changed support tools and a package that lacks a part its helper loads are reported.",
           "source_ids": [
             "inspect",
             "ship"
@@ -2594,7 +2600,10 @@
           ],
           "tests": [
             "tests/test_release_sync.py"
-          ]
+          ],
+          "review": {
+            "section": "docs/wiki/release-channel-plan.md#distribution-contract"
+          }
         }
       ],
       "impact": [
@@ -5729,7 +5738,10 @@
           ],
           "tests": [
             "tests/test_private_information.py"
-          ]
+          ],
+          "review": {
+            "section": "project-wiki/references/repository-hygiene.md#what-check-lists-by-the-stated-visibility"
+          }
         },
         {
           "id": "private-lists-secrets-only",
