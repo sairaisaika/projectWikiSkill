@@ -11,10 +11,8 @@ import re
 import subprocess
 import time
 import unicodedata
-from urllib.parse import quote
 
-from .base import (
-    HISTORY_UNAVAILABLE, history_git, history_refusal, kept, local, text, where, words)
+from .base import HISTORY_UNAVAILABLE, history_git, history_refusal, local
 
 
 PLAN_OPEN, PLAN_CLOSE = '<!-- pws:plan -->', '<!-- /pws:plan -->'

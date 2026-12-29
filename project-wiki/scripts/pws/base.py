@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import functools
 from pathlib import Path, PureWindowsPath
-import posixpath
 import re
 import subprocess
 import threading

@@ -46,8 +46,9 @@ class Move(unittest.TestCase):
         self.assertEqual([(row['command'], row['in']) for row in report['different']], [(['-h'], ['output'])])
 
     def test_wiki_py_defines_no_name_of_the_plan_reader(self):
-        names = names_of((SCRIPTS / 'wiki.py').read_text(encoding='utf-8'))
-        self.assertEqual(sorted(name for name in names if name.lower().startswith(('plan_', 'planh'))), [])
+        left, moved = (names_of((SCRIPTS / name).read_text(encoding='utf-8')) for name in ('wiki.py', 'pws/plan.py'))
+        self.assertIn('declared_plan', moved)
+        self.assertEqual(sorted(left & moved), [])
 
 
 class Parts(unittest.TestCase):
@@ -78,6 +79,19 @@ class Parts(unittest.TestCase):
         for line in (['find', 'heartbeat'], ['check']):
             self.assertEqual(self.run_helper(*line).returncode, 0)
         self.assertEqual([str(path) for path in (self.root / 'scripts').rglob('*.pyc')], [])
+
+    def test_the_parts_are_read_beside_a_helper_whose_files_are_links(self):
+        store = self.root / 'store'
+        store.mkdir()
+        for number, path in enumerate(sorted((self.root / 'scripts').rglob('*.py'))):
+            path.rename(store / str(number))
+            try:
+                path.symlink_to(store / str(number))
+            except OSError:
+                self.skipTest('this account may not make links')
+        for line in (['find', 'heartbeat'], ['check']):
+            done = self.run_helper(*line)
+            self.assertEqual((done.returncode, done.stderr), (0, b''), line)
 
     def test_an_unforeseen_error_in_the_plan_reader_is_placed_there(self):
         with open(self.root / 'scripts/pws/plan.py', 'a', encoding='utf-8') as file:

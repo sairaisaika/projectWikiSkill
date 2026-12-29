@@ -35,7 +35,7 @@ def part(name):
     """A file of the pws folder beside this one, as a module of a package named after that folder's own path: a module
     of the project cannot stand in for it, and two copies of the helper stay apart. No bytecode is written, because an
     installed skill holds only the files it was released with."""
-    folder = Path(__file__).resolve().with_name('pws')
+    folder = Path(__file__).absolute().with_name('pws')  # beside a link to this file too, not beside its target
     package = 'pws_' + hashlib.sha256(str(folder).encode('utf-8', 'surrogatepass')).hexdigest()[:16]
     before, sys.dont_write_bytecode = sys.dont_write_bytecode, True
     try:
@@ -2982,8 +2982,8 @@ def check_error(error, manifest, foreseen):
     foresaw, comes with its type and with the line of the helper that raised it, by file name, so that it can be
     found without a traceback, which would name the folders of this machine."""
     frames = traceback.extract_tb(error.__traceback__)
-    here = Path(__file__).resolve().parent
-    own = [frame for frame in frames if Path(frame.filename).resolve().parent in (here, here / 'pws')] or frames
+    here = Path(__file__).parent.resolve()
+    own = [frame for frame in frames if Path(frame.filename).parent.resolve() in (here, here / 'pws')] or frames
     place = f'{Path(own[-1].filename).name}:{own[-1].lineno} in {own[-1].name}' if own else 'not known'
     said = without_kept_back_text(manifest or {})(
         {'valid': False, **({} if foreseen else {'error_code': 'unexpected_error'}), 'error': str(error),
