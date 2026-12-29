@@ -7,6 +7,7 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -158,6 +159,22 @@ class Mixing(Projects):
         report = self.mix()
         self.assertEqual((report['moves']['app/core/pay.py'], report['old_in_text']), ('app/web/pay.py', 0))
         self.assertEqual(self.read(self.mixed, 'main.py'), '# app.web.pay, app/web/pay.py and web.pay\n')
+
+    def test_the_name_of_a_folder_is_no_address_of_a_file(self):
+        """apps/api and app/core are folders here, whatever files are called api.py and core.py."""
+        settings = '[tool.setuptools.packages.find]\nwhere = ["apps/api", "lib"]\n# app.core and app/core, not app/core.py\n'
+        self.put({'pyproject.toml': settings, 'apps/api/main.py': '', 'apps/web/api.py': '', 'apps/web/core.py': '', 'app/core/pay.py': '', 'lib/one.py': '', 'app/web/zip.py': ''})
+        for seed in range(6):
+            with self.subTest(seed=seed):
+                load().mix(self.root, self.kept / str(seed), self.mixed / str(seed), seed)
+                self.assertEqual((self.mixed / str(seed) / 'pyproject.toml').read_text(), settings)
+
+    def test_a_log_named_after_its_file_has_no_name_in_either_layout(self):
+        """The name is no reference: following the file would change what the program does, staying would tell the old place."""
+        self.put({'setup.py': '', 'app/core/pay.py': "log = logging.getLogger('app.core.pay')\nroot = getLogger(\"shop\")\nimport os\n", 'app/web/zip.py': ''})
+        report = self.mix()
+        for text in (self.read(self.kept, 'app/core/pay.py'), self.read(self.mixed, report['moves']['app/core/pay.py'])):
+            self.assertEqual(text, 'log = logging.getLogger(__name__)\nroot = getLogger("shop")\nimport os\n')
 
     def test_the_file_that_fits_most_of_an_address_is_the_one_it_names(self):
         self.put({'setup.py': '', 'app/core/pay.py': '', 'app/main.py': '# shop.app.core.pay and core.pay\n', 'lib/core/pay.py': '', 'app/web/zip.py': '', 'lib/net/tip.py': ''})
@@ -320,7 +337,7 @@ class Verdicts(unittest.TestCase):
         self.assertEqual(strong['mixed'], {'main': 0, 'others': 2, 'extra': 4, 'places': 4, 'tokens': 200, 'answers': 2, 'searches': 2, 'without_a_search': 0})
         unsure = [{**one, 'tokens': tokens} for one, tokens in zip([row('m', q, layout, 0) for q in key for layout in ('kept', 'mixed')], (100, 200, 200, 100))]
         self.assertEqual([trial.report(unsure, key, again)['decision'][0] for again in (False, True)], ['ask once more', 'stop'])
-        for wrong, words in (([], 'no answers'), (rows + rows[:1], 'strong.*q1.*kept.*twice'), ([{**one, 'valid': False} for one in rows], 'strong.*no question')):
+        for wrong, words in (([], 'no answers'), (rows + rows[:1], 'strong.*q1.*kept.*twice'), ([{**one, 'valid': False, 'tries': 3} for one in rows], 'strong.*no question')):
             with self.subTest(words=words), self.assertRaisesRegex(ValueError, words):
                 trial.report(wrong, key, False)
 
@@ -439,6 +456,27 @@ class Sessions(unittest.TestCase):
             self.assertEqual((trial.run(base, out, questions, ('k', 'm'), 'x', 1), len(started)), (0, 3))
             self.assertEqual([row['tries'] for row in trial.collect(base, out, questions, ('k', 'm'), 'x')], [1, 1])
 
+    def test_a_started_session_that_breaks_off_is_a_try_and_no_record_is_written_over(self):
+        """The host refuses the first session, the next three break off after their first request."""
+        trial, started = load(), []
+
+        def session(command, *, stdout, **_):
+            started.append(1)
+            if len(started) > 1:
+                stdout.write(json.dumps({'type': 'assistant', 'message': {'model': 'm-1', 'usage': {'input_tokens': 9, 'output_tokens': 1}, 'content': []}}) + '\n')
+            else:
+                stdout.write(json.dumps({'type': 'assistant', 'message': {'model': '<synthetic>', 'usage': {'input_tokens': 0, 'output_tokens': 0}, 'content': []}}) + '\n')
+            json.dump({'type': 'result', 'is_error': True, 'result': f'number {len(started)}', 'usage': {}}, stdout)
+            return subprocess.CompletedProcess(command, 1)
+        with tempfile.TemporaryDirectory() as folder, patch('entry_style_trial.subprocess.run', session), contextlib.redirect_stdout(io.StringIO()):
+            base, out = Path(folder) / 'base', Path(folder) / 'out'
+            (base / 'q1').mkdir(parents=True)
+            (base / 'q1.json').write_text('{"moves": {}}')
+            questions = [{'id': 'q1', 'need': 'n', 'main': 'a.py', 'others': []}]
+            self.assertEqual([trial.run(base, out, questions, ('k',), 'x', 1) for _ in range(3)], [1, 0, 0])
+            self.assertEqual(sorted(re.search(r'number \d', path.read_text()).group() for path in (out / 'x').iterdir()), [f'number {n}' for n in (1, 2, 3, 4)])
+            self.assertEqual([(row['tries'], row['valid']) for row in trial.collect(base, out, questions, ('k',), 'x')], [(3, False)])
+
     def test_a_question_that_failed_in_one_layout_is_left_out_in_both(self):
         trial = load()
         row = lambda question, layout, valid=True: {'model': 'm', 'question': question, 'layout': layout, 'main': 'a.py', 'others': [], 'tokens': 100, 'searches': 1, 'valid': valid, 'tries': 3}
@@ -448,6 +486,8 @@ class Sessions(unittest.TestCase):
         self.assertEqual((said['left_out'], said['kept']['answers'], said['mixed']['answers'], said['sessions_again']), (['q2'], 1, 1, 8))
         with self.assertRaisesRegex(ValueError, 'q2'):
             trial.report(rows[:2], key, False)
+        with self.assertRaisesRegex(ValueError, 'q2.*run'):
+            trial.report(rows[:3] + [{**rows[3], 'tries': 2}], key, False)
 
     def test_the_questions_of_the_trial_can_be_read(self):
         questions = json.loads((ROOT / 'evals/folder-trial-questions.json').read_text(encoding='utf-8'))

@@ -13,7 +13,8 @@ has changed places at random with files of the same language and the same build 
 package.json, pyproject.toml or setup.py). Every folder keeps its number of files and every file its name. Imports and
 the paths written in text follow the files. Neither layout has the tests, which would tell the old places, nor the
 documentation, the instructions for agents and the rules for linters, whose words about folders would be true in one
-layout and false in the other. All files have the same time, since finding by name lists the newest first. It prints the moves and what could not be followed. The code of MIXED is for reading: what looks for a file
+layout and false in the other. All files have the same time, since finding by name lists the newest first.
+A log named by hand after its folder is `__name__` in both: it is no reference, and it would tell the old place. It prints the moves and what could not be followed. The code of MIXED is for reading: what looks for a file
 beside itself when it runs is not repaired.
 
 `draw` prints ten file names for the question whether a reader knows the project without tools.
@@ -28,15 +29,15 @@ most of whose places did not move is not asked: it gets no layouts.
 `run` starts one real headless Claude Code session per question and layout, with only tools for reading, and stores its
 event stream in OUT/MODEL. It needs the `claude` command, signed in, and spends usage on that account. The reader sees the
 names of BASE, ID, A and B, so they must say nothing. A session that read outside its folder, was cut off or gave no
-answer does not count and is tried again, twice at most; every try is kept. When the host itself refuses a session, such
-as at a usage limit, `run` stops, and that is no try. Started again, it goes on where it stopped.
+answer does not count and is tried again, twice at most; every try is kept. When the host refuses a session before
+its first request, such as at a usage limit, `run` stops, and that is no try. Started again, it goes on where it stopped.
 
 `collect` turns the stored streams into ANSWERS, a JSON list of {"model", "question", "layout": "kept"|"mixed", "main",
 "others", "tokens", "searches", "reads", "valid", "tries"}, with the paths of the kept layout.
 Whoever names an old place in the mixed layout has named a file that is not there.
 
 `report` leaves a question out in both layouts when all tries failed in one, says which, and stops when a question was not
-read. It prints per model what was missed and used and the verdict of the table 怎么下结论 in
+read or may be tried again. It prints per model what was missed and used and the verdict of the table 怎么下结论 in
 docs/wiki/plan-history/adoption-and-trials.md: more missed, useful, not useful, not enough evidence (漏得更多, 有用, 没有用, 证据不足)."""
 import argparse
 import ast
@@ -74,6 +75,7 @@ IMPORTS = re.compile(r'(?:\bfrom|\bimport|\brequire)\s*\(?\s*$')
 WRITTEN = re.compile(r'[\w.@+$\[\]-]+(?:/[\w.@+$\[\]-]+)+')
 HALF = re.compile(r'(?<![\w./$@{}-])/?[\w-]+(?:[./][\w-]+)+(?![\w/$({-])')
 SPOKEN = re.compile(r'''//[^\n]*|/\*.*?\*/|<!--.*?-->|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`''', re.S)
+LOG = re.compile(r'''(\bgetLogger\(\s*)(['"])\w+(?:\.\w+)+\2(?=\s*\))''')
 ROUNDS, POINTS, TRIES, SAME_TIME, NOT_THERE = 10000, 6, 3, 1_700_000_000, 'not there: '
 
 
@@ -337,6 +339,7 @@ class Follow:
         self.old = {new: old for old, new in moves.items()}
         self.project, self.moves = project, {old: new for old, new in moves.items() if old != new}
         self.stems = collections.defaultdict(list)
+        self.ends = {'/'.join(folder.split('/')[at:]) for folder in project.folders for at in range(folder.count('/') + 1)}
         for old in project.files:
             if old.endswith(('.py', *SCRIPT)) and '/' in old:
                 self.stems[old.rpartition('/')[2].partition('.')[0]].append(old)
@@ -391,9 +394,12 @@ class Follow:
 
     def end(self, words):
         """(names and signs, which name is a file's, {file: how many of its folders stand before it}). What starts with a
-        slash and has no file ending is a web address; what follows a file's name after a dot is something in it."""
+        slash and has no file ending is a web address, the path of a folder is a folder, and what follows a file's name
+        after a dot is something in it."""
         parts = re.split('([./])', words)
         lead, names = words.startswith('/'), parts[::2]
+        if '/'.join(names) in self.ends:
+            return parts, 0, {}
         for at in range(len(names) - 1, 0, -1):
             ends = parts[2 * at + 1:2 * at + 3]
             if (ends and ends[0] == '/') or (lead and '.' + ''.join(ends[1:]) not in ('.py', *SCRIPT)):
@@ -503,6 +509,7 @@ def read_project(root):
 
 def mix(source, kept, mixed, seed):
     texts, others = read_project(source)
+    texts = {path: LOG.sub(r'\1__name__', text) if path.endswith('.py') else text for path, text in texts.items()}
     project = Project(texts, others)
     moves, held = places(project, seed)
     follow = Follow(project, moves)
@@ -618,7 +625,7 @@ def read_session(path, folder, moves):
     what the session's first request found in the cache was put there by another session and is counted as read here."""
     back, root = {new: old for old, new in moves.items()}, whole(folder, '.')
     searches = reads = 0
-    first, last, inside, model = None, {}, True, None
+    first, last, inside, model, worked = None, {}, True, None, False
     for line in Path(path).read_text(encoding='utf-8', errors='replace').splitlines():
         try:
             event = json.loads(line)
@@ -628,7 +635,9 @@ def read_session(path, folder, moves):
             last = event
         if event.get('type') != 'assistant':
             continue
-        first, model = first or event['message'].get('usage') or {}, event['message'].get('model') or model
+        used = event['message'].get('usage') or {}
+        worked = worked or any(used.get(part) for part in ('input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'output_tokens'))
+        first, model = first or used, event['message'].get('model') or model
         for block in event['message']['content']:
             if block.get('type') == 'tool_use':
                 given = block['input']
@@ -654,7 +663,7 @@ def read_session(path, folder, moves):
             'tokens': sum(usage.get(part) or 0 for part in ('input_tokens', 'cache_creation_input_tokens', 'output_tokens'))
             + ((first or {}).get('cache_read_input_tokens') or 0),
             'searches': searches, 'reads': reads, 'valid': bool(answer and inside and not last.get('is_error')),
-            'refused': bool(last.get('is_error')), 'answered_by': model}
+            'refused': bool(last.get('is_error')) and not worked, 'answered_by': model}
 
 
 def tried(base, out, question, folder, moves):
@@ -675,13 +684,13 @@ def run(base, out, questions, folders, model, jobs):
     def ask(question):
         moves, task = moves_of(base, question), {**question, 'prompt': prompt(question['need'])}
         for folder in folders:
-            tries = tried(base, out, question, folder, moves)
+            tries, stored = tried(base, out, question, folder, moves), len(entry_style_trial.transcripts(out, folder, question))
             while len(tries) < TRIES and not (tries and tries[-1]['valid']) and not stop.is_set():
                 try:
-                    print(*entry_style_trial.run_one(base / question['id'], out, folder, task, len(tries) + 1, model, reader), flush=True)
+                    print(*entry_style_trial.run_one(base / question['id'], out, folder, task, stored + 1, model, reader), flush=True)
                 except subprocess.TimeoutExpired:
                     print(question['id'], folder, 'took too long', flush=True)
-                before, tries = len(tries), tried(base, out, question, folder, moves)
+                stored, before, tries = stored + 1, len(tries), tried(base, out, question, folder, moves)
                 if len(tries) == before:
                     stop.set()
     with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
@@ -765,6 +774,9 @@ def report(answers, key, again):
         absent = sorted({question for question in key for layout in ('kept', 'mixed') if (question, layout) not in mine})
         if absent:
             raise ValueError(f'{model} has not read {", ".join(absent)} in both layouts')
+        early = sorted({question for (question, _), answer in mine.items() if not answer.get('valid', True) and answer['tries'] < TRIES})
+        if early:
+            raise ValueError(f'{", ".join(early)}: {model} may try again; go on with `run`')
         left_out = sorted({question for (question, _), answer in mine.items() if question not in key or not answer.get('valid', True)})
         rows, sums = [], collections.defaultdict(collections.Counter)
         for (question, layout), answer in mine.items():
