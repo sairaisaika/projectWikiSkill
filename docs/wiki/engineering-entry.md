@@ -51,18 +51,22 @@ For product direction, proposed requirements, and phased acceptance, see the
 ## Maintenance
 
 Before pushing, run `python scripts/prepush.py`: it runs what CI's check job runs, and CI
-calls the same script. A pull request fails CI when a Wiki rule or declared diagram is left
-unchanged while a source it cites changed since the base revision. The step is
-`wiki.py check --root . --base-root <base tree>`, which the script runs against `origin/main`
-(CI passes the pull request's base revision, or for a push the commit it replaced); the list is in the job summary. For each listed entry, compare it with the changed source and its
-tests, then either revise it in the same pull request or record a review receipt:
-add `"review": {"section": "<one of the route's docs with an anchor>"}` to the rule (or
-`"review": {}` to a diagram), commit, run
+calls the same script. Two of its steps ask for a rule to be read again:
+
+| You changed | The step that fails | What it takes |
+|---|---|---|
+| A source cited by a rule or declared diagram that has no review receipt | the base comparison, `wiki.py check --root . --base-root <base tree>` | Compare the rule with the source and its tests, then revise it in the same pull request or record a receipt |
+| The section, a cited source, a test or the statement of a rule that has a receipt | `wiki.py check --root . --reviews` | Compare, revise the rule if it is wrong, then record a new receipt; a revised statement alone is not enough |
+
+The script compares against `origin/main` (CI passes the pull request's base revision, or for a push the commit it
+replaced); the list is in the job summary. To record a receipt, add
+`"review": {"section": "<one of the route's docs with an anchor>"}` to the rule (or `"review": {}` to a diagram)
+if it has none, commit, run
 `python project-wiki/scripts/wiki.py review --root . ROUTE RULE --revision <that commit>`,
 run `build`, and commit the receipt. Receipts are verified against the commit they
-name, so merge with a merge commit, not a squash. CI also runs `check --root . --reviews`:
-once a rule has a receipt, a later change to its section, cited sources or tests needs a
-new receipt in the same pull request, because a stale receipt closes `find` for that route. Both checks also
+name, so merge with a merge commit, not a squash. A stale receipt also closes `find` for that route.
+
+Both checks also
 read the commits of the branch for private information, because this repository's manifest states `public`: an
 added line, a new path or a commit message with a machine path, a private session link or a secret-looking
 string fails the step with one line that counts each kind; the commit, file and line of each entry are in
