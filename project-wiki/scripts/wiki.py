@@ -2943,9 +2943,10 @@ def structure_agreement(root):
     """check: what is wrong or missing in the structure agreement, or None when the project has none. A notice; it
     never changes the result."""
     def top_level():
+        from os import walk
         skipped = runpy.run_path(str(Path(__file__).with_name('adoption.py')))['SKIPPED_DIRECTORIES']
         folders = sorted(path.name for path in root.iterdir() if not path.name.startswith('.') and path.name not in skipped
-                         and path.is_dir() and any(files for _, _, files in os.walk(path)))
+                         and path.is_dir() and any(files for _, _, files in walk(path)))
         try:  # what Git ignores is no part of the project; without an answer every folder is
             code, said = history_git(root, 'ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory')
         except (OSError, subprocess.SubprocessError):
