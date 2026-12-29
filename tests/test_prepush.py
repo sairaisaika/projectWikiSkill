@@ -105,12 +105,15 @@ class PrepushTests(unittest.TestCase):
 class RetrospectiveReminderTests(unittest.TestCase):
     """The last line of the pre-push command counts what main took in since the last three-step retrospective."""
     PAGE = 'docs/wiki/plan-history/reviews-and-retrospectives.md'
+    UNKNOWN = ('Retrospective: cannot count the merges since the last one '
+               '(origin/main, its history or the page of retrospectives cannot be read here).')
 
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
         self.git('init', '-q')
+        self.git('commit', '-q', '--allow-empty', '-m', 'start')
         self.write('# Record\n\n### 第一次三步回顾\n\nText.\n')
         self.merge('a retrospective')
 
@@ -127,22 +130,29 @@ class RetrospectiveReminderTests(unittest.TestCase):
         page.write_text(content, encoding='utf-8')
 
     def merge(self, title):
-        """One pull request that holds what the working tree holds, merged into origin/main."""
-        if not self.git('for-each-ref', 'refs/remotes/origin/main'):
-            self.git('commit', '-q', '--allow-empty', '-m', 'start')
+        """One pull request that holds what the working tree holds, merged into origin/main. It has two commits and a
+        merge of its own, so commits and merges off main's own line are there to be miscounted."""
         before = self.git('rev-parse', 'HEAD')
         self.git('add', '-A')
         self.git('commit', '-q', '--allow-empty', '-m', title)
         tree = self.git('rev-parse', 'HEAD^{tree}')
-        merged = self.git('commit-tree', tree, '-p', before, '-p', 'HEAD', '-m', 'Merge ' + title)
+        side = self.git('commit-tree', tree, '-p', before, '-m', 'side of ' + title)
+        inner = self.git('commit-tree', tree, '-p', 'HEAD', '-p', side, '-m', 'a merge inside ' + title)
+        merged = self.git('commit-tree', tree, '-p', before, '-p', inner, '-m', 'Merge ' + title)
         self.git('reset', '-q', '--hard', merged)
         self.git('update-ref', 'refs/remotes/origin/main', merged)
+        return merged
 
-    def last_line(self):
-        """The last line of a run in which every step passes, and its exit code."""
+    def branch_from(self, commit):
+        """HEAD on a branch of one commit that starts at an older commit of main."""
+        self.git('reset', '-q', '--hard', commit)
+        self.git('commit', '-q', '--allow-empty', '-m', 'on the branch')
+
+    def last_line(self, status='PASS'):
+        """The last line of a run whose one step ends with this status, and its exit code."""
         output = io.StringIO()
         with unittest.mock.patch.object(prepush, 'ROOT', self.root), contextlib.redirect_stdout(output), \
-                unittest.mock.patch.object(prepush, 'steps', return_value=[('one', lambda: ('PASS', ''))]):
+                unittest.mock.patch.object(prepush, 'steps', return_value=[('one', lambda: (status, ''))]):
             code = prepush.main(['--no-tests'])
         return output.getvalue().strip().splitlines()[-1], code
 
@@ -154,8 +164,10 @@ class RetrospectiveReminderTests(unittest.TestCase):
 
     def test_the_last_line_says_a_retrospective_is_due(self):
         # S-659
-        for title in ('one', 'two', 'three'):
-            self.merge(title)
+        older = self.merge('one')
+        self.merge('two')
+        self.merge('three')
+        self.branch_from(older)
         self.assertEqual(self.last_line(), ('Retrospective due: 3 merges into main since the last one. '
                                             'Write it before starting the next task.', 0))
 
@@ -165,12 +177,30 @@ class RetrospectiveReminderTests(unittest.TestCase):
             self.merge(title)
         self.write('# Record\n\n### 第一次三步回顾\n\nText.\n\n### 第二次三步回顾\n\nText.\n')
         self.assertEqual(self.last_line(), ('Retrospective: this branch adds 1.', 0))
+        self.git('add', '-A')
+        self.git('commit', '-q', '-m', 'a new retrospective')
+        self.assertEqual(self.last_line(), ('Retrospective: this branch adds 1.', 0))
 
     def test_without_main_the_count_is_said_to_be_unknown(self):
         # S-661
         self.git('update-ref', '-d', 'refs/remotes/origin/main')
-        self.assertEqual(self.last_line(), ('Retrospective: cannot count the merges since the last one '
-                                            '(origin/main or its history is not in this checkout).', 0))
+        self.assertEqual(self.last_line(), (self.UNKNOWN, 0))
+
+    def test_a_checkout_cut_off_after_the_last_retrospective_says_it_cannot_count(self):
+        # S-663
+        for title in ('one', 'two', 'three'):
+            self.merge(title)
+        self.assertTrue(self.last_line()[0].startswith('Retrospective due: 3 merges '), self.last_line()[0])
+        (self.root / '.git/shallow').write_text(self.git('rev-parse', 'HEAD~1') + '\n', encoding='ascii')
+        self.assertEqual(self.git('rev-list', '--count', '--first-parent', 'HEAD'), '2')
+        self.assertEqual(self.last_line(), (self.UNKNOWN, 0))
+
+    def test_a_page_that_is_missing_or_holds_no_retrospective_says_it_cannot_count(self):
+        (self.root / self.PAGE).unlink()
+        self.assertEqual(self.last_line(), (self.UNKNOWN, 0))
+        with unittest.mock.patch.object(prepush, 'RETROSPECTIVES', 'other.md'):
+            (self.root / 'other.md').write_text('text\n', encoding='utf-8')
+            self.assertEqual(self.last_line(), (self.UNKNOWN, 0))
 
     def test_an_edit_of_an_old_retrospective_does_not_restart_the_count(self):
         # S-662
@@ -180,12 +210,34 @@ class RetrospectiveReminderTests(unittest.TestCase):
         self.merge('three')
         self.assertTrue(self.last_line()[0].startswith('Retrospective due: 3 merges '), self.last_line()[0])
 
-    def test_a_failed_step_still_fails_the_command(self):
+    def test_a_reworded_heading_does_not_restart_the_count(self):
+        # S-664
+        self.merge('one')
+        self.merge('two')
+        self.write('# Record\n\n### 第1次三步回顾\n\nText.\n')
+        self.merge('a reworded heading')
+        self.assertTrue(self.last_line()[0].startswith('Retrospective due: 3 merges '), self.last_line()[0])
+
+    def test_another_heading_that_names_retrospectives_is_no_retrospective(self):
         for title in ('one', 'two', 'three'):
             self.merge(title)
-        with unittest.mock.patch.object(prepush, 'ROOT', self.root), contextlib.redirect_stdout(io.StringIO()), \
-                unittest.mock.patch.object(prepush, 'steps', return_value=[('one', lambda: ('FAIL', 'x'))]):
-            self.assertEqual(prepush.main(['--no-tests']), 1)
+        self.write('# Record\n\n### 第一次三步回顾\n\nText.\n\n### 关于三步回顾的说明\n\n#### 第二次三步回顾\n')
+        self.assertTrue(self.last_line()[0].startswith('Retrospective due: 3 merges '), self.last_line()[0])
+
+    def test_a_branch_without_the_newest_retrospective_of_main_still_adds_its_own(self):
+        older = self.merge('one')
+        self.write('# Record\n\n### 第一次三步回顾\n\nText.\n\n### 第二次三步回顾\n\nText.\n')
+        self.merge('a second retrospective')
+        self.branch_from(older)
+        self.assertEqual(self.last_line()[0], 'Retrospective: 0 merges into main since the last one; due at 3.')
+        self.write('# Record\n\n### 第一次三步回顾\n\nText.\n\n### 第三次三步回顾\n\nText.\n')
+        self.assertEqual(self.last_line()[0], 'Retrospective: this branch adds 1.')
+
+    def test_a_failed_step_still_fails_the_command_and_the_line_is_still_last(self):
+        for title in ('one', 'two', 'three'):
+            self.merge(title)
+        self.assertEqual(self.last_line('FAIL'), ('Retrospective due: 3 merges into main since the last one. '
+                                                  'Write it before starting the next task.', 1))
 
 
 if __name__ == '__main__':
