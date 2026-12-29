@@ -2592,6 +2592,12 @@ CONDITIONS = {'wiki', 'stale', 'no-wiki'}
 WITNESSES = {'independent', 'self'}
 
 
+def stated_private(manifest):
+    """Whether the manifest states the repository private by the reading `check` uses: observed at most 30 days ago."""
+    rules = runpy.run_path(str(Path(__file__).with_name('private_information.py')))
+    return not rules['effective_visibility'](repository_statement(manifest), visibility_today())['strict']
+
+
 def read_ledger(path, manifest):
     """Strictly validate an explicit local JSONL ledger; any defect rejects the whole file."""
     def reject(line, message):
@@ -2644,8 +2650,10 @@ def read_ledger(path, manifest):
                 reject(number, 'ledger schema_version must be 1')
             if record['project'] != manifest['project']:
                 reject(number, 'ledger project does not match manifest project')
-            if record['data_class'] not in ('synthetic', 'public'):
-                reject(number, 'data_class must be synthetic or public; private or raw transcripts are refused')
+            if record['data_class'] not in ('synthetic', 'public', 'private'):
+                reject(number, 'data_class must be synthetic or public, or private in a private repository; raw transcripts are refused in every one')
+            if record['data_class'] == 'private' and not stated_private(manifest):
+                reject(number, 'data_class private needs a manifest that states the repository private, observed at most 30 days ago')
             if not text(record['predicate_version']):
                 reject(number, 'predicate_version must be a nonempty string')
             header = record
@@ -2826,7 +2834,7 @@ def build_parser():
             sub.add_argument('--tasks', type=Path, required=True)
         if command == 'eval':
             sub.add_argument('--ledger', type=Path, default=None,
-                             help='Opt-in: explicit local JSONL of vetted synthetic/public witnessed trials; any defect rejects the whole file')
+                             help='Opt-in: explicit local JSONL of vetted witnessed trials, of class synthetic or public, or private in a private repository; any defect rejects the whole file')
         if command == 'check':
             sub.for_check = True
             sub.add_argument('--reviews', action='store_true',

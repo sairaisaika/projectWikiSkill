@@ -5534,7 +5534,11 @@
         "commit message encoding",
         "shallow checkout",
         "incomplete history",
-        "encoding of a commit message"
+        "encoding of a commit message",
+        "data_class",
+        "使用记录",
+        "ledger",
+        "private records"
       ],
       "sources": [
         {
@@ -5739,10 +5743,25 @@
           "path": "project-wiki/scripts/wiki.py",
           "reason": "Refuses an old Python for check without the path of the interpreter",
           "symbol": "require_supported_python"
+        },
+        {
+          "id": "private-class",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "reason": "Whether the manifest states the repository private, by the reading check uses",
+          "symbol": "stated_private"
+        },
+        {
+          "id": "ledger",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "reason": "Reads a usage ledger whole or refuses it, the class of its header by the stated visibility",
+          "symbol": "read_ledger"
         }
       ],
       "docs": [
         "project-wiki/references/repository-hygiene.md#what-check-lists-by-the-stated-visibility",
+        "project-wiki/references/repository-hygiene.md#private-usage-records",
         "project-wiki/references/route-contract.md#repository-visibility-statement",
         "docs/wiki/architecture.md#wiki-helper"
       ],
@@ -6218,6 +6237,17 @@
           "tests": [
             "tests/test_private_information.py"
           ]
+        },
+        {
+          "id": "private-records-need-a-private-repository",
+          "statement": "eval accepts a usage ledger of data_class private only where the manifest states the repository private and observed it at most 30 days ago; every other rule of the ledger is the same for each class, and a field outside the fixed list is refused in every repository.",
+          "source_ids": [
+            "private-class",
+            "ledger"
+          ],
+          "tests": [
+            "tests/test_terminal_cli.py"
+          ]
         }
       ],
       "impact": [
@@ -6225,7 +6255,8 @@
         "Adding a shape to the rules can list lines of this repository itself; tests/test_private_information.py reads every tracked file."
       ],
       "tests": [
-        "tests/test_private_information.py"
+        "tests/test_private_information.py",
+        "tests/test_terminal_cli.py"
       ],
       "checks": [
         {

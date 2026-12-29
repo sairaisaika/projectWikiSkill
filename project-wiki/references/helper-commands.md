@@ -161,8 +161,10 @@ not stale and one candidate leads; otherwise it fails closed with an explicit
 reason (`no_wiki`, `invalid_wiki`, `stale_index`, `unknown`, `ambiguous`,
 `unresolved_source`) and never guesses. `status` shows that gate. `eval` reports
 deterministic fixture reachability separately from witnessed cold discovery,
-and explicit eligible use. Those rates require a vetted local synthetic/public
-JSONL ledger, which is rejected whole on defects and never echoed. Time savings
+and explicit eligible use. Those rates require a vetted local JSONL ledger, which
+is rejected whole on defects and never echoed. Its header says `data_class`
+`synthetic` or `public`; `private` is accepted only where the manifest
+[states the repository private](repository-hygiene.md#private-usage-records). Time savings
 are not measured by v0. An opt-in `required_routes` task field tests exact
 top-two compound coverage without redefining legacy alternative routes. These
 commands are optional; use the project's existing entry path for ordinary work.
