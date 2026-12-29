@@ -1,6 +1,8 @@
 """SKILL.md is what a host reads on every use: its size, and that shortening it lost nothing."""
+import importlib.util
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import unittest
 
@@ -10,6 +12,13 @@ LINES, BYTES = 500, 20000
 # The last revision with the long entry, and the one that shortened it. Later edits of a page are not this test's.
 LONG = '249e2cf453acf3620aa0ce937940925a0cfa4325'
 SHORT = '4398bd730f833629aa629f0da6f8e94b63956528'
+
+
+def helper(name):
+    spec = importlib.util.spec_from_file_location('entry_' + name, SKILL / f'scripts/{name}.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def over_limits(content):
@@ -69,6 +78,28 @@ class SkillEntry(unittest.TestCase):
                 if f'references/{name}#{slug})' not in entry:
                     missing.append(f'{name}#{slug}')
         self.assertEqual(missing, [])
+
+    def test_the_entry_says_what_to_do_for_every_answer_that_is_not_current(self):
+        source = (SKILL / 'scripts' / 'wiki.py').read_text(encoding='utf-8')
+        states = set(re.findall(r"'reason': '(\w+)'", source))
+        states |= set(re.findall(r'CONTEXT UNAVAILABLE \((\w+)\)', source))
+        states |= {'unregistered', 'helper_manifest_missing'}
+        # no_wiki stands beside helper_manifest_missing; invalid_input says itself what to correct
+        states -= {'no_wiki', 'invalid_input', 'needs_review'}
+        self.assertGreaterEqual(len(states), 7)
+        table = (SKILL / 'SKILL.md').read_text(encoding='utf-8').split('| Answer | Do |')[1].split('\n\n')[0]
+        told = {word for row in table.splitlines()[2:] for word in re.findall(r'`([^`]+)`', row.split(' | ')[0])}
+        # needs_review is shown as this line, beside an owner
+        self.assertEqual(sorted((states | {'RULE REVIEW REQUIRED'}) - told), [])
+
+    def test_the_helper_accepts_every_command_the_entry_shows(self):
+        parser, seen = helper('wiki').build_parser(), []
+        for name in ('SKILL.md', 'references/helper-commands.md'):
+            for line in re.findall(r'(?m)^PYTHON "?<skill(?:-dir)?>/scripts/wiki\.py"? (.+)$', (SKILL / name).read_text(encoding='utf-8')):
+                line = re.sub(r'\[|\]', '', line)
+                with self.subTest(line=line):
+                    seen.append(parser.parse_args(shlex.split(line)).command)
+        self.assertGreaterEqual(len(seen), 15)
 
 
 if __name__ == '__main__':
