@@ -116,12 +116,21 @@ class Mixing(Projects):
         framework files stay where the framework looks."""
         self.put({'package.json': '{"name": "x", "main": "src/one/start.ts"}\n', 'src/one/start.ts': '', 'src/one/a.test.ts': '', 'tests/b.ts': '',
                   'AGENTS.md': 'src/one holds the shop', 'docs/map.mdx': '', '.cursor/rules/a.txt': '', 'docs/notes.txt': '',
+                  'py/habit_test.py': 'A = 1\n', 'py/pay_test.py': 'import habit_test\n\n\ndef test_pay():\n    pass\n',
                   'app/shop/page.tsx': '', 'app/shop/layout.tsx': '', 'src/two/+page.svelte': '', 'vite.config.ts': '', 'db/migrations/m1.ts': '',
                   **{f'src/{part}/f{part}{n}.ts': '' for part in ('one', 'two') for n in range(9)}})
         report = self.mix()
-        self.assertEqual(self.listed(self.kept), [path for path in self.listed(self.root) if path not in ('src/one/a.test.ts', 'tests/b.ts', 'AGENTS.md', 'docs/map.mdx', '.cursor/rules/a.txt')])
-        self.assertEqual({name(old)[0] for old in report['moves']}, {'f'})
-        self.assertEqual(len(report['moves']), 18)
+        self.assertEqual(self.listed(self.kept), [path for path in self.listed(self.root) if path not in ('src/one/a.test.ts', 'tests/b.ts', 'AGENTS.md', 'docs/map.mdx', '.cursor/rules/a.txt', 'py/pay_test.py')])
+        moved = [old for old, new in report['moves'].items() if old != new]
+        self.assertEqual({name(old)[0] for old in moved}, {'f'})
+        self.assertEqual(len(moved), 18)
+
+    def test_a_package_that_imports_what_now_lies_in_it(self):
+        self.put({'setup.py': '', 'app/one/__init__.py': 'from app.two import b\n', 'app/two/__init__.py': '', 'app/two/b.py': 'B = 1\n', 'app/one/a.py': 'A = 1\n'})
+        report = self.mix()
+        self.assertEqual(report['moves']['app/two/b.py'], 'app/one/b.py')
+        self.assertEqual(self.read(self.mixed, 'app/one/__init__.py'), 'from app.one import b\n')
+        self.assertEqual((report['old_in_imports'], report['wrong']), (0, {}))
 
     def test_a_big_folder_does_not_keep_its_files(self):
         """Half of the files lie in one folder: chance alone leaves about half of them there."""

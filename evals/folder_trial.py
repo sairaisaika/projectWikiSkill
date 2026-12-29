@@ -3,8 +3,9 @@
 
   folder_trial.py mix SOURCE KEPT MIXED --seed N
   folder_trial.py draw SOURCE --seed N
+  folder_trial.py prepare REPOSITORY QUESTIONS BASE --folders A,B --seed N
   folder_trial.py run BASE OUT QUESTIONS --folders A,B --model MODEL [--jobs N]
-  folder_trial.py collect BASE OUT QUESTIONS MIX --folders A,B --model MODEL
+  folder_trial.py collect BASE OUT QUESTIONS --folders A,B --model MODEL
   folder_trial.py report ANSWERS QUESTIONS [--again]
 
 `mix` writes the project twice. KEPT has its files where they are; in MIXED every source file that is not an entry file
@@ -17,13 +18,17 @@ beside itself when it runs is not repaired.
 
 `draw` prints ten file names for the question whether a reader knows the project without tools.
 
+`prepare` writes both layouts for every question into BASE/ID/A (kept) and BASE/ID/B (mixed) and what `mix` printed into
+BASE/ID.json. QUESTIONS is a JSON list of {"id", "need", "commit", "main", "others"}: the paths of the kept layout that
+the commit changed. Its readers get the project as it was before that commit. A question whose main place or most of
+whose places did not move is not asked: it gets no layouts.
+
 `run` starts one real headless Claude Code session per question and layout, with only tools for reading, and stores its
-event stream in OUT. It needs the `claude` command, signed in, and spends usage on that account. BASE holds the two
-layouts in the folders A (kept) and B (mixed): their names are seen by the reader, so they must say nothing. QUESTIONS is
-a JSON list of {"id", "need", "main", "others"} with the paths of the kept layout. A finished session is not started again.
+event stream in OUT. It needs the `claude` command, signed in, and spends usage on that account. The reader sees the
+names of BASE, ID, A and B, so they must say nothing. A finished session is not started again.
 
 `collect` turns the stored streams into ANSWERS, a JSON list of {"model", "question", "layout": "kept"|"mixed", "main",
-"others", "tokens", "searches", "reads", "valid"}; MIX is what `mix` printed, and the paths are given as KEPT has them.
+"others", "tokens", "searches", "reads", "valid"}, with the paths of the kept layout.
 A session that read outside its folder, was cut off or gave no answer is not valid: delete its stream and run it again.
 
 `report` prints per model what was missed and used and the verdict of the table 怎么下结论 in
@@ -31,19 +36,25 @@ docs/wiki/plan-history/adoption-and-trials.md: more missed, useful, not useful, 
 import argparse
 import ast
 import collections
+import concurrent.futures
+import io
 import json
 from pathlib import Path
 import posixpath
 import random
 import re
+import shutil
+import subprocess
 import sys
+import tarfile
+import tempfile
 
 import entry_style_trial
 
 SCRIPT = ('.ts', '.tsx', '.js', '.jsx', '.svelte')
 READS_PATHS = SCRIPT + ('.mjs', '.cjs', '.mts', '.cts', '.vue')
 SKIPPED = {'.git', 'node_modules', '__pycache__', '.venv', 'dist'}
-TEST = re.compile(r'(^|/)(tests?|__tests__|e2e)/|\.(test|spec|stories)\.[a-z]+$|(^|/)(test_[^/]*|[^/]*_test|conftest)\.py$')
+TEST = re.compile(r'(^|/)(tests?|__tests__|e2e)/|\.(test|spec|stories)\.[a-z]+$|(^|/)(test_[^/]*|conftest)\.py$')
 WORDS = re.compile(r'\.(md|mdx|mdc|rst|adoc)$|(^|/)(llms[^/]*\.txt|\.cursorrules|\.github|\.claude|\.codex|\.cursor)(/|$)', re.I)
 FIXED = re.compile(r'(^|/)(migrations|versions|generated|vendor)/|\.(d|gen|config)\.[a-z]+$|(^|/)\+[^/]*$'
                    r'|(^|/)(__init__|__main__|setup|index|main|page|layout|route|loading|error|global-error|not-found|template|default|middleware|instrumentation)\.[a-z]+$')
@@ -136,7 +147,7 @@ class Project:
     def absolute(self, path, dotted):
         """The file or package a dotted name means in this file: from the import roots, or beside it for a script's helper."""
         hits = [(root, self.module(root, dotted)) for root in sorted(self.roots, key=lambda root: not under(root, path))]
-        files = [hit for _, hit in hits if hit and hit.endswith('.py') and hit != path]
+        files = [hit for _, hit in hits if hit and hit.endswith('.py') and (hit != path or '.' in dotted)]
         packages = [hit for root, hit in hits if hit and not hit.endswith('.py') and ('.' in dotted or root) and any(under(hit, file) for file in self.python)]
         beside = self.module(parent(path), dotted) if '.' not in dotted else None
         return next(iter(files + packages), None) or (beside if beside and beside.endswith('.py') and beside != path else None)
@@ -377,6 +388,8 @@ def read_project(root):
         if SKIPPED & set(name.split('/')) or path.is_symlink() or not path.is_file() or TEST.search(name) or WORDS.search(name):
             continue
         content = path.read_bytes()
+        if name.endswith('_test.py') and re.search(rb'^\s*(async )?def test_', content, re.M):
+            continue  # the name alone does not tell: habit_test.py may be the test of a habit
         try:
             texts[name] = content.decode('utf-8')
         except UnicodeDecodeError:
@@ -437,6 +450,26 @@ def asked(key, moves):
     return moved[0] and 2 * sum(moved) >= len(moved)
 
 
+def prepare(repository, questions, base, folders, seed):
+    said = []
+    for question in questions:
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary) / 'source'
+            archive = subprocess.run(['git', '-C', str(repository), 'archive', question['commit'] + '^'], check=True, capture_output=True).stdout
+            with tarfile.open(fileobj=io.BytesIO(archive)) as packed:
+                packed.extractall(source, filter='data')
+            kept, mixed = (Path(temporary) / name for name in ('one', 'two'))
+            report = mix(source, kept, mixed, seed)
+            fit = asked(question, report['moves']) and mixed_enough(report)
+            base.mkdir(parents=True, exist_ok=True)
+            (base / (question['id'] + '.json')).write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding='utf-8')
+            if fit:
+                for layout, folder in zip((kept, mixed), folders):
+                    shutil.copytree(layout, base / question['id'] / folder)
+        said.append({'id': question['id'], 'asked': fit, **{part: report[part] for part in ('files', 'share_moved', 'unresolved_before', 'unresolved_after', 'old_in_imports', 'old_in_text')}})
+    return said
+
+
 def prompt(need):
     return ('The owner of this project asks for the following change:\n\n' + need + '\n\nFind every existing source file of this '
             'project that has to be changed for it. Do not change anything and do not list files that would be new. End your '
@@ -493,12 +526,13 @@ def read_session(path, folder, moves):
             'searches': searches, 'reads': reads, 'valid': bool(answer and inside and not last.get('is_error'))}
 
 
-def collect(base, out, questions, moves, folders, model):
+def collect(base, out, questions, folders, model):
     answers = []
     for question in questions:
+        moves = json.loads((base / (question['id'] + '.json')).read_text(encoding='utf-8'))['moves']
         for layout, folder in zip(('kept', 'mixed'), folders):
             for number, path in entry_style_trial.transcripts(out, folder, question):
-                said = read_session(path, str(base / folder), moves if layout == 'mixed' else {})
+                said = read_session(path, str(base / question['id'] / folder), moves if layout == 'mixed' else {})
                 answers.append({'model': model, 'question': question['id'], 'layout': layout, 'run': number, **said})
     return answers
 
@@ -573,16 +607,17 @@ def report(answers, key, again):
 def main(arguments=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest='command', required=True)
-    shapes = {'mix': ('source', 'kept', 'mixed'), 'draw': ('source',), 'run': ('base', 'out', 'questions'),
-              'collect': ('base', 'out', 'questions', 'mix'), 'report': ('answers', 'questions')}
+    shapes = {'mix': ('source', 'kept', 'mixed'), 'draw': ('source',), 'prepare': ('repository', 'questions', 'base'),
+              'run': ('base', 'out', 'questions'), 'collect': ('base', 'out', 'questions'), 'report': ('answers', 'questions')}
     for name, given in shapes.items():
         command = commands.add_parser(name)
         for place in given:
             command.add_argument(place, type=Path)
-        if name in ('mix', 'draw'):
+        if name in ('mix', 'draw', 'prepare'):
             command.add_argument('--seed', type=int, required=True)
-        if name in ('run', 'collect'):
+        if name in ('prepare', 'run', 'collect'):
             command.add_argument('--folders', required=True, type=lambda words: words.split(','))
+        if name in ('run', 'collect'):
             command.add_argument('--model', required=True)
         if name == 'run':
             command.add_argument('--jobs', type=int, default=3)
@@ -598,9 +633,13 @@ def main(arguments=None):
         said = draw(args.source, args.seed)
     elif args.command == 'run':
         tasks = [{**question, 'prompt': prompt(question['need'])} for question in load(args.questions)]
-        return entry_style_trial.run(args.base, args.out, args.model, args.jobs, None, args.folders, tasks, command=reader)
+        with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+            list(pool.map(lambda task: entry_style_trial.run(args.base / task['id'], args.out, args.model, 1, None, args.folders, [task], command=reader), tasks))
+        return 0
+    elif args.command == 'prepare':
+        said = prepare(args.repository, load(args.questions), args.base, args.folders, args.seed)
     elif args.command == 'collect':
-        said = collect(args.base, args.out, load(args.questions), load(args.mix)['moves'], args.folders, args.model)
+        said = collect(args.base, args.out, load(args.questions), args.folders, args.model)
     else:
         answers = load(args.answers)
         if not all(answer.get('valid', True) for answer in answers):
