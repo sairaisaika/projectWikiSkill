@@ -139,12 +139,12 @@ no longer applies or the generator makes different plans.
 To delete merged remote branches, write one `NAME<tab>FULL_COMMIT` per line, have the owner read the list and keep it:
 it is what restores a branch. `python scripts/delete_branches.py LIST` says what it would do, and `--delete` does it.
 A branch stays, with the reason, when the remote holds another commit than the listed one, when that commit is not in
-`main`, or when it is `main`, `beta` or `stable`. It does not look for open pull requests that use a branch.
-Every branch is checked before the first is deleted: when Git fails during the checks, nothing is deleted. Each
-deletion is one atomic push that also requires `main` to be the commit that was checked, so a remote that reads from
-one repository and pushes to another loses nothing there unless both have that `main`. Git compares `main` when the
-push begins, so do not rewrite `main` while the script runs. When one push fails, that
-branch stays with the reason and the others go on; the same list can be run again.
+`main`, when it is only another name of a branch, or when it is `main`, `beta` or `stable`. The script does not look
+for open pull requests that use a branch. It reads everything before the first deletion: when the list or the remote
+cannot be read, or the clone is shallow, nothing is deleted. Each deletion is one atomic push that also requires
+`main` to be the commit that was read, so a remote that reads from one repository and pushes to another loses nothing
+there unless both have that `main`. Git compares `main` when the push begins, so do not rewrite `main` while the
+script runs. Afterwards the script reads the remote again and reports what it holds; the same list can be run again.
 
 After merging a base branch into a pull request, list every conflicted file with
 `git diff --name-only --diff-filter=U` and read the merge output whole.

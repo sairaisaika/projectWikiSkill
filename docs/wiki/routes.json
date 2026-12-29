@@ -2932,7 +2932,7 @@
           "id": "read-list",
           "role": "implementation",
           "path": "scripts/delete_branches.py",
-          "reason": "Every branch checked before the first is deleted",
+          "reason": "Everything read before the first deletion",
           "symbol": "read"
         },
         {
@@ -2948,19 +2948,19 @@
           "A file with one NAME<tab>FULL_COMMIT per line that the owner has read; --remote (default origin); --delete."
         ],
         "outputs": [
-          "One line per listed branch: deleted, would delete, or kept with the reason; exit code 1 when a listed branch stays."
+          "One line per listed branch, from the remote as it is after the pushes: deleted, would delete, kept with the reason, or unknown when the remote cannot be read again; exit code 1 when a branch stays or is unknown."
         ],
         "errors": [
-          "A Git command that fails while the remote is read or a branch is checked, or a remote with several push addresses, ends the run with exit code 2 before anything is deleted.",
-          "A push that fails keeps that branch with the reason; the others go on, and the same list can be run again."
+          "A Git command that fails while the remote is read, a list with a repeated name or a line without a tab, a shallow clone, or a remote with several push addresses ends the run with exit code 2 before anything is deleted.",
+          "A push that fails does not stop the others, and the same list can be run again."
         ],
-        "compatibility": "Reads and writes only the named remote's branches; needs Git and a clone.",
+        "compatibility": "Writes only the named remote's listed branches; needs Git and a full clone.",
         "failure_modes": {
           "returned": [
-            "A branch that moved, is not in main or is long-lived stays."
+            "A branch that moved, is not in main, is another name of a branch or is long-lived stays."
           ],
           "thrown": [
-            "Git cannot fetch, list or compare; the message names the Git command, not the address."
+            "Git cannot fetch or list; the message names the Git command, not the address."
           ],
           "unsupported": [
             "Branches whose pull request was squashed, open pull requests that use a branch, a main that is rewritten while a push runs, and restoring a branch."
@@ -2970,7 +2970,7 @@
       "rules": [
         {
           "id": "moved-or-unmerged-stays",
-          "statement": "A listed branch is deleted only when the repository the remote pushes to still holds the listed commit and has, when the push begins, the checked main, which contains it; main, beta and stable are never deleted, every branch is checked before the first is deleted, and nothing is deleted without --delete.",
+          "statement": "A listed branch is deleted only when the repository the remote pushes to still holds the listed commit and has, when the push begins, the checked main, which contains it; main, beta and stable are never deleted, everything is read before the first deletion, and nothing is deleted without --delete.",
           "source_ids": [
             "delete-branches",
             "read-list",

@@ -132,6 +132,7 @@ class DeleteBranches(unittest.TestCase):
 
     def test_another_name_of_a_branch_is_not_deleted(self):
         self.git('symbolic-ref', 'refs/heads/master', 'refs/heads/main', cwd=self.remote)
+        self.git('config', 'protocol.version', '0')  # which does not tell such names apart
         done = self.run_list({'master': self.listed['done']}, '--delete')
         self.assert_result(done, 1, 'kept master: another name of refs/heads/main')
         self.assertIn('main', self.heads())
@@ -145,6 +146,7 @@ class DeleteBranches(unittest.TestCase):
             self.git('tag', second, first)
             self.assert_result(self.run_list({'done': first}, '--delete'), 0, 'deleted done')
             self.assertEqual(self.heads()['main'], second)
+            self.git('tag', '-d', second)
         with self.subTest('a replacement that joins another history to main'):
             self.git('checkout', '-q', '--orphan', 'old')
             self.commit('old history')
@@ -153,18 +155,31 @@ class DeleteBranches(unittest.TestCase):
             self.git('replace', '--graft', first, old)
             done = self.run_list({'old': old}, '--delete')
             self.assert_result(done, 1, 'kept old: its commit is not in main')
-            self.assertEqual(self.heads()['old'], old)
+            self.git('replace', '-d', first)
+            (self.clone / '.git' / 'info').mkdir(exist_ok=True)
+            (self.clone / '.git' / 'info' / 'grafts').write_text(f'{first} {old}\n', encoding='utf-8', newline='\n')
+            done = self.run_list({'old': old}, '--delete')
+            self.assert_result(done, 1, 'kept old: its commit is not in main')
+            self.assertEqual((self.heads()['old'], done.stderr), (old, ''))
+
+    def test_no_tag_goes_with_the_push(self):
+        self.git('-c', 'user.name=Example', '-c', 'user.email=author@example.invalid', '-c', 'tag.gpgsign=false',
+                 'tag', '-a', '-m', 'local', 'local-tag', 'main')
+        self.git('config', 'push.followTags', 'true')
+        self.assert_result(self.run_list(self.listed, '--delete'), 0, 'deleted done', 'deleted moved')
+        self.assertEqual(self.git('tag', '--list', cwd=self.remote), '')
 
     def test_a_git_failure_while_reading_deletes_nothing(self):
-        first = self.listed['done']
         self.commit('second')
+        second = self.git('rev-parse', 'main')
+        self.commit('third')
         self.git('push', '-q', 'origin', 'main')
-        broken = self.clone / '.git' / 'objects' / first[:2] / first[2:]
+        broken = self.clone / '.git' / 'objects' / second[:2] / second[2:]
         broken.chmod(0o644)
         broken.write_bytes(b'not an object')
         done = self.run_list(self.listed, '--delete')
         self.assert_result(done, 2)
-        self.assertIn('nothing deleted: git rev-list failed', done.stderr)
+        self.assertRegex(done.stderr, 'nothing deleted: git (fetch|rev-list) failed')
         self.assertEqual(set(self.heads()), {'main', 'done', 'moved', 'kept'})
 
     def test_a_list_or_clone_that_cannot_answer_is_refused(self):
@@ -211,6 +226,17 @@ class DeleteBranches(unittest.TestCase):
             self.assert_result(self.run_list({'done': self.listed['done']}, '--delete'), 0, 'deleted done')
             self.assertNotIn('done', self.heads())
             self.git('config', '--unset', 'remote.origin.receivepack')
+        with self.subTest('the remote cannot be read again'):
+            # the hook of the first push puts an address that does not exist
+            hook = self.clone / '.git' / 'hooks' / 'pre-push'
+            hook.parent.mkdir(exist_ok=True)
+            hook.write_text('#!/bin/sh\ngit config remote.origin.url none\n', encoding='utf-8', newline='\n')
+            hook.chmod(0o755)
+            here = self.git('remote', 'get-url', 'origin')
+            done = self.run_list({'kept': self.listed['done']}, '--delete')
+            self.assert_result(done, 1, 'unknown kept: the remote could not be read after the push')
+            hook.unlink()
+            self.git('config', 'remote.origin.url', here)
         with self.subTest('Git is set to push submodules only'):
             self.git('config', 'push.recurseSubmodules', 'only')
             self.assert_result(self.run_list({'moved': self.listed['moved']}, '--delete'), 0, 'deleted moved')
@@ -219,7 +245,8 @@ class DeleteBranches(unittest.TestCase):
     def test_a_name_that_the_output_cannot_show_does_not_stop_the_run(self):
         name = '\u4fee'
         self.git('push', '-q', 'origin', f'main:refs/heads/{name}', 'main:refs/heads/a\u2028b')
-        done = self.run_list({name: self.listed['done'], **self.listed}, '--delete', encoding='cp1252')
+        rows = ''.join(f'{row}\t{commit}\n' for row, commit in {name: self.listed['done'], **self.listed}.items())
+        done = self.run_list('\ufeff' + rows, '--delete', encoding='cp1252')
         self.assert_result(done, 0, 'deleted \\u4fee', 'deleted done', 'deleted moved')
 
 
