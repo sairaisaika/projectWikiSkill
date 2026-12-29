@@ -899,7 +899,7 @@ sequenceDiagram
 | T-89 | `SKILL.md` 缩到公开的长度上限以内，移走的内容在参考页里能找到 | R-27 | T-80、T-87 | 已入源码 | [#132](https://github.com/sairaisaika/projectWikiSkill/pull/132)；2026-12-24 盘点：526 行、35,764 字节，每次使用都整份读入；公开的规格建议少于 500 行。有一份 183 行、14,334 字节的草稿，但旧文 258 句里有 48 句在草稿和参考页里找不到相近的，5 个命令例子没了 | 已缩短：212 行、18,575 字节，旧文的 400 句和 16 条命令都能在正文或 2 张参考页里逐字找到。真实会话对照共 188 次，每个版本 32 份答案由两位不知道版本的读者按源码判断：都判对的旧文 24 份、最终版 26 份，每题花费 0.170 对 0.147 美元，见[报告](../../evals/reports/skill-entry-length-20261228.md)。中间一版有 1 题退步，脚本的关键词检查没有发现，盲判发现后已改。两位独立读者逐句比对第一版短文，25 条发现里 22 条成立，已改。这一项影响每个代理，要经 beta | S-618、S-619、S-644、S-645、S-648、S-649 | `test_the_skill_file_stays_under_the_published_limits`: failed at 6e1a87a, passed at 4398bd7 | current stage; gate: 同 T-85 |
 | T-90 | 计划的读取代码从 `wiki.py` 分出去，只搬不改 | R-28 | T-80、T-88 | 已入源码 | [#131](https://github.com/sairaisaika/projectWikiSkill/pull/131)；2026-12-24 盘点：`wiki.py` 6,300 行，其中 2,832 行读计划；在副本上试搬过，`wiki.py` 剩 3,348 行，53 次命令有 52 次输出相同，另 1 次只差调用栈里的行号；总行数多 82 | 已搬：`wiki.py` 从 6,504 行到 3,543 行，读计划的 2,849 行在 `pws/plan.py`，两边共用的 174 行在 `pws/base.py`；代码总量没有变少，多出 63 行。整理的是职责，不是速度：`find` 的中位数 0.59 秒对 0.59 秒，`check` 0.64 秒对 0.67 秒，在样例项目上各跑 16 次。对照工具 `evals/command_comparison.py` 用搬动前后两个修订跑同一组命令，逐字节比较 | S-620、S-639、S-640、S-641、S-642、S-643、S-646、S-647 | `test_every_command_answers_as_before_the_move`: failed at 76298cb, passed at f63dc27 | current stage; gate: 同 T-85 |
 | T-91 | 清掉远端已经合完的分支，补上仓库简介 | R-26 | 无 | 已入源码 | [#134](https://github.com/sairaisaika/projectWikiSkill/pull/134)；2026-12-24 盘点：远端 110 个分支，95 个的内容已经全在 `main` 里（67 个是 `main` 的祖先，28 个的整棵文件树在 `main` 的历史里），另有 7 个开着的 PR、3 个长期分支和 5 个没有 PR 的分支；仓库没有简介和主题 | 2026-12-28 使用者看过数目和清单后同意删：先删 95 个，再删同一周合完的 4 个，每个都先核对提交编号没变、内容在 `main` 里、没有开着的 PR 用它，删后读回远端剩 13 个。名字和完整提交编号存在仓库外。当时用的是仓库外的脚本；以后照维护页的 2 条 Git 命令做，测试从页面上取命令来跑（D-11）；简介和 5 个主题 2026-12-28 由使用者同意后设好，读回一致；3 个 `codex` 预览分支留着，记录引用了只有它们保存的 12 个提交（各合并请求留下的提交不算在内） | S-621、S-650、S-651 | `test_a_branch_that_moved_is_not_deleted`: failed at b802dbc, passed at 5ac594a | current stage; gate: 使用者同意清单 |
-| T-92 | 推送前命令的最后一行说出上一次回顾之后合入了几个合并，到 3 个就提醒先回顾 | R-29 | 无 | 已接受 | [第十二次三步回顾](plan-history/reviews-and-retrospectives.md#第十二次三步回顾)的整体改进：[维护者入口](engineering-entry.md#before-sending-a-fix-after-review)第 4 条从 2026-12-27 起就写着到 3 个先回顾，之后合入了 9 个才回顾 | 未开始。从 `origin/main` 的第一父提交线上找最近一次新增回顾标题的合并，数它之后的合并；只提醒，不拦截：急着修的改动和别人的 PR 不该被它挡住 | S-658、S-659、S-660、S-661、S-662、S-663、S-664、S-665 | `test_the_last_line_says_a_retrospective_is_due`, 先写 | current stage; gate: 验收标准逐条过，独立复审通过 |
+| T-92 | 推送前命令的最后一行说出上一次回顾之后合入了几个合并，到 3 个就提醒先回顾 | R-29 | 无 | 已入源码 | [#138](https://github.com/sairaisaika/projectWikiSkill/pull/138)；[第十二次三步回顾](plan-history/reviews-and-retrospectives.md#第十二次三步回顾)的整体改进：[维护者入口](engineering-entry.md#before-sending-a-fix-after-review)第 4 条从 2026-12-27 起就写着到 3 个先回顾，之后合入了 9 个才回顾 | 从 `origin/main` 的第一父提交线上找最近一次回顾标题变多的提交，数它之后的合并；分支带了几次回顾，和它离开主线的地方比；只提醒，不拦截：急着修的改动和别人的 PR 不该被它挡住 | S-658、S-659、S-660、S-661、S-662、S-663、S-664、S-665 | `test_the_last_line_says_a_retrospective_is_due`: failed at 8fb9e23, passed at 0a02051 | current stage; gate: 验收标准逐条过，独立复审通过 |
 
 ### 反哺
 
@@ -1052,6 +1052,7 @@ sequenceDiagram
 | V-12 | T-91 | [#134](https://github.com/sairaisaika/projectWikiSkill/pull/134)，第 1 轮按全部标准的逐条回答，都过，带 1 条提示（写明检查在哪个提交失败和通过），已改；换掉的脚本（#133）5 轮都没过，见 F-109 | 过 | 过 | 过 | 过 | 过 | 过 | 过 | 过 | 过 | 过 | 不适用：没有放宽验收 |
 | V-13 | T-81 | [#136](https://github.com/sairaisaika/projectWikiSkill/pull/136)，第 1 轮按全部标准的逐条回答，都过，没有提出问题 | 过 | 过 | 过 | 过 | 过 | 过 | 过 | 过 | 过 | 过 | 过 |
 | V-14 | T-82 | [#137](https://github.com/sairaisaika/projectWikiSkill/pull/137)，第 1 轮按全部标准的逐条回答，都过，没有提出问题 | 过 | 过 | 过 | 过 | 过 | 过 | 过 | 过 | 过 | 过 | 过 |
+| V-15 | T-92 | [#138](https://github.com/sairaisaika/projectWikiSkill/pull/138)，第 2 轮按全部标准的逐条回答，都过，没有提出问题；第 1 轮的 2 处问题已改（F-119、F-120） | 过 | 过 | 过 | 过 | 过 | 过 | 过 | 过 | 过 | 过 | 过 |
 
 ### 里程碑
 
@@ -1144,6 +1145,7 @@ flowchart TB
   T80 --> T90["T-90 计划读取分出 wiki.py"]
   T88["T-88 写错参数给提示、清导入"] --> T90
   T91["T-91 清远端分支和仓库简介"]
+  T92["T-92 推送前命令提醒该回顾了"]
   T10["T-10 依赖的常量变了看不到"]
   T13["T-13 Codex 技能列表超预算"]
 ```
