@@ -132,6 +132,11 @@ during the run, or too few calls remain; it retries only answers that say "rate 
 [`tests/test_plan_check_tools.py`](../../tests/test_plan_check_tools.py) fails when a mutation
 no longer applies or the generator makes different plans.
 
+To delete merged remote branches, write one `NAME<tab>FULL_COMMIT` per line, have the owner read the list and keep it:
+it is what restores a branch. `python scripts/delete_branches.py LIST` says what it would do, and `--delete` does it.
+A branch stays, with the reason, when the remote holds another commit than the listed one, when that commit is not in
+`main`, or when it is `main`, `beta` or `stable`. It does not look for open pull requests that use a branch.
+
 After merging a base branch into a pull request, list every conflicted file with
 `git diff --name-only --diff-filter=U` and read the merge output whole.
 [`tests/test_tracked_text.py`](../../tests/test_tracked_text.py) fails on a committed conflict

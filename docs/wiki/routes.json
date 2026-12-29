@@ -2813,7 +2813,10 @@
         "设计文档",
         "任务草稿",
         "生成的报告",
-        "个人临时文件"
+        "个人临时文件",
+        "delete remote branches",
+        "merged branches",
+        "删除远端分支"
       ],
       "docs": [
         "docs/wiki/engineering-entry.md#file-placement",
@@ -2904,7 +2907,17 @@
         "tests/test_tracked_text.py",
         "tests/test_repository_tidiness.py",
         "tests/test_code_tidiness.py",
-        "tests/test_front_page.py"
+        "tests/test_front_page.py",
+        "tests/test_delete_branches.py"
+      ],
+      "sources": [
+        {
+          "id": "delete-branches",
+          "role": "implementation",
+          "path": "scripts/delete_branches.py",
+          "reason": "Which listed remote branches may be deleted, and why the others stay",
+          "symbol": "reason_to_keep"
+        }
       ]
     },
     {
