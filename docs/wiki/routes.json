@@ -2909,14 +2909,13 @@
     },
     {
       "id": "branch-cleanup",
-      "title": "Delete merged remote branches from a list (delete_branches.py)",
+      "title": "Delete merged remote branches (delete_branches.py)",
       "kind": "behavior",
       "aliases": [
         "delete remote branches",
-        "merged branches",
+        "merged remote branches",
         "删除远端分支",
-        "branch list",
-        "清理分支"
+        "清理远端分支"
       ],
       "docs": [
         "docs/wiki/engineering-entry.md#maintenance"
