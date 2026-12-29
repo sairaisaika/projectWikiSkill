@@ -4125,6 +4125,20 @@
           "symbol": "problems"
         },
         {
+          "id": "fits",
+          "role": "implementation",
+          "path": "project-wiki/scripts/structure.py",
+          "reason": "The one place that says whether a new file may have a path",
+          "symbol": "fits"
+        },
+        {
+          "id": "additions",
+          "role": "implementation",
+          "path": "project-wiki/scripts/structure.py",
+          "reason": "Added files that lie in no area or in no form of theirs, one item for a new folder",
+          "symbol": "additions"
+        },
+        {
           "id": "section",
           "role": "implementation",
           "path": "project-wiki/scripts/structure.py",
@@ -4139,28 +4153,46 @@
           "symbol": "structure_agreement"
         },
         {
+          "id": "added-files",
+          "role": "implementation",
+          "path": "project-wiki/scripts/adoption.py",
+          "reason": "Which files a change added, shared with unrouted_additions",
+          "symbol": "added_files"
+        },
+        {
           "id": "own",
           "role": "consumer",
           "path": ".project-wiki/structure.json",
           "reason": "This repository's own agreement",
           "needle": "\"id\": \"1\""
+        },
+        {
+          "id": "replay",
+          "role": "consumer",
+          "path": "evals/additions_replay.py",
+          "reason": "Says of every commit of a history what check would have said",
+          "symbol": "replay"
         }
       ],
       "docs": [
         "project-wiki/references/structure-agreement.md#write-it",
         "project-wiki/references/structure-agreement.md#what-check-lists",
+        "project-wiki/references/structure-agreement.md#files-a-change-adds",
         "project-wiki/references/structure-agreement.md#when-to-add-a-level",
         "docs/wiki/plan-history/adoption-and-trials.md#结构约定的调研和实测"
       ],
       "tests": [
-        "tests/test_structure_agreement.py"
+        "tests/test_structure_agreement.py",
+        "tests/test_additions_replay.py"
       ],
       "interface": {
         "inputs": [
-          "Optional .project-wiki/structure.json: rules, areas, exceptions, kept_apart, limits"
+          "Optional .project-wiki/structure.json: rules, areas, exceptions, kept_apart, limits",
+          "check --base-root DIR: the tree the added files are found against"
         ],
         "outputs": [
-          "structure_agreement in the output of check: status, total, at most ten items, rules_nothing_holds"
+          "structure_agreement in the output of check: status, total, at most ten items, rules_nothing_holds",
+          "additions, with a base tree: status, its own total, at most ten items"
         ],
         "errors": [
           "A file that cannot be read or has another shape is one item, unreadable; the rest of check goes on"
@@ -4174,7 +4206,7 @@
             "None on purpose: section turns Unreadable into an item"
           ],
           "unsupported": [
-            "Whether a rule is right, whether a named test holds it, and new files, references or copies against the agreement (T-95, T-96, T-99)"
+            "Whether a rule is right, whether a named test holds it, and references or copies against the agreement (T-96, T-99)"
           ]
         }
       },
@@ -4184,7 +4216,8 @@
           "statement": "The structure agreement is reported by check and never changes its result.",
           "source_ids": [
             "section",
-            "check"
+            "check",
+            "additions"
           ],
           "tests": [
             "tests/test_structure_agreement.py"
@@ -4198,6 +4231,10 @@
         {
           "command": "python -m unittest discover -s tests -p test_structure_agreement.py",
           "scope": "The shape of the file and each kind of item, on small fixtures."
+        },
+        {
+          "command": "python -m unittest discover -s tests -p test_additions_replay.py",
+          "scope": "The replay of a small history says what check would have said."
         }
       ],
       "reviewed_at": "2026-12-29",

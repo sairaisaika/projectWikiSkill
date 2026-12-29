@@ -41,7 +41,7 @@ create folders to fit a model. An early project that still changes its layout ev
 | `statement`, `basis` | One line, and at least one path (or `page#heading`) that shows it. When a wiki page already states the rule, let the statement name that page instead of saying it a second time; the page is what counts. |
 | `held_by` | The tests or checks that fail when the rule is broken, by path. Write `[]` when nothing does; that is an answer, silence is not. |
 | `areas` | A real folder each, with the `name` the other parts call it by, at most nine beside each other. `holds` says what belongs there; `not`, which may be left out, what does not and is easily put there. An area may lie inside another; a path belongs to the area with the longest path that holds it. Files directly in the project root belong to none. |
-| `new` | How a new file in the area is addressed, from the folder of the area down: `*` stands for one name or a part of it, `**` for one or more names. Without it, or with `[]`, no form is agreed. |
+| `new` | How a new file in the area is addressed, from the folder of the area down: `*` stands for one name or a part of it, `**` for one or more names, so `*/**` leaves out a file put straight into the area. One form that fits is enough. Without it, or with `[]`, no form is agreed. |
 | `may_use` | The areas this one may refer to, and the rule that says so; `[]` means none. An area may always refer to itself. Naming an area names those inside it too, and an area without its own `may_use` follows the one it lies in. Leave it out when nothing is agreed. |
 | `public` | `true` when something outside the repository uses the addresses in this area. |
 | `exceptions` | The rule, the path and the area that may be used besides, with the reason and the day a person agreed. `until` is the last day it holds. |
@@ -78,7 +78,30 @@ place of the folder in the sorted list of those looked at. When a path or a name
 [stated visibility](repository-hygiene.md#what-check-lists-by-the-stated-visibility) asks for it, the number still finds it.
 
 `check` does not judge whether a rule is right, whether a named test really holds it, or whether `may_use` says
-what the page says. Those are for the review of the change. It also does not yet compare new files, references or copies with the agreement.
+what the page says. Those are for the review of the change. It also does not yet compare references or copies with the agreement.
+
+### Files a change adds
+
+With `check --base-root <dir>` the section gains `additions`: the files that are in the tree and not in the base tree,
+held against the agreement as it is in the tree now. It has its own `total` and at most ten `items`; they are not
+counted in the `total` above, and they never change the result either.
+
+| `kind` | Meaning |
+|---|---|
+| `form_not_agreed` | The files lie in an area and in none of the forms its `new` gives. |
+| `no_area` | The files lie in no area; those put straight into the project root are among them, with `.` as their `folder`. |
+
+Files that share a new folder are one item, named by the topmost folder the base does not have; those put into a folder the base has are one item for
+that folder. An item says how many files it stands for, three of them as `examples`, and what the base has `beside` them: the
+number of files and of folders in the same place. `check` does not say whether they should be there. Three answers are open: move
+the files, add the form or the area to the agreement with the owner, or leave it, once, for a reason the review sees.
+
+- A file that only moved is not listed, wherever it went: each base file that is gone accounts for one added file with the same bytes.
+- Files Git ignores, files below a folder whose name starts with a dot, and those in folders with a usual name of build output or dependencies are not looked at.
+- An area without a form allows every file. A top-level folder the change brings is listed here and not a second time as `folder_without_area`.
+- `status` is `compared`; `incomplete`, with the number of `unlisted_directories`, when a folder of either tree could not be
+  listed, so that files may be missing or wrongly here; `no_base_tree` when the folder given is not there.
+- `number` is the place of the item's first file among all added files, sorted by path; `area_number` that of the area in the file.
 
 ## When to add a level
 

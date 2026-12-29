@@ -1,5 +1,7 @@
 """The structure agreement of a project: a few base rules, the areas its real folders stand for, and the exceptions a
-person agreed to. `check` lists what is wrong or missing in it. It reports and never changes the exit code."""
+person agreed to. `check` lists what is wrong or missing in it and, with a base tree, the added files it does not
+allow for. It reports and never changes the exit code."""
+from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 import json
 import os
@@ -11,6 +13,7 @@ DECLARATION = '.project-wiki/structure.json'
 LARGEST = 256 * 1024
 DEFAULT_LIMITS = {'rules': 7, 'areas': 9}
 LISTED = 10
+EXAMPLES = 3
 NOTE = 'A notice, not blocking. The format is in references/structure-agreement.md.'
 PARTS = {'rules': ({'id', 'statement'}, {'basis', 'held_by'}),
          'areas': ({'name', 'path', 'holds'}, {'not', 'new', 'may_use', 'public'}),
@@ -66,8 +69,7 @@ def entry(part, number, found):
         if name in LISTS:
             if not isinstance(value, list):
                 raise Unreadable(f'{what} must be a list')
-            value = [text(item, what) if name == 'new' else inside(text(item, what).partition('#')[0], what) if name == 'basis' else inside(item, what)
-                     for item in value]
+            value = [inside(text(item, what).partition('#')[0] if name == 'basis' else item, what) for item in value]
         elif name in ('public', 'together'):
             if not isinstance(value, bool):
                 raise Unreadable(f'{what} must be true or false')
@@ -135,6 +137,43 @@ def holds(folder, path):
 def area_of(areas, path):
     """The area a path belongs to: the one with the longest path that holds it, or None."""
     return max((area for area in areas if holds(area['path'], path)), key=lambda area: len(area['path']), default=None)
+
+
+def fits(area, path):
+    """Whether a new file may have this path: it lies in an area, and in one of the forms the area gives if it gives any.
+    From the folder of the area down, `*` is one name or a part of it, `**` one or more names."""
+    if not area or not area.get('new'):
+        return bool(area)
+    below = unicodedata.normalize('NFC', path[len(area['path']) + 1:])
+    return any(re.fullmatch('/'.join(
+        '.+' if part == '**' else '[^/]*'.join(re.escape(text) for text in re.split(r'\*+', part))
+        for part in unicodedata.normalize('NFC', form).split('/')), below, re.DOTALL) for form in area['new'])
+
+
+def additions(areas, added, before):
+    """The added files that lie in no area or not in a form their area gives. Those of
+    one area that share their topmost new folder, or the folder they lie in when that is not new, are one item, with
+    what the base tree has beside them. Whether they should be there is for a person to say."""
+    folders = {''}
+    for name in before:
+        while name := posixpath.dirname(name):
+            folders.add(name)
+    files, inner = (Counter(posixpath.dirname(name) for name in there if name) for there in (before, folders))
+    found = {}
+    for number, name in enumerate(added, 1):
+        area = area_of(areas, name)
+        if fits(area, name):
+            continue
+        folder = posixpath.dirname(name)
+        beside = folder
+        while beside not in folders:
+            folder, beside = beside, posixpath.dirname(beside)
+        found.setdefault((folder, area['path'] if area else None), (number, area, beside, []))[3].append(name)
+    for (folder, _), (number, area, beside, names) in found.items():
+        yield {'kind': 'form_not_agreed' if area else 'no_area', 'number': number, 'folder': folder or '.', 'files': len(names),
+               'examples': names[:EXAMPLES],
+               'beside': {'files': files[beside], 'folders': inner[beside]},
+               **({'area': area['name'], 'area_number': area['number'], 'new': area['new']} if area else {})}
 
 
 def finder(root):
@@ -238,15 +277,24 @@ def problems(agreement, folders, find, days):
                 yield {'kind': 'path_missing', 'part': 'kept_apart', 'number': apart['number'], 'path': path}
 
 
-def section(root, top_level, days=None):
-    """What `check` says of the agreement, or None when the project has none. `top_level` gives the top-level
-    folders and is asked only when there is an agreement."""
+def section(root, top_level, changes=None, days=None):
+    """What `check` says of the agreement, or None when the project has none. `top_level` gives the top-level folders
+    and `changes`, which is there with a base tree, the added files, those of the base tree and what is to be said of
+    the comparison itself; both are asked only when there is an agreement."""
     try:
         agreement = read(root)
     except Unreadable as error:
         return {'status': 'unreadable', 'total': 1, 'items': [{'kind': 'unreadable', **error.where, 'error': str(error)}], 'note': NOTE}
     if agreement is None:
         return None
-    found = list(problems(agreement, top_level(), finder(root), days or days_in_use()))
+    found, compared = list(problems(agreement, top_level(), finder(root), days or days_in_use())), {}
+    if changes is not None:
+        added, before, compared = changes()
+        if before is not None:
+            fresh = list(additions(agreement['areas'], added, before))
+            compared = {**compared, 'total': len(fresh), 'items': fresh[:LISTED]}
+            new = {item['folder'] for item in fresh}  # a folder the branch brought is listed there
+            found = [item for item in found if item['kind'] != 'folder_without_area' or item['path'] not in new]
+        compared = {'additions': compared}
     return {'status': 'read', 'total': len(found), 'items': found[:LISTED],
-            'rules_nothing_holds': sum(rule.get('held_by') == [] for rule in agreement['rules']), 'note': NOTE}
+            'rules_nothing_holds': sum(rule.get('held_by') == [] for rule in agreement['rules']), **compared, 'note': NOTE}

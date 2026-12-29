@@ -1034,22 +1034,16 @@ def as_listed(wiki, root, names, listed):
     return found
 
 
-def unrouted_additions(wiki, root, base_root, manifest):
-    """Code files added since the base tree that no route names as a source or a test and no left_out entry
-    names. A file that only moved is not new: among readable regular code files that are not tests, each base
-    file that went away accounts for one added file with the same bytes, the first by path, whether or not a
-    route names it. Test files are not listed. A notice; it never changes the result. The caller has already
-    refused a base root that is not a directory."""
-
-    def code(name):
-        return posixpath.splitext(name)[1] in CODE_SUFFIXES and not is_test(name)
+def added_files(wiki, root, base_root, wanted=lambda name: True):
+    """(added, present, before, unlisted): the WANTED files the base tree does not have, by path; all files of the two
+    trees; and the folders that could not be listed. A file that only moved is not new: among readable regular wanted
+    files, each base file that went away accounts for one added file with the same bytes, the first by path."""
     unlisted = []
-    present, before = project_files(root, unlisted), set(project_files(base_root, unlisted))
-    listed = set(present)
-    added = sorted(name for name in present if name not in before and code(name))
-    removed = [name for name in before - listed if code(name)]
+    present, before = set(project_files(root, unlisted)), set(project_files(base_root, unlisted))
+    added = sorted(name for name in present - before if wanted(name))
+    removed = [name for name in before - present if wanted(name)]
     if added and removed:
-        # Nothing is opened unless a code file went away, and then only files whose size an added file has:
+        # Nothing is opened unless a wanted file went away, and then only files whose size an added file has:
         # those are hashed a piece at a time, so no file is held whole.
         current, base, gone = TreeReader(wiki, root), TreeReader(wiki, base_root), {}
         sizes = {current.size(name) for name in added} - {None}
@@ -1065,6 +1059,21 @@ def unrouted_additions(wiki, root, base_root, manifest):
             else:
                 kept.append(name)
         added = kept
+    return added, present, before, unlisted
+
+
+def not_whole(unlisted):
+    """What a notice adds about the folders that could not be listed."""
+    return UNLISTED_NOTE.format(count=len(unlisted), plural='y' if len(unlisted) == 1 else 'ies') if unlisted else ''
+
+
+def unrouted_additions(wiki, root, base_root, manifest):
+    """Code files added since the base tree that no route names as a source or a test and no left_out entry
+    names. A file that only moved is not new, whether or not a route names it. Test files are not listed, and take no
+    part in what counts as moved. A notice; it never changes the result. The caller has already refused a base root
+    that is not a directory."""
+    added, listed, _, unlisted = added_files(
+        wiki, root, base_root, lambda name: posixpath.splitext(name)[1] in CODE_SUFFIXES and not is_test(name))
     routes = [row for row in manifest['routes'] if isinstance(row, dict)]
     named = {posixpath.normpath(source['path']) for row in routes for source in sources_of(row)}
     for row in routes:
@@ -1073,10 +1082,8 @@ def unrouted_additions(wiki, root, base_root, manifest):
     entries = manifest.get('left_out', [])
     fresh = [name for name in added
              if name not in named and not any(left_out_names(entry, name) for entry in entries)]
-    note = ADDITIONS_NOTE if fresh else ''
-    if unlisted:
-        note = (note or 'A notice, not blocking.') + UNLISTED_NOTE.format(
-            count=len(unlisted), plural='y' if len(unlisted) == 1 else 'ies')
+    note = ADDITIONS_NOTE if fresh else 'A notice, not blocking.' if unlisted else ''
+    note += not_whole(unlisted)
     return {'status': 'incomplete' if unlisted else 'compared', 'total': len(fresh), 'files': fresh[:NOTICE_LIMIT],
             **({'unlisted_directories': len(unlisted)} if unlisted else {}), **({'note': note} if note else {})}
 
