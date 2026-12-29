@@ -815,7 +815,8 @@ def _plan_tests(copy):
 def run(root, mutations=None, workers=None):
     """Apply each mutation to a copy of ROOT and run the plan tests.
 
-    Returns {'caught': [...], 'survived': [...], 'stale': [...], 'broken': [...], 'baseline_failure': None}; broken are
+    Returns {'caught': [...], 'survived': [...], 'stale': [...], 'broken': [...], 'baseline_failure': None,
+    'output': {...}}; output is the end of what the tests printed for each caught mutation, and broken are
     the mutations that give no valid Python, for which a failure would say nothing about the tests. The plan tests first run
     on every copy without a mutation; if they fail there, no mutation is run, nothing counts as caught and
     'baseline_failure' holds their exit code and the end of their output, because a failure would then say nothing about a mutation."""
@@ -825,7 +826,7 @@ def run(root, mutations=None, workers=None):
     gone = set(stale(original, mutations))
     todo = [(name, old, new) for name, old, new in mutations if name not in gone]
     workers = max(1, min(workers or max(1, (os.cpu_count() or 2) // 2), len(todo) or 1))
-    outcome = {}
+    outcome, output = {}, {}
     names = [name for name, _, _ in mutations]
     with tempfile.TemporaryDirectory(prefix='pws-mutations-') as scratch:
         copies = [_copy(root, Path(scratch) / f'copy-{index}') for index in range(workers)]
@@ -834,7 +835,7 @@ def run(root, mutations=None, workers=None):
         failed = next((f'exit code {code}\n{output}' for code, output in baseline if code != 0), None)
         if failed is not None:
             return {'caught': [], 'survived': [], 'stale': [name for name in names if name in gone], 'broken': [],
-                    'baseline_failure': failed}
+                    'baseline_failure': failed, 'output': {}}
 
         def work(index):
             copy = copies[index]
@@ -847,14 +848,18 @@ def run(root, mutations=None, workers=None):
                     outcome[name] = 'broken'
                     continue
                 (copy / target).write_text(changed, encoding='utf-8', newline='\n')
-                outcome[name] = _plan_tests(copy)[0] != 0
+                code, printed = _plan_tests(copy)
+                outcome[name] = code != 0
+                if code != 0:
+                    output[name] = printed
                 (copy / target).write_text(original[target], encoding='utf-8', newline='\n')
         with concurrent.futures.ThreadPoolExecutor(workers) as pool:
             list(pool.map(work, range(workers)))
     return {'caught': [name for name in names if outcome.get(name) is True],
             'survived': [name for name in names if outcome.get(name) is False],
             'stale': [name for name in names if name in gone],
-            'broken': [name for name in names if outcome.get(name) == 'broken'], 'baseline_failure': None}
+            'broken': [name for name in names if outcome.get(name) == 'broken'], 'baseline_failure': None,
+            'output': output}
 
 
 def verdict(found):
