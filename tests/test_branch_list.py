@@ -62,8 +62,8 @@ class BranchList(unittest.TestCase):
     def test_a_branch_that_moved_is_not_deleted(self):
         self.listed()
         self.git('push', '-q', 'origin', 'work:a/moved')
-        rows = self.clone.parent / 'list'
-        rows.write_text(rows.read_text(encoding='utf-8').rstrip('\n'), encoding='utf-8', newline='\n')  # as some editors do
+        rows = self.clone.parent / 'list'  # saved by an editor that ends the last line nowhere
+        rows.write_text(rows.read_text(encoding='utf-8').rstrip('\n'), encoding='utf-8', newline='\n')
         self.git('-c', 'user.name=Example', '-c', 'user.email=author@example.invalid', '-c', 'tag.gpgsign=false',
                  'tag', '-a', '-m', 'local', 'local-tag', 'main~1')
         self.git('config', 'push.followTags', 'true')
