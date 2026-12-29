@@ -2979,15 +2979,15 @@
           "review": {
             "section": "docs/wiki/engineering-entry.md#maintenance",
             "baseline": {
-              "revision": "9ea9b2fba01506fc5cee5011edc70d9e4916045c",
-              "statement_sha256": "438a10f2e617c2cfcd3811b80095cbbd6de63c69b9d83190e31cf9a61b59d654",
+              "revision": "a8dcd4f488359ca773415fb169bf5462d6f6b5cd",
+              "statement_sha256": "043fb1737e76825c58a5daf57aaba3e3401be6bb316aba51619f28a967719f44",
               "targets": [
                 {
                   "key": "section",
                   "kind": "section",
                   "path": "docs/wiki/engineering-entry.md",
                   "selector": "maintenance",
-                  "sha256": "4f9ff4b8d44322fdaad668d49d3df66c3f4dee03bdf9da9f950303c2d656babb",
+                  "sha256": "35001881ed228d85daea05c5848880b479a73b1816f6155c8e0ef930f33d653a",
                   "line": 51,
                   "git_path": "docs/wiki/engineering-entry.md"
                 },
@@ -2996,8 +2996,8 @@
                   "kind": "symbol",
                   "path": "scripts/delete_branches.py",
                   "selector": "reason_to_keep",
-                  "sha256": "4ad7169211b1970a3b70c9a941887f696c75ad1dfb6e992d03191fe03b1cce54",
-                  "line": 33,
+                  "sha256": "29fc193da5a1239a571e673a2159156c0afbf00b63b84d31b0ecb6c6af2c0170",
+                  "line": 39,
                   "git_path": "scripts/delete_branches.py"
                 },
                 {
@@ -3005,8 +3005,8 @@
                   "kind": "symbol",
                   "path": "scripts/delete_branches.py",
                   "selector": "read",
-                  "sha256": "515049f284c3859cfde2def21b96e7b89f0d8a058fe7e5e5b3c57b24d8901596",
-                  "line": 43,
+                  "sha256": "741bfb56a4a0e72d7bc5f93211334c24b7403d78a9c131970ad6cb752753280e",
+                  "line": 51,
                   "git_path": "scripts/delete_branches.py"
                 },
                 {
@@ -3014,8 +3014,8 @@
                   "kind": "symbol",
                   "path": "scripts/delete_branches.py",
                   "selector": "delete",
-                  "sha256": "5de9128f0bfe1928c8cd0936e628cf1f6fede79f5f897c4e41aa453230a618b1",
-                  "line": 55,
+                  "sha256": "00e487592091d2a4a16056d7e6006c34aa27cad1cddd30c99941ced352270377",
+                  "line": 67,
                   "git_path": "scripts/delete_branches.py"
                 }
               ],
