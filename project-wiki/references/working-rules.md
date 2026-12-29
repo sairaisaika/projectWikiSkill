@@ -131,7 +131,8 @@ full-site reading for routine task lookup, block unrelated work, or claim wiki p
 ## Hand work to another agent
 
 The advice in this section is a suggestion, not a required step. The user's instructions
-and the project's own rules decide what a brief must hold.
+and the project's own rules decide what a brief must hold. The rule to reuse or extend what
+the project already has is unchanged; only how a brief passes it on is a suggestion.
 
 It helps to do the lookup before you write the brief and to put its result there: the
 `REUSE` line or the shared implementation with its path, or what you searched without

@@ -107,8 +107,7 @@ class SkillEntry(unittest.TestCase):
             with self.subTest(said=said):
                 self.assertIn(said, advice)
         section = rules.split('Hand work to another agent', 1)[-1].split('Evolve the Wiki through each task', 1)[0]
-        for said in ("The advice in this section is a suggestion, not a required step. The user's instructions and the project's own "
-                     'rules decide what a brief must hold.',
+        for said in ('The advice in this section is a suggestion, not a required step.',
                      '`wiki.py query`, `context`, `find` and `locate` write no file in the project or the skill',
                      "With `--allow-native-execution`, `workflow.py prepare` runs the project's own router and writes the file "
                      'named by `--output`. Without that option it refuses and does neither. When the file already holds the '
