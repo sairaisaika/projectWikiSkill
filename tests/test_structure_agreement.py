@@ -1,11 +1,14 @@
 """R-30, R-31 and T-94: `check` lists what is wrong or missing in the structure agreement of a project
-(S-669 to S-682 in docs/wiki/sdd-roadmap.md)."""
+(S-669 to S-682 and S-726 to S-733 in docs/wiki/sdd-roadmap.md)."""
 import contextlib
 import copy
+from datetime import timedelta
 import importlib.util
 import io
 import json
 import os
+import shutil
+import subprocess
 from pathlib import Path
 import tempfile
 import unittest
@@ -18,7 +21,7 @@ spec.loader.exec_module(wiki)
 
 AGREEMENT = '.project-wiki/structure.json'
 FILES = {'src/api/a.py': 'def total(cart):\n    return 1\n', 'src/b.py': 'B = 1\n', 'tests/test_a.py': 'A = 1\n',
-         'docs/wiki/billing.md': '# Billing\n\n## Total\n\nText.\n'}
+         'docs/wiki/billing.md': '# Billing\n\n## Total\n\nText.\n', 'README.md': '# Demo\n'}
 MANIFEST = {'schema_version': 2, 'project': 'demo', 'quality': {'min_structural_score': 0}, 'routes': [
     {'id': 'billing', 'title': 'billing total', 'aliases': [], 'kind': 'behavior', 'boundary': 'test',
      'evidence': {'implementation': 'implemented'}, 'docs': ['docs/wiki/billing.md#total'],
@@ -35,6 +38,8 @@ def area(path, **more):
     return {'name': path.replace('/', '-'), 'path': path, 'holds': 'what belongs here', 'new': ['**'], **more}
 
 
+reader = wiki.runpy.run_path(str(ROOT / 'project-wiki/scripts/structure.py'))
+AN_EXCEPTION = {'rule': '2', 'path': 'src/api', 'may_use': 'docs', 'reason': 'History.', 'agreed': '2026-12-01'}
 GOOD = {'rules': [rule(1), rule(2)], 'areas': [area('src'), area('tests'), area('docs')]}
 
 
@@ -69,6 +74,7 @@ class Case(unittest.TestCase):
     def listed(self, **changed):
         code, said = self.check(**changed)
         self.assertEqual((code, said['status'], said['total']), (0, 'read', len(said['items'])), said)
+        self.assertIn('references/structure-agreement.md', said['note'])
         return said['items']
 
     def one(self, kind, **changed):
@@ -84,27 +90,40 @@ class Agreement(Case):
 
     def test_an_area_whose_path_is_missing(self):
         """S-669."""
-        found = self.one('path_missing', areas=[*GOOD['areas'], area('gone')])
-        self.assertEqual((found['area'], found['path']), ('gone', 'gone'))
+        found = self.one('path_missing', areas=[area('gone'), *GOOD['areas']])
+        self.assertEqual((found['number'], found['area'], found['path']), (1, 'gone', 'gone'))
+        self.one('path_missing', areas=[*GOOD['areas'], area('README.md')])  # a file is no folder
 
     def test_two_areas_with_one_path(self):
         """S-670: both are named, however the path is written."""
         for path in ('src', 'src/', './src'):
             found = self.one('same_path', areas=[*GOOD['areas'], {**area('src'), 'name': 'second', 'path': path}])
-            self.assertEqual((found['areas'], found['path']), (['src', 'second'], 'src'))
+            self.assertEqual((found['areas'], found['numbers'], found['path']), (['src', 'second'], [1, 4], 'src'))
 
     def test_an_area_inside_another(self):
         """S-671: nothing is listed, and a file belongs to the area with the longer path."""
         areas = [*GOOD['areas'], area('src/api')]
         self.assertEqual(self.listed(areas=areas), [])
-        reader = wiki.runpy.run_path(str(ROOT / 'project-wiki/scripts/structure.py'))
         self.assertEqual([reader['area_of'](areas, name)['path'] for name in ('src/api/a.py', 'src/b.py', 'src/apis/c.py')],
                          ['src/api', 'src', 'src'])
         self.assertIsNone(reader['area_of'](areas, 'README.md'))
 
     def test_a_top_level_folder_without_an_area(self):
         """S-672."""
-        self.assertEqual(self.one('folder_without_area', areas=GOOD['areas'][:2])['path'], 'docs')
+        found = self.one('folder_without_area', areas=GOOD['areas'][:2])
+        self.assertEqual((found['number'], found['path']), (1, 'docs'))
+        self.assertEqual([item['path'] for item in self.listed(areas=[])], ['docs', 'src', 'tests'])
+        self.assertEqual(self.listed(areas=[area('src/api'), *GOOD['areas'][1:]]), [])  # an area lies in it
+
+    def test_a_folder_git_ignores(self):
+        """S-731: it is no part of the project; one that is only new is."""
+        for name in ('.gitignore', 'bin/a.exe', 'fresh/a.py'):
+            self.put(name, 'bin/\n')
+        self.assertEqual([item['path'] for item in self.listed()], ['bin', 'fresh'])  # without Git nothing says so
+        subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
+        self.assertEqual([item['path'] for item in self.listed()], ['fresh'])
+        subprocess.run(['git', '-C', str(self.root), 'add', '-f', 'bin/a.exe'], check=True)
+        self.assertEqual([item['path'] for item in self.listed()], ['bin', 'fresh'])  # Git tracks a file in it
 
     def test_a_rule_without_a_basis(self):
         """S-673."""
@@ -115,6 +134,7 @@ class Agreement(Case):
     def test_a_basis_that_is_missing(self):
         """S-673: a basis that points to nothing is none."""
         self.assertEqual(self.one('rule_without_basis', rules=[rule(1, basis=['docs/gone.md'])])['rule'], '1')
+        self.assertEqual(self.listed(rules=[rule(1, basis=['docs/gone.md', 'docs/wiki/billing.md'])]), [])
 
     def test_more_rules_than_the_default(self):
         """S-674, with the number right below it."""
@@ -136,21 +156,82 @@ class Agreement(Case):
         """S-675: with its reason; without one the default stays."""
         rules = [rule(n) for n in range(1, 9)]
         self.assertEqual(self.listed(rules=rules, limits={'rules': 10, 'reason': 'Two products share the repository.'}), [])
-        self.assertEqual(self.one('too_many_rules', rules=rules, limits={'rules': 10})['limit'], 7)
+        for limits in ({'rules': 10}, {'rules': 10, 'reason': ' '}, {'areas': 12, 'reason': 'Two products.'}):
+            self.assertEqual(self.one('too_many_rules', rules=rules, limits=limits)['limit'], 7)
+        self.assertEqual(self.one('too_many_areas', limits={'areas': 2, 'reason': 'Small.'})['limit'], 2)
 
     def test_an_agreement_that_cannot_be_read(self):
         """S-676: one item, and every other part of the answer is what it is without an agreement."""
         self.call('build')
         without = self.call('check')
-        for text in (json.dumps(GOOD)[:-1], '[]', '{"areas": 3}', '{"areas": [], "areas": []}', '{"zones": []}',
-                     json.dumps({'areas': [{'name': 'src'}]}), json.dumps({'areas': [area('../out')]})):
+        def with_part(part, *entries):
+            return json.dumps({**GOOD, part: list(entries)})
+        big = json.dumps({**GOOD, 'limits': {'reason': 'x' * reader['LARGEST']}})
+        for text, where, said_why in (
+                (json.dumps(GOOD)[:-1], {}, 'line 1 column'), ('[]', {}, 'must be an object'), ('{"areas": 3}', {}, 'areas must be a list'),
+                ('{"areas": [], "areas": []}', {}, 'twice'), ('{"zones": []}', {}, 'must be an object'), ('[' * 100000, {}, ''),
+                (big, {}, 'larger than'),
+                (with_part('areas', {'name': 'src'}), {'part': 'areas', 'number': 1}, 'areas 1 lacks holds, path'),
+                (with_part('areas', area('src'), area('../out')), {'part': 'areas', 'number': 2}, 'path of areas 2'),
+                *((with_part('areas', area(path)), {'part': 'areas', 'number': 1}, 'path of areas 1')
+                  for path in ('src\\api', '/src', '.', '..', 'C:/src', '//host/share/x')),
+                *((with_part('rules', rule(1, basis=[path])), {'part': 'rules', 'number': 1}, 'basis of rules 1')
+                  for path in ('#total', '.', '../other/a.md', 'C:/a.md', '//host/share/a.md')),
+                (with_part('rules', rule(1, held_by=['../../x'])), {'part': 'rules', 'number': 1}, 'held_by of rules 1'),
+                (with_part('rules', rule(1, held_by='tests')), {'part': 'rules', 'number': 1}, 'must be a list'),
+                (with_part('rules', rule(1, statement=3)), {'part': 'rules', 'number': 1}, 'statement of rules 1'),
+                (with_part('rules', rule(1, statement=' ')), {'part': 'rules', 'number': 1}, 'one line of text'),
+                (with_part('rules', rule(1, statement='a\nb')), {'part': 'rules', 'number': 1}, 'one line of text'),
+                (with_part('rules', rule(1, heldby=[])), {'part': 'rules', 'number': 1}, 'does not know heldby'),
+                (with_part('rules', 'one'), {'part': 'rules', 'number': 1}, 'must be an object'),
+                (with_part('rules', rule(1), rule(1)), {}, 'two rules have the same id'),
+                (with_part('areas', area('src'), {**area('tests'), 'name': 'src'}), {}, 'two areas have the same name'),
+                (with_part('areas', area('src', may_use=['docs'])), {'part': 'areas', 'number': 1}, 'may_use of areas 1'),
+                (with_part('areas', area('src', public='no')), {'part': 'areas', 'number': 1}, 'true or false'),
+                (with_part('exceptions', {**AN_EXCEPTION, 'path': '../out'}), {'part': 'exceptions', 'number': 1}, 'path of exceptions 1'),
+                (with_part('kept_apart', {'name': 'f', 'paths': ['../x'], 'reason': 'r'}), {'part': 'kept_apart', 'number': 1}, 'paths of kept_apart 1'),
+                *((json.dumps({**GOOD, 'limits': {**limit, 'reason': 'r'}}), {}, 'limits holds')
+                  for limit in ({'rules': 0}, {'rules': True}, {'rules': '9'}, {'zones': 3}))):
             self.put(AGREEMENT, text)
             code, output, _ = self.call('check')
             report = json.loads(output)
             said = report.pop('structure_agreement')
             self.assertEqual((said['status'], said['total'], [item['kind'] for item in said['items']]),
-                             ('unreadable', 1, ['unreadable']), text)
-            self.assertEqual((code, report), (without[0], json.loads(without[1])), text)
+                             ('unreadable', 1, ['unreadable']), text[:200])
+            item, = said['items']
+            self.assertIn(said_why, item['error'])
+            self.assertEqual({name: item[name] for name in item if name in ('part', 'number')}, where, text[:200])
+            self.assertIn('note', said)
+            self.assertEqual((code, report), (without[0], json.loads(without[1])), text[:200])
+
+    def test_an_agreement_that_is_no_file(self):
+        """S-676: a folder in its place; a byte order mark, and a file of the largest size, are read."""
+        (self.root / AGREEMENT).mkdir(parents=True)
+        self.call('build')
+        self.assertEqual(json.loads(self.call('check')[1])['structure_agreement']['status'], 'unreadable')
+        (self.root / AGREEMENT).rmdir()
+        for text in ('\ufeff' + json.dumps(GOOD), json.dumps(GOOD).ljust(reader['LARGEST'])):
+            self.put(AGREEMENT, text)
+            self.assertEqual(json.loads(self.call('check')[1])['structure_agreement']['status'], 'read')
+
+    def test_a_folder_that_cannot_be_listed(self):
+        """S-726: a path below it counts as missing, and `check` goes on."""
+        listed = os.scandir
+
+        def refused(path='.'):
+            if Path(path).name == 'locked':
+                raise PermissionError(13, 'denied')
+            return listed(path)
+        self.put('src/locked/x/a.py', '')
+        with patch.object(os, 'scandir', refused):
+            found = self.one('path_missing', areas=[*GOOD['areas'], area('src/locked/x')])
+        self.assertEqual(found['path'], 'src/locked/x')
+
+    def test_the_case_of_a_path_counts(self):
+        """S-727: on every system a path is there only as it is written."""
+        found = self.listed(areas=[area('SRC'), *GOOD['areas'][1:]], rules=[rule(1, held_by=['tests/Test_a.py'])])
+        self.assertEqual([(item['kind'], item['path']) for item in found],
+                         [('held_by_missing', 'tests/Test_a.py'), ('path_missing', 'SRC'), ('folder_without_area', 'src')])
 
     def test_a_project_without_an_agreement(self):
         """S-677: no command says more than it does without the reader."""
@@ -177,36 +258,114 @@ class Agreement(Case):
         said = json.loads(output)['structure_agreement']
         self.assertEqual([(item['kind'], item['number']) for item in said['items']], [('path_missing', 4)])
         self.assertNotIn('acme-internal', output)
+        self.put('acme-internal/a.py', '')
+        for changed, expected in (({}, {'kind': 'folder_without_area', 'number': 1}),
+                                  ({'rules': [rule(1), {**rule(2), 'acme-internal': 1}]}, {'kind': 'unreadable', 'part': 'rules', 'number': 2}),
+                                  ({'areas': [*GOOD['areas'], {**area('src'), 'name': 'acme-internal'}]},
+                                   {'kind': 'same_path', 'numbers': [1, 4]})):
+            with patch.dict(os.environ, {'PROJECT_WIKI_PRIVATE_NAMES': str(names)}):
+                _, said = self.check(**changed)
+            self.assertEqual({name: said['items'][0].get(name) for name in expected}, expected)
+            self.assertNotIn('acme-internal', self.output)
 
     def test_a_check_that_is_said_to_hold_a_rule_and_is_missing(self):
         """S-679."""
         found = self.one('held_by_missing', rules=[rule(1), rule(2, held_by=['tests/test_gone.py'])])
-        self.assertEqual((found['rule'], found['path']), ('2', 'tests/test_gone.py'))
+        self.assertEqual((found['number'], found['rule'], found['path']), (2, '2', 'tests/test_gone.py'))
+        self.one('held_by_missing', rules=[rule(1, held_by=['tests/test_a.py', 'tests/test_gone.py'])])
 
     def test_rules_nothing_holds(self):
         """S-680: counted, not listed as a mistake; a rule that does not say is one."""
         code, said = self.check(rules=[rule(1), rule(2), rule(3), rule(4, held_by=[]), rule(5, held_by=[])])
         self.assertEqual((code, said['items'], said['rules_nothing_holds']), (0, [], 2))
         silent = {name: value for name, value in rule(1).items() if name != 'held_by'}
-        self.assertEqual(self.one('held_by_not_said', rules=[silent])['rule'], '1')
+        code, said = self.check(rules=[rule(2), silent])
+        self.assertEqual([(item['kind'], item['rule'], item['number']) for item in said['items']], [('held_by_not_said', '1', 2)])
+        self.assertEqual(said['rules_nothing_holds'], 0)
 
     def test_an_exception_to_no_rule(self):
         """S-681."""
-        broken = {'rule': '9', 'path': 'src/api', 'may_use': 'docs', 'reason': 'History.', 'agreed': '2026-12-01'}
-        found = self.one('exception_without_rule', rules=[rule(n) for n in range(1, 6)], exceptions=[broken])
-        self.assertEqual((found['rule'], found['path']), ('9', 'src/api'))
+        found = self.one('exception_without_rule', rules=[rule(n) for n in range(1, 6)],
+                         exceptions=[AN_EXCEPTION, {**AN_EXCEPTION, 'rule': '9'}])
+        self.assertEqual((found['number'], found['rule'], found['path']), (2, '9', 'src/api'))
 
     def test_an_exception_nobody_agreed_to(self):
-        """S-682: no date, one that is none, or one that is still to come."""
-        for day in ({}, {'agreed': ''}, {'agreed': 'yes'}, {'agreed': '2026-13-01'}, {'agreed': '2999-01-01'}):
-            open_one = {'rule': '2', 'path': 'src/api', 'may_use': 'docs', 'reason': 'History.', **day}
+        """S-682: no date, one that is none, or one that is still to come everywhere."""
+        earliest, latest = reader['days_in_use']()
+        for day in (None, '', 'yes', 5, '20261201', '2026-13-01', '2999-01-01', str(latest + timedelta(days=1))):
+            open_one = {name: value for name, value in {**AN_EXCEPTION, 'agreed': day}.items() if value is not None}
             self.assertEqual(self.one('exception_not_agreed', exceptions=[open_one])['rule'], '2', day)
-        self.assertEqual(self.listed(exceptions=[{**open_one, 'agreed': '2026-12-01'}]), [])
+        self.assertEqual(self.listed(exceptions=[AN_EXCEPTION, {**AN_EXCEPTION, 'agreed': str(latest)}]), [])
+
+    def test_an_exception_that_is_over(self):
+        """S-728: its last day still counts; the day after, and a text that is no date, are listed."""
+        earliest, latest = reader['days_in_use']()
+        for day in ('soon', '2027-02-30', 5, '2026-12-02', str(earliest - timedelta(days=1))):
+            found = self.one('exception_over', exceptions=[{**AN_EXCEPTION, 'until': day}])
+            self.assertEqual((found['number'], found['until']), (1, day))
+        self.assertEqual(self.listed(exceptions=[{**AN_EXCEPTION, 'until': str(earliest)}]), [])
+
+    def test_a_name_the_agreement_does_not_hold(self):
+        """S-729: a mistyped area or rule is listed wherever one entry names another."""
+        for areas, exceptions, part, name in (
+                ([area('src', may_use={'rule': '1', 'areas': ['tests', 'dosc']}), *GOOD['areas'][1:]], [], 'areas', 'dosc'),
+                ([area('src', may_use={'rule': '7', 'areas': ['docs']}), *GOOD['areas'][1:]], [], 'areas', '7'),
+                (GOOD['areas'], [{**AN_EXCEPTION, 'may_use': 'dosc'}], 'exceptions', 'dosc')):
+            found = self.one('name_unknown', areas=areas, exceptions=exceptions)
+            self.assertEqual((found['part'], found['number'], found['name']), (part, 1, name))
+        self.assertEqual(self.listed(areas=[area('src', may_use={'rule': '1', 'areas': []}), *GOOD['areas'][1:]]), [])
+
+    def test_a_path_that_is_gone_elsewhere(self):
+        """S-730: the path of an exception and of functions kept apart."""
+        apart = {'name': 'total', 'paths': ['src/api/a.py', 'src/gone.py'], 'reason': 'Two laws.'}
+        for changed, part, path in (({'exceptions': [{**AN_EXCEPTION, 'path': 'src/gone'}]}, 'exceptions', 'src/gone'),
+                                    ({'kept_apart': [apart]}, 'kept_apart', 'src/gone.py')):
+            found = self.one('path_missing', **changed)
+            self.assertEqual((found['part'], found['number'], found['path']), (part, 1, path))
+
+    def test_the_example_of_the_page_can_be_read(self):
+        """Every field the page names is one the reader knows."""
+        page = (ROOT / 'project-wiki/references/structure-agreement.md').read_text(encoding='utf-8')
+        self.put(AGREEMENT, page.split('```json\n')[1].split('```')[0])
+        found = reader['read'](self.root)
+        for part, (needed, optional) in reader['PARTS'].items():
+            self.assertEqual(set().union(*found[part]) - {'number'}, needed | optional, part)
+        for kind in ('unreadable', 'path_missing', 'same_path', 'folder_without_area', 'rule_without_basis', 'held_by_missing',
+                     'held_by_not_said', 'too_many_rules', 'too_many_areas', 'exception_without_rule', 'exception_not_agreed',
+                     'exception_over', 'name_unknown'):
+            self.assertIn(f'`{kind}`', page)
+
+    def test_the_agreement_stands_beside_the_rest(self):
+        """R-30: with a base tree, with the links of a page and in a report with errors; no other command prints it."""
+        areas = [*GOOD['areas'], area('gone')]
+        self.check(areas=areas)
+        base = self.root.parent / f'{self.root.name}-base'
+        shutil.copytree(self.root, base)
+        self.addCleanup(shutil.rmtree, base)
+        for more in (('--base-root', str(base)), ('--authored-page', 'docs/wiki/billing.md'), ()):
+            if not more:
+                self.put('src/api/a.py', 'def other():\n    return 1\n')
+            code, output, _ = self.call('check', *more)
+            report = json.loads(output)
+            self.assertEqual((code, report['structure_agreement']['total']), (0 if more else 1, 1), more)
+            self.assertEqual('authored_links' in report, '--authored-page' in more)
+        self.assertNotIn('structure_agreement', self.call('build')[1])
+
+    def test_a_project_without_a_manifest(self):
+        """S-732: the answer that names the missing manifest and its exit code stay, with the agreement beside them."""
+        self.check(areas=[*GOOD['areas'], area('gone')])
+        (self.root / 'docs/wiki/routes.json').unlink()
+        code, output, _ = self.call('check')
+        report = json.loads(output)
+        said = report.pop('structure_agreement')
+        self.assertEqual((code, report['error_code'], [item['kind'] for item in said['items']]), (2, 'helper_manifest_missing', ['path_missing']))
+        (self.root / AGREEMENT).unlink()
+        self.assertEqual((code, report), (2, json.loads(self.call('check')[1])))
 
     def test_a_long_list_is_cut_and_counted(self):
         """The format page: every part states its total and prints at most ten."""
         _, said = self.check(rules=[], areas=[*GOOD['areas'], *(area(f'gone{n}/x') for n in range(12))])
-        self.assertEqual((said['total'], len(said['items'])), (13, 10))  # twelve paths, and twelve areas on the top level with three more
+        self.assertEqual((said['total'], len(said['items'])), (13, 10))  # twelve paths, and one level with fifteen areas
 
 
 if __name__ == '__main__':

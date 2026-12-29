@@ -1,9 +1,11 @@
 """The structure agreement of a project: a few base rules, the areas its real folders stand for, and the exceptions a
 person agreed to. `check` lists what is wrong or missing in it. It reports and never changes the exit code."""
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 import json
+import os
 import posixpath
 import re
+import unicodedata
 
 DECLARATION = '.project-wiki/structure.json'
 LARGEST = 256 * 1024
@@ -18,7 +20,11 @@ LISTS = {'basis', 'held_by', 'new', 'paths'}
 
 
 class Unreadable(ValueError):
-    """The agreement cannot be used; the text says why."""
+    """The agreement cannot be used; the text says why, and `where` which entry it is about, for a text that is
+    kept back."""
+    def __init__(self, said, **where):
+        super().__init__(said)
+        self.where = where
 
 
 def once(pairs):
@@ -39,10 +45,16 @@ def text(value, what):
 def inside(value, what):
     """A path of the project in the one way it is written here: no `./`, no slash at its end."""
     value = text(value, what)
-    path = posixpath.normpath(value)
+    path = posixpath.normpath(value) if value else '.'
     if '\\' in value or path.startswith(('/', '../')) or path in ('.', '..') or re.match('[A-Za-z]:', path):
         raise Unreadable(f'{what} must be a path below the project root, written with /')
     return path
+
+
+def shown(value, what):
+    """What `basis` holds: a path of the project, with or without a heading after `#`."""
+    path, mark, heading = text(value, what).partition('#')
+    return inside(path or '.', what) + mark + heading
 
 
 def entry(part, number, found):
@@ -60,7 +72,8 @@ def entry(part, number, found):
         if name in LISTS:
             if not isinstance(value, list):
                 raise Unreadable(f'{what} must be a list')
-            value = [inside(item, what) if name in ('held_by', 'paths') else text(item, what) for item in value]
+            value = [text(item, what) if name == 'new' else shown(item, what) if name == 'basis' else inside(item, what)
+                     for item in value]
         elif name in ('public', 'together'):
             if not isinstance(value, bool):
                 raise Unreadable(f'{what} must be true or false')
@@ -98,7 +111,12 @@ def read(root):
         entries = found.get(part, [])
         if not isinstance(entries, list):
             raise Unreadable(f'{part} must be a list')
-        made[part] = [entry(part, number, item) for number, item in enumerate(entries, 1)]
+        made[part] = []
+        for number, item in enumerate(entries, 1):
+            try:
+                made[part].append(entry(part, number, item))
+            except Unreadable as error:
+                raise Unreadable(str(error), part=part, number=number) from error
     for part, name in (('rules', 'id'), ('areas', 'name')):
         names = [item[name] for item in made[part]]
         if len(set(names)) != len(names):
@@ -125,9 +143,32 @@ def area_of(areas, path):
     return max((area for area in areas if holds(area['path'], path)), key=lambda area: len(area['path']), default=None)
 
 
+def finder(root):
+    """The test for what a path of the project is: 'folder', 'file' or None. Each name is looked for in the listing
+    of its folder as it is written there, so that the answer does not depend on whether the file system tells upper
+    from lower case; a folder that cannot be listed holds nothing."""
+    listings = {}
+
+    def listing(folder):
+        if folder not in listings:
+            try:
+                with os.scandir(root / folder) as found:
+                    listings[folder] = {unicodedata.normalize('NFC', item.name): item.is_dir() for item in found}
+            except (OSError, ValueError):
+                listings[folder] = {}
+        return listings[folder]
+
+    def find(path):
+        folder, _, name = path.rpartition('/')
+        if folder and find(folder) != 'folder':
+            return None
+        return {True: 'folder', False: 'file', None: None}[listing(folder).get(unicodedata.normalize('NFC', name))]
+    return find
+
+
 def day(value):
     """The date a text states as YYYY-MM-DD, or None."""
-    if not isinstance(value, str) or not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', value):
+    if not isinstance(value, str) or not re.fullmatch('[0-9]{4}-[0-9]{2}-[0-9]{2}', value):
         return None
     try:
         return date.fromisoformat(value)
@@ -135,17 +176,25 @@ def day(value):
         return None
 
 
-def problems(agreement, present, exists, today):
-    """What is wrong or missing in an agreement that can be read, given the files of the project."""
+def days_in_use():
+    """The earliest and the latest calendar date in use anywhere at this moment. A date written on somebody's own
+    calendar is never later than the latest, and a last day is over once it is before the earliest."""
+    now = datetime.now(timezone.utc)
+    return (now - timedelta(hours=12)).date(), (now + timedelta(hours=14)).date()
+
+
+def problems(agreement, folders, find, days):
+    """What is wrong or missing in an agreement that can be read, given the top-level folders of the project."""
     rules, areas = agreement['rules'], agreement['areas']
+    known, names = {rule['id'] for rule in rules}, {area['name'] for area in areas}
     for rule in rules:
         named = {'number': rule['number'], 'rule': rule['id']}
-        if not any(exists(place.split('#')[0]) for place in rule.get('basis', [])):
+        if not any(find(place.partition('#')[0]) for place in rule.get('basis', [])):
             yield {'kind': 'rule_without_basis', **named}
         if 'held_by' not in rule:
             yield {'kind': 'held_by_not_said', **named}
         for path in rule.get('held_by', []):
-            if not exists(path):
+            if not find(path):
                 yield {'kind': 'held_by_missing', **named, 'path': path}
     if len(rules) > agreement['limits']['rules']:
         yield {'kind': 'too_many_rules', 'count': len(rules), 'limit': agreement['limits']['rules']}
@@ -154,9 +203,10 @@ def problems(agreement, present, exists, today):
         by_path.setdefault(area['path'], []).append(area)
     for path, sharing in by_path.items():
         if len(sharing) > 1:
-            yield {'kind': 'same_path', 'number': sharing[0]['number'], 'areas': [area['name'] for area in sharing], 'path': path}
-        if not exists(path):
-            yield {'kind': 'path_missing', 'number': sharing[0]['number'], 'area': sharing[0]['name'], 'path': path}
+            yield {'kind': 'same_path', 'numbers': [area['number'] for area in sharing],
+                   'areas': [area['name'] for area in sharing], 'path': path}
+        if find(path) != 'folder':
+            yield {'kind': 'path_missing', 'part': 'areas', 'number': sharing[0]['number'], 'area': sharing[0]['name'], 'path': path}
     levels = {}
     for path in by_path:
         around = area_of([area for area in areas if area['path'] != path], path)
@@ -164,27 +214,42 @@ def problems(agreement, present, exists, today):
     for level, paths in levels.items():
         if len(paths) > agreement['limits']['areas']:
             yield {'kind': 'too_many_areas', 'count': len(paths), 'limit': agreement['limits']['areas'], 'inside': level}
-    for folder in sorted({name.split('/')[0] for name in present if '/' in name}):
+    for number, folder in enumerate(folders, 1):
         if not any(holds(folder, path) for path in by_path):
-            yield {'kind': 'folder_without_area', 'path': folder}
-    known = {rule['id'] for rule in rules}
+            yield {'kind': 'folder_without_area', 'number': number, 'path': folder}
+    for area in areas:
+        use = area.get('may_use', {'rule': None, 'areas': []})
+        for name in [*({use['rule']} - known - {None}), *(name for name in use['areas'] if name not in names)]:
+            yield {'kind': 'name_unknown', 'part': 'areas', 'number': area['number'], 'name': name}
+    earliest, latest = days
     for made in agreement['exceptions']:
         named = {'number': made['number'], 'rule': made['rule'], 'path': made['path']}
         if made['rule'] not in known:
             yield {'kind': 'exception_without_rule', **named}
-        agreed = day(made.get('agreed'))
-        if agreed is None or agreed > today:
+        if made['may_use'] not in names:
+            yield {'kind': 'name_unknown', 'part': 'exceptions', 'number': made['number'], 'name': made['may_use']}
+        if not find(made['path']):
+            yield {'kind': 'path_missing', 'part': 'exceptions', **named}
+        agreed, until = day(made.get('agreed')), day(made.get('until'))
+        if agreed is None or agreed > latest:
             yield {'kind': 'exception_not_agreed', **named}
+        if 'until' in made and (until is None or until < earliest):
+            yield {'kind': 'exception_over', **named, 'until': made['until']}
+    for apart in agreement['kept_apart']:
+        for path in apart['paths']:
+            if not find(path):
+                yield {'kind': 'path_missing', 'part': 'kept_apart', 'number': apart['number'], 'path': path}
 
 
-def section(root, present, today):
-    """What `check` says of the agreement, or None when the project has none."""
+def section(root, top_level, days=None):
+    """What `check` says of the agreement, or None when the project has none. `top_level` gives the top-level
+    folders and is asked only when there is an agreement."""
     try:
         agreement = read(root)
     except Unreadable as error:
-        return {'status': 'unreadable', 'total': 1, 'items': [{'kind': 'unreadable', 'error': str(error)}], 'note': NOTE}
+        return {'status': 'unreadable', 'total': 1, 'items': [{'kind': 'unreadable', **error.where, 'error': str(error)}], 'note': NOTE}
     if agreement is None:
         return None
-    found = list(problems(agreement, present, lambda name: (root / name).exists(), today))
+    found = list(problems(agreement, top_level(), finder(root), days or days_in_use()))
     return {'status': 'read', 'total': len(found), 'items': found[:LISTED],
             'rules_nothing_holds': sum(rule.get('held_by') == [] for rule in agreement['rules']), 'note': NOTE}

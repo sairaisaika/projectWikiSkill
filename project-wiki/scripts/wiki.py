@@ -2942,10 +2942,16 @@ def unrouted_additions(root, manifest, base_root):
 def structure_agreement(root):
     """check: what is wrong or missing in the structure agreement, or None when the project has none. A notice; it
     never changes the result."""
-    if not (root / '.project-wiki/structure.json').exists():
-        return None
-    files = runpy.run_path(str(Path(__file__).with_name('adoption.py')))['project_files'](root)
-    return runpy.run_path(str(Path(__file__).with_name('structure.py')))['section'](root, files, visibility_today())
+    def top_level():
+        files = runpy.run_path(str(Path(__file__).with_name('adoption.py')))['project_files'](root)
+        folders = sorted({name.split('/')[0] for name in files if '/' in name})
+        try:  # what Git ignores is no part of the project; without an answer every folder is
+            code, said = history_git(root, 'ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory')
+        except (OSError, subprocess.SubprocessError):
+            code, said = None, ''
+        ignored = set(said.split('\0')) if code == 0 else set()
+        return [folder for folder in folders if folder + '/' not in ignored]
+    return runpy.run_path(str(Path(__file__).with_name('structure.py')))['section'](root, top_level)
 
 
 def private_information(root, manifest, args):
@@ -3304,6 +3310,9 @@ def run_command(args, read=None):
                     result['file_history'] = file_history(root, names, args.history, args.all_commits)
                 except (ValueError, OSError):
                     result['file_history'] = {'status': 'unavailable', 'reason': 'invalid_input', 'files': []}
+        if args.command == 'check':  # an agreement needs no manifest; no manifest says that its texts may be printed
+            agreed = structure_agreement(root)
+            result.update(without_kept_back_text({})({'structure_agreement': agreed}) if agreed is not None else {})
         emit(result)
         return 2
     except FORESEEN as error:

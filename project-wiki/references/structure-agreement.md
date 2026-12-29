@@ -40,13 +40,17 @@ create folders to fit a model. An early project that still changes its layout ev
 | `rules` | At most seven. Ask: what runs when, who may use whom, who owns state, what outsiders rely on, where a new thing is registered, what is generated from what, how a change gets in. Leave out a question the project has no answer to. |
 | `statement`, `basis` | One line, and at least one path (or `page#heading`) that shows it. When a wiki page already states the rule, let the statement name that page instead of saying it a second time; the page is what counts. |
 | `held_by` | The tests or checks that fail when the rule is broken, by path. Write `[]` when nothing does; that is an answer, silence is not. |
-| `areas` | A real folder each, at most nine beside each other. An area may lie inside another; a path belongs to the area with the longest path that holds it. |
-| `new` | How a new file in the area is addressed, from the folder of the area down: `*` stands for one name or a part of it, `**` for one or more names. |
-| `may_use` | The areas this one may refer to, and the rule that says so. Leave it out when nothing is agreed. |
+| `areas` | A real folder each, with the `name` the other parts call it by, at most nine beside each other. `holds` says what belongs there; `not`, which may be left out, what does not and is easily put there. An area may lie inside another; a path belongs to the area with the longest path that holds it. Files directly in the project root belong to none. |
+| `new` | How a new file in the area is addressed, from the folder of the area down: `*` stands for one name or a part of it, `**` for one or more names. Without it, or with `[]`, no form is agreed. |
+| `may_use` | The areas this one may refer to, and the rule that says so; `[]` means none. An area may always refer to itself. Naming an area names those inside it too, and an area without its own `may_use` follows the one it lies in. Leave it out when nothing is agreed. |
 | `public` | `true` when something outside the repository uses the addresses in this area. |
 | `exceptions` | The rule, the path and the area that may be used besides, with the reason and the day a person agreed. `until` is the last day it holds. |
 | `kept_apart` | Functions of one name that are separate on purpose, where they are and why. `together` is `true` when a change to one asks for a look at the others. |
-| `limits` | Another number of rules or areas, with the reason. The numbers are reading budgets, not laws; without a reason the default stays. |
+| `limits` | Another number of rules or areas, with the reason. The numbers are reading budgets, not laws; without a reason the default stays. The number of areas holds for every level. |
+
+An `id` or `name` is any text that no other entry of its part has. `id` and `statement` of a rule, `name`, `path` and `holds` of an
+area, `rule`, `path`, `may_use` and `reason` of an exception, and `name`, `paths` and `reason` of functions kept apart are needed for the file to be read at all.
+Every path is written from the project root with `/`, in the case it has there.
 
 A [file placement table](repository-hygiene.md#file-placement) says who owns a place and how long a file stays.
 Where a project has both, let `holds` name the table's heading and do not copy it.
@@ -54,19 +58,23 @@ Where a project has both, let `holds` name the table's heading and do not copy i
 ## What check lists
 
 `check` adds `structure_agreement` with `status`, `total`, at most ten `items` and the number of rules nothing
-holds. It is a notice: it never changes `ready` or the exit code.
+holds. It is a notice: it never changes `ready` or the exit code. In a project without a route manifest `check` still
+answers with exit code 2 and names the missing manifest; the agreement stands beside that answer.
 
 | `kind` | Meaning |
 |---|---|
-| `unreadable` | The file is not valid JSON or not in the shape above; `error` says where. Nothing else in it is judged. |
-| `path_missing`, `same_path` | The path of an area is not there, or two areas have the same one. |
-| `folder_without_area` | A top-level folder that no area holds or lies in. Folders whose name starts with a dot and build output are not looked at. |
+| `unreadable` | The file is not valid JSON or not in the shape above; `error` says why, `part` and `number` which entry. Nothing else in it is judged. |
+| `path_missing`, `same_path` | The path of an area is not there or is no folder, a path of an exception or of functions kept apart is not there, or two areas have the same one. A folder that cannot be listed counts as empty. |
+| `name_unknown` | `may_use` names an area or a rule that is not in the agreement. |
+| `folder_without_area` | A top-level folder that no area holds or lies in. Folders whose name starts with a dot, folders with a usual name of build output or dependencies (`build`, `dist`, `node_modules` and the like) and folders Git ignores are not looked at. |
 | `rule_without_basis` | No path of `basis` is there. The heading after `#` is not looked up. |
 | `held_by_missing`, `held_by_not_said` | A named test or check is not there, or the rule does not say what holds it. |
 | `too_many_rules`, `too_many_areas` | More than the limit; areas are counted beside each other, by the area they lie in. |
 | `exception_without_rule`, `exception_not_agreed` | The rule is not in the list, or `agreed` is missing, no date or still to come. |
+| `exception_over` | The day in `until` has passed, or is no date. A day counts for as long as it is that day anywhere on earth. |
 
-An item has the `number` of its entry in the file. When a path or a name is kept back because the
+An item about one entry has its `number` in the file, one about two areas their `numbers`, and one about a folder without an area the
+place of the folder in the sorted list of those looked at. When a path or a name is kept back because the
 [stated visibility](repository-hygiene.md#what-check-lists-by-the-stated-visibility) asks for it, the number still finds it.
 
 `check` does not judge whether a rule is right, whether a named test really holds it, or whether `may_use` says
