@@ -4316,7 +4316,7 @@
           "review": {
             "section": "docs/wiki/engineering-entry.md#per-change-surface-convention",
             "baseline": {
-              "revision": "5e2be1733ab13511113364f4aeff744c70f1abc4",
+              "revision": "e20896031448a5a374a1c4e1fe412447e0389a40",
               "statement_sha256": "8a66ba6418848725d66b486b4643f5106b7bf865842612845029909d311070a6",
               "targets": [
                 {
@@ -4324,8 +4324,8 @@
                   "kind": "section",
                   "path": "docs/wiki/engineering-entry.md",
                   "selector": "per-change-surface-convention",
-                  "sha256": "e10942a1ca312fca9891efa9e59a29ceee5586577c1fd1a7ef63d7c7e4892f15",
-                  "line": 216,
+                  "sha256": "d352f011359d2e79dbd0852d17cc649b39fb3e2e41ce02b6033f783125e8fa85",
+                  "line": 246,
                   "git_path": "docs/wiki/engineering-entry.md"
                 },
                 {
@@ -4333,7 +4333,7 @@
                   "kind": "file",
                   "path": "project-wiki/SKILL.md",
                   "selector": "",
-                  "sha256": "516afd6cc70e96aceeea7915eada9f9e5521881cf9c5b54efb07de413898e137",
+                  "sha256": "9dd56275be2fde0f95492bdf73eaad5faef489a3dede20aef5b5306c8d36efdd",
                   "line": 1,
                   "git_path": "project-wiki/SKILL.md"
                 },
@@ -4363,7 +4363,59 @@
             "tests/test_skill_entry.py"
           ],
           "review": {
-            "section": "docs/wiki/engineering-entry.md#per-change-surface-convention"
+            "section": "docs/wiki/engineering-entry.md#per-change-surface-convention",
+            "baseline": {
+              "revision": "e20896031448a5a374a1c4e1fe412447e0389a40",
+              "statement_sha256": "6c79faeaa14408b0999cca3f13f3976c222593b5bdea348c92fb882afc0642f4",
+              "targets": [
+                {
+                  "key": "section",
+                  "kind": "section",
+                  "path": "docs/wiki/engineering-entry.md",
+                  "selector": "per-change-surface-convention",
+                  "sha256": "d352f011359d2e79dbd0852d17cc649b39fb3e2e41ce02b6033f783125e8fa85",
+                  "line": 246,
+                  "git_path": "docs/wiki/engineering-entry.md"
+                },
+                {
+                  "key": "source:skill",
+                  "kind": "file",
+                  "path": "project-wiki/SKILL.md",
+                  "selector": "",
+                  "sha256": "9dd56275be2fde0f95492bdf73eaad5faef489a3dede20aef5b5306c8d36efdd",
+                  "line": 1,
+                  "git_path": "project-wiki/SKILL.md"
+                },
+                {
+                  "key": "source:working-rules",
+                  "kind": "file",
+                  "path": "project-wiki/references/working-rules.md",
+                  "selector": "",
+                  "sha256": "5cd458f5631bf310565da17ec62d3295067ff4c7f0da26803579e9866666b0ab",
+                  "line": 1,
+                  "git_path": "project-wiki/references/working-rules.md"
+                },
+                {
+                  "key": "source:helper-commands",
+                  "kind": "file",
+                  "path": "project-wiki/references/helper-commands.md",
+                  "selector": "",
+                  "sha256": "ec854ce81da9dd63d7abbb301ed6915e38087e7d98ff1410b4628e85bf09e485",
+                  "line": 1,
+                  "git_path": "project-wiki/references/helper-commands.md"
+                },
+                {
+                  "key": "test:tests/test_skill_entry.py",
+                  "kind": "file",
+                  "path": "tests/test_skill_entry.py",
+                  "selector": "",
+                  "sha256": "a5725129065efc46625acb2da3ccee6059d5ba8f74f3fa25c094bac5c9f52197",
+                  "line": 1,
+                  "git_path": "tests/test_skill_entry.py"
+                }
+              ],
+              "repository_url": null
+            }
           }
         }
       ],
