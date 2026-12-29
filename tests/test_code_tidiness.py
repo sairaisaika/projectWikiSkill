@@ -117,7 +117,7 @@ def exports(tree):
     """The names a file's `__all__` holds, and the line to list where they cannot be read: it is read only where the file
     names it once, as a list or tuple of strings written out at the top level."""
     lines = [node.lineno for node in ast.walk(tree)
-             if '__all__' == (getattr(node, 'asname', None) or getattr(node, 'name', None) or getattr(node, 'id', None))]
+             if '__all__' == next(filter(None, (getattr(node, field, None) for field in ('asname', 'name', 'id', 'rest'))), None)]
     for node in tree.body if len(lines) == 1 else ():
         targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
         if [getattr(target, 'id', None) for target in targets] == ['__all__'] and isinstance(node.value, (ast.List, ast.Tuple)):
@@ -190,6 +190,7 @@ class CodeTidiness(unittest.TestCase):
             self.assertEqual(found, [f'two.py:3: {unread}', f'two.py:{last}: os is imported and not used'], written)
         self.assertEqual(untidy_names('names = ["copy"]\nimport copy\n__all__ = "json"\n', 'four.py'), [f'four.py:3: {unread}'])
         self.assertEqual(untidy_names('def f():\n    from copy import __all__\n    return __all__\n', 'five.py'), [f'five.py:2: {unread}'])
+        self.assertEqual(untidy_names('import copy\nmatch {"copy": 1}:\n    case {**__all__}:\n        pass\n', 'nine.py'), [f'nine.py:3: {unread}'])
         self.assertEqual(untidy_names('print(missing)\n__all__ = "json"\n', 'six.py'),
                          ['six.py: missing is not defined', f'six.py:2: {unread}'])
         # only what the module itself imports is exported
