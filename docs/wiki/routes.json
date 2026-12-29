@@ -2932,8 +2932,15 @@
           "id": "read-list",
           "role": "implementation",
           "path": "scripts/delete_branches.py",
-          "reason": "The one address to check and delete at, and every branch checked before the first is deleted",
+          "reason": "Every branch checked before the first is deleted",
           "symbol": "read"
+        },
+        {
+          "id": "delete-one",
+          "role": "implementation",
+          "path": "scripts/delete_branches.py",
+          "reason": "The atomic push that deletes one branch only beside the checked main",
+          "symbol": "delete"
         }
       ],
       "interface": {
@@ -2944,7 +2951,7 @@
           "One line per listed branch: deleted, would delete, or kept with the reason; exit code 1 when a listed branch stays."
         ],
         "errors": [
-          "A Git command that fails while the remote is read or a branch is checked, or a remote whose push address is not one address that Git leaves as it is, ends the run with exit code 2 before anything is deleted.",
+          "A Git command that fails while the remote is read or a branch is checked, or a remote with several push addresses, ends the run with exit code 2 before anything is deleted.",
           "A push that fails keeps that branch with the reason; the others go on, and the same list can be run again."
         ],
         "compatibility": "Reads and writes only the named remote's branches; needs Git and a clone.",
@@ -2963,10 +2970,11 @@
       "rules": [
         {
           "id": "moved-or-unmerged-stays",
-          "statement": "A listed branch is deleted only when the repository the remote pushes to still holds the listed commit and has it in its main; main, beta and stable are never deleted, every branch is checked before the first is deleted, and nothing is deleted without --delete.",
+          "statement": "A listed branch is deleted only when the repository the remote pushes to still holds the listed commit and has the checked main, which contains it; main, beta and stable are never deleted, every branch is checked before the first is deleted, and nothing is deleted without --delete.",
           "source_ids": [
             "delete-branches",
-            "read-list"
+            "read-list",
+            "delete-one"
           ],
           "review": {
             "section": "docs/wiki/engineering-entry.md#maintenance",

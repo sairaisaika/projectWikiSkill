@@ -3,9 +3,9 @@
 
 A branch stays, with the reason, when the remote now holds another commit than the listed one, when the listed
 commit is not in the remote's main, or when it is main, beta or stable. The list itself is the record that can
-restore a branch. Nothing is deleted without `--delete`. Everything is read from the address the remote pushes to, and
-every branch is checked before the first is deleted. Exit code 1 when a listed branch stays; 2, with nothing deleted,
-when the list or the remote cannot be read.
+restore a branch. Nothing is deleted without `--delete`. Every branch is checked before the first is deleted, and
+each deletion holds only where main is the one that was checked, whatever repository the remote pushes to. Exit code 1
+when a listed branch stays; 2, with nothing deleted, when the list or the remote cannot be read.
 """
 import argparse
 from pathlib import Path
@@ -40,19 +40,26 @@ def reason_to_keep(name, commit, heads):
 
 
 def read(path, remote):
-    """The address to delete from, and each listed branch with its commit and the reason to keep it."""
+    """The commit of the remote's main, and each listed branch with its commit and the reason to keep it."""
     rows = [line.split('\t') for line in path.read_text(encoding='utf-8').splitlines() if line.strip()]
-    addresses = git('remote', 'get-url', '--push', '--all', remote).stdout.splitlines()
-    if len(addresses) != 1:
-        raise ValueError(f'{remote} has {len(addresses)} push addresses; name one with --remote')
-    # Git rewrites an address by its prefix, for reading and for pushing by different rules
-    rewrites = git('config', '-z', '--get-regexp', r'^url\..*\.(push)?insteadof$', check=False).stdout.split('\0')
-    if any(addresses[0].startswith(rule.partition('\n')[2]) for rule in rewrites if rule):
-        raise ValueError(f'Git would rewrite the push address of {remote} again, so checks and deletion could differ')
-    git('fetch', '-q', addresses[0], 'refs/heads/main')
+    addresses = len(git('remote', 'get-url', '--push', '--all', remote).stdout.splitlines())
+    if addresses != 1:
+        raise ValueError(f'{remote} has {addresses} push addresses; name a remote with one')
+    git('fetch', '-q', remote, 'refs/heads/main')
     heads = {ref.removeprefix('refs/heads/'): commit for commit, ref in
-             (line.split('\t') for line in git('ls-remote', '--heads', addresses[0]).stdout.splitlines())}
-    return addresses[0], [(name, commit, reason_to_keep(name, commit, heads)) for name, commit in rows]
+             (line.split('\t') for line in git('ls-remote', '--heads', remote).stdout.splitlines())}
+    return heads['main'], [(name, commit, reason_to_keep(name, commit, heads)) for name, commit in rows]
+
+
+def delete(name, commit, main, remote):
+    """Whether the remote deleted the branch, which it does only while both main and the branch are as checked.
+
+    The push names main at the commit it must already have, so it cannot move main: with any other main the lease
+    fails, and `--atomic` then refuses the deletion too.
+    """
+    return not git('push', '-q', '--atomic', '--no-follow-tags', f'--force-with-lease=refs/heads/main:{main}',
+                   f'--force-with-lease=refs/heads/{name}:{commit}', remote,
+                   f'{main}:refs/heads/main', f':refs/heads/{name}', check=False).returncode
 
 
 def main():
@@ -62,9 +69,9 @@ def main():
     parser.add_argument('--delete', action='store_true')
     args = parser.parse_args()
     try:
-        address, rows = read(args.list, args.remote)
+        main_commit, rows = read(args.list, args.remote)
     except subprocess.CalledProcessError as error:
-        # the whole command would show a password in the address; Git printed its own message without it
+        # Git printed its own message, without a password that the address may hold
         print(f'nothing deleted: git {error.cmd[1]} failed', file=sys.stderr)
         return 2
     except (OSError, ValueError, KeyError) as error:
@@ -72,9 +79,7 @@ def main():
         return 2
     stays = 0
     for name, commit, reason in rows:
-        # the lease makes the remote itself refuse a branch that moved after it was read here
-        if not reason and args.delete and git('push', '-q', f'--force-with-lease=refs/heads/{name}:{commit}',
-                                              address, f':refs/heads/{name}', check=False).returncode:
+        if not reason and args.delete and not delete(name, commit, main_commit, args.remote):
             reason = 'the push failed'
         stays += bool(reason)
         print(f'kept {name}: {reason}' if reason else f'{"deleted" if args.delete else "would delete"} {name}')

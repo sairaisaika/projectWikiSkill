@@ -89,8 +89,10 @@ class DeleteBranches(unittest.TestCase):
                     for key, _ in pairs:
                         self.git('config', '--unset', key)
                     self.git('config', 'remote.origin.url', here)
-                    self.assertEqual((done.returncode, done.stdout.splitlines()),
-                                     (1, ['kept done: the push failed', 'kept moved: the push failed']), done.stderr)
+                    # Git does not look the address of a remote up as a name, so there is nothing to read
+                    expected = (2, []) if name == 'the name of another remote' else (
+                        1, ['kept done: the push failed', 'kept moved: the push failed'])
+                    self.assertEqual((done.returncode, done.stdout.splitlines()), expected, done.stderr)
                     self.assertEqual(self.git('ls-remote', other.as_uri()), before)
         self.assertEqual(self.heads(), {'main', 'done', 'moved', 'kept'})
 
