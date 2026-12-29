@@ -35,7 +35,8 @@ def sentences(page):
     commands = re.findall(r'(?m)^PYTHON .+$', body)
     prose = re.sub(r'(?s)```.*?```', '\n\n', body)
     blocks = [plain(block) for block in re.split(r'\n\s*\n|\n(?=[-|#] ?)', prose)]
-    return [sentence for block in blocks for sentence in re.split(r'(?<=[.:;?])\s+', block) if sentence], commands
+    return [sentence for block in blocks for sentence in re.split(r'(?<=[.:;?])\s+', block)
+            if re.search(r'\w', sentence)], commands
 
 
 class SkillEntry(unittest.TestCase):

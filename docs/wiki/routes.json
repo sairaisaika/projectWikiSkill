@@ -4099,6 +4099,20 @@
           "path": "scripts/package_plugin.py",
           "reason": "Copies SKILL.md, the references and agents/openai.yaml into skills/project-wiki",
           "symbol": "build"
+        },
+        {
+          "id": "helper-commands",
+          "role": "declaration",
+          "path": "project-wiki/references/helper-commands.md",
+          "whole_file": true,
+          "reason": "What each helper command prints and does not say, moved out of SKILL.md in full"
+        },
+        {
+          "id": "working-rules",
+          "role": "declaration",
+          "path": "project-wiki/references/working-rules.md",
+          "whole_file": true,
+          "reason": "The rules behind each section of SKILL.md, moved out of it in full"
         }
       ],
       "docs": [
@@ -4107,7 +4121,8 @@
       "tests": [
         "tests/test_skill_package.py",
         "tests/test_log_contract_navigation.py",
-        "tests/test_maintenance_closeout.py"
+        "tests/test_maintenance_closeout.py",
+        "tests/test_skill_entry.py"
       ],
       "interface": {
         "inputs": [
