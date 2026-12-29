@@ -160,6 +160,8 @@ class RetrospectiveReminderTests(unittest.TestCase):
         # S-658
         self.merge('one')
         self.merge('two')
+        self.git('commit', '-q', '--allow-empty', '-m', 'straight onto main')
+        self.git('update-ref', 'refs/remotes/origin/main', 'HEAD')
         self.assertEqual(self.last_line(), ('Retrospective: 2 merges into main since the last one; due at 3.', 0))
 
     def test_the_last_line_says_a_retrospective_is_due(self):
@@ -221,7 +223,7 @@ class RetrospectiveReminderTests(unittest.TestCase):
     def test_another_heading_that_names_retrospectives_is_no_retrospective(self):
         for title in ('one', 'two', 'three'):
             self.merge(title)
-        self.write('# Record\n\n### 第一次三步回顾\n\nText.\n\n### 关于三步回顾的说明\n\n#### 第二次三步回顾\n')
+        self.write('# Record\n\n### 第一次三步回顾\n\nText.\n\n### 关于三步回顾的说明\n\n### 例子 三步回顾\n\n#### 第二次三步回顾\n')
         self.assertTrue(self.last_line()[0].startswith('Retrospective due: 3 merges '), self.last_line()[0])
 
     def test_a_branch_without_the_newest_retrospective_of_main_still_adds_its_own(self):

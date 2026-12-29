@@ -146,8 +146,10 @@ no longer applies or the generator makes different plans.
 To delete merged remote branches, work in a fresh, full clone and keep the list outside the repository: it is what
 restores a branch (`git push origin COMMIT:refs/heads/NAME`). Git refuses a branch that no longer has the listed commit
 and goes on with the others. The list does not show squash-merged branches, nor that an open pull request uses a branch.
-Read LIST for three more forms the commands do not handle: a remote branch that is a symbolic ref to `main`, a branch
-whose name differs from `main` only in case where the disk ignores case, and a name that is not UTF-8.
+Before the loop, run `git ls-remote --symref origin 'refs/heads/*'`: a line that starts with `ref:` names a branch that
+is only another name of the branch it points at. LIST shows it like any other, and deleting it deletes that branch, `main`
+included, so take it out. Two forms were not tried: a branch whose name differs from `main` only in case, on a disk
+that ignores case, and a name that is not UTF-8.
 
 ```sh
 git fetch --prune origin
@@ -213,7 +215,8 @@ Treat a fix as a new change:
 4. When a pull request is merged, count those merged since the last retrospective. At three, write the
    retrospective before starting the next task, and list for the owner the packaged changes `main` holds
    that the last beta lacks. When a beta is released stays the owner's decision. The last line of
-   `python scripts/prepush.py` gives the count and says when a retrospective is due; it blocks nothing.
+   `python scripts/prepush.py` gives the count and says when a retrospective is due, or that the branch adds one;
+   it blocks nothing.
 
 ### Verify the exact merge preview after a base change
 
