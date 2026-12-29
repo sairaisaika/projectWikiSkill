@@ -373,13 +373,16 @@ class Verdicts(unittest.TestCase):
 
 class Sessions(unittest.TestCase):
     """What is read from the stored event stream of one reader (S-750)."""
-    def stream(self, *, warm=0, path='/r/k/src/a.py', more=None, error=False, final='I looked.\n{"main": "z/m.py", "others": ["./b.py", "/r/k/z/c.py"]}', result=True, folder='/r/k'):
+    def stream(self, *, warm=0, path='/r/k/src/a.py', more=None, error=False, final='I looked.\n{"main": "z/m.py", "others": ["./b.py", "/r/k/z/c.py"]}', result=True, folder='/r/k', told=None):
         usage = lambda new, held: {'input_tokens': 10, 'cache_creation_input_tokens': new, 'cache_read_input_tokens': held, 'output_tokens': 1}
         call = lambda n, tool, given, use: {'type': 'assistant', 'message': {'id': f'm{n}', 'usage': use, 'content': [{'type': 'tool_use', 'id': f't{n}', 'name': tool, 'input': given}]}}
         events = [call(1, 'Grep', {'pattern': 'x'}, usage(6000 - warm, warm)), call(1, 'Glob', {'pattern': '*.py', 'path': 'src'}, usage(6000 - warm, warm)),
                   call(2, 'Read', {'file_path': path}, usage(2000, 6000))]
         if more:
             events.append(call(3, *more, usage(0, 0)))
+        if told:
+            at, of, words = told
+            events.insert(at, {'type': 'user', 'message': {'content': [{'type': 'tool_result', 'tool_use_id': of, 'content': words}]}})
         if result:
             events.append({'type': 'result', 'is_error': error, 'result': final, 'usage': {
                 'input_tokens': 20, 'cache_creation_input_tokens': 8000 - warm, 'cache_read_input_tokens': 6000 + warm, 'output_tokens': 300}})
@@ -414,12 +417,22 @@ class Sessions(unittest.TestCase):
         self.assertEqual(self.stream(final='{"main": "b.py", "others": []} no:\n{"main": "q.py", "others": []}')['main'], 'q.py')
 
     def test_the_long_result_of_an_own_search_is_inside(self):
-        """The host writes a long result into a file named after the call and tells the reader to read it there."""
+        """S-761: the host stores a long result in a file and names it in the answer to that search; only this very file is inside."""
         own = 'C:\\Users\\x\\.claude\\projects\\D--r-k-1\\s-1\\tool-results\\t1.txt'
-        for path, valid in ((own, True), (own.replace('t1', 't9'), False), (own.replace('k-1', 'm-1'), False), (own.replace('tool-results', 'memory'), False),
-                            (own.replace('t1', '..\\..\\s-2\\t1'), False)):
-            with self.subTest(path=path):
-                self.assertEqual(self.stream(path=path, folder='D:\\r\\k_1', final='{"main": "b.py", "others": []}')['valid'], valid)
+        words = f'<persisted-output>\nOutput too large (28.1KB). Full output saved to: {own}\n\nPreview (first 2KB):\nsrc/a.py'
+        for name, path, told, valid in (
+                ('named by the search', own, (1, 't1', words), True),
+                ('parts of the answer', own, (1, 't1', [{'type': 'text', 'text': words}]), True),
+                ('named by nothing', own, None, False), ('named afterwards', own, (3, 't1', words), False),
+                ('only quoted in a search', own, (1, 't1', 'src/a.py: ' + words), False),
+                ('another session', own.replace('s-1', 's-2'), (1, 't1', words), False), ('another call', own.replace('t1', 't2'), (1, 't1', words), False),
+                ('another layout', own.replace('k-1', 'm-1'), (1, 't1', words), False), ('up from there', own.replace('t1', '..\\t1'), (1, 't1', words), False)):
+            with self.subTest(name=name):
+                self.assertEqual(self.stream(path=path, folder='D:\\r\\k_1', final='{"main": "b.py", "others": []}', told=told)['valid'], valid)
+        for tool, valid in (('Grep', True), ('Read', False)):
+            with self.subTest(named_by=tool):
+                told = (3, 't2', words) if tool == 'Read' else (3, 't1', words)
+                self.assertEqual(self.stream(path='src/a.py', more=('Read', {'file_path': own}), folder='D:\\r\\k_1', final='{"main": "b.py", "others": []}', told=told)['valid'], valid)
 
     def test_the_first_try_that_counts_is_the_answer(self):
         with tempfile.TemporaryDirectory() as folder:

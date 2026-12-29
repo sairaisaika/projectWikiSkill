@@ -624,13 +624,15 @@ def whole(folder, words):
     return posixpath.normpath(words if alone else posixpath.join(folder, words))
 
 
+STORED = re.compile(r'\A<persisted-output>\nOutput too large [^\n]*Full output saved to: ([^\n]+)')
+
+
 def read_session(path, folder, moves):
     """The answer of one stored session in the places of the kept layout, and what finding it took. Every token counts once:
     what the session's first request found in the cache was put there by another session and is counted as read here."""
     back, root = {new: old for old, new in moves.items()}, whole(folder, '.')
     searches = reads = 0
-    own = re.compile(rf'/\.claude/projects/{re.sub("[^A-Za-z0-9]", "-", root)}/[^/]+/tool-results/([^/]+)\.txt$', re.I)
-    calls = set()
+    asked_by, stored = set(), set()  # the searches so far, and the files in which the host stored a long result of one
     first, last, inside, model, worked = None, {}, True, None, False
     for line in Path(path).read_text(encoding='utf-8', errors='replace').splitlines():
         try:
@@ -639,6 +641,12 @@ def read_session(path, folder, moves):
             continue
         if event.get('type') == 'result':
             last = event
+        if event.get('type') == 'user' and isinstance(event['message']['content'], list):
+            for block in event['message']['content']:
+                if block.get('type') == 'tool_result' and block.get('tool_use_id') in asked_by:
+                    words = block.get('content') or ''
+                    words = words if isinstance(words, str) else ''.join(part.get('text') or '' for part in words)
+                    stored.update(whole(root, found).lower() for found in STORED.findall(words))
         if event.get('type') != 'assistant':
             continue
         used = event['message'].get('usage') or {}
@@ -652,8 +660,9 @@ def read_session(path, folder, moves):
                 named = [whole(root, given.get('file_path') or given.get('path') or '.')]
                 if block['name'] == 'Glob':
                     named.append(whole(named[0], given.get('pattern') or '.'))
-                inside = inside and all(under(root.lower(), words.lower() + '/') or (own.search(words) or ('', ''))[1] in calls for words in named)
-                calls.add(block.get('id'))
+                inside = inside and all(under(root.lower(), words.lower() + '/') or words.lower() in stored for words in named)
+                if block['name'] in ('Grep', 'Glob'):
+                    asked_by.add(block.get('id'))
     usage, answer = last.get('usage') or {}, None
     for found in re.findall(r'\{[^{}]*\}', last.get('result') or ''):
         try:
