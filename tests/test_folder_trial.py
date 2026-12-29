@@ -375,7 +375,7 @@ class Sessions(unittest.TestCase):
     """What is read from the stored event stream of one reader (S-750)."""
     def stream(self, *, warm=0, path='/r/k/src/a.py', more=None, error=False, final='I looked.\n{"main": "z/m.py", "others": ["./b.py", "/r/k/z/c.py"]}', result=True, folder='/r/k'):
         usage = lambda new, held: {'input_tokens': 10, 'cache_creation_input_tokens': new, 'cache_read_input_tokens': held, 'output_tokens': 1}
-        call = lambda n, tool, given, use: {'type': 'assistant', 'message': {'id': f'm{n}', 'usage': use, 'content': [{'type': 'tool_use', 'name': tool, 'input': given}]}}
+        call = lambda n, tool, given, use: {'type': 'assistant', 'message': {'id': f'm{n}', 'usage': use, 'content': [{'type': 'tool_use', 'id': f't{n}', 'name': tool, 'input': given}]}}
         events = [call(1, 'Grep', {'pattern': 'x'}, usage(6000 - warm, warm)), call(1, 'Glob', {'pattern': '*.py', 'path': 'src'}, usage(6000 - warm, warm)),
                   call(2, 'Read', {'file_path': path}, usage(2000, 6000))]
         if more:
@@ -412,6 +412,21 @@ class Sessions(unittest.TestCase):
             with self.subTest(more=more):
                 self.assertTrue(self.stream(more=more)['valid'])
         self.assertEqual(self.stream(final='{"main": "b.py", "others": []} no:\n{"main": "q.py", "others": []}')['main'], 'q.py')
+
+    def test_the_long_result_of_an_own_search_is_inside(self):
+        """The host writes a long result into a file named after the call and tells the reader to read it there."""
+        own = 'C:\\Users\\x\\.claude\\projects\\D--r-k-1\\s-1\\tool-results\\t1.txt'
+        for path, valid in ((own, True), (own.replace('t1', 't9'), False), (own.replace('k-1', 'm-1'), False), (own.replace('tool-results', 'memory'), False),
+                            (own.replace('t1', '..\\..\\s-2\\t1'), False)):
+            with self.subTest(path=path):
+                self.assertEqual(self.stream(path=path, folder='D:\\r\\k_1', final='{"main": "b.py", "others": []}')['valid'], valid)
+
+    def test_the_first_try_that_counts_is_the_answer(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for n, words in enumerate(('no', '{"main": "a.py", "others": []}', '{"main": "b.py", "others": []}'), 1):
+                (Path(folder) / f'k__q1__r{n}.jsonl').write_text(json.dumps({'type': 'result', 'result': words, 'usage': {}}))
+            said = load().tried(Path(folder), Path(folder), {'id': 'q1'}, 'k', {})
+        self.assertEqual([one['main'] for one in said], ['', 'a.py'])
 
     def test_an_old_place_is_no_hit_in_the_mixed_layout(self):
         """A reader that answers from memory names a file that is not there; the key is written with these very places."""

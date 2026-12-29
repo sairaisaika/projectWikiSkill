@@ -29,7 +29,8 @@ most of whose places did not move is not asked: it gets no layouts.
 
 `run` starts one real headless Claude Code session per question and layout, with only tools for reading, and stores its
 event stream in OUT/MODEL. It needs the `claude` command, signed in, and spends usage on that account. The reader sees the
-names of BASE, ID, A and B, so they must say nothing. A session that read outside its folder, was cut off or gave no
+names of BASE, ID, A and B, so they must say nothing. A session that read outside its folder (the long result
+of an own search, which the host stores for it, is inside), was cut off or gave no
 answer does not count and is tried again, twice at most; every try is kept. When the host refuses a session before
 its first request, such as at a usage limit, `run` stops, and that is no try. Started again, it goes on where it stopped.
 The questions come in a random order that MODEL decides, and every other one begins with the mixed layout.
@@ -628,6 +629,8 @@ def read_session(path, folder, moves):
     what the session's first request found in the cache was put there by another session and is counted as read here."""
     back, root = {new: old for old, new in moves.items()}, whole(folder, '.')
     searches = reads = 0
+    own = re.compile(rf'/\.claude/projects/{re.sub("[^A-Za-z0-9]", "-", root)}/[^/]+/tool-results/([^/]+)\.txt$', re.I)
+    calls = set()
     first, last, inside, model, worked = None, {}, True, None, False
     for line in Path(path).read_text(encoding='utf-8', errors='replace').splitlines():
         try:
@@ -649,7 +652,8 @@ def read_session(path, folder, moves):
                 named = [whole(root, given.get('file_path') or given.get('path') or '.')]
                 if block['name'] == 'Glob':
                     named.append(whole(named[0], given.get('pattern') or '.'))
-                inside = inside and all(under(root.lower(), words.lower() + '/') for words in named)
+                inside = inside and all(under(root.lower(), words.lower() + '/') or (own.search(words) or ('', ''))[1] in calls for words in named)
+                calls.add(block.get('id'))
     usage, answer = last.get('usage') or {}, None
     for found in re.findall(r'\{[^{}]*\}', last.get('result') or ''):
         try:
@@ -672,7 +676,8 @@ def read_session(path, folder, moves):
 def tried(base, out, question, folder, moves):
     """Every stored try of one question in one layout, without a session that the host refused."""
     found = [read_session(path, str(base / question['id'] / folder), moves) for _, path in entry_style_trial.transcripts(out, folder, question)]
-    return [said for said in found if not said['refused']]
+    found = [said for said in found if not said['refused']]
+    return found[:next((at for at, said in enumerate(found, 1) if said['valid']), len(found))]
 
 
 def moves_of(base, question):
