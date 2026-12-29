@@ -5,6 +5,7 @@ import collections
 import importlib.util
 import json
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 
@@ -13,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def load():
     spec = importlib.util.spec_from_file_location('folder_trial', ROOT / 'evals/folder_trial.py')
+    sys.path.insert(0, str(ROOT / 'evals'))  # as when the script is run: it uses the runner beside it
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module

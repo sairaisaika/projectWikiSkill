@@ -345,8 +345,8 @@ def command_line(arm, task, model):
             '--allowedTools', *ALLOWED, '--disallowedTools', *DISALLOWED]
 
 
-def run_one(base, out, arm, task, run, model):
-    command = command_line(arm, task, model)
+def run_one(base, out, arm, task, run, model, command=command_line):
+    command = command(arm, task, model)
     started = time.monotonic()
     with run_file(out, arm, task, run).open('w', encoding='utf-8') as handle:
         done = subprocess.run(command, cwd=base / arm, stdout=handle, stderr=subprocess.PIPE, text=True,
@@ -354,12 +354,12 @@ def run_one(base, out, arm, task, run, model):
     return arm, task['id'], run, done.returncode, round(time.monotonic() - started, 1)
 
 
-def run(base, out, model, jobs, only, arms=ARMS, tasks=TASKS, repeat=1):
+def run(base, out, model, jobs, only, arms=ARMS, tasks=TASKS, repeat=1, command=command_line):
     out.mkdir(parents=True, exist_ok=True)
     todo = [(arm, task, run) for arm, task, run in plan(out, arms, tasks, repeat)
             if only is None or only == f'{arm}:{task["id"]}']
     with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
-        for result in pool.map(lambda item: run_one(base, out, *item, model), todo):
+        for result in pool.map(lambda item: run_one(base, out, *item, model, command), todo):
             print(*result, flush=True)
 
 
