@@ -4255,6 +4255,20 @@
           "path": "scripts/package_plugin.py",
           "reason": "Copies SKILL.md, the references and agents/openai.yaml into skills/project-wiki",
           "symbol": "build"
+        },
+        {
+          "id": "helper-commands",
+          "role": "declaration",
+          "path": "project-wiki/references/helper-commands.md",
+          "whole_file": true,
+          "reason": "What each helper command prints and does not say, moved out of SKILL.md in full"
+        },
+        {
+          "id": "working-rules",
+          "role": "declaration",
+          "path": "project-wiki/references/working-rules.md",
+          "whole_file": true,
+          "reason": "The rules behind each section of SKILL.md, moved out of it in full"
         }
       ],
       "docs": [
@@ -4263,7 +4277,8 @@
       "tests": [
         "tests/test_skill_package.py",
         "tests/test_log_contract_navigation.py",
-        "tests/test_maintenance_closeout.py"
+        "tests/test_maintenance_closeout.py",
+        "tests/test_skill_entry.py"
       ],
       "interface": {
         "inputs": [
@@ -4301,7 +4316,7 @@
           "review": {
             "section": "docs/wiki/engineering-entry.md#per-change-surface-convention",
             "baseline": {
-              "revision": "5e2be1733ab13511113364f4aeff744c70f1abc4",
+              "revision": "a1a5c26791c0783710537cef8a5f3a73e52dd8fb",
               "statement_sha256": "8a66ba6418848725d66b486b4643f5106b7bf865842612845029909d311070a6",
               "targets": [
                 {
@@ -4309,8 +4324,8 @@
                   "kind": "section",
                   "path": "docs/wiki/engineering-entry.md",
                   "selector": "per-change-surface-convention",
-                  "sha256": "e10942a1ca312fca9891efa9e59a29ceee5586577c1fd1a7ef63d7c7e4892f15",
-                  "line": 216,
+                  "sha256": "d352f011359d2e79dbd0852d17cc649b39fb3e2e41ce02b6033f783125e8fa85",
+                  "line": 250,
                   "git_path": "docs/wiki/engineering-entry.md"
                 },
                 {
@@ -4318,7 +4333,7 @@
                   "kind": "file",
                   "path": "project-wiki/SKILL.md",
                   "selector": "",
-                  "sha256": "516afd6cc70e96aceeea7915eada9f9e5521881cf9c5b54efb07de413898e137",
+                  "sha256": "e4d629c99192456619836638e646547fc64ea476806ea019400fdba05733f38b",
                   "line": 1,
                   "git_path": "project-wiki/SKILL.md"
                 },
@@ -4330,6 +4345,73 @@
                   "sha256": "3bd343f57a7a4106725807a053ef73fda7b3fc00fac93c57966688dbb78cdb72",
                   "line": 1,
                   "git_path": "tests/test_skill_package.py"
+                }
+              ],
+              "repository_url": null
+            }
+          }
+        },
+        {
+          "id": "entry-stays-short",
+          "statement": "SKILL.md has fewer than 500 lines and at most 20,000 bytes; every section of working-rules.md and helper-commands.md, which hold its rules in full, is linked from it.",
+          "source_ids": [
+            "skill",
+            "working-rules",
+            "helper-commands"
+          ],
+          "tests": [
+            "tests/test_skill_entry.py"
+          ],
+          "review": {
+            "section": "docs/wiki/engineering-entry.md#per-change-surface-convention",
+            "baseline": {
+              "revision": "a1a5c26791c0783710537cef8a5f3a73e52dd8fb",
+              "statement_sha256": "6c79faeaa14408b0999cca3f13f3976c222593b5bdea348c92fb882afc0642f4",
+              "targets": [
+                {
+                  "key": "section",
+                  "kind": "section",
+                  "path": "docs/wiki/engineering-entry.md",
+                  "selector": "per-change-surface-convention",
+                  "sha256": "d352f011359d2e79dbd0852d17cc649b39fb3e2e41ce02b6033f783125e8fa85",
+                  "line": 250,
+                  "git_path": "docs/wiki/engineering-entry.md"
+                },
+                {
+                  "key": "source:skill",
+                  "kind": "file",
+                  "path": "project-wiki/SKILL.md",
+                  "selector": "",
+                  "sha256": "e4d629c99192456619836638e646547fc64ea476806ea019400fdba05733f38b",
+                  "line": 1,
+                  "git_path": "project-wiki/SKILL.md"
+                },
+                {
+                  "key": "source:working-rules",
+                  "kind": "file",
+                  "path": "project-wiki/references/working-rules.md",
+                  "selector": "",
+                  "sha256": "5cd458f5631bf310565da17ec62d3295067ff4c7f0da26803579e9866666b0ab",
+                  "line": 1,
+                  "git_path": "project-wiki/references/working-rules.md"
+                },
+                {
+                  "key": "source:helper-commands",
+                  "kind": "file",
+                  "path": "project-wiki/references/helper-commands.md",
+                  "selector": "",
+                  "sha256": "ec854ce81da9dd63d7abbb301ed6915e38087e7d98ff1410b4628e85bf09e485",
+                  "line": 1,
+                  "git_path": "project-wiki/references/helper-commands.md"
+                },
+                {
+                  "key": "test:tests/test_skill_entry.py",
+                  "kind": "file",
+                  "path": "tests/test_skill_entry.py",
+                  "selector": "",
+                  "sha256": "ae3a2dd2be33f53a4b2b725746e460b9bae8021e72371f2a0d08fa3e4b8375f6",
+                  "line": 1,
+                  "git_path": "tests/test_skill_entry.py"
                 }
               ],
               "repository_url": null

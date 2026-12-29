@@ -7,6 +7,11 @@ Three checkouts of one repository differ only in how an agent is pointed at the 
   agents        the repository's own AGENTS.md and CLAUDE.md
   hook          no AGENTS.md or CLAUDE.md; a UserPromptSubmit hook prints HOOK_TEXT
 
+Two more compare two versions of the skill's text, and run only when `--arms skill-before,skill-after` names them:
+
+  skill-before  no AGENTS.md or CLAUDE.md; `.claude/skills/project-wiki` holds the earlier copy of the skill
+  skill-after   the same with the later copy. Both load project settings only, so an installed copy takes no part
+
 Prepare a base directory with those three sub-directories yourself: clone the repository three times at the
 same commit, delete AGENTS.md and CLAUDE.md in `description` and `hook`, and in `hook` add
 `.claude/settings.json` with a UserPromptSubmit command hook that prints HOOK_TEXT (`print-hook` writes the
@@ -47,6 +52,7 @@ HOOK_TEXT = ('Before answering: decide YES or NO whether this request is about w
              'If NO, proceed normally.')
 SUFFIX = ' Do not modify any file. Answer briefly with exact names.'
 ARMS = ['description', 'agents', 'hook']
+SKILL_ARMS = ['skill-before', 'skill-after']
 ALLOWED = ['Read', 'Grep', 'Glob', 'Bash(python *)', 'Bash(python3 *)', 'Skill']
 DISALLOWED = ['Edit', 'Write', 'NotebookEdit', 'Agent', 'Task']
 # Correct: the final answer contains every string in `all` and at least one in `any`, ignoring case.
@@ -333,9 +339,14 @@ def plan(out, arms, tasks, repeat):
             if (arm, task['id'], run) not in done]
 
 
+def command_line(arm, task, model):
+    return ['claude', '-p', task['prompt'] + SUFFIX, '--model', model, '--output-format', 'stream-json', '--verbose',
+            *(['--setting-sources', 'project'] if arm in SKILL_ARMS else []),
+            '--allowedTools', *ALLOWED, '--disallowedTools', *DISALLOWED]
+
+
 def run_one(base, out, arm, task, run, model):
-    command = ['claude', '-p', task['prompt'] + SUFFIX, '--model', model, '--output-format', 'stream-json',
-               '--verbose', '--allowedTools', *ALLOWED, '--disallowedTools', *DISALLOWED]
+    command = command_line(arm, task, model)
     started = time.monotonic()
     with run_file(out, arm, task, run).open('w', encoding='utf-8') as handle:
         done = subprocess.run(command, cwd=base / arm, stdout=handle, stderr=subprocess.PIPE, text=True,
@@ -411,7 +422,7 @@ def transcripts(out, arm, task):
 
 def score(out, show_rows, tasks='first'):
     tasks = TASK_SETS[tasks] if isinstance(tasks, str) else tasks
-    stored = [(task, arm, run, path) for task in tasks for arm in ARMS for run, path in transcripts(out, arm, task)]
+    stored = [(task, arm, run, path) for task in tasks for arm in ARMS + SKILL_ARMS for run, path in transcripts(out, arm, task)]
     # An unfinished run has no answer and no cost yet; scoring it would count it wrong and lower every mean.
     unfinished = [path.name for _, _, _, path in stored if not finished(path)]
     rows = [dict(read_session(path, task), arm=arm, run=run) for task, arm, run, path in stored if finished(path)]
@@ -419,7 +430,7 @@ def score(out, show_rows, tasks='first'):
         for row in rows:
             print(json.dumps(row))
     print('arm          runs used_wiki wiki_first correct reads/run tools/run output_chars/run tokens/run cost/run')
-    for arm in ARMS:
+    for arm in ARMS + SKILL_ARMS:
         mine = [row for row in rows if row['arm'] == arm]
         if mine:
             n = len(mine)
@@ -427,7 +438,7 @@ def score(out, show_rows, tasks='first'):
             print(f'{arm:12} {n:4} {sum(r["used_wiki"] for r in mine):9} {sum(r["wiki_first_at"] == 1 for r in mine):10} '
                   f'{sum(r["correct"] for r in mine):7} {mean("reads"):9.1f} {mean("tool_calls"):9.1f} '
                   f'{mean("tool_output_chars"):16.0f} {mean("tokens"):10.0f} {mean("cost"):8.3f}')
-    for arm in ARMS:
+    for arm in ARMS + SKILL_ARMS:
         recalls = [row['recall'] for row in rows if row['arm'] == arm and row['recall'] is not None]
         if recalls:
             print(f'mean recall {arm} {sum(recalls) / len(recalls):.2f}; other shell commands per run '
@@ -436,7 +447,7 @@ def score(out, show_rows, tasks='first'):
         print(f'unfinished runs left out: {len(unfinished)} ({", ".join(sorted(unfinished))})')
     print('correct runs per question')
     for task in tasks:
-        parts = [f'{arm} {sum(r["correct"] for r in mine)}/{len(mine)}' for arm in ARMS
+        parts = [f'{arm} {sum(r["correct"] for r in mine)}/{len(mine)}' for arm in ARMS + SKILL_ARMS
                  for mine in [[r for r in rows if r['arm'] == arm and r['task'] == task['id']]] if mine]
         if parts:
             print(f'{task["id"]}: ' + ' '.join(parts))
@@ -451,8 +462,8 @@ def main(argv):
         rest = argv[3:]
         option = lambda name, default: rest[rest.index(name) + 1] if name in rest else default  # noqa: E731
         arms = option('--arms', ','.join(ARMS)).split(',')
-        if not set(arms) <= set(ARMS):
-            print(f'unknown arm in {arms}; choose from {ARMS}')
+        if not set(arms) <= {*ARMS, *SKILL_ARMS}:
+            print(f'unknown arm in {arms}; choose from {ARMS + SKILL_ARMS}')
             return 2
         run(Path(argv[1]), Path(argv[2]), option('--model', 'sonnet'), int(option('--jobs', '3')), option('--only', None),
             arms, load_tasks(option('--set', None), option('--questions', None)), int(option('--repeat', '1')))
