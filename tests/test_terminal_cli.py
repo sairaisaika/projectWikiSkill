@@ -825,6 +825,94 @@ class TerminalCliTests(unittest.TestCase):
         self.assertEqual((code, result['reason']), (1, 'ambiguous'))
         self.assertEqual(set(result['candidates']), {'public-api', 'public-api-twin'})
 
+    # a project without a manifest that keeps its own wiki entry (R-33)
+
+    def native_project(self):
+        project = Path(self.temporary.name) / 'native'
+        for name, content in {'docs/wiki/INDEX.md': '# Entry\n', 'src/units.py': 'def to_metres(feet):\n    return feet * 0.3048\n'}.items():
+            (project / name).parent.mkdir(parents=True, exist_ok=True)
+            (project / name).write_text(content, encoding='utf-8', newline='\n')
+        return project.resolve()
+
+    def test_an_answer_without_a_manifest_says_nothing_was_looked_up(self):
+        project = self.native_project()
+        for args in (('query', 'convert feet to metres'), ('query', 'convert feet to metres', '--brief', '--json'),
+                     ('context', 'convert feet to metres'), ('context', '--file', 'src/units.py')):
+            with self.subTest(args=args):
+                code, result = self.call_json(*args, root=project)
+                self.assertEqual((code, result['error_code']), (2, 'helper_manifest_missing'))
+                found = result.get('existing_implementations', {})
+                self.assertEqual(found.get('status'), 'not_looked_up')
+                self.assertIn('unknown, not absent', found['meaning'])
+                registry, source = found['check_before_writing']
+                self.assertIn('single-source or shared implementations', registry)
+                self.assertIn('if it keeps one', registry)  # the helper looked for no such list and must not say there is one
+                self.assertIn('search the source', source)
+                self.assertNotIn('src/units.py', json.dumps(found))
+                self.assertNotIn('owner', result)
+                if args[0] == 'context':
+                    self.assertEqual((result['determinable'], result['wiki'], result['find_gate']), (False, 'absent', 'closed'))
+
+    def test_an_answer_without_a_manifest_keeps_its_earlier_fields(self):
+        code, result = self.call_json('query', 'convert feet to metres', root=self.native_project())
+        result.pop('existing_implementations', None)
+        self.assertEqual((code, result), (2, {
+            'valid': False, 'error_code': 'helper_manifest_missing',
+            'error': 'No helper routes.json; use the project native router when it already has one',
+            'native_markers': ['docs/wiki/INDEX.md'],
+            'next_step': 'Run wiki.py adopt to see which existing pages already cite code and what the manifest form '
+                         'still lacks; add --file PATH to scope it to this task. A project that runs its own wiki '
+                         'router keeps it: use workflow.py prepare with explicit --files, a reviewed --native-argv '
+                         'prefix and --runtime-input plus execution opt-in, and see the native-wiki-adoption guide.',
+            'reference': 'references/native-wiki-adoption.md', 'native_execution': 'not performed'}))
+
+    def test_find_without_a_manifest_says_nothing_about_implementations(self):
+        code, result = self.call_json('find', 'convert feet to metres', '--json', root=self.native_project())
+        self.assertEqual((code, result['reason']), (2, 'no_wiki'))
+        self.assertNotIn('existing_implementations', result)
+
+    def test_the_lookups_write_no_file(self):
+        base = Path(self.temporary.name).resolve()
+        skill, scratch = base / 'skill', base / 'scratch'
+        shutil.copytree(REPO / 'project-wiki', skill, ignore=shutil.ignore_patterns('__pycache__'))
+        scratch.mkdir()
+        environment = {key: value for key, value in os.environ.items()
+                       if not key.startswith('GIT_') and key not in ('PYTHONDONTWRITEBYTECODE', 'PYTHONPYCACHEPREFIX')}
+        environment.update(TMPDIR=str(scratch), TEMP=str(scratch), TMP=str(scratch))
+
+        def git(project, *args):
+            subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false',
+                            '-c', 'gc.auto=0', '-C', str(project), *args], check=True, capture_output=True, env=environment)
+
+        def run(project, *args):
+            return subprocess.run([sys.executable, str(skill / 'scripts/wiki.py'), args[0], '--root', str(project), *args[1:]],
+                                  capture_output=True, text=True, encoding='utf-8', env=environment, cwd=scratch)
+
+        def state():
+            return {path.relative_to(base).as_posix(): (path.stat().st_mtime_ns, path.read_bytes() if path.is_file() else None)
+                    for path in base.rglob('*')}
+
+        native = self.native_project()
+        for project, name, needle in ((self.root, 'src/service.py', 'def get_articles'), (native, 'src/units.py', 'def to_metres')):
+            git(project, 'init', '-q')
+            git(project, 'add', '-A')
+            git(project, 'commit', '-q', '-m', 'start')
+            missing = 2 if project == native else 0
+            before = state()
+            for args, code in ((('query', KNOWN), missing), (('query', KNOWN, '--brief', '--json'), missing), (('find', KNOWN), missing),
+                               (('context', KNOWN), missing), (('context', '--file', name, '--history'), missing),
+                               (('locate', '--file', name, '--needle', needle), 0)):
+                with self.subTest(project=project.name, args=args):
+                    result = run(project, *args)
+                    self.assertNotIn('Traceback', result.stderr)
+                    self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                    after = state()
+                    self.assertEqual([path for path in sorted({*before, *after}) if before.get(path) != after.get(path)], [])
+        before = state()
+        (self.root / 'docs/wiki/route-index.md').unlink()
+        self.assertEqual(run(self.root, 'build').returncode, 0)
+        self.assertNotEqual(state(), before)  # the comparison sees a command that does write
+
     # status
 
     def test_status_gate_follows_index_freshness(self):

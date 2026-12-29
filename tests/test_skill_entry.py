@@ -92,6 +92,24 @@ class SkillEntry(unittest.TestCase):
         # needs_review is shown as this line, beside an owner
         self.assertEqual(sorted((states | {'RULE REVIEW REQUIRED'}) - told), [])
 
+    def test_the_entry_says_an_answer_without_a_manifest_looked_up_nothing(self):
+        entry = (SKILL / 'SKILL.md').read_text(encoding='utf-8')
+        row = next(line for line in entry.splitlines() if line.startswith('| `helper_manifest_missing` |'))
+        self.assertIn('Existing implementations were not looked up: unknown, not absent', row)
+        self.assertLess(row.index('list of shared implementations'), row.index('search the source by name'))
+
+    def test_the_entry_says_how_a_lookup_is_handed_on(self):
+        entry = plain((SKILL / 'SKILL.md').read_text(encoding='utf-8'))
+        rules = plain((SKILL / 'references/working-rules.md').read_text(encoding='utf-8'))
+        for said in ('carries what the lookup returned', 'call the shared implementation', 'copying it needs a stated reason',
+                     'before the next round', '`query`, `context`, `find` and `locate` write no file'):
+            with self.subTest(said=said):
+                self.assertIn(said, entry)
+        section = rules.split('Hand work to another agent', 1)[-1].split('Evolve the Wiki through each task', 1)[0]
+        for said in ('Copying it needs a reason written in the brief', '"not looked up"', 'write no file', '`--output`'):
+            with self.subTest(said=said):
+                self.assertIn(said, section)
+
     def test_the_helper_accepts_every_command_the_entry_shows(self):
         parser, seen = helper('wiki').build_parser(), []
         for name in ('SKILL.md', 'references/helper-commands.md'):
