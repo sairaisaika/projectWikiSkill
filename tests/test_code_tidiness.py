@@ -3,7 +3,8 @@
 Read with the standard library, so the check needs no tool. A name counts as defined when any statement of its
 scope gives it a value, whether or not that statement runs first. Names inside strings and the type parameters of
 Python 3.12 are not read, an import tried under `except ImportError` counts as unused when nothing reads it, unused
-local variables are not judged, and neither are the imports of a module that computes its `__all__`."""
+local variables are not judged. A file that names `__all__` other than once, as a list of names written out, is
+listed: which of its top-level imports it exports cannot be read."""
 import ast
 import builtins
 import subprocess
@@ -112,8 +113,22 @@ def scopes(tree):
     return found
 
 
+def exports(tree, imports):
+    """The names a file's `__all__` holds, and the line to list where they cannot be read: it is read only where the file
+    names it once, as a list or tuple of strings written out at the top level. imports holds the file's (line, name)."""
+    lines = [node.lineno for node in ast.walk(tree) if isinstance(node, ast.Name) and node.id == '__all__']
+    lines += [line for line, found in imports if found == '__all__']
+    for node in tree.body if len(lines) == 1 else ():
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
+        if [getattr(target, 'id', None) for target in targets] == ['__all__'] and isinstance(node.value, (ast.List, ast.Tuple)):
+            names = [getattr(part, 'value', None) for part in node.value.elts]
+            if all(isinstance(found, str) for found in names):
+                return set(names), None
+    return set(), min(lines, default=None)
+
+
 def untidy_names(source, name):
-    """Undefined global names and unused imports of one file, in the order of their lines."""
+    """Undefined global names, unused imports and an `__all__` that cannot be read of one file, in the order of their lines."""
     tree = ast.parse(source)
     read = scopes(tree)
     module, used, missing = read[0], set(), {}
@@ -124,17 +139,14 @@ def untidy_names(source, name):
             if owner is None and found not in GIVEN:
                 missing[found] = min(line, missing.get(found, line))
     problems = [(line, f'{name}: {found} is not defined') for found, line in missing.items()]
-    exports = [getattr(node, 'value', None) for node in tree.body for part in ast.walk(node)
-               if isinstance(part, ast.Name) and part.id == '__all__']
-    try:
-        exported = set(ast.literal_eval(exports[0])) if len(exports) == 1 else set()
-        computed = len(exports) > 1
-    except (ValueError, TypeError):
-        exported, computed = set(), True
+    exported, unread = exports(tree, [found for scope in read for found in scope.imports])
+    if unread:
+        problems.append((unread, f'{name}:{unread}: its exports cannot be read, so its unused top-level imports are not known; '
+                                 'name __all__ once, as a list of names'))
     for scope in read:
         for line, found in scope.imports:
             owner = scope.owner(found)
-            if (owner, found) not in used and not (owner is module and (computed or found in exported)) and not isinstance(scope.node, ast.ClassDef):
+            if (owner, found) not in used and not (owner is module and (unread or found in exported)) and not isinstance(scope.node, ast.ClassDef):
                 problems.append((line, f'{name}:{line}: {found} is imported and not used'))
     return [problem for _, problem in sorted(problems)]
 
