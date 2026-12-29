@@ -1034,32 +1034,37 @@ def as_listed(wiki, root, names, listed):
     return found
 
 
-def added_files(wiki, root, base_root, wanted=lambda name: True):
-    """(added, present, before, unlisted): the WANTED files the base tree does not have, by path; all files of the two
-    trees; and the folders that could not be listed. A file that only moved is not new: among readable regular wanted
-    files, each base file that went away accounts for one added file with the same bytes, the first by path."""
-    unlisted = []
-    present, before = set(project_files(root, unlisted)), set(project_files(base_root, unlisted))
-    added = sorted(name for name in present - before if wanted(name))
-    removed = [name for name in before - present if wanted(name)]
+def only_moved(added, gone, empty):
+    """The added files that a file which went away accounts for, by content: {path: content} of both, None where it is
+    not known. Each accounts for one: for the one with its own file name first, otherwise for the first by path. Empty
+    files are all alike, so one accounts only for a file of its name."""
+    left, moved = {}, set()
+    for name, content in gone.items():
+        if content is not None:
+            left.setdefault(content, []).append(posixpath.basename(name))
+    for by_name in (True, False):
+        for name in sorted(added):
+            names, own = left.get(added[name]), posixpath.basename(name)
+            if names and name not in moved and (own in names if by_name else added[name] != empty):
+                names.remove(own if by_name else names[0])
+                moved.add(name)
+    return moved
+
+
+def added_files(wiki, root, base_root, present, before):
+    """The files PRESENT in a tree that were not there BEFORE, in the base tree, and did not only move, by path. Only
+    regular files that can be read count as moved."""
+    added, removed = present - before, before - present
     if added and removed:
-        # Nothing is opened unless a wanted file went away, and then only files whose size an added file has:
+        # Nothing is opened unless a file went away, and then only files whose size an added file has:
         # those are hashed a piece at a time, so no file is held whole.
-        current, base, gone = TreeReader(wiki, root), TreeReader(wiki, base_root), {}
+        current, base = TreeReader(wiki, root), TreeReader(wiki, base_root)
         sizes = {current.size(name) for name in added} - {None}
-        for name in removed:
-            found = base.digest(name) if base.size(name) in sizes else None
-            if found:
-                gone[found] = gone.get(found, 0) + 1
-        lengths, kept = {length for length, _ in gone}, []
-        for name in added:
-            found = current.digest(name) if current.size(name) in lengths else None
-            if found and gone.get(found):
-                gone[found] -= 1
-            else:
-                kept.append(name)
-        added = kept
-    return added, present, before, unlisted
+        gone = {name: base.digest(name) if base.size(name) in sizes else None for name in sorted(removed)}
+        lengths = {found[0] for found in gone.values() if found}
+        added -= only_moved({name: current.digest(name) if current.size(name) in lengths else None for name in added}, gone,
+                            (0, hashlib.sha256().hexdigest()))
+    return sorted(added)
 
 
 def not_whole(unlisted):
@@ -1072,8 +1077,10 @@ def unrouted_additions(wiki, root, base_root, manifest):
     names. A file that only moved is not new, whether or not a route names it. Test files are not listed, and take no
     part in what counts as moved. A notice; it never changes the result. The caller has already refused a base root
     that is not a directory."""
-    added, listed, _, unlisted = added_files(
-        wiki, root, base_root, lambda name: posixpath.splitext(name)[1] in CODE_SUFFIXES and not is_test(name))
+    unlisted = []
+    listed, before = (set(project_files(tree, unlisted)) for tree in (root, base_root))
+    added = added_files(wiki, root, base_root, *(
+        {name for name in names if posixpath.splitext(name)[1] in CODE_SUFFIXES and not is_test(name)} for names in (listed, before)))
     routes = [row for row in manifest['routes'] if isinstance(row, dict)]
     named = {posixpath.normpath(source['path']) for row in routes for source in sources_of(row)}
     for row in routes:

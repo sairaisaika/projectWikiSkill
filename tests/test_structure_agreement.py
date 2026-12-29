@@ -1,5 +1,5 @@
 """R-30, R-31, T-94 and T-95: `check` lists what is wrong or missing in the structure agreement of a project and the
-added files it does not allow for (S-669 to S-688, S-726 to S-734 and S-764 to S-769 in docs/wiki/sdd-roadmap.md)."""
+added files it does not allow for (S-669 to S-688, S-726 to S-734 and S-764 to S-776 in docs/wiki/sdd-roadmap.md)."""
 import contextlib
 import copy
 from datetime import datetime, timedelta, timezone
@@ -475,11 +475,12 @@ class Additions(Case):
 
     def test_what_git_ignores_is_no_addition(self):
         """S-765."""
-        self.put('.gitignore', '*.log\nplugins/out/\n/plugins/out.txt\n')
+        self.put('.gitignore', '*.log\n/plugins/made/\n/plugins/note\n/gen/\n')
         subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
         areas = [area('plugins', new=['*.py']), *GOOD['areas']]
-        item, = self.listed('plugins/a.log', 'plugins/out/a.txt', 'plugins/b.txt', areas=areas)
-        self.assertEqual((item['files'], item['examples']), (1, ['plugins/b.txt']))
+        items = self.listed('plugins/a.log', 'plugins/made/a.txt', 'plugins/note', 'gen/a.txt', 'plugins/note.md', 'plugins/gen/a.txt', areas=areas)
+        self.assertEqual([item['examples'] for item in items], [['plugins/gen/a.txt'], ['plugins/note.md']])
+        self.assertEqual(self.said['total'], 0)  # gen is ignored
 
     def test_a_file_in_the_project_root(self):
         """S-766."""
@@ -523,7 +524,9 @@ class Additions(Case):
                               ('test_*.py', ('test_a.py',), ('a.py', 'test_a.txt', 'x/test_a.py', 'Test_a.py', 'test_aXpy')),
                               ('**/page.tsx', ('a/page.tsx', 'a/b/page.tsx'), ('page.tsx', 'a/mypage.tsx')),
                               ('a/**/*.py', ('a/b/c.py', 'a/b/c/d.py'), ('a/c.py', 'b/b/c.py')),
-                              ('[id]/x?.ts', ('[id]/x?.ts',), ('i/xa.ts',)), ('./a/', ('a',), ('a/b',)), ('e\u0301.py', ('\u00e9.py',), ('e.py',))):
+                              ('[id]/x?.ts', ('[id]/x?.ts',), ('i/xa.ts',)), ('./a', ('a',), ('a/b',)), ('e\u0301.py', ('\u00e9.py',), ('e.py',)),
+                              ('\u00e9.py', ('e\u0301.py',), ('e.py',)), ('test_*.py', ('test_.py',), ()), ('a/**/b/**', ('a/x/b/y', 'a/b/b/b/b'), ('a/b/y', 'a/x/b')),
+                              ('c#/*.py', ('c#/x.py',), ('c',)), ('-'.join('*' * 12) + '.txt', (), ('a-' * 60 + '.tx',))):
             self.put(AGREEMENT, json.dumps({'areas': [area('src', new=[form])]}))
             fits = reader['fits']
             held, = reader['read'](self.root)['areas']
@@ -531,7 +534,7 @@ class Additions(Case):
 
     def test_a_form_that_is_no_address(self):
         """Nothing could ever be written so."""
-        for form in ('../x.py', '/x.py', 'x\\*.py', '.'):
+        for form in ('../x.py', '/x.py', 'x\\*.py', '.', 'api/', '*/'):
             _, said = self.check(areas=[area('src', new=[form]), *GOOD['areas'][1:]])
             self.assertEqual((said['status'], said['items'][0]['number']), ('unreadable', 1), form)
 
@@ -543,10 +546,154 @@ class Additions(Case):
         self.put('src/api/a.py', 'def other():\n    return 1\n')
         code, output, _ = self.call('check', '--base-root', base)
         self.assertEqual((code, json.loads(output)['structure_agreement']['additions']['total']), (1, 1))  # a report with errors
-        self.assertEqual(json.loads(self.call('check', '--base-root', base + '-gone')[1])['structure_agreement']['additions'], {'status': 'no_base_tree'})
+        for gone in (base + '-gone', str(self.root / 'README.md')):
+            self.assertEqual(json.loads(self.call('check', '--base-root', gone)[1])['structure_agreement']['additions'], {'status': 'no_base_tree'})
         (self.root / 'docs/wiki/routes.json').unlink()
         code, output, _ = self.call('check', '--base-root', base)
         self.assertEqual((code, json.loads(output)['structure_agreement']['additions']['total']), (2, 1))
+        self.put(AGREEMENT, '{')
+        said = json.loads(self.call('check', '--base-root', base)[1])['structure_agreement']
+        self.assertEqual((said['status'], said['total'], 'additions' in said), ('unreadable', 1, False))
+
+    def test_an_empty_base_and_one_given_from_the_folder_beside_it(self):
+        self.put(AGREEMENT, json.dumps({**GOOD, 'areas': self.areas}))
+        with tempfile.TemporaryDirectory() as empty:
+            self.assertEqual(json.loads(self.call('check', '--base-root', empty)[1])['structure_agreement']['additions']['total'], 1)  # README.md
+        self.grow('src/b.md', gone=['README.md'], areas=[area('src', new=['*/*.py']), *self.areas[:1], *GOOD['areas'][1:]])
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.root.parent)
+        (self.root / 'src/b.md').write_text('x', encoding='utf-8')  # README.md, moved
+        said = json.loads(self.call('check', '--base-root', f'{self.root.name}-base')[1])
+        self.assertEqual(said['structure_agreement']['additions']['total'], 0)
+        os.chdir(self.root)
+
+    def git(self, *arguments, root=None):
+        return subprocess.run(['git', '-C', str(root or self.root), '-c', 'user.name=x', '-c', 'user.email=x@example.org', '-c', 'commit.gpgsign=false',
+                               '-c', 'core.autocrlf=false', '-c', 'protocol.file.allow=always', *arguments], check=True, capture_output=True, text=True).stdout
+
+    def held(self, root, base):
+        code, output, _ = self.call('check', '--root', str(root), '--base-root', str(base))
+        self.assertEqual(code, 0, output)
+        self.said = json.loads(output)['structure_agreement']
+        return self.said['additions']
+
+    def test_the_trees_git_makes(self):
+        """S-770: a work tree, a submodule and another work tree inside the project hold no file the change added."""
+        self.put(AGREEMENT, json.dumps({**GOOD, 'areas': self.areas}))
+        self.call('build')
+        with tempfile.TemporaryDirectory() as beside:
+            other = Path(beside).resolve() / 'other'
+            other.mkdir()
+            (other / 'a.c').write_text('x', encoding='utf-8')
+            for arguments in (('init', '-q'), ('add', '-A'), ('commit', '-qm', 'x')):
+                self.git(*arguments, root=other)
+            self.git('init', '-q')
+            self.git('submodule', '--quiet', 'add', other.as_posix(), 'plugins/first/other')
+            self.git('add', '-A')
+            self.git('commit', '-qm', 'x')
+            base, change = Path(beside).resolve() / 'base', Path(beside).resolve() / 'change'
+            self.git('worktree', 'add', '-q', '--detach', str(base))
+            self.git('worktree', 'add', '-q', '-b', 'change', str(change))
+            self.git('worktree', 'add', '-q', '--detach', str(self.root / 'inner'))
+            for root in (self.root, change):  # the submodule is there only in the first
+                found = self.held(root, base)
+                self.assertEqual((found['status'], found['total'], self.said['total']), ('compared', 0, 0), self.said)
+            (change / 'notes.txt').write_text('x\n', encoding='utf-8')
+            item, = self.held(change, base)['items']
+            self.assertEqual((item['examples'], item['beside']), (['notes.txt'], {'files': 2, 'folders': 4}))  # README.md and .gitmodules
+            self.git('worktree', 'remove', '--force', str(self.root / 'inner'))
+
+    def test_git_gives_no_answer(self):
+        """S-771: files it would ignore may be listed, so the answer says that it is not whole."""
+        self.put('.gitignore', '*.log\n')
+        self.git('init', '-q')
+        asked = wiki.history_git
+        for failing in (OSError('no git'), subprocess.TimeoutExpired('git', 15)):
+            def silent(root, *arguments, **how):
+                if arguments[0] == 'ls-files':
+                    raise failing
+                return asked(root, *arguments, **how)
+            with patch.object(wiki, 'history_git', silent):
+                found = self.grow('plugins/a.log')
+            self.assertEqual((found['status'], found['total'], 'unlisted_directories' in found), ('incomplete', 1, False))
+            self.assertIn('Git gave no answer', found['note'])
+            (self.root / 'plugins/a.log').unlink()
+
+    def test_what_the_base_folder_holds_besides(self):
+        """S-772: a file nobody committed there is no sign that an added one only moved, and does not hide it either."""
+        self.git('init', '-q')
+        self.git('add', '-A')
+        self.git('commit', '-qm', 'x')
+        self.grow()
+        base = self.root.parent / f'{self.root.name}-base'
+        for name in ('plugins/a.py', 'scratch.txt'):
+            (base / name).write_text('same', encoding='utf-8')
+        self.put('plugins/a.py', 'same')
+        self.assertEqual([item['examples'] for item in self.held(self.root, base)['items']], [['plugins/a.py']])
+
+    def test_an_old_folder_without_an_area(self):
+        """S-773: a file put into it does not take it off the list of folders without an area."""
+        self.put('tools/old.sh', '')
+        for name in ('tools/new.sh', 'tools/n/new.sh'):
+            self.assertEqual([item['kind'] for item in self.listed(name)], ['no_area'])
+            self.assertEqual([(item['kind'], item['path']) for item in self.said['items']], [('folder_without_area', 'tools')])
+
+    def test_which_file_a_move_accounts_for(self):
+        """S-774: the one of the same name first; an empty file only for one of its name."""
+        self.put('plugins/first/z.md', 'words')
+        self.put('plugins/first/__init__.py', '')
+        self.put('plugins/first/.gitkeep', '')
+        item, = self.listed('plugins/later/x.md', gone=['plugins/first/z.md', 'plugins/first/__init__.py', 'plugins/first/.gitkeep'],
+                            areas=[area('plugins', new=['first/*']), *GOOD['areas']])
+        for name, content in (('plugins/a/a.md', 'words'), ('plugins/b/z.md', 'words'), ('plugins/c/__init__.py', ''), ('plugins/d/empty.py', '')):
+            self.put(name, content)
+        found = self.held(self.root, self.root.parent / f'{self.root.name}-base')
+        self.assertEqual([item['examples'] for item in found['items']], [['plugins/a/a.md'], ['plugins/d/empty.py'], ['plugins/later/x.md']])
+
+    def test_two_files_of_the_same_content_moved(self):
+        for n in (1, 2):
+            self.put(f'plugins/first/{n}.md', 'words')
+        self.grow(gone=['plugins/first/1.md', 'plugins/first/2.md'])
+        for n in (3, 4):
+            self.put(f'{n}.md', 'words')
+        base = self.root.parent / f'{self.root.name}-base'
+        self.assertEqual(self.held(self.root, base)['total'], 0)
+        self.put('5.md', 'words')
+        self.assertEqual(self.held(self.root, base)['items'][0]['examples'], ['5.md'])
+
+    def test_an_area_written_in_another_form_of_its_letters(self):
+        """S-776: composed in the agreement and decomposed on the disk is one name."""
+        self.put('src/e\u0301/a.py', '')
+        self.assertEqual(self.listed('src/e\u0301/b.py', areas=[area('src/\u00e9', new=['*.py']), area('src', new=['*.md']), *self.areas[:1], *GOOD['areas'][1:]]), [])
+
+    def test_what_an_item_counts(self):
+        """The places of its first file and of its area, all its files and all the forms; one item for each area of a new folder."""
+        forms = ['*.a', '*.b', '*.c']
+        areas = [area('plugins', new=forms), area('src', new=forms), area('src/new/in', new=['*.py']), *GOOD['areas'][1:]]
+        first, second, third = self.listed('docs/b', 'docs/c', 'plugins/x.c', *(f'src/{n}.d' for n in range(12)), 'src/new/a.txt', 'src/new/in/b.txt', areas=areas)
+        self.assertEqual((first['number'], first['area_number'], first['files'], first['new']), (4, 2, 12, forms))
+        self.assertEqual([(item['folder'], item['files'], item['area']) for item in (second, third)], [('src/new', 1, 'src'), ('src/new', 1, 'src-new-in')])
+
+    def test_the_additions_take_only_new_folders_off_the_list(self):
+        """Twelve new folders are listed once, however many are shown, and nothing else goes with them."""
+        double = {**area('plugins', new=['*/**']), 'name': 'second'}
+        found = self.grow('plugins/z.py', *(f'new{n:02}/a' for n in range(12)), areas=[*self.areas, double, *(area(f'gone{n:02}/x') for n in range(11))])
+        self.assertEqual((found['total'], len(found['items'])), (13, 10))
+        self.assertEqual((self.said['total'], len(self.said['items'])), (13, 10))  # eleven paths, one double and one level with too many
+        self.assertIn('same_path', [item['kind'] for item in self.said['items']])
+
+    def test_two_folders_that_cannot_be_listed(self):
+        listed = os.scandir
+
+        def refused(path='.'):
+            if Path(path).name == 'first':
+                raise PermissionError(13, 'denied')
+            return listed(path)
+        self.grow()
+        with patch.object(os, 'scandir', refused):
+            found = self.held(self.root, self.root.parent / f'{self.root.name}-base')
+        self.assertEqual((found['unlisted_directories'], found['total']), (2, 0))
+        self.assertTrue(found['note'].startswith('2 directories could not'), found['note'])
 
 
 if __name__ == '__main__':

@@ -3,6 +3,7 @@ person agreed to. `check` lists what is wrong or missing in it and, with a base 
 allow for. It reports and never changes the exit code."""
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
+from fnmatch import fnmatchcase
 import json
 import os
 import posixpath
@@ -69,6 +70,8 @@ def entry(part, number, found):
         if name in LISTS:
             if not isinstance(value, list):
                 raise Unreadable(f'{what} must be a list')
+            if name == 'new' and any(text(item, what).endswith('/') for item in value):
+                raise Unreadable(f'{what} must say how a file is addressed; write name/** for all that lies in a folder')
             value = [inside(text(item, what).partition('#')[0] if name == 'basis' else item, what) for item in value]
         elif name in ('public', 'together'):
             if not isinstance(value, bool):
@@ -130,7 +133,13 @@ def limits(stated):
     return {**DEFAULT_LIMITS, **{name: stated[name] for name in DEFAULT_LIMITS if name in stated}}
 
 
+def composed(path):
+    """The one form of a name whose accents can be written in two; a disk may hold the other one."""
+    return unicodedata.normalize('NFC', path)
+
+
 def holds(folder, path):
+    folder, path = composed(folder), composed(path)
     return path == folder or path.startswith(folder + '/')
 
 
@@ -144,10 +153,18 @@ def fits(area, path):
     From the folder of the area down, `*` is one name or a part of it, `**` one or more names."""
     if not area or not area.get('new'):
         return bool(area)
-    below = unicodedata.normalize('NFC', path[len(area['path']) + 1:])
-    return any(re.fullmatch('/'.join(
-        '.+' if part == '**' else '[^/]*'.join(re.escape(text) for text in re.split(r'\*+', part))
-        for part in unicodedata.normalize('NFC', form).split('/')), below, re.DOTALL) for form in area['new'])
+    names = composed(path)[len(composed(area['path'])) + 1:].split('/')
+    for form in area['new']:
+        reached = {0}  # how many of the names the parts of the form read so far can stand for
+        for part in composed(form).split('/'):
+            if part == '**':
+                reached = set(range(min(reached, default=len(names)) + 1, len(names) + 1))
+            else:  # of the signs fnmatch knows, only the star means anything here
+                plain = re.sub(r'[\[?]', r'[\g<0>]', part)
+                reached = {count + 1 for count in reached if count < len(names) and fnmatchcase(names[count], plain)}
+        if len(names) in reached:
+            return True
+    return False
 
 
 def additions(areas, added, before):
@@ -186,7 +203,7 @@ def finder(root):
         if folder not in listings:
             try:
                 with os.scandir(root / folder) as found:
-                    listings[folder] = {unicodedata.normalize('NFC', item.name): item.is_dir() for item in found}
+                    listings[folder] = {composed(item.name): item.is_dir() for item in found}
             except (OSError, ValueError):
                 listings[folder] = {}
         return listings[folder]
@@ -196,7 +213,7 @@ def finder(root):
         for name in path.split('/'):
             if found != 'folder':
                 return None
-            found = {True: 'folder', False: 'file', None: None}[listing(folder).get(unicodedata.normalize('NFC', name))]
+            found = {True: 'folder', False: 'file', None: None}[listing(folder).get(composed(name))]
             folder = f'{folder}/{name}' if folder else name
         return found
     return find
@@ -293,7 +310,8 @@ def section(root, top_level, changes=None, days=None):
         if before is not None:
             fresh = list(additions(agreement['areas'], added, before))
             compared = {**compared, 'total': len(fresh), 'items': fresh[:LISTED]}
-            new = {item['folder'] for item in fresh}  # a folder the branch brought is listed there
+            new = {item['folder'] for item in fresh} - {name.partition('/')[0] for name in before if '/' in name}
+            # a top-level folder the branch brought is listed there
             found = [item for item in found if item['kind'] != 'folder_without_area' or item['path'] not in new]
         compared = {'additions': compared}
     return {'status': 'read', 'total': len(found), 'items': found[:LISTED],

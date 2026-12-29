@@ -150,6 +150,15 @@ class UnroutedAdditions(Case):
         self.put('src/b_helper.py', FILES['src/old_helper.py'])
         self.assertEqual(self.added()['files'], ['src/b_helper.py'])
 
+    def test_the_file_of_the_same_name_takes_the_move_and_an_empty_one_only_that(self):
+        """S-774."""
+        (self.root / 'src/deep').mkdir()
+        (self.root / 'src/old_helper.py').rename(self.root / 'src/deep/old_helper.py')
+        self.put('src/a_helper.py', FILES['src/old_helper.py'])
+        for name, root in (('src/gone/__init__.py', self.base), ('src/deep/__init__.py', self.root), ('src/deep/empty.py', self.root), ('src/gone/x.py', self.base)):
+            self.put(name, '', root)
+        self.assertEqual(self.added()['files'], ['src/a_helper.py', 'src/deep/empty.py'])
+
     def test_a_routed_file_takes_the_move_and_an_unrouted_copy_is_listed(self):
         (self.root / 'src/old_helper.py').rename(self.root / 'src/a_moved.py')
         self.put('src/b_copy.py', FILES['src/old_helper.py'])

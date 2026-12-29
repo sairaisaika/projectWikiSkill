@@ -18,7 +18,8 @@ import sys
 
 SCRIPTS = Path(__file__).resolve().parents[1] / 'project-wiki/scripts'
 structure = runpy.run_path(str(SCRIPTS / 'structure.py'))
-SKIPPED = runpy.run_path(str(SCRIPTS / 'adoption.py'))['SKIPPED_DIRECTORIES']
+adoption = runpy.run_path(str(SCRIPTS / 'adoption.py'))
+EMPTY = 'e69de29bb2d1d6434b8b29ae775ad8c2e48c5391'  # the blob of an empty file
 
 
 def git(repository, *arguments):
@@ -27,7 +28,7 @@ def git(repository, *arguments):
 
 def looked_at(name):
     """Whether `check` looks at the file: none below a folder with a leading dot or of dependencies or build output."""
-    return not any(part.startswith('.') or part in SKIPPED for part in name.split('/')[:-1])
+    return not any(part.startswith('.') or part in adoption['SKIPPED_DIRECTORIES'] for part in name.split('/')[:-1])
 
 
 def changes(repository, commit):
@@ -58,27 +59,36 @@ def moves(repository, since):
 
 
 def replay(repository, until, commits, agreement):
-    areas = structure['read'](Path(agreement))['areas']
-    span = git(repository, 'rev-list', '--first-parent', f'--max-count={commits}', until).split()[::-1]
+    agreed = structure['read'](Path(agreement))
+    if agreed is None:
+        sys.exit(f'There is no agreement: {structure["DECLARATION"]} is not in {agreement}.')
+    if git(repository, 'rev-parse', '--show-prefix').strip():
+        sys.exit('Give the top folder of the repository.')
+    if commits < 1:
+        sys.exit('Replay at least 1 commit.')
+    areas = agreed['areas']
+    main = git(repository, 'rev-list', '--first-parent', '--reverse', 'HEAD').split()
+    order = {commit: number for number, commit in enumerate(main)}
+    last = order.get(git(repository, 'rev-parse', until + '^{commit}').strip())
+    if last is None:
+        sys.exit(f'{until} is not in the first-parent history of HEAD.')
+    if last < commits:
+        sys.exit(f'Only {last} commit{"s" * (last != 1)} up to {until} have a parent to be held against.')
+    span = main[last - commits + 1:last + 1]
     before = {name for name in git(repository, 'ls-tree', '-r', '-z', '--name-only', span[0] + '^1').split('\0') if name and looked_at(name)}
     items, quiet, files, touched = [], {}, 0, 0
-    order = {commit: number for number, commit in enumerate(git(repository, 'rev-list', '--first-parent', '--reverse', span[0] + '^1..HEAD').split())}
     for commit in span:
         added, gone = changes(repository, commit)
-        blobs = list(gone.values())
-        fresh = []
-        for name in sorted(added):
-            if added[name] in blobs:
-                blobs.remove(added[name])
-            else:
-                fresh.append(name)
+        fresh = sorted(set(added) - adoption['only_moved'](added, gone, EMPTY))
         items += [{'commit': commit, **item} for item in structure['additions'](areas, fresh, before)]
-        quiet.update({name: commit for name in fresh if structure['fits'](structure['area_of'](areas, name), name)})
+        for name in fresh:
+            if structure['fits'](structure['area_of'](areas, name), name):
+                quiet.setdefault(name, commit)
         files, touched = files + len(fresh), touched + bool(fresh)
         before = before - set(gone) | set(added)
     later = []
     for commit, names in sorted(moves(repository, span[0]).items(), key=lambda item: order[item[0]]):
-        for old, new in names.items():
+        for old, new in sorted(names.items()):
             if old in quiet and order[commit] > order[quiet[old]]:
                 later.append({'commit': quiet.pop(old), 'path': old, 'to': new})
     return {'from': span[0], 'until': span[-1], 'commits': len(span), 'with_additions': touched, 'added_files': files,

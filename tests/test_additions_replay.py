@@ -3,6 +3,7 @@ import importlib.util
 import json
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -57,6 +58,40 @@ class Replay(unittest.TestCase):
                          [(second, 'form_not_agreed', 'src', 1), (second, 'no_area', 'tools', 2), (fourth, 'form_not_agreed', 'src', 1)])
         self.assertEqual(said['moved_later'], [{'commit': first, 'path': 'src/a/two.py', 'to': 'src/c/two.py'}])  # three.py was listed
         self.assertNotIn(third, [item['commit'] for item in said['items']])
+        self.assertEqual((said['from'], said['until']), (first, fourth))
+        self.assertEqual([item['beside'] for item in said['items']], [{'files': 0, 'folders': 2}, {'files': 1, 'folders': 1}, {'files': 2, 'folders': 2}])
+        out = subprocess.run([sys.executable, '-X', 'utf8', str(ROOT / 'evals/additions_replay.py'), '--repository', str(self.root), '--until', fourth,
+                              '--commits', '4', '--agreement', str(self.agreement)], check=True, capture_output=True, text=True, encoding='utf-8').stdout
+        self.assertEqual(json.loads(out), said)
+
+    def test_what_only_moved_and_what_moves_later(self):
+        self.commit(**{'src/a/1.py': 'same', 'src/a/2.py': 'same', '.github/y.sh': 'y', 'README.md': ''})
+        self.commit(gone=['src/a/1.py', 'src/a/2.py'], **{'src/b/3.py': 'same', 'src/b/4.py': 'same', 'src/b/5.py': 'same'})  # one is new
+        first = self.commit(gone=['.github/y.sh'], **{'src/y.sh': 'y', 'tools/build': 'x', '.ignored': 'x', 'src/é.txt': 'x', 'src/a/x.py': 'x\n' * 9, 'src/a/z.py': 'z\n' * 9})
+        self.commit(gone=['src/a/x.py', 'src/a/z.py'], **{'src/b/x.py': 'x\n' * 9, 'src/b/w.py': 'z\n' * 9})
+        self.commit(gone=['src/b/x.py', 'src/b/5.py', 'tools/build'], **{'src/a/x.py': 'x\n' * 9, 'src/b/6.py': 'same'})  # back, and renamed in its folder
+        self.commit(**{'tools/in/y.sh': 'new'})
+        self.git('checkout', '-qb', 'side')
+        self.commit(gone=['src/a/x.py'], **{'src/c/x.py': 'x\n' * 9})
+        self.git('checkout', '-q', '-')
+        self.git('merge', '-q', '--no-ff', '-m', 'side', 'side')
+        said = replay.replay(self.root, 'HEAD', 6, self.agreement)
+        self.assertEqual([(item['folder'], item['files'], item['examples']) for item in said['items']],
+                         [('.', 1, ['.ignored']), ('src', 2, ['src/y.sh', 'src/é.txt']), ('tools', 1, ['tools/build']), ('tools', 1, ['tools/in/y.sh'])])
+        self.assertEqual(said['added_files'], 1 + 6 + 1)
+        self.assertEqual(said['moved_later'], [{'commit': first, 'path': f'src/a/{old}.py', 'to': f'src/b/{new}.py'} for old, new in (('x', 'x'), ('z', 'w'))])
+
+    def test_what_cannot_be_replayed_is_said_in_one_line(self):
+        self.commit(**{'src/a/one.py': 'one'})
+        self.commit(**{'src/a/two.py': 'two'})
+        self.git('checkout', '-qb', 'side')
+        self.commit(**{'src/a/side.py': 'side'})
+        self.git('checkout', '-q', '-')
+        for repository, until, commits, agreement, said in (
+                (self.root, 'HEAD', 2, self.agreement, '1 commit'), (self.root, 'HEAD', 0, self.agreement, 'at least 1'), (self.root, 'HEAD', 1, self.root, 'no agreement'),
+                (self.root, 'side', 1, self.agreement, 'first-parent history of HEAD'), (self.root / 'src', 'HEAD', 1, self.agreement, 'top')):
+            with self.subTest(said=said), self.assertRaisesRegex(SystemExit, said):
+                replay.replay(repository, until, commits, agreement)
 
 
 if __name__ == '__main__':

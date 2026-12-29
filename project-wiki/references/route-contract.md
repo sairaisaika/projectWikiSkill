@@ -513,7 +513,8 @@ record it under `left_out` with its reason.
   `adopt` lists those that no page cites either under `code-covered`.
 - A file that only moved is not new. Among readable regular code files that are not
   tests, each base file that is gone accounts for one added file with the same bytes,
-  the first by path, whether or not a route names that file. A file that moved and
+  one with its own file name if there is one and otherwise the first by path, whether or
+  not a route names that file. An empty file accounts only for one of its name. A file that moved and
   changed is listed, and so is one that moved out of the tests.
 - A page that cites the file does not count; a route must name it, although a reader
   may still reach the file through that page. Paths are compared in one spelling, so
