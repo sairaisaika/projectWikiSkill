@@ -1,6 +1,7 @@
 """The plan reader moved out of wiki.py: every command answers as before, and how the helper loads its parts."""
 import ast
 import importlib.util
+import json
 import os
 from pathlib import Path
 import shutil
@@ -77,6 +78,15 @@ class Parts(unittest.TestCase):
         for line in (['find', 'heartbeat'], ['check']):
             self.assertEqual(self.run_helper(*line).returncode, 0)
         self.assertEqual([str(path) for path in (self.root / 'scripts').rglob('*.pyc')], [])
+
+    def test_an_unforeseen_error_in_the_plan_reader_is_placed_there(self):
+        with open(self.root / 'scripts/pws/plan.py', 'a', encoding='utf-8') as file:
+            file.write("\n\ndef plan_sections(root, manifest):\n    raise RuntimeError('boom')\n")
+        done = self.run_helper('check', '--visibility', 'public')
+        self.assertEqual((done.returncode, done.stderr), (1, b''))
+        report = json.loads(done.stdout)
+        self.assertRegex(report.pop('raised_at'), r'^plan\.py:[0-9]+ in plan_sections$')
+        self.assertEqual(report, {'valid': False, 'error_code': 'unexpected_error', 'error': 'boom', 'error_type': 'RuntimeError'})
 
 
 if __name__ == '__main__':
