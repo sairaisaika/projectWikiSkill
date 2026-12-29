@@ -55,10 +55,9 @@ What to do when an answer names no owner or carries a warning:
 |---|---|
 | `unregistered` | Say ownership is unknown; read the project entry for shared rules and file placement |
 | `NO SUCH FILE` | Mistyped: correct it from the same-name files listed. Still to be created: keep the path and treat it as `unregistered` |
-| `unknown`, `No curated route` | No route covers the question: do one targeted source search, then report or repair the route |
+| `unknown`, `No curated route` | No route name or alias matched. `find`, `query` and `context` then list up to three routes that share words with the question, each on an `unverified:` line. They are places to look, not answers: open the section, confirm it, then add an alias to the right route. When none is listed, do one targeted source search, then report or repair the route |
 | `query` without a `REUSE` line | No reuse rule matched, which does not show the piece is absent: search the source by name before writing your own |
 | `ambiguous` | Report every tied candidate; leave the owner open |
-| `unverified:` lines | Places to look, not answers: open the section, confirm it, then add an alias to the right route |
 | `stale_index` | Say why and which current files to read; rebuild only when asked, or when your own change to a route or cited source caused it |
 | `invalid_wiki`, `unresolved_source` | Run `audit`: it names the routes and the sources it cannot find. Read the source meanwhile and leave the owner open |
 | `RULE REVIEW REQUIRED` | The owner stands, its rule may be out of date: read both and the evidence, then `check --reviews`; leave receipts to a maintainer |
@@ -175,7 +174,7 @@ Read only the reference for the current step. The rules in full: [features](refe
 | Feature page | Do not claim completion while a required capability or acceptance is missing; give evidence, a gap, unknown or a reason for each dimension | [Feature completeness](references/feature-completeness.md) |
 | Producers and consumers | List all in scope in text **and** a rendered diagram, indirect and cross-client ones too; record what was not reviewed | [Producer–consumer views](references/producer-consumer-views.md) |
 | Status, plan, retirement | Derive the status line, never type a score. Each task you add or change names its scenarios, the check written first with where it failed and passed, and its stage and gate; loosening a requirement or scenario needs the day the user agreed. A removable row is still removed by a reviewed change | [Page status](references/page-status.md) |
-| Plan for a feature | On the owning page: requirements with acceptance criteria, a design with a diagram, then tasks that each name a requirement. Put it between `<!-- pws:plan -->` and `<!-- /pws:plan -->`, or `check` does not read it | [Plan section](references/page-status.md#plan-section-requirements-design-and-tasks-on-the-owning-page), [marking it](references/page-status.md#mark-the-plan-so-check-reads-it) |
+| Plan for a feature | On the owning page: requirements with acceptance criteria, a design with a diagram, then tasks that each name a requirement. Put it between `<!-- pws:plan -->` and `<!-- /pws:plan -->`, or, for a plan kept in the project's own wiki, name its page under `plans` in the manifest; otherwise `check` does not read it | [Plan section](references/page-status.md#plan-section-requirements-design-and-tasks-on-the-owning-page), [marking it](references/page-status.md#mark-the-plan-so-check-reads-it) |
 | Design review | Judge design fitness, completion, evidence and decision maturity separately; keep routine work small | [Systematic design review](references/systematic-design-review.md) |
 | Routes | Stable IDs, computed line numbers, declaration and actual edit seam | [Route contract](references/route-contract.md) |
 | Page text | Question → code → explanation → failures → rules → impact → checks → unknowns; proposed APIs marked proposed | [Page anatomy](references/page-anatomy.md) |
