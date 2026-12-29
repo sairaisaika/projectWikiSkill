@@ -145,11 +145,11 @@ and goes on with the others. The list does not show squash-merged branches, nor 
 
 ```sh
 git fetch --prune origin
-git for-each-ref --merged origin/main --format='%(refname:lstrip=3) %(objectname)' refs/remotes/origin |
+git for-each-ref --merged refs/remotes/origin/main --format='%(refname:lstrip=3) %(objectname)' refs/remotes/origin |
   grep -vE '^(HEAD|main|beta|stable) ' > LIST
 # after the owner has read LIST
-while read -r name commit; do
-  git push --force-with-lease="refs/heads/$name:$commit" origin ":refs/heads/$name" < /dev/null
+while read -r name commit || [ -n "$name" ]; do
+  git push --no-follow-tags --force-with-lease="refs/heads/$name:$commit" origin ":refs/heads/$name" < /dev/null
 done < LIST
 ```
 
