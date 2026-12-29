@@ -275,7 +275,7 @@ class Preparing(Projects):
                 packed.addfile(member, io.BytesIO(b'a\r\n'))
             return held.getvalue()
         into = self.kept.parent / 'into'
-        for name in ('a/b.py', '.env', 'app/[id]/(shop)/+page.ts', 'console/nullable.py', 'com10/x.con', 'a b/é$.py'):
+        for name in ('a/b.py', '.env', 'app/[id]/(shop)/+page.ts', 'console/nullable.py', 'com10/x.con', 'a b/é$.py', 'COM0.py', 'lpt0', 'CON\u0130N$', 'conx/aux-1.py'):
             load().unpack(pack(name), into)
             self.assertEqual((into / name).read_bytes(), b'a\r\n')
         load().unpack(pack('empty', tarfile.DIRTYPE), into)
