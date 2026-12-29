@@ -2925,8 +2925,7 @@
           "id": "delete-branches",
           "role": "implementation",
           "path": "scripts/delete_branches.py",
-          "reason": "Which listed remote branches may be deleted, and why the others stay",
-          "symbol": "reason_to_keep"
+          "reason": "Which listed remote branches may be deleted, and why the others stay"
         }
       ],
       "interface": {
@@ -2937,7 +2936,8 @@
           "One line per listed branch: deleted, would delete, or kept with the reason; exit code 1 when a listed branch stays."
         ],
         "errors": [
-          "A Git command that fails while reading the remote ends the run before anything is deleted."
+          "A Git command that fails while the remote is read or a branch is checked, or a remote with several push addresses, ends the run with exit code 2 before anything is deleted.",
+          "A push that fails keeps that branch with the reason; the others go on, and the same list can be run again."
         ],
         "compatibility": "Reads and writes only the named remote's branches; needs Git and a clone.",
         "failure_modes": {
@@ -2945,7 +2945,7 @@
             "A branch that moved, is not in main or is long-lived stays."
           ],
           "thrown": [
-            "Git cannot fetch or list the remote."
+            "Git cannot fetch, list or compare; the message names the Git command, not the address."
           ],
           "unsupported": [
             "Branches whose pull request was squashed, open pull requests that use a branch, and restoring a branch."
@@ -2955,7 +2955,7 @@
       "rules": [
         {
           "id": "moved-or-unmerged-stays",
-          "statement": "A listed branch is deleted only when the remote still holds the listed commit and that commit is in the remote's main; main, beta and stable are never deleted, and nothing is deleted without --delete.",
+          "statement": "A listed branch is deleted only when the repository the remote pushes to still holds the listed commit and has it in its main; main, beta and stable are never deleted, every branch is checked before the first is deleted, and nothing is deleted without --delete.",
           "source_ids": [
             "delete-branches"
           ],

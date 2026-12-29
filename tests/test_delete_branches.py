@@ -99,6 +99,18 @@ class DeleteBranches(unittest.TestCase):
         self.assertIn('nothing deleted', done.stderr)
         self.assertNotIn(word, done.stderr)
 
+    def test_one_refused_push_keeps_that_branch_and_the_others_go_on(self):
+        hook = self.remote / 'hooks' / 'update'
+        hook.parent.mkdir(exist_ok=True)
+        hook.write_text('#!/bin/sh\n[ "$1" != refs/heads/done ]\n', encoding='utf-8', newline='\n')
+        hook.chmod(0o755)
+        done = self.run_list(self.listed, '--delete')
+        self.assertEqual((done.returncode, done.stdout.splitlines()),
+                         (1, ['kept done: the push failed', 'deleted moved']), done.stderr)
+        hook.unlink()
+        done = self.run_list(self.listed, '--delete')
+        self.assertEqual(done.stdout.splitlines(), ['deleted done', 'kept moved: not on the remote'], done.stderr)
+
 
 if __name__ == '__main__':
     unittest.main()

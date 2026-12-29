@@ -140,6 +140,9 @@ To delete merged remote branches, write one `NAME<tab>FULL_COMMIT` per line, hav
 it is what restores a branch. `python scripts/delete_branches.py LIST` says what it would do, and `--delete` does it.
 A branch stays, with the reason, when the remote holds another commit than the listed one, when that commit is not in
 `main`, or when it is `main`, `beta` or `stable`. It does not look for open pull requests that use a branch.
+It reads the address the remote pushes to, so a remote with several push addresses is refused, and it checks every
+branch before it deletes the first: when Git fails during the checks, nothing is deleted. When one push fails, that
+branch stays with the reason and the others go on; the same list can be run again.
 
 After merging a base branch into a pull request, list every conflicted file with
 `git diff --name-only --diff-filter=U` and read the merge output whole.
