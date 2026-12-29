@@ -98,20 +98,17 @@ class SkillEntry(unittest.TestCase):
         self.assertIn('Existing implementations were not looked up: unknown, not absent. Before writing your own, read the '
                       "project's list of shared implementations, if any, then search the source by name", row)
 
-    def test_the_entry_says_how_a_lookup_is_handed_on(self):
+    def test_the_handoff_advice_is_marked_as_a_suggestion(self):
         entry = plain((SKILL / 'SKILL.md').read_text(encoding='utf-8'))
         rules = plain((SKILL / 'references/working-rules.md').read_text(encoding='utf-8'))
-        # whole sentences: a part of one still stands when the sentence is turned round
-        for said in ('A brief for another agent carries what the lookup returned and says to call the shared implementation; '
-                     'copying it needs a stated reason.',
-                     'When a worker reports "not looked up", look it up yourself before the next round.',
-                     '`query`, `context`, `find` and `locate` write no file.'):
+        # no user or project rule asks for the advice, so what is held here is the label and what the commands do, not the advice
+        advice = entry.split('Hand the lookup on', 1)[-1].split('Read to the end of the owners', 1)[0]
+        for said in ('(a suggestion, not a required step)', '`query`, `context`, `find` and `locate` write no file.'):
             with self.subTest(said=said):
-                self.assertIn(said, entry)
+                self.assertIn(said, advice)
         section = rules.split('Hand work to another agent', 1)[-1].split('Evolve the Wiki through each task', 1)[0]
-        for said in ('Tell the worker to call or extend that implementation. Copying it needs a reason written in the brief',
-                     'A worker\'s "not looked up" is a question for whoever wrote the brief. Run the lookup or read the source '
-                     'yourself before the next round, and put the answer in the next brief.',
+        for said in ("The advice in this section is a suggestion, not a required step. The user's instructions and the project's own "
+                     'rules decide what a brief must hold.',
                      '`wiki.py query`, `context`, `find` and `locate` write no file in the project or the skill',
                      "With `--allow-native-execution`, `workflow.py prepare` runs the project's own router and writes the file "
                      'named by `--output`. Without that option it refuses and does neither. When the file already holds the '
