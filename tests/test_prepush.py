@@ -1,7 +1,10 @@
 """The one pre-push command is what CI's check job runs, so the two reach the same result."""
+import contextlib
 import importlib.util
+import io
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest.mock
 from types import SimpleNamespace
@@ -97,6 +100,92 @@ class PrepushTests(unittest.TestCase):
                                  'not compared (coverage is incomplete) added: new route, not in the base manifest'])
         self.assertEqual(prepush.comparison_lines({'valid': False, 'error': 'broken'}),
                          ['the comparison did not run: broken'])
+
+
+class RetrospectiveReminderTests(unittest.TestCase):
+    """The last line of the pre-push command counts what main took in since the last three-step retrospective."""
+    PAGE = 'docs/wiki/plan-history/reviews-and-retrospectives.md'
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        self.git('init', '-q')
+        self.write('# Record\n\n### 第一次三步回顾\n\nText.\n')
+        self.merge('a retrospective')
+
+    def git(self, *args):
+        done = subprocess.run(['git', '-C', str(self.root), '-c', 'user.name=t', '-c', 'user.email=t@example.invalid',
+                               '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=', *args], stdin=subprocess.DEVNULL,
+                              capture_output=True, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr.decode(errors='replace'))
+        return done.stdout.decode().strip()
+
+    def write(self, content):
+        page = self.root / self.PAGE
+        page.parent.mkdir(parents=True, exist_ok=True)
+        page.write_text(content, encoding='utf-8')
+
+    def merge(self, title):
+        """One pull request that holds what the working tree holds, merged into origin/main."""
+        if not self.git('for-each-ref', 'refs/remotes/origin/main'):
+            self.git('commit', '-q', '--allow-empty', '-m', 'start')
+        before = self.git('rev-parse', 'HEAD')
+        self.git('add', '-A')
+        self.git('commit', '-q', '--allow-empty', '-m', title)
+        tree = self.git('rev-parse', 'HEAD^{tree}')
+        merged = self.git('commit-tree', tree, '-p', before, '-p', 'HEAD', '-m', 'Merge ' + title)
+        self.git('reset', '-q', '--hard', merged)
+        self.git('update-ref', 'refs/remotes/origin/main', merged)
+
+    def last_line(self):
+        """The last line of a run in which every step passes, and its exit code."""
+        output = io.StringIO()
+        with unittest.mock.patch.object(prepush, 'ROOT', self.root), contextlib.redirect_stdout(output), \
+                unittest.mock.patch.object(prepush, 'steps', return_value=[('one', lambda: ('PASS', ''))]):
+            code = prepush.main(['--no-tests'])
+        return output.getvalue().strip().splitlines()[-1], code
+
+    def test_two_merges_are_counted_and_nothing_is_due(self):
+        # S-658
+        self.merge('one')
+        self.merge('two')
+        self.assertEqual(self.last_line(), ('Retrospective: 2 merges into main since the last one; due at 3.', 0))
+
+    def test_the_last_line_says_a_retrospective_is_due(self):
+        # S-659
+        for title in ('one', 'two', 'three'):
+            self.merge(title)
+        self.assertEqual(self.last_line(), ('Retrospective due: 3 merges into main since the last one. '
+                                            'Write it before starting the next task.', 0))
+
+    def test_a_branch_that_adds_a_retrospective_is_not_told_to_write_one(self):
+        # S-660
+        for title in ('one', 'two', 'three'):
+            self.merge(title)
+        self.write('# Record\n\n### 第一次三步回顾\n\nText.\n\n### 第二次三步回顾\n\nText.\n')
+        self.assertEqual(self.last_line(), ('Retrospective: this branch adds 1.', 0))
+
+    def test_without_main_the_count_is_said_to_be_unknown(self):
+        # S-661
+        self.git('update-ref', '-d', 'refs/remotes/origin/main')
+        self.assertEqual(self.last_line(), ('Retrospective: cannot count the merges since the last one '
+                                            '(origin/main or its history is not in this checkout).', 0))
+
+    def test_an_edit_of_an_old_retrospective_does_not_restart_the_count(self):
+        # S-662
+        self.merge('one')
+        self.write('# Record\n\n### 第一次三步回顾\n\nBetter text.\n')
+        self.merge('an edit')
+        self.merge('three')
+        self.assertTrue(self.last_line()[0].startswith('Retrospective due: 3 merges '), self.last_line()[0])
+
+    def test_a_failed_step_still_fails_the_command(self):
+        for title in ('one', 'two', 'three'):
+            self.merge(title)
+        with unittest.mock.patch.object(prepush, 'ROOT', self.root), contextlib.redirect_stdout(io.StringIO()), \
+                unittest.mock.patch.object(prepush, 'steps', return_value=[('one', lambda: ('FAIL', 'x'))]):
+            self.assertEqual(prepush.main(['--no-tests']), 1)
 
 
 if __name__ == '__main__':
