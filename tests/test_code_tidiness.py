@@ -156,8 +156,28 @@ class CodeTidiness(unittest.TestCase):
         fine = 'from __future__ import annotations\nimport os.path as p\n\ndef f(a):\n    global g\n    g = [p for q in a]\n    return p, g, len(__file__)\n\n\ndef top(a):\n    b = a\n    return b\n'
         self.assertEqual(untidy_names(fine, 'three.py'), [])
 
+    def test_an_export_list_that_cannot_be_read_is_listed(self):
+        # S-638, S-666, S-667, S-668
+        unread = 'its exports cannot be read, so its unused top-level imports are not known; name __all__ once, as a list of names'
+        source = 'import copy\nimport json\n{0}\n\n\ndef f():\n    import os\n'
+        for written in ('__all__ = ["copy"]', '__all__ = ("copy",)', '__all__: list = ["copy"]'):
+            self.assertEqual(untidy_names(source.format(written), 'one.py'),
+                             ['one.py:2: json is imported and not used', 'one.py:7: os is imported and not used'], written)
+        self.assertEqual(untidy_names(source.format('__all__ = []'), 'one.py')[:2],
+                         ['one.py:1: copy is imported and not used', 'one.py:2: json is imported and not used'])
+        for written in ('__all__ = ["co" + "py"]', '__all__ = ["copy"] + []', '__all__ = "copy"', '__all__ = ["copy", 1]',
+                        '__all__ = {"copy"}', '__all__ = ["copy", *f()]', '__all__ = names = ["copy"]', '__all__: list',
+                        '__all__ += ["copy"]', '__all__ = ["copy"]; __all__ += ["json"]', '__all__ = ["copy"]; __all__.append("json")',
+                        'if copy: __all__ = ["json"]', 'for __all__ in [["copy", "json"]]: pass',
+                        '__all__ = ["copy"]; print(__all__)', 'from copy import __all__'):
+            found = untidy_names(source.format(written), 'two.py')
+            self.assertEqual(found, [f'two.py:3: {unread}', 'two.py:7: os is imported and not used'], written)
+        # what is not defined is still listed in such a file
+        self.assertEqual(untidy_names('__all__ = ["co" + "py"]\nprint(missing)\n', 'three.py'),
+                         [f'three.py:1: {unread}', 'three.py: missing is not defined'])
+
     def test_a_global_declaration_defines_nothing_and_an_import_in_a_function_is_read(self):
-        # S-625, S-626, S-629, S-630, S-633, S-634, S-636, S-638
+        # S-625, S-626, S-629, S-630, S-633, S-634, S-636
         self.assertEqual(untidy_names('def f():\n    global locate\n    return locate\n', 'one.py'), ['one.py: locate is not defined'])
         self.assertEqual(untidy_names('def f():\n    import copy\n    return 1\n', 'two.py'), ['two.py:2: copy is imported and not used'])
         self.assertEqual(untidy_names('import typing\nlocate: typing.Any\n\n\ndef f():\n    global locate\n    return locate\n', 'four.py'),
@@ -168,14 +188,6 @@ class CodeTidiness(unittest.TestCase):
         inside = 'def f():\n    {0}\n\n    class C:\n        global copy\n\n        def m(self):\n            return copy.copy([])\n    return C\n'
         self.assertEqual(untidy_names(inside.format('import copy'), 'six.py'), [])
         self.assertEqual(untidy_names('import copy\n' + inside.format('copy = 1'), 'seven.py'), ['seven.py:1: copy is imported and not used'])
-        # a list of exports that is written out is read; behind one that is computed no import of the module is judged
-        exports = 'import copy\nimport json\n__all__ = {0}\n\n\ndef f():\n    import os\n'
-        self.assertEqual(untidy_names(exports.format('["copy"]'), 'ten.py'),
-                         ['ten.py:2: json is imported and not used', 'ten.py:7: os is imported and not used'])
-        for computed in ('["copy"] + []', '["co" + "py"]', '["copy"]\n__all__ += ["json"]', '["copy"]\n__all__.append("json")',
-                         '[]\nfor __all__ in [["copy", "json"]]:\n    pass'):
-            self.assertEqual(untidy_names(exports.format(computed), 'ten.py')[-1].split(': ')[1], 'os is imported and not used')
-            self.assertEqual(len(untidy_names(exports.format(computed), 'ten.py')), 1, computed)
         # the names Python itself gives a class and the functions inside it, and nothing outside them
         given = 'class C:\n    a = __module__, __qualname__\n\n    def m(self):\n        return __class__, [__class__ for _ in self.a]\n'
         self.assertEqual(untidy_names(given + 'print(__builtins__, __annotations__, __cached__)\n', 'eight.py'), [])
