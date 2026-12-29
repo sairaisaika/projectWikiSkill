@@ -62,37 +62,44 @@ class DeleteBranches(unittest.TestCase):
         self.assertEqual(done.stdout.splitlines(), ['would delete done', 'would delete moved',
                                                     'kept main: a long-lived branch', 'kept gone: not on the remote'])
 
-    def test_the_repository_that_loses_the_branches_is_the_one_that_was_checked(self):
-        other = self.remote.parent / 'other.git'
-        self.git('init', '-q', '--bare', '-b', 'main', str(other))
+    def test_a_repository_without_the_checked_main_loses_nothing(self):
+        # settings that make reading reach `self.remote` and pushing reach another repository
+        checked, here = self.remote.as_posix(), self.git('remote', 'get-url', 'origin')
+        settings = {
+            'a push address': [('remote.origin.pushurl', '{other}')],
+            'rewriting': [('remote.origin.url', 'short:x'), (f'url.{checked}.insteadOf', 'short:x'),
+                          ('url.{other}.pushInsteadOf', 'short:x')],
+            'the name of another remote': [('remote.origin.url', 'alias'), ('remote.alias.url', checked),
+                                           ('remote.alias.pushurl', '{other}')],
+        }
         self.git('checkout', '-q', '--orphan', 'elsewhere')
         self.commit('another history')
-        # the other repository has the listed branches at the listed commits, and a main without them
-        self.git('push', '-q', str(other), 'elsewhere:main', 'main:done', 'main:moved')
-        self.git('remote', 'set-url', '--push', 'origin', str(other))
-        done = self.run_list(self.listed, '--delete')
-        self.assertEqual(done.stdout.splitlines(), ['kept done: its commit is not in main',
-                                                    'kept moved: its commit is not in main'], done.stderr)
-        self.git('remote', 'set-url', '--push', '--add', 'origin', str(self.remote))
+        for main in ('elsewhere:main', None):
+            for name, pairs in settings.items():
+                with self.subTest(name, main=main):
+                    other = self.remote.parent / f'{len(list(self.remote.parent.iterdir()))}.git'
+                    self.git('init', '-q', '--bare', '-b', 'main', str(other))
+                    self.git('push', '-q', str(other), 'main:done', 'main:moved', *([main] if main else []))
+                    before = self.git('ls-remote', other.as_uri())
+                    pairs = [(key.format(other=other.as_posix()), value.format(other=other.as_posix()))
+                             for key, value in pairs]
+                    for key, value in pairs:
+                        self.git('config', key, value)
+                    done = self.run_list(self.listed, '--delete')
+                    for key, _ in pairs:
+                        self.git('config', '--unset', key)
+                    self.git('config', 'remote.origin.url', here)
+                    self.assertEqual((done.returncode, done.stdout.splitlines()),
+                                     (1, ['kept done: the push failed', 'kept moved: the push failed']), done.stderr)
+                    self.assertEqual(self.git('ls-remote', other.as_uri()), before)
+        self.assertEqual(self.heads(), {'main', 'done', 'moved', 'kept'})
+
+    def test_several_push_addresses_are_refused(self):
+        for address in ('one', 'two'):
+            self.git('remote', 'set-url', '--push', '--add', 'origin', address)
         done = self.run_list(self.listed, '--delete')
         self.assertEqual((done.returncode, done.stdout), (2, ''))
         self.assertIn('2 push addresses', done.stderr)
-        for remote in (other, self.remote):
-            self.assertIn('refs/heads/done', self.git('ls-remote', '--heads', str(remote)))
-
-    def test_an_address_that_git_would_rewrite_again_is_refused(self):
-        other = self.remote.parent / 'other.git'
-        self.git('init', '-q', '--bare', '-b', 'main', str(other))
-        self.git('push', '-q', str(other), 'main:done', 'main:moved')
-        # reading and pushing the same text would reach two repositories
-        self.git('config', f'url.{self.remote.as_posix()}.insteadOf', 'short:remote')
-        self.git('config', f'url.{other.as_posix()}.pushInsteadOf', 'short:remote')
-        self.git('remote', 'set-url', 'origin', 'first:remote')
-        self.git('config', 'url.short:.pushInsteadOf', 'first:')
-        done = self.run_list(self.listed, '--delete')
-        self.assertEqual((done.returncode, done.stdout), (2, ''))
-        self.assertIn('rewrite', done.stderr)
-        self.assertIn('refs/heads/done', self.git('ls-remote', '--heads', other.as_uri()))
 
     def test_a_git_failure_during_the_checks_deletes_nothing(self):
         self.move('moved')
