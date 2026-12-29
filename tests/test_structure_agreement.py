@@ -1,5 +1,5 @@
 """R-30, R-31 and T-94: `check` lists what is wrong or missing in the structure agreement of a project
-(S-669 to S-682 and S-726 to S-733 in docs/wiki/sdd-roadmap.md)."""
+(S-669 to S-682 and S-726 to S-734 in docs/wiki/sdd-roadmap.md)."""
 import contextlib
 import copy
 from datetime import datetime, timedelta, timezone
@@ -115,13 +115,18 @@ class Agreement(Case):
         self.assertEqual([item['path'] for item in self.listed(areas=[])], ['docs', 'src', 'tests'])
         self.assertEqual(self.listed(areas=[area('src/api'), *GOOD['areas'][1:]]), [])  # an area lies in it
 
+    def test_a_folder_without_a_file(self):
+        """S-734: Git does not keep it, so it needs no area; one whose only file lies in a hidden folder does."""
+        (self.root / 'empty/inside').mkdir(parents=True)
+        self.put('assets/.config/settings.json', '{}')
+        self.assertEqual([item['path'] for item in self.listed()], ['assets'])
+
     def test_a_folder_git_ignores(self):
         """S-731: it is no part of the project; one that is only new is."""
         for name in ('.gitignore', 'bin/a.exe', 'fresh/a.py'):
             self.put(name, 'bin/\n')
         self.assertEqual([item['path'] for item in self.listed()], ['bin', 'fresh'])  # without Git nothing says so
         subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
-        (self.root / 'empty/inside').mkdir(parents=True)  # Git does not keep it, so another checkout has none
         self.assertEqual([item['path'] for item in self.listed()], ['fresh'])
         subprocess.run(['git', '-C', str(self.root), 'add', '-f', 'bin/a.exe'], check=True)
         self.assertEqual([item['path'] for item in self.listed()], ['bin', 'fresh'])  # Git tracks a file in it
