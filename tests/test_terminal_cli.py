@@ -848,7 +848,8 @@ class TerminalCliTests(unittest.TestCase):
                 self.assertIn('single-source or shared implementations', registry)
                 self.assertIn('if it keeps one', registry)  # the helper looked for no such list and must not say there is one
                 self.assertIn('search the source', source)
-                self.assertNotIn('src/units.py', json.dumps(found))
+                self.assertEqual(set(found), {'status', 'meaning', 'check_before_writing'})
+                self.assertNotRegex(json.dumps(found), r'\w[./\\]\w')  # no file or page is named, the project's entry included
                 self.assertNotIn('owner', result)
                 if args[0] == 'context':
                     self.assertEqual((result['determinable'], result['wiki'], result['find_gate']), (False, 'absent', 'closed'))

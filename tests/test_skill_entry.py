@@ -95,18 +95,27 @@ class SkillEntry(unittest.TestCase):
     def test_the_entry_says_an_answer_without_a_manifest_looked_up_nothing(self):
         entry = (SKILL / 'SKILL.md').read_text(encoding='utf-8')
         row = next(line for line in entry.splitlines() if line.startswith('| `helper_manifest_missing` |'))
-        self.assertIn('Existing implementations were not looked up: unknown, not absent', row)
-        self.assertLess(row.index('list of shared implementations'), row.index('search the source by name'))
+        self.assertIn('Existing implementations were not looked up: unknown, not absent. Before writing your own, read the '
+                      "project's list of shared implementations, if any, then search the source by name", row)
 
     def test_the_entry_says_how_a_lookup_is_handed_on(self):
         entry = plain((SKILL / 'SKILL.md').read_text(encoding='utf-8'))
         rules = plain((SKILL / 'references/working-rules.md').read_text(encoding='utf-8'))
-        for said in ('carries what the lookup returned', 'call the shared implementation', 'copying it needs a stated reason',
-                     'before the next round', '`query`, `context`, `find` and `locate` write no file'):
+        # whole sentences: a part of one still stands when the sentence is turned round
+        for said in ('A brief for another agent carries what the lookup returned and says to call the shared implementation; '
+                     'copying it needs a stated reason.',
+                     'When a worker reports "not looked up", look it up yourself before the next round.',
+                     '`query`, `context`, `find` and `locate` write no file.'):
             with self.subTest(said=said):
                 self.assertIn(said, entry)
         section = rules.split('Hand work to another agent', 1)[-1].split('Evolve the Wiki through each task', 1)[0]
-        for said in ('Copying it needs a reason written in the brief', '"not looked up"', 'write no file', '`--output`'):
+        for said in ('Tell the worker to call or extend that implementation. Copying it needs a reason written in the brief',
+                     'A worker\'s "not looked up" is a question for whoever wrote the brief. Run the lookup or read the source '
+                     'yourself before the next round, and put the answer in the next brief.',
+                     '`wiki.py query`, `context`, `find` and `locate` write no file in the project or the skill',
+                     "With `--allow-native-execution`, `workflow.py prepare` runs the project's own router and writes the file "
+                     'named by `--output`. Without that option it refuses and does neither. When the file already holds the '
+                     'same request and is still current, it runs nothing and leaves the file as it is.'):
             with self.subTest(said=said):
                 self.assertIn(said, section)
 
