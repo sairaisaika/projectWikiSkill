@@ -231,6 +231,8 @@ class RetrospectiveReminderTests(unittest.TestCase):
         self.git('add', '-A')
         self.git('commit', '-q', '-m', 'a reworded heading')
         self.assertEqual(self.last_line(), due)
+        self.write('# Record\n\nText without its heading.\n')
+        self.assertEqual(self.last_line(), due)
 
     def test_another_heading_that_names_retrospectives_is_no_retrospective(self):
         for title in ('one', 'two', 'three'):

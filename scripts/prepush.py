@@ -218,12 +218,14 @@ def retrospective_line():
     try:
         count = int(git('rev-list', '--count', '--first-parent', '--merges', f'{last_retrospective()}..{MAIN}').stdout)
         here = retrospective_headings((ROOT / RETROSPECTIVES).read_text(encoding='utf-8'))
+        start = git('merge-base', 'HEAD', MAIN).stdout.decode().strip()
     except (OSError, ValueError, subprocess.CalledProcessError):
         return ('Retrospective: cannot count the merges since the last one '
                 '(origin/main, its history or the page of retrospectives cannot be read here).')
-    added = set(here) - set(retrospectives_at(MAIN))
-    if added:
-        return f'Retrospective: this branch adds {len(added)}.'
+    # Counted against the place where the branch left main: a reworded heading adds none, and one main took in since is not missed.
+    added = len(here) - len(retrospectives_at(start))
+    if added > 0:
+        return f'Retrospective: this branch adds {added}.'
     if count < RETROSPECTIVE_EVERY:
         return f'Retrospective: {count} merges into main since the last one; due at {RETROSPECTIVE_EVERY}.'
     return (f'Retrospective due: {count} merges into main since the last one. '
