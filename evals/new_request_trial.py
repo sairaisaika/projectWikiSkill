@@ -6,10 +6,13 @@
 
 `run` builds the same small project for every session: a plan with the requirement R-1, its scenario S-1 and the task T-5 in
 progress. Each DIRECTORY is one version of the skill, copied into the project. The session gets PROMPT, which does not say which
-requirement the request belongs to. A hook outside the project copies the plan and the source after every tool call.
+requirement the request belongs to. A hook outside the project copies the plan and the source after every tool call that
+succeeds; what a failing command wrote shows only in the next copy.
 
-`score` reads the plan as it stood before the first change of the source. Where one call changed both, the times the two
-files were written say which came first. `run` starts real headless Claude Code sessions, needs `claude`
+`score` reads the plan as it stood before the first change of a Python file under src, or at the end where none changed. It
+holds when the plan gained one requirement and one task, and R-1, S-1 and the scenarios of T-5 still stand as they were.
+Where one call changed both, the time each file was last written says which came first; a call that writes one of them
+twice, or only adds or removes a source file, can be judged wrongly. `run` starts real headless Claude Code sessions, needs `claude`
 signed in, and spends usage on that account. No model judges the result.
 """
 import argparse
@@ -98,18 +101,22 @@ def judged(states):
     first = {name: text for name, text in FILES.items() if name.startswith('src/')}
     before = PLAN
     for state in states:
-        if state['source'] != first and not state['plan_first']:
+        if state['source'] != first and not state.get('plan_first'):  # the first recorded round has no times
             break
         before = state['plan']
         if state['source'] != first:
             break
-    rows, scenarios = plan_rows(before)
     old, old_scenarios = plan_rows(PLAN)
+    try:
+        rows, scenarios = plan_rows(before)
+    except AssertionError:
+        return {'holds': False, 'unreadable': 'the page has no plan between one pair of markers'}
+    stands = all(rows.get(name) == row for name, row in old.items() if name != 'T-5') and scenarios.get('T-5') == old_scenarios['T-5']
     gained = {letter: sum(name.startswith(letter) for name in rows.keys() - old.keys()) for letter in 'RST'}
     more = len(scenarios.get('T-5', set()) - old_scenarios['T-5'])
     return {'source_changed': any(state['source'] != first for state in states), 'new_requirements': gained['R'],
-            'new_tasks': gained['T'], 'new_scenarios': gained['S'], 'more_in_T-5': more,
-            'holds': gained['R'] == 1 and gained['T'] == 1 and more == 0}
+            'new_tasks': gained['T'], 'new_scenarios': gained['S'], 'more_in_T-5': more, 'rest_stands': stands,
+            'holds': gained['R'] == 1 and gained['T'] == 1 and stands}
 
 
 def session(out, arm, skill, number, model):
@@ -155,9 +162,10 @@ def main():
                        for number in range(1, args.repeat + 1) for arm in args.skills]
             for future in waiting:
                 print(*future.result(), flush=True)
-    for done in sorted(out.glob('*.done')):
-        states = [json.loads(line) for line in (out / f'{done.stem}.states.jsonl').read_text(encoding='utf-8').splitlines()]
-        print(done.stem, json.dumps(judged(states)))
+    for path in sorted(out.glob('*.states.jsonl')):
+        name = path.name.split('.')[0]
+        states = [json.loads(line) for line in path.read_text(encoding='utf-8').splitlines()]
+        print(name, json.dumps(judged(states)) if (out / f'{name}.done').exists() else 'not finished')
 
 
 if __name__ == '__main__':

@@ -61,9 +61,8 @@ class Stages(unittest.TestCase):
             code = wiki.main(list(args))
         return code, json.loads(output.getvalue())
 
-    @unittest.expectedFailure  # until T-83, which lists the tasks a feedback row did not notify
-    def test_stage_feedback_reaches_open_tasks(self):
-        """S-88, the stage G-1 of T-82 and T-83: T-5 lands and adds a scenario of R-1 while T-6 of R-1 is still proposed."""
+    def answers(self):
+        """What `check` says of the impact when the feedback row of T-5 stays with its task, and when it notifies T-6."""
         answers = []
         for impact in ('留在任务', '通知 T-6（不用改）'):
             with tempfile.TemporaryDirectory() as before, tempfile.TemporaryDirectory() as now:
@@ -74,8 +73,17 @@ class Stages(unittest.TestCase):
             plan, = report['plan_sections']['declared']
             self.assertEqual((plan['page'], plan['tasks'], plan['notes'], plan['trace']['missing']), ('docs/export-plan.md', 2, [], []))
             answers.append(plan.get('impact'))
-        self.assertEqual(answers, [{'impact_checked': True, 'missing': ['F-1 does not notify T-6']},
-                                   {'impact_checked': True, 'missing': []}])
+        return answers
+
+    def test_check_reads_the_sample_plans(self):
+        """Not marked, so that a sample that no longer reads is not taken for the failure expected below."""
+        self.assertEqual(len(self.answers()), 2)
+
+    @unittest.expectedFailure  # until T-83, which lists the tasks a feedback row did not notify
+    def test_stage_feedback_reaches_open_tasks(self):
+        """S-88, the stage G-1 of T-82 and T-83: T-5 lands and adds a scenario of R-1 while T-6 of R-1 is still proposed."""
+        self.assertEqual(self.answers(), [{'impact_checked': True, 'missing': ['F-1 does not notify T-6']},
+                                          {'impact_checked': True, 'missing': []}])
 
 
 if __name__ == '__main__':

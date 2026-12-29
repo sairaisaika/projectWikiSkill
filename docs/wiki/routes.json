@@ -4951,7 +4951,8 @@
         "tests/data/native_plan_github_renderings.json",
         "tests/data/native_plan_guide_rendering.json",
         "tests/test_plan_check_tools.py",
-        "tests/test_stage_acceptance.py"
+        "tests/test_stage_acceptance.py",
+        "tests/test_new_request_trial.py"
       ],
       "interface": {
         "inputs": [

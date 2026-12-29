@@ -645,15 +645,20 @@ much it may spend; the task returns the evidence of its checks and whatever it f
 3. Can the acceptance of the task in progress pass without it? No: add it to that task as a scenario.
    Yes: open another task, and let the project decide the order.
 
+A request that does what the first line of the next table names, such as loosening an acceptance, goes to the project
+whatever the three questions answer. If a request that goes to the project gets a feedback row, its impact is `return to
+the project` with the requirement it adds or changes.
+
 **When a task finds something**, take the first line that fits:
 
 | Impact | When | What to do |
 |---|---|---|
-| Return to the project | an acceptance is loosened; more is asked of input or of another task; an interface or shared rule changes so that dependants stop working as before; two requirements conflict; a premise fails or the user was misunderstood; the fifth round of review has not passed; release, permissions or what is public are touched | stop, and change the requirement, decision or task in the project's plan first; ask the user where the decision is theirs |
+| Return to the project | an acceptance or a scenario is loosened; more is asked of input or of another task; an interface or shared rule changes so that dependants stop working as before; two requirements conflict; a premise fails or the user was misunderstood; the fifth round of review has not passed; release, permissions or what is public are touched | stop, and change the requirement, decision or task in the project's plan first; ask the user where the decision is theirs |
 | Notify | a requirement or scenario changed, and a task that has not landed serves the same requirement or depends on this task | carry on; look at each of those tasks and write down whether it changed |
 | Stay in the task | anything else, such as a change of the implementation alone | carry on |
 
-If another task relies on behaviour nobody wrote down, write it down as a scenario first; that is a change to notify.
+If another task relies on behaviour nobody wrote down, write it down as a scenario of the task that provides it first;
+then the line for Notify applies.
 What returns to the project notifies the affected tasks as well.
 
 Record it in the feedback table, in a column headed Impact (or 影响), in one of these forms:
@@ -664,7 +669,13 @@ Record it in the feedback table, in a column headed Impact (or 影响), in one o
 | `notify T-6 (changed), T-7 (no change)` | `通知 T-6（已改）、T-7（不用改）` |
 | `return to the project R-1, D-3`, with `; notify T-6 (no change)` after it where tasks are affected | `返回项目 R-1、D-3；通知 T-6（不用改）` |
 
-`check` does not read this column yet, so the reviewer compares it with the plan.
+`(changed)` says that the row or the scenarios of that task changed because of this. For a loosened scenario name its
+requirement after `return to the project`; where nothing but the task is in question, as after the fifth round of review,
+name the task. The column Feedback names requirements and scenarios only: where only a decision or a task changes, write
+`none` there and the decision (`D-n`) or task here.
+
+`check` does not judge this column yet, so the reviewer compares it with the plan. Like any cell of the row it is read
+for placeholders and for text outside the plan subset.
 
 ## Retirement ledger: old implementations awaiting removal
 

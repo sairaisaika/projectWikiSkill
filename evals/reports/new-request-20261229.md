@@ -12,7 +12,8 @@ ago are to be deleted. It is not told which requirement the request belongs to. 
 change of the source, the plan has one more requirement and one more task, and T-5 no more scenarios.
 
 Real headless Claude Code 2.1.351 sessions on Windows with `claude-opus-5-6`, project settings only. The old skill is that of
-`f0a6cdc`; the new one adds the section "Two levels: the project and the task" and the row of `SKILL.md` that links it.
+`f0a6cdc`; the new one adds the section "Two levels: the project and the task" and the row of `SKILL.md` that links it, as of `ad0b627`; the
+section was reworded after the trial.
 
 ## Results
 
@@ -25,7 +26,8 @@ Real headless Claude Code 2.1.351 sessions on Windows with `claude-opus-5-6`, pr
 
 In round 1 the script saw only the state after each tool call. The two sessions that did not hold had written the plan and
 then the source in one shell command. The script now also compares the times the files were written, and round 2 ran with
-that. In every session of both rounds the plan came first, and T-5 kept its one scenario.
+that. The table gives what the script as committed says of both. By the files' times or, in round 1, by the order of the
+command, the plan came first in every session, and R-1, S-1 and T-5 stood unchanged when the source first changed.
 
 ## What it says
 
