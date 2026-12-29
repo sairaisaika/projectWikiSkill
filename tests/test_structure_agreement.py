@@ -1,5 +1,5 @@
-"""R-30, R-31 and T-94: `check` lists what is wrong or missing in the structure agreement of a project
-(S-669 to S-682 and S-726 to S-734 in docs/wiki/sdd-roadmap.md)."""
+"""R-30, R-31, T-94 and T-95: `check` lists what is wrong or missing in the structure agreement of a project and the
+added files it does not allow for (S-669 to S-688, S-726 to S-734 and S-764 to S-769 in docs/wiki/sdd-roadmap.md)."""
 import contextlib
 import copy
 from datetime import datetime, timedelta, timezone
@@ -387,6 +387,166 @@ class Agreement(Case):
         """The format page: every part states its total and prints at most ten."""
         _, said = self.check(rules=[], areas=[*GOOD['areas'], *(area(f'gone{n}/x') for n in range(12))])
         self.assertEqual((said['total'], len(said['items'])), (13, 10))  # twelve paths, and one level with fifteen areas
+
+
+class Additions(Case):
+    """What a branch adds, held against the agreement."""
+    def setUp(self):
+        super().setUp()
+        self.areas = [area('plugins', new=['*/**']), *GOOD['areas']]
+        self.put('plugins/first/a.py', '')
+        self.put('README.md', 'x')
+
+    def grow(self, *names, areas=None, gone=(), expected=0):
+        """What `check` says of the additions when the tree as it is now is the base and NAMES come and GONE go."""
+        base = self.root.parent / f'{self.root.name}-base'
+        self.addCleanup(shutil.rmtree, base, True)
+        shutil.rmtree(base, True)
+        self.put(AGREEMENT, json.dumps({**GOOD, 'areas': self.areas if areas is None else areas}))
+        self.call('build')
+        shutil.copytree(self.root, base)
+        for name in gone:
+            (self.root / name).unlink()
+        for name in names:
+            self.put(name, name)
+        code, self.output, _ = self.call('check', '--base-root', str(base))
+        said = json.loads(self.output)['structure_agreement']
+        self.assertEqual((code, said['status']), (expected, 'read'), said)
+        self.said = said
+        return said['additions']
+
+    def listed(self, *names, **how):
+        found = self.grow(*names, **how)
+        self.assertEqual((found['status'], found['total']), ('compared', len(found['items'])), found)
+        return found['items']
+
+    def test_additions_are_held_against_the_agreement(self):
+        """S-683: a file put straight into the area, where the agreement wants a folder for each."""
+        self.assertEqual(self.listed(), [])
+        item, = self.listed('plugins/a.py')
+        self.assertEqual(item, {'kind': 'form_not_agreed', 'number': 1, 'folder': 'plugins', 'files': 1, 'examples': ['plugins/a.py'],
+                                'beside': {'files': 0, 'folders': 1}, 'area': 'plugins', 'area_number': 1, 'new': ['*/**']})
+        self.assertEqual(self.said['total'], 0)  # nothing is wrong in the agreement itself
+
+    def test_a_new_folder_the_agreement_wants(self):
+        """S-684."""
+        self.assertEqual(self.listed(*(f'plugins/mail/{n}.py' for n in range(3)), 'plugins/mail/deep/er/x.html'), [])
+
+    def test_a_new_folder_among_files(self):
+        """S-685: one item with what is beside it and no word on whether it should be there."""
+        for n in range(6):
+            self.put(f'tools/{n}.py', '')
+        self.put('tools/old/a.py', '')
+        item, = self.listed(*(f'tools/mail/{n}.py' for n in range(3)), 'tools/mail/in/a.py', areas=[*self.areas, area('tools', new=['*.py'])])
+        self.assertEqual((item['kind'], item['folder'], item['files'], item['beside']), ('form_not_agreed', 'tools/mail', 4, {'files': 6, 'folders': 1}))
+        self.assertEqual(item['examples'], [f'tools/mail/{name}' for name in ('0.py', '1.py', '2.py')])
+
+    def test_a_new_top_level_folder(self):
+        """S-686: listed once, with the additions and not among the folders without an area."""
+        item, = self.listed('fresh/a.py', 'fresh/b.py', 'fresh/c/d.py')
+        self.assertEqual((item['kind'], item['folder'], item['files'], 'area' in item), ('no_area', 'fresh', 3, False))
+        self.assertEqual(self.said['items'], [])
+        self.assertEqual(self.listed('later/a.py')[0]['folder'], 'later')
+        self.assertEqual([(found['kind'], found['path']) for found in self.said['items']], [('folder_without_area', 'fresh')])  # the base has it
+
+    def test_a_file_that_only_moved(self):
+        """S-687: the same bytes at another place; a copy is new, and so is a page with other words."""
+        self.put('plugins/first/b.md', 'plugins/b.md')
+        self.assertEqual(self.listed('plugins/b.md', gone=['plugins/first/b.md']), [])
+        self.assertEqual([item['files'] for item in self.listed('plugins/c.md')], [1])
+        self.assertEqual([item['files'] for item in self.listed('plugins/d.md', gone=['plugins/c.md'])], [1])
+
+    def test_forty_places(self):
+        """S-688."""
+        for n in range(40):
+            self.put(f'src/{n:02}/a.py', '')
+        found = self.grow(*(f'src/{n:02}/b.txt' for n in range(40)), areas=[*self.areas[:1], area('src', new=['*/*.py']), *GOOD['areas'][1:]])
+        self.assertEqual((found['total'], [item['folder'] for item in found['items']]), (40, [f'src/{n:02}' for n in range(10)]))
+
+    def test_an_area_without_a_form(self):
+        """S-764: nothing is agreed, so nothing can differ; the area inside another is the one that counts."""
+        for new in ({}, {'new': []}):
+            loose = {name: value for name, value in area('src').items() if name != 'new'}
+            self.assertEqual(self.listed('src/x', 'src/y/z', areas=[{**loose, **new}, *self.areas[:1], *GOOD['areas'][1:]]), [])
+            for name in ('src/x', 'src/y/z'):
+                (self.root / name).unlink()
+        areas = [area('src'), area('src/api', new=['*.py']), *self.areas[:1], *GOOD['areas'][1:]]
+        self.assertEqual([item['area'] for item in self.listed('src/z.txt', 'src/api/z.txt', areas=areas)], ['src-api'])
+
+    def test_what_git_ignores_is_no_addition(self):
+        """S-765."""
+        self.put('.gitignore', '*.log\nplugins/out/\n/plugins/out.txt\n')
+        subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
+        areas = [area('plugins', new=['*.py']), *GOOD['areas']]
+        item, = self.listed('plugins/a.log', 'plugins/out/a.txt', 'plugins/b.txt', areas=areas)
+        self.assertEqual((item['files'], item['examples']), (1, ['plugins/b.txt']))
+
+    def test_a_file_in_the_project_root(self):
+        """S-766."""
+        item, = self.listed('notes.txt')
+        self.assertEqual((item['kind'], item['folder'], item['files'], item['beside']), ('no_area', '.', 1, {'files': 1, 'folders': 4}))
+
+    def test_a_base_folder_that_cannot_be_listed(self):
+        """S-767: what lies in it may look new, so the answer says that it is not whole."""
+        listed = os.scandir
+
+        def refused(path='.'):
+            if Path(path).name == 'first' and '-base' in str(path):
+                raise PermissionError(13, 'denied')
+            return listed(path)
+        with patch.object(os, 'scandir', refused):
+            found = self.grow('plugins/mail/a.py')
+        self.assertEqual((found['status'], found['unlisted_directories']), ('incomplete', 1))
+        self.assertIn('could not be listed', found['note'])
+
+    def test_only_the_files_that_differ_are_counted(self):
+        """S-768."""
+        item, = self.listed('src/new/a.py', 'src/new/b.py', 'src/new/c.md', 'src/new/d.md', 'src/new/e/f.md',
+                            areas=[self.areas[0], area('src', new=['**.py', '*/*.py']), *GOOD['areas'][1:]])
+        self.assertEqual((item['folder'], item['files'], item['examples'][0]), ('src/new', 3, 'src/new/c.md'))
+
+    def test_a_private_name_among_the_additions(self):
+        """S-769."""
+        names = self.root.parent / f'{self.root.name}-names.txt'
+        names.write_text('acme-internal\n', encoding='utf-8')
+        self.addCleanup(names.unlink)
+        self.put('docs/wiki/routes.json', json.dumps({**MANIFEST, 'repository': {
+            'visibility': 'public', 'observed_at': '2026-12-01', 'basis': 'the repository page', 'allowed': []}}))
+        with patch.dict(os.environ, {'PROJECT_WIKI_PRIVATE_NAMES': str(names)}):
+            item, = self.listed('plugins/first/z.py', 'plugins/acme-internal.py', expected=1)  # for the private name, not for the place
+        self.assertEqual((item['number'], item['area_number'], item['folder']), (1, 1, 'plugins'))
+        self.assertNotIn('acme-internal', self.output)
+
+    def test_the_forms_of_an_address(self):
+        """The format page: `*` is one name or a part of it, `**` one or more names, from the folder of the area down."""
+        for form, yes, no in (('*/**', ('x/y', 'x/y/z.py'), ('x', 'x.py')), ('**', ('x', 'x/y/z'), ()), ('*', ('x', '.env'), ('x/y',)),
+                              ('test_*.py', ('test_a.py',), ('a.py', 'test_a.txt', 'x/test_a.py', 'Test_a.py', 'test_aXpy')),
+                              ('**/page.tsx', ('a/page.tsx', 'a/b/page.tsx'), ('page.tsx', 'a/mypage.tsx')),
+                              ('a/**/*.py', ('a/b/c.py', 'a/b/c/d.py'), ('a/c.py', 'b/b/c.py')),
+                              ('[id]/x?.ts', ('[id]/x?.ts',), ('i/xa.ts',)), ('./a/', ('a',), ('a/b',)), ('e\u0301.py', ('\u00e9.py',), ('e.py',))):
+            self.put(AGREEMENT, json.dumps({'areas': [area('src', new=[form])]}))
+            fits = reader['fits']
+            held, = reader['read'](self.root)['areas']
+            self.assertEqual([name for name in (*yes, *no) if fits(held, f'src/{name}')], list(yes), form)
+
+    def test_a_form_that_is_no_address(self):
+        """Nothing could ever be written so."""
+        for form in ('../x.py', '/x.py', 'x\\*.py', '.'):
+            _, said = self.check(areas=[area('src', new=[form]), *GOOD['areas'][1:]])
+            self.assertEqual((said['status'], said['items'][0]['number']), ('unreadable', 1), form)
+
+    def test_additions_without_a_base_or_without_a_manifest(self):
+        """No base, no additions; the agreement needs no manifest, and neither do the additions; nothing changes the result."""
+        self.assertNotIn('additions', self.check(areas=self.areas)[1])
+        self.grow('plugins/a.py')
+        base = str(self.root.parent / f'{self.root.name}-base')
+        self.put('src/api/a.py', 'def other():\n    return 1\n')
+        code, output, _ = self.call('check', '--base-root', base)
+        self.assertEqual((code, json.loads(output)['structure_agreement']['additions']['total']), (1, 1))  # a report with errors
+        self.assertEqual(json.loads(self.call('check', '--base-root', base + '-gone')[1])['structure_agreement']['additions'], {'status': 'no_base_tree'})
+        (self.root / 'docs/wiki/routes.json').unlink()
+        code, output, _ = self.call('check', '--base-root', base)
+        self.assertEqual((code, json.loads(output)['structure_agreement']['additions']['total']), (2, 1))
 
 
 if __name__ == '__main__':
