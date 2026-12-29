@@ -134,7 +134,8 @@ class Mixing(Projects):
     @unittest.skipIf(sys.version_info < (3, 11), 'pyproject.toml is read with Python 3.11 or later')
     def test_python_is_named_from_the_roots_the_project_gives(self):
         """No file imports `worker.x`, but pyproject.toml says that names start there. A split import keeps the line ends."""
-        for name, setting in (('found', '[tool.setuptools.packages.find]\nwhere = ["apps/worker"]\n'), ('tested', '[tool.pytest.ini_options]\npythonpath = [".", "./apps/worker/"]\n')):
+        for name, setting in (('found', '[tool.setuptools.packages.find]\nwhere = ["apps/worker"]\n'), ('tested', '[tool.pytest.ini_options]\npythonpath = [".", "./apps/worker/"]\n'),
+                              ('escaped', '[tool.setuptools.packages.find]\n"\\u0077here" = ["apps/worker"]\n')):
             with self.subTest(name=name):
                 self.root = self.kept.parent / name
                 self.put({'pyproject.toml': setting, 'apps/worker/worker/a.py': '', 'core/b.py': '', 'core/c.py': '', 'core/__init__.py': '', 'main.py': 'from core import b, c\r\nimport os\r\n'})
@@ -148,7 +149,8 @@ class Mixing(Projects):
         """Python 3.10 cannot read pyproject.toml. A layout made without its import roots would differ, so there is none."""
         trial = load()
         with patch.object(trial, 'tomllib', None):
-            for n, setting in enumerate(('[tool.setuptools.packages.find]\nwhere = ["lib"]\n', '[tool.pytest.ini_options]\npythonpath = "."\n')):
+            for n, setting in enumerate(('[tool.setuptools.packages.find]\nwhere = ["lib"]\n', '[tool.pytest.ini_options]\npythonpath = "."\n',
+                                         '[tool.setuptools.packages.find]\n"\\u0077here" = ["lib"]\n')):
                 with self.subTest(setting=setting):
                     self.put({'pyproject.toml': setting, 'app/a.py': '', 'lib/b.py': ''})
                     with self.assertRaisesRegex(ValueError, 'pyproject.toml.*Python 3.11'):

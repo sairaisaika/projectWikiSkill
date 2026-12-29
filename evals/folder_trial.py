@@ -185,8 +185,10 @@ class Project:
                     if (self.module(folder, name) or '').endswith('.py'):
                         found[folder].add(name)
         for path, text in self.texts.items():
-            if path.rpartition('/')[2] == 'pyproject.toml' and re.search('where|pythonpath', text):
+            if path.rpartition('/')[2] == 'pyproject.toml':
                 if tomllib is None:
+                    if not re.search(r'where|pythonpath|\\', text):  # a key can hide its letters only behind a backslash
+                        continue
                     raise ValueError(f'{path} may say where Python names start: pyproject.toml is read with Python 3.11 or later')
                 try:
                     tools = tomllib.loads(text).get('tool', {})
