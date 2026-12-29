@@ -127,6 +127,10 @@ review rounds each time it was written by reading the format's rules. Before the
 For a script that deletes or pushes, have someone who did not write it run it in temporary repositories before the first
 review, and first ask whether Git or the host already has a command for it.
 
+Read criterion D-3 of [the plan](sdd-roadmap.md#验收标准) yourself before each review: list every place where the change
+or its plan departs from an accepted requirement or acceptance, and send it only when the owner has answered each one.
+#128 was sent three times with such a place still open, and D-3 failed each time.
+
 The plan check keeps both in the repository. After changing the plan reader in `pws/plan.py`, run
 `python -B evals/plan_check_mutations.py`: it applies each of 735 recorded mutations to a copy of
 the checkout and fails if the plan tests miss one, one no longer applies or gives no valid Python, or the plan tests already
@@ -142,6 +146,8 @@ no longer applies or the generator makes different plans.
 To delete merged remote branches, work in a fresh, full clone and keep the list outside the repository: it is what
 restores a branch (`git push origin COMMIT:refs/heads/NAME`). Git refuses a branch that no longer has the listed commit
 and goes on with the others. The list does not show squash-merged branches, nor that an open pull request uses a branch.
+Read LIST for three more forms the commands do not handle: a remote branch that is a symbolic ref to `main`, a branch
+whose name differs from `main` only in case where the disk ignores case, and a name that is not UTF-8.
 
 ```sh
 git fetch --prune origin
@@ -206,7 +212,8 @@ Treat a fix as a new change:
    project level as [the plan](sdd-roadmap.md) says.
 4. When a pull request is merged, count those merged since the last retrospective. At three, write the
    retrospective before starting the next task, and list for the owner the packaged changes `main` holds
-   that the last beta lacks. When a beta is released stays the owner's decision.
+   that the last beta lacks. When a beta is released stays the owner's decision. The last line of
+   `python scripts/prepush.py` gives the count and says when a retrospective is due; it blocks nothing.
 
 ### Verify the exact merge preview after a base change
 

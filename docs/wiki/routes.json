@@ -194,6 +194,13 @@
           "symbol": "steps"
         },
         {
+          "id": "retrospective-reminder",
+          "role": "implementation",
+          "path": "scripts/prepush.py",
+          "reason": "The last line of the pre-push command: merges into main since the last three-step retrospective, and whether one is due",
+          "symbol": "retrospective_line"
+        },
+        {
           "id": "diagram-review",
           "role": "implementation",
           "path": "project-wiki/scripts/wiki.py",
@@ -4001,6 +4008,7 @@
         "docs/wiki/plan-history/reviews-and-retrospectives.md#第五次三步回顾",
         "docs/wiki/plan-history/reviews-and-retrospectives.md#第六次三步回顾",
         "docs/wiki/plan-history/reviews-and-retrospectives.md#第七次三步回顾",
+        "docs/wiki/plan-history/reviews-and-retrospectives.md#第十二次三步回顾",
         "docs/wiki/known-failures.md",
         "docs/wiki/plan-history/release-0.2.40-handoff.md"
       ],

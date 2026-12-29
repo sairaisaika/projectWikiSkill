@@ -16,6 +16,9 @@ a branch therefore needs origin/main in the checkout, and reads from it as the c
 the main the branch was cut from, or the branch is meant for another branch, commits the target already holds are
 read too. origin/main is always the remote-tracking branch refs/remotes/origin/main, never a tag or a local branch
 of that name.
+
+The last line counts the merges origin/main took in since the last three-step retrospective and says when one is due.
+It is a reminder: no step and no exit code depends on it.
 '''
 from __future__ import annotations
 
@@ -23,6 +26,7 @@ import argparse
 import io
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tarfile
@@ -183,6 +187,34 @@ def steps(args):
         yield 'fixture tests', lambda: command_step('-m', 'unittest', 'discover', '-s', f'{FIXTURE}/tests')
 
 
+RETROSPECTIVES = 'docs/wiki/plan-history/reviews-and-retrospectives.md'
+RETROSPECTIVE_HEADING = '^### .*三步回顾'
+RETROSPECTIVE_EVERY = 3
+
+
+def retrospective_line():
+    '''How many merges origin/main took in since the one that added the last retrospective, and whether one is due.'''
+    def headings(text):
+        return len(re.findall(RETROSPECTIVE_HEADING, text, re.MULTILINE))
+    try:
+        last = git('log', '-1', '--first-parent', '-m', '--format=%H', '-G' + RETROSPECTIVE_HEADING, MAIN, '--',
+                   RETROSPECTIVES).stdout.decode().strip()
+        count = int(git('rev-list', '--count', '--first-parent', '--merges', f'{last}..{MAIN}').stdout) if last else None
+        on_the_page = headings(git('show', f'{MAIN}:{RETROSPECTIVES}').stdout.decode(errors='replace')) if last else 0
+        added = headings((ROOT / RETROSPECTIVES).read_text(encoding='utf-8')) - on_the_page
+    except (OSError, ValueError, subprocess.CalledProcessError):
+        count = None
+    if count is None:
+        return ('Retrospective: cannot count the merges since the last one '
+                '(origin/main or its history is not in this checkout).')
+    if added > 0:
+        return f'Retrospective: this branch adds {added}.'
+    if count < RETROSPECTIVE_EVERY:
+        return f'Retrospective: {count} merges into main since the last one; due at {RETROSPECTIVE_EVERY}.'
+    return (f'Retrospective due: {count} merges into main since the last one. '
+            'Write it before starting the next task.')
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--base', default=MAIN,
@@ -200,6 +232,7 @@ def main(argv=None):
         print(f'  {status} {name}' + (f': {detail}' if detail else ''))
     failed = [name for name, status, _ in results if status == 'FAIL']
     print('\n' + ('Not ready to push: ' + ', '.join(failed) if failed else 'Ready to push: every step of CI\'s check job passed here.'))
+    print(retrospective_line())
     return 1 if failed else 0
 
 
