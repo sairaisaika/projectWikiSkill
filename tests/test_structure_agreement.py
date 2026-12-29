@@ -121,6 +121,7 @@ class Agreement(Case):
             self.put(name, 'bin/\n')
         self.assertEqual([item['path'] for item in self.listed()], ['bin', 'fresh'])  # without Git nothing says so
         subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
+        (self.root / 'empty/inside').mkdir(parents=True)  # Git does not keep it, so another checkout has none
         self.assertEqual([item['path'] for item in self.listed()], ['fresh'])
         subprocess.run(['git', '-C', str(self.root), 'add', '-f', 'bin/a.exe'], check=True)
         self.assertEqual([item['path'] for item in self.listed()], ['bin', 'fresh'])  # Git tracks a file in it

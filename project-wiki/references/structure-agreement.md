@@ -66,7 +66,7 @@ answers with exit code 2 and names the missing manifest; the agreement stands be
 | `unreadable` | The file is not valid JSON or not in the shape above; `error` says why, `part` and `number` which entry. Nothing else in it is judged. |
 | `path_missing`, `same_path` | The path of an area is not there or is no folder, a path of an exception or of functions kept apart is not there, or two areas have the same one. A folder that cannot be listed counts as empty. |
 | `name_unknown` | `may_use` names an area or a rule that is not in the agreement. |
-| `folder_without_area` | A top-level folder that no area holds or lies in. Folders whose name starts with a dot, folders with a usual name of build output or dependencies (`build`, `dist`, `node_modules` and the like) and folders Git ignores are not looked at. |
+| `folder_without_area` | A top-level folder that no area holds or lies in. Folders whose name starts with a dot, folders with a usual name of build output or dependencies (`build`, `dist`, `node_modules` and the like) folders Git ignores and folders without a file, which Git does not keep, are not looked at. |
 | `rule_without_basis` | No path of `basis` is there. The heading after `#` is not looked up. |
 | `held_by_missing`, `held_by_not_said` | A named test or check is not there, or the rule does not say what holds it. |
 | `too_many_rules`, `too_many_areas` | More than the limit; areas are counted beside each other, by the area they lie in. |
