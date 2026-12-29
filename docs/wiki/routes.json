@@ -440,7 +440,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#wiki-helper",
             "baseline": {
-              "revision": "2d690754800dfb3d71cc1a98914448942f20d76c",
+              "revision": "a8370c6392f4c607ba8ee68f1abf7af1ad2104dc",
               "statement_sha256": "560a88f4b4345f1f7f815301779c2a45a02d4ec127f3240b0007085d8f69e4dc",
               "targets": [
                 {
@@ -448,7 +448,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "wiki-helper",
-                  "sha256": "348b473000c4ca157a88a0375edac540436788ac07b24a0db00158c30a961aa6",
+                  "sha256": "443f0ffae9adf73ae910817aadf321195685fd97873b6d9a7940041cfb9491bd",
                   "line": 13,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -506,7 +506,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#wiki-helper",
             "baseline": {
-              "revision": "2d690754800dfb3d71cc1a98914448942f20d76c",
+              "revision": "a8370c6392f4c607ba8ee68f1abf7af1ad2104dc",
               "statement_sha256": "4840edb957e667eb5e88d2db3521309aa6e292b9187be5580eea4e83520c8864",
               "targets": [
                 {
@@ -514,7 +514,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "wiki-helper",
-                  "sha256": "348b473000c4ca157a88a0375edac540436788ac07b24a0db00158c30a961aa6",
+                  "sha256": "443f0ffae9adf73ae910817aadf321195685fd97873b6d9a7940041cfb9491bd",
                   "line": 13,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -557,7 +557,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#wiki-helper",
             "baseline": {
-              "revision": "2d690754800dfb3d71cc1a98914448942f20d76c",
+              "revision": "a8370c6392f4c607ba8ee68f1abf7af1ad2104dc",
               "statement_sha256": "ae0517a934de58e028aeb8199a5f996dcaee6f7d879a9d42b1726dc67fdac0ca",
               "targets": [
                 {
@@ -565,7 +565,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "wiki-helper",
-                  "sha256": "348b473000c4ca157a88a0375edac540436788ac07b24a0db00158c30a961aa6",
+                  "sha256": "443f0ffae9adf73ae910817aadf321195685fd97873b6d9a7940041cfb9491bd",
                   "line": 13,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -575,7 +575,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "run_check",
                   "sha256": "1b317e5889566cdf6d6ff49258e8b0039169929ad4a4cf65da51600a3404f913",
-                  "line": 3050,
+                  "line": 3058,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -584,7 +584,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "run_build",
                   "sha256": "f8736ce8a382576509b50d9252e8f58e4dcbddc9902099421ae7b2568d66afa8",
-                  "line": 2894,
+                  "line": 2902,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -4368,7 +4368,7 @@
           "review": {
             "section": "docs/wiki/engineering-entry.md#per-change-surface-convention",
             "baseline": {
-              "revision": "a1a5c26791c0783710537cef8a5f3a73e52dd8fb",
+              "revision": "a8370c6392f4c607ba8ee68f1abf7af1ad2104dc",
               "statement_sha256": "6c79faeaa14408b0999cca3f13f3976c222593b5bdea348c92fb882afc0642f4",
               "targets": [
                 {
@@ -4377,7 +4377,7 @@
                   "path": "docs/wiki/engineering-entry.md",
                   "selector": "per-change-surface-convention",
                   "sha256": "d352f011359d2e79dbd0852d17cc649b39fb3e2e41ce02b6033f783125e8fa85",
-                  "line": 250,
+                  "line": 267,
                   "git_path": "docs/wiki/engineering-entry.md"
                 },
                 {
@@ -4403,7 +4403,7 @@
                   "kind": "file",
                   "path": "project-wiki/references/helper-commands.md",
                   "selector": "",
-                  "sha256": "ec854ce81da9dd63d7abbb301ed6915e38087e7d98ff1410b4628e85bf09e485",
+                  "sha256": "007cf80688531e0fc2f29f79fd86d09c3f50c4618e57c1823e7f1087cec6c575",
                   "line": 1,
                   "git_path": "project-wiki/references/helper-commands.md"
                 },
