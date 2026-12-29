@@ -8,9 +8,9 @@ turn and runs the same commands on the same trees, so nothing has to be masked: 
 error and, for a command that writes, every file of its tree outside `.git` are compared byte for byte. The trees are
 
   repo      this repository at the first revision, with its history
-  plan      the same with a manifest of one route, whose only page is the plan: `check` against a base takes minutes
-            on the whole manifest, for reasons that are not the plan's
-  damaged   a copy of `plan` whose plan rows have lost cells; each of the two is checked with the other as the base
+  plan      the same with a manifest of one route, whose pages are the plan and the section its reviewed rule names:
+            `check` takes minutes on the whole manifest, for reasons that are not the plan's
+  damaged   a copy of `plan` whose plan rows have lost cells, checked with `plan` as its base
   pages     the fixture project with the recorded sample pages of the plan tests: marked plans and named ones
   fixture   the fixture project as it is
   bare      the fixture project without its manifest
@@ -73,6 +73,21 @@ def sample_pages(repo, pages):
     path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n')
 
 
+def one_route(repo, plan):
+    """A copy of the repository whose manifest, committed, holds only the route of the plan sections and one rule of it."""
+    shutil.copytree(repo, plan)
+    path = plan / 'docs/wiki/routes.json'
+    manifest = json.loads(path.read_text(encoding='utf-8'))
+    route = next(route for route in manifest['routes'] if route['id'] == 'plan-sections')
+    rule = next(rule for rule in route['rules'] if rule.get('review'))
+    route.update(docs=[PLAN, rule['review']['section']], rules=[rule],
+                 sources=[source for source in route['sources'] if source['id'] in rule['source_ids']])
+    path.write_text(json.dumps({**{key: manifest[key] for key in ('schema_version', 'project', 'quality')},
+                                'routes': [route]}), encoding='utf-8', newline='\n')
+    git('-c', 'user.name=trial', '-c', 'user.email=trial@example.invalid', '-c', 'commit.gpgsign=false',
+        '-c', 'core.hooksPath=' + os.devnull, 'commit', '-qam', 'One route', cwd=plan)
+
+
 def damage(path):
     """Take the text out of one cell in every plan row, a later cell with each row."""
     lines = path.read_text(encoding='utf-8').split('\n')
@@ -88,7 +103,8 @@ def damage(path):
 
 
 def commands(trees):
-    """Each command as (tree, arguments, whether it writes); `check`, which reads plans, runs on every tree."""
+    """Each command as (tree, arguments, whether it writes). `check`, which reads plans, runs on every tree but `repo`,
+    where it takes minutes, and `bare`, which has no manifest to check."""
     repo, plan = (str(trees / name) for name in ('repo', 'plan'))
     reads = [('repo', ['list']), ('repo', ['find', 'before pushing']), ('repo', ['query', 'plan check', '--brief']),
               ('repo', ['adopt', '--file', PLAN]), ('repo', ['context', '--file', PLAN, '--history']),
@@ -104,8 +120,8 @@ def commands(trees):
         ['evaluate', '--tasks', repo + '/evals/tasks.json'], ['eval', '--tasks', repo + '/evals/tasks.json'],
         ['check', '--visibility', 'public', '--snapshot'], ['check', '--base-root', 'missing'])]
     writes = [('fixture', ['build']), ('fixture', ['adopt', '--write', '--follow-pages']), ('bare', ['adopt', '--write']),
-              ('plan', ['review', 'plan-sections', 'marked-plan-has-sdd-shape', '--revision',
-                         git('rev-parse', 'HEAD', cwd=trees / 'plan').decode().strip()])]
+              *([('plan', ['review', 'plan-sections', 'marked-plan-has-sdd-shape', '--revision',
+                           git('rev-parse', 'HEAD', cwd=trees / 'plan').decode().strip()])] if (trees / 'plan').exists() else [])]
     return ([(tree, [line[0], '--root', str(trees / tree), *line[1:]], False) for tree, line in reads]
             + [(tree, line, True) for tree, line in writes]
             + [(None, ['-h'], False), (None, ['check', '-h'], False), (None, [], False), (None, ['bogus'], False)])
@@ -137,18 +153,11 @@ def compare(before, after, workers=4, change=None, trees_wanted=None):
         git('clone', '-q', '--shared', '--no-checkout', str(ROOT), str(trees / 'repo'))
         git('-c', 'core.autocrlf=false', 'checkout', '-q', '--detach', git('rev-parse', before).decode().strip(),
             cwd=trees / 'repo')
-        shutil.copytree(trees / 'repo', trees / 'plan')
-        path = trees / 'plan/docs/wiki/routes.json'
-        manifest = json.loads(path.read_text(encoding='utf-8'))
-        route = next(route for route in manifest['routes'] if route['id'] == 'plan-sections')
-        rule = next(rule for rule in route['rules'] if rule.get('review'))
-        route.update(docs=[PLAN, rule['review']['section']], rules=[rule],
-                     sources=[source for source in route['sources'] if source['id'] in rule['source_ids']])
-        path.write_text(json.dumps({**{key: manifest[key] for key in ('schema_version', 'project', 'quality')},
-                                    'routes': [route]}), encoding='utf-8', newline='\n')
-        git('-c', 'user.name=trial', '-c', 'user.email=trial@example.invalid', 'commit', '-qam', 'One route', cwd=trees / 'plan')
-        shutil.copytree(trees / 'plan', trees / 'damaged')
-        damage(trees / 'damaged' / PLAN)
+        if not trees_wanted or {'plan', 'damaged'} & set(trees_wanted):
+            one_route(trees / 'repo', trees / 'plan')
+        if not trees_wanted or 'damaged' in trees_wanted:
+            shutil.copytree(trees / 'plan', trees / 'damaged')
+            damage(trees / 'damaged' / PLAN)
         for name in ('fixture', 'pages', 'bare'):
             shutil.copytree(trees / 'repo/evals/fixture-project', trees / name)
         for path in (trees / 'bare/docs/wiki').glob('route*'):
@@ -161,6 +170,7 @@ def compare(before, after, workers=4, change=None, trees_wanted=None):
             change(trees / 'after')
         helper, todo = trees / 'helper', [
             (number, command) for number, command in enumerate(commands(trees)) if not trees_wanted or command[0] in trees_wanted]
+        todo.sort(key=lambda item: item[1][0] not in ('plan', 'damaged', 'pages'))  # the slow ones start first
 
         def ran(name, numbered, at_once):
             (trees / name).rename(helper)

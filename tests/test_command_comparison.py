@@ -46,8 +46,9 @@ class Move(unittest.TestCase):
         self.assertEqual([(row['command'], row['in']) for row in report['different']], [(['-h'], ['output'])])
 
     def test_wiki_py_defines_no_name_of_the_plan_reader(self):
-        names = names_of((SCRIPTS / 'wiki.py').read_text(encoding='utf-8'))
-        self.assertEqual(sorted(name for name in names if name.lower().startswith(('plan_', 'planh'))), [])
+        left, moved = (names_of((SCRIPTS / name).read_text(encoding='utf-8')) for name in ('wiki.py', 'pws/plan.py'))
+        self.assertIn('declared_plan', moved)
+        self.assertEqual(sorted(left & moved), [])
 
 
 class Parts(unittest.TestCase):

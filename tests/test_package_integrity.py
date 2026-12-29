@@ -31,7 +31,7 @@ class PackageIntegrityTests(newline_tests.PackageNewlineTests):
                 out = self.home / ('package-' + name)
                 builder.build(out, src)
                 report = doctor.inspect(out)
-                self.assertEqual((report['package_valid'], report['issues']), (False, ['Required plugin component is missing']))
+                self.assertEqual((report['package_valid'], report['issues']), (False, ['ValueError: invalid or incomplete package']))
         # a helper from before the parts loads none, and its package stays valid
         src = self.source('source-before')
         shutil.rmtree(src / 'project-wiki/scripts/pws')

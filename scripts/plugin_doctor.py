@@ -289,6 +289,10 @@ def inspect(package: Path, source: Path | None = None) -> dict:
             required.remove('plugin.json')
         if with_hooks:
             required |= hook_inputs | {'skills/project-wiki/scripts/lifecycle.py', 'skills/project-wiki/scripts/workflow.py'}
+        # The parts a helper names as part('...') are files it cannot run without; an older one names none.
+        helper = package / 'skills/project-wiki/scripts/wiki.py'
+        parts = re.findall(rb"\bpart\('(\w+)'\)", helper.read_bytes()) if helper.is_file() else []
+        required |= {f'skills/project-wiki/scripts/pws/{name.decode()}.py' for name in parts + [b'__init__'] * bool(parts)}
         if not required.issubset(expected):
             raise ValueError('Required plugin component is missing')
         for name, sha in expected.items():

@@ -3,7 +3,8 @@
     python evals/question_ranking_trial.py --wiki-py project-wiki/scripts/wiki.py \
         --index docs/wiki/routes.json evals/full-questions.json evals/full-questions-heldout-1.json
 
-Pass an older wiki.py (for example one written out with `git show main:project-wiki/scripts/wiki.py`) to compare.
+Pass an older wiki.py to compare. It needs the files beside it, so write out the whole folder: `git archive main
+project-wiki/scripts | tar -x -C OLD`, then --wiki-py OLD/project-wiki/scripts/wiki.py.
 --record PATH writes every question's answer (the leading route, `tie:` and the tied routes, or null) to PATH;
 tests/test_question_ranking.py fails when an answer differs from evals/question-answers.json, so a change to the
 ranking or to an alias shows every question it moves in the diff, and the file is recorded again on purpose.
