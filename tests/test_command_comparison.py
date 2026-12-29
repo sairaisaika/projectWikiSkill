@@ -79,6 +79,19 @@ class Parts(unittest.TestCase):
             self.assertEqual(self.run_helper(*line).returncode, 0)
         self.assertEqual([str(path) for path in (self.root / 'scripts').rglob('*.pyc')], [])
 
+    def test_the_parts_are_read_beside_a_helper_whose_files_are_links(self):
+        store = self.root / 'store'
+        store.mkdir()
+        for number, path in enumerate(sorted((self.root / 'scripts').rglob('*.py'))):
+            path.rename(store / str(number))
+            try:
+                path.symlink_to(store / str(number))
+            except OSError:
+                self.skipTest('this account may not make links')
+        for line in (['find', 'heartbeat'], ['check']):
+            done = self.run_helper(*line)
+            self.assertEqual((done.returncode, done.stderr), (0, b''), line)
+
     def test_an_unforeseen_error_in_the_plan_reader_is_placed_there(self):
         with open(self.root / 'scripts/pws/plan.py', 'a', encoding='utf-8') as file:
             file.write("\n\ndef plan_sections(root, manifest):\n    raise RuntimeError('boom')\n")

@@ -2,6 +2,7 @@
 import hashlib
 import json
 from pathlib import Path
+import shutil
 from unittest.mock import patch
 import test_package_newlines as newline_tests
 from test_plugin_package import builder, doctor
@@ -21,6 +22,22 @@ class PackageIntegrityTests(newline_tests.PackageNewlineTests):
                 (out/'PACKAGE-SOURCES.json').write_bytes(builder.json_bytes(receipt))
                 report=doctor.inspect(out,src)
                 self.assertFalse(report['package_valid'],case)
+
+    def test_a_package_without_a_part_its_helper_loads_is_not_valid(self):
+        for name in ('__init__.py', 'base.py', 'plan.py'):
+            with self.subTest(name=name):
+                src = self.source('source-' + name)
+                (src / 'project-wiki/scripts/pws' / name).unlink()
+                out = self.home / ('package-' + name)
+                builder.build(out, src)
+                report = doctor.inspect(out)
+                self.assertEqual((report['package_valid'], report['issues']), (False, ['Required plugin component is missing']))
+        # a helper from before the parts loads none, and its package stays valid
+        src = self.source('source-before')
+        shutil.rmtree(src / 'project-wiki/scripts/pws')
+        (src / 'project-wiki/scripts/wiki.py').write_text('"""One file."""\n', encoding='utf-8')
+        builder.build(self.home / 'package-before', src)
+        self.assertEqual(doctor.inspect(self.home / 'package-before')['issues'], [])
 
     def test_invalid_source_text_does_not_invalidate_intact_package_evidence(self):
         src=self.source('src');out=self.home/'package';builder.build(out,src)
