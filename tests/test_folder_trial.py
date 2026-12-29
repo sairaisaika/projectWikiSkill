@@ -169,6 +169,15 @@ class Mixing(Projects):
                 load().mix(self.root, self.kept / str(seed), self.mixed / str(seed), seed)
                 self.assertEqual((self.mixed / str(seed) / 'pyproject.toml').read_text(), settings)
 
+    def test_a_file_that_looks_beside_itself_stays(self):
+        """Its folder is part of what it does: moved, it would be broken code in the mixed layout only."""
+        beside = {'a.py': 'ROOT = Path(__file__).parent\n', 'b.ts': 'const here = import.meta.url\n', 'c.js': 'join(__dirname, "x")\n', 'd.ts': "import.meta.glob('./*.ts')\n"}
+        self.put({'package.json': '{}', **{f'one/{path}': text for path, text in beside.items()},
+                  **{f'{part}/{part}{n}.{kind}': '' for part in ('one', 'two') for n in range(6) for kind in ('py', 'ts', 'js')}})
+        for seed in range(4):
+            report = load().mix(self.root, self.kept / str(seed), self.mixed / str(seed), seed)
+            self.assertEqual(({name(old) for old in report['moves']} & set(beside), report['pinned']), (set(), 4))
+
     def test_a_log_named_after_its_file_has_no_name_in_either_layout(self):
         """The name is no reference: following the file would change what the program does, staying would tell the old place."""
         self.put({'setup.py': '', 'app/core/pay.py': "log = logging.getLogger('app.core.pay')\nroot = getLogger(\"shop\")\nimport os\n", 'app/web/zip.py': ''})
@@ -438,6 +447,31 @@ class Sessions(unittest.TestCase):
                 self.assertEqual([(row['layout'], row['tries'], row['valid'], row['main']) for row in trial.collect(base, out, questions, ('k', 'm'), 'strong')],
                                  [('kept', 1, True, 'a.py'), ('mixed', 3, True, 'a.py')])
                 self.assertEqual(len(list((out / 'strong').iterdir())), 4)
+
+    def test_half_of_the_questions_begin_with_the_mixed_layout(self):
+        trial, started = load(), []
+
+        def session(command, *, cwd, stdout, **_):
+            started.append((Path(cwd).parent.name, Path(cwd).name))
+            json.dump({'type': 'result', 'result': '{"main": "a.py", "others": []}', 'usage': {}}, stdout)
+            return subprocess.CompletedProcess(command, 0)
+        with tempfile.TemporaryDirectory() as folder, patch('entry_style_trial.subprocess.run', session), contextlib.redirect_stdout(io.StringIO()):
+            base = Path(folder) / 'base'
+            questions = [{'id': f'q{n}', 'need': 'n', 'main': 'a.py', 'others': []} for n in range(12)]
+            for question in questions:
+                (base / question['id']).mkdir(parents=True)
+                (base / (question['id'] + '.json')).write_text('{"moves": {}}')
+            orders = []
+            for out, model in (('x', 'strong'), ('y', 'strong'), ('x', 'weak')):
+                trial.run(base, Path(folder) / out, questions, ('k', 'm'), model, 1)
+                orders.append(started[:])
+                started.clear()
+        first = [layout for _, layout in orders[0][::2]]
+        self.assertEqual((first.count('k'), first.count('m')), (6, 6))
+        self.assertEqual({(orders[0][at][0], *sorted((orders[0][at][1], orders[0][at + 1][1]))) for at in range(0, 24, 2)}, {(f'q{n}', 'k', 'm') for n in range(12)})
+        self.assertEqual(orders[0], orders[1])
+        self.assertNotEqual(orders[0], orders[2])
+        self.assertNotEqual([question for question, _ in orders[0][::2]], [question['id'] for question in questions])
 
     def test_a_session_that_the_host_refuses_stops_the_run_and_is_no_try(self):
         trial, started = load(), []

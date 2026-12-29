@@ -12,10 +12,11 @@
 has changed places at random with files of the same language and the same build range (the nearest folder above it with a
 package.json, pyproject.toml or setup.py). Every folder keeps its number of files and every file its name. Imports and
 the paths written in text follow the files. Neither layout has the tests, which would tell the old places, nor the
-documentation, the instructions for agents and the rules for linters, whose words about folders would be true in one
+documentation, the instructions for agents and the linters' own rule files, whose words about folders would be true in one
 layout and false in the other. All files have the same time, since finding by name lists the newest first.
-A log named by hand after its folder is `__name__` in both: it is no reference, and it would tell the old place. It prints the moves and what could not be followed. The code of MIXED is for reading: what looks for a file
-beside itself when it runs is not repaired.
+A log named by hand after its folder is `__name__` in both: it is no reference, and it would tell the old place.
+Entry files stay, and so do files that look for others beside themselves: moved, they would be broken in one layout only.
+It prints the moves and what could not be followed.
 
 `draw` prints ten file names for the question whether a reader knows the project without tools.
 
@@ -31,6 +32,7 @@ event stream in OUT/MODEL. It needs the `claude` command, signed in, and spends 
 names of BASE, ID, A and B, so they must say nothing. A session that read outside its folder, was cut off or gave no
 answer does not count and is tried again, twice at most; every try is kept. When the host refuses a session before
 its first request, such as at a usage limit, `run` stops, and that is no try. Started again, it goes on where it stopped.
+The questions come in a random order that MODEL decides, and every other one begins with the mixed layout.
 
 `collect` turns the stored streams into ANSWERS, a JSON list of {"model", "question", "layout": "kept"|"mixed", "main",
 "others", "tokens", "searches", "reads", "valid", "tries"}, with the paths of the kept layout.
@@ -75,6 +77,7 @@ IMPORTS = re.compile(r'(?:\bfrom|\bimport|\brequire)\s*\(?\s*$')
 WRITTEN = re.compile(r'[\w.@+$\[\]-]+(?:/[\w.@+$\[\]-]+)+')
 HALF = re.compile(r'(?<![\w./$@{}-])/?[\w-]+(?:[./][\w-]+)+(?![\w/$({-])')
 SPOKEN = re.compile(r'''//[^\n]*|/\*.*?\*/|<!--.*?-->|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`''', re.S)
+BESIDE = re.compile(r'\b__(?:file|dirname|filename)(?:__)?\b|\bimport\.meta\.(?:url|dir|dirname|filename|glob)\b')
 LOG = re.compile(r'''(\bgetLogger\(\s*)(['"])\w+(?:\.\w+)+\2(?=\s*\))''')
 ROUNDS, POINTS, TRIES, SAME_TIME, NOT_THERE = 10000, 6, 3, 1_700_000_000, 'not there: '
 
@@ -305,7 +308,7 @@ def places(project, seed):
         if language is None:
             continue
         importable = language == 'script' or all(part.isidentifier() for part in path[:-3].split('/'))
-        if path in fixed or FIXED.search(path) or not importable:
+        if path in fixed or FIXED.search(path) or BESIDE.search(project.texts.get(path, '')) or not importable:
             held.add(path)
             continue
         ranges = next((folder for folder in above(path) if any((folder + '/' if folder else '') + name in project.files for name in RANGE)), '')
@@ -681,7 +684,7 @@ def run(base, out, questions, folders, model, jobs):
     out.mkdir(parents=True, exist_ok=True)
     stop = threading.Event()
 
-    def ask(question):
+    def ask(question, folders):
         moves, task = moves_of(base, question), {**question, 'prompt': prompt(question['need'])}
         for folder in folders:
             tries, stored = tried(base, out, question, folder, moves), len(entry_style_trial.transcripts(out, folder, question))
@@ -693,8 +696,10 @@ def run(base, out, questions, folders, model, jobs):
                 stored, before, tries = stored + 1, len(tries), tried(base, out, question, folder, moves)
                 if len(tries) == before:
                     stop.set()
+    order = list(questions)
+    random.Random(model).shuffle(order)
     with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
-        list(pool.map(ask, questions))
+        list(pool.map(ask, order, [folders[::1 if at % 2 else -1] for at in range(len(order))]))
     if stop.is_set():
         print('The host refused a session: no more were started. Run the same command again to go on.')
     return int(stop.is_set())
