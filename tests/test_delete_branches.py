@@ -80,6 +80,20 @@ class DeleteBranches(unittest.TestCase):
         for remote in (other, self.remote):
             self.assertIn('refs/heads/done', self.git('ls-remote', '--heads', str(remote)))
 
+    def test_an_address_that_git_would_rewrite_again_is_refused(self):
+        other = self.remote.parent / 'other.git'
+        self.git('init', '-q', '--bare', '-b', 'main', str(other))
+        self.git('push', '-q', str(other), 'main:done', 'main:moved')
+        # reading and pushing the same text would reach two repositories
+        self.git('config', f'url.{self.remote.as_posix()}.insteadOf', 'short:remote')
+        self.git('config', f'url.{other.as_posix()}.pushInsteadOf', 'short:remote')
+        self.git('remote', 'set-url', 'origin', 'first:remote')
+        self.git('config', 'url.short:.pushInsteadOf', 'first:')
+        done = self.run_list(self.listed, '--delete')
+        self.assertEqual((done.returncode, done.stdout), (2, ''))
+        self.assertIn('rewrite', done.stderr)
+        self.assertIn('refs/heads/done', self.git('ls-remote', '--heads', other.as_uri()))
+
     def test_a_git_failure_during_the_checks_deletes_nothing(self):
         self.move('moved')
         self.listed['moved'] = self.git('rev-parse', 'work')
