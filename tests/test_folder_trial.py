@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -263,6 +264,25 @@ class Preparing(Projects):
     def git(self, *arguments):
         return subprocess.run(['git', '-C', str(self.root), '-c', 'user.name=x', '-c', 'user.email=x@example.org', '-c', 'commit.gpgsign=false',
                                '-c', 'core.autocrlf=false', *arguments], check=True, capture_output=True, text=True).stdout.strip()
+
+    def test_only_ordinary_files_inside_the_folder_are_unpacked(self):
+        """The projects are other people's: a link or an address that leads out stops, in the same way on every Python and system."""
+        def pack(name, kind=tarfile.REGTYPE):
+            held, member = io.BytesIO(), tarfile.TarInfo(name)
+            member.type, member.size, member.linkname = kind, 3 if kind == tarfile.REGTYPE else 0, '../out' if kind == tarfile.SYMTYPE else ''
+            with tarfile.open(fileobj=held, mode='w') as packed:
+                packed.addfile(tarfile.TarInfo('pax'), None)
+                packed.addfile(member, io.BytesIO(b'a\r\n'))
+            return held.getvalue()
+        into = self.kept.parent / 'into'
+        load().unpack(pack('a/b.py'), into)
+        self.assertEqual((into / 'a/b.py').read_bytes(), b'a\r\n')
+        load().unpack(pack('empty', tarfile.DIRTYPE), into)
+        for name, kind in (('link', tarfile.SYMTYPE), ('hard', tarfile.LNKTYPE), ('../out.py', tarfile.REGTYPE), ('a/../../out.py', tarfile.REGTYPE),
+                           ('/out.py', tarfile.REGTYPE), ('C:/out.py', tarfile.REGTYPE), ('a\\..\\..\\out.py', tarfile.REGTYPE)):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, re.escape(name)):
+                load().unpack(pack(name, kind), into)
+        self.assertEqual([path.name for path in into.parent.iterdir() if path.name.startswith('out')], [])
 
     def test_every_question_gets_the_project_as_it_was_before_its_change(self):
         """S-751: the 2nd of 3 commits is the change, so readers get the 1st: neither what it brought nor what came later."""

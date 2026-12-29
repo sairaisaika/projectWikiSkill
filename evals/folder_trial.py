@@ -584,6 +584,19 @@ def changed(repository, commit):
     return {path: count for path, count in counts.items() if path not in new and path.endswith(('.py', *SCRIPT)) and not TEST.search(path)}
 
 
+def unpack(archive, folder):
+    """Write the ordinary files of another project's archive below FOLDER. A link or an address that leads out of it is refused."""
+    with tarfile.open(fileobj=io.BytesIO(archive)) as packed:
+        for member in packed:
+            if member.isdir():
+                continue
+            if not member.isfile() or member.name.startswith('/') or '..' in member.name.split('/') or re.search(r'[\\:]', member.name):
+                raise ValueError(f'{member.name}: only ordinary files inside the project can be unpacked')
+            path = folder / member.name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(packed.extractfile(member).read())
+
+
 def prepare_one(repositories, question, base, folders, seed):
     name = question['repository'].rpartition('/')[2]
     repository = next(folder for folder in (repositories / name, repositories / (name + '.git')) if folder.is_dir())
@@ -593,8 +606,7 @@ def prepare_one(repositories, question, base, folders, seed):
     with tempfile.TemporaryDirectory() as temporary:
         source, kept, mixed = (Path(temporary) / part for part in ('source', 'one', 'two'))
         archive = subprocess.run(['git', '-C', str(repository), 'archive', question['commit'] + '^'], check=True, capture_output=True).stdout
-        with tarfile.open(fileobj=io.BytesIO(archive)) as packed:
-            packed.extractall(source, filter='data')
+        unpack(archive, source)
         report = mix(source, kept, mixed, seed)
         fit = asked(question, report['moves']) and mixed_enough(report)
         base.mkdir(parents=True, exist_ok=True)
