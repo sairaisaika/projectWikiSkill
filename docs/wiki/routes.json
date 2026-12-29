@@ -2813,10 +2813,7 @@
         "设计文档",
         "任务草稿",
         "生成的报告",
-        "个人临时文件",
-        "delete remote branches",
-        "merged branches",
-        "删除远端分支"
+        "个人临时文件"
       ],
       "docs": [
         "docs/wiki/engineering-entry.md#file-placement",
@@ -2907,8 +2904,22 @@
         "tests/test_tracked_text.py",
         "tests/test_repository_tidiness.py",
         "tests/test_code_tidiness.py",
-        "tests/test_front_page.py",
-        "tests/test_delete_branches.py"
+        "tests/test_front_page.py"
+      ]
+    },
+    {
+      "id": "branch-cleanup",
+      "title": "Delete merged remote branches from a list (delete_branches.py)",
+      "kind": "behavior",
+      "aliases": [
+        "delete remote branches",
+        "merged branches",
+        "删除远端分支",
+        "branch list",
+        "清理分支"
+      ],
+      "docs": [
+        "docs/wiki/engineering-entry.md#maintenance"
       ],
       "sources": [
         {
@@ -2918,7 +2929,63 @@
           "reason": "Which listed remote branches may be deleted, and why the others stay",
           "symbol": "reason_to_keep"
         }
-      ]
+      ],
+      "interface": {
+        "inputs": [
+          "A file with one NAME<tab>FULL_COMMIT per line that the owner has read; --remote (default origin); --delete."
+        ],
+        "outputs": [
+          "One line per listed branch: deleted, would delete, or kept with the reason; exit code 1 when a listed branch stays."
+        ],
+        "errors": [
+          "A Git command that fails while reading the remote ends the run before anything is deleted."
+        ],
+        "compatibility": "Reads and writes only the named remote's branches; needs Git and a clone.",
+        "failure_modes": {
+          "returned": [
+            "A branch that moved, is not in main or is long-lived stays."
+          ],
+          "thrown": [
+            "Git cannot fetch or list the remote."
+          ],
+          "unsupported": [
+            "Branches whose pull request was squashed, open pull requests that use a branch, and restoring a branch."
+          ]
+        }
+      },
+      "rules": [
+        {
+          "id": "moved-or-unmerged-stays",
+          "statement": "A listed branch is deleted only when the remote still holds the listed commit and that commit is in the remote's main; main, beta and stable are never deleted, and nothing is deleted without --delete.",
+          "source_ids": [
+            "delete-branches"
+          ],
+          "review": {
+            "section": "docs/wiki/engineering-entry.md#maintenance"
+          }
+        }
+      ],
+      "impact": [
+        "The list is the record that restores a deleted branch; keep it outside the repository."
+      ],
+      "tests": [
+        "tests/test_delete_branches.py"
+      ],
+      "checks": [
+        {
+          "command": "python -m unittest discover -s tests -p test_delete_branches.py",
+          "scope": "Temporary repositories; no real remote."
+        }
+      ],
+      "boundary": "Maintainer tool of this repository; not part of the plugin package.",
+      "unknowns": [
+        "How a protected branch on GitHub answers was not tried."
+      ],
+      "evidence": {
+        "implementation": "implemented",
+        "observations": []
+      },
+      "reviewed_at": "2026-12-28"
     },
     {
       "id": "version-status",
