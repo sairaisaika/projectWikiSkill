@@ -220,6 +220,18 @@ class RetrospectiveReminderTests(unittest.TestCase):
         self.merge('a reworded heading')
         self.assertTrue(self.last_line()[0].startswith('Retrospective due: 3 merges '), self.last_line()[0])
 
+    def test_a_branch_that_rewords_an_old_heading_adds_no_retrospective(self):
+        # S-665
+        for title in ('one', 'two', 'three'):
+            self.merge(title)
+        due = self.last_line()
+        self.assertTrue(due[0].startswith('Retrospective due: 3 merges '), due[0])
+        self.write('# Record\n\n### 第1次三步回顾\n\nText.\n')
+        self.assertEqual(self.last_line(), due)
+        self.git('add', '-A')
+        self.git('commit', '-q', '-m', 'a reworded heading')
+        self.assertEqual(self.last_line(), due)
+
     def test_another_heading_that_names_retrospectives_is_no_retrospective(self):
         for title in ('one', 'two', 'three'):
             self.merge(title)
