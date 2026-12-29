@@ -306,6 +306,18 @@ Not covered: files that are not tracked, history before the base, other shapes o
 on the list, the content of binary files, the names and addresses of authors and committers, the messages of
 tags, and whether content is approved for its audience.
 
+## Private usage records
+
+A valid `private` statement, observed at most 30 days ago, also lets `wiki.py eval --ledger` read a ledger of
+usage records whose header says `data_class: private`, so that a private repository can count how its own
+questions were answered. Under `public`, `internal`, an older observation or no statement that header is
+refused. Every other rule of the ledger is the same for each class: the fixed fields of each record, the size
+limits, and that no value is echoed. Whether and where such a file is kept in the repository is decided by the
+review above, like any other file.
+
+`eval` checks the fields, not what a question says. Write the question asked, never raw conversation, personal
+data, private logs or credentials: those stay out of every repository, a private one too.
+
 ## Read-only path checks
 
 Work from an explicitly verified repository and authorized, known paths. Establish
