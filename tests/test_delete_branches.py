@@ -91,6 +91,14 @@ class DeleteBranches(unittest.TestCase):
         self.assertEqual((done.returncode, done.stdout), (2, ''))
         self.assertEqual(self.heads(), {'main', 'done', 'moved', 'kept'})
 
+    def test_a_failure_does_not_print_a_password_of_the_address(self):
+        word = 'made-up-word'
+        self.git('remote', 'set-url', 'origin', f'http://someone:{word}@127.0.0.1:1/none.git')
+        done = self.run_list(self.listed, '--delete')
+        self.assertEqual((done.returncode, done.stdout), (2, ''))
+        self.assertIn('nothing deleted', done.stderr)
+        self.assertNotIn(word, done.stderr)
+
 
 if __name__ == '__main__':
     unittest.main()
