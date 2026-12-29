@@ -62,6 +62,35 @@ class DeleteBranches(unittest.TestCase):
         self.assertEqual(done.stdout.splitlines(), ['would delete done', 'would delete moved',
                                                     'kept main: a long-lived branch', 'kept gone: not on the remote'])
 
+    def test_the_repository_that_loses_the_branches_is_the_one_that_was_checked(self):
+        other = self.remote.parent / 'other.git'
+        self.git('init', '-q', '--bare', '-b', 'main', str(other))
+        self.git('checkout', '-q', '--orphan', 'elsewhere')
+        self.commit('another history')
+        # the other repository has the listed branches at the listed commits, and a main without them
+        self.git('push', '-q', str(other), 'elsewhere:main', 'main:done', 'main:moved')
+        self.git('remote', 'set-url', '--push', 'origin', str(other))
+        done = self.run_list(self.listed, '--delete')
+        self.assertEqual(done.stdout.splitlines(), ['kept done: its commit is not in main',
+                                                    'kept moved: its commit is not in main'], done.stderr)
+        self.git('remote', 'set-url', '--push', '--add', 'origin', str(self.remote))
+        done = self.run_list(self.listed, '--delete')
+        self.assertEqual((done.returncode, done.stdout), (2, ''))
+        self.assertIn('2 push addresses', done.stderr)
+        for remote in (other, self.remote):
+            self.assertIn('refs/heads/done', self.git('ls-remote', '--heads', str(remote)))
+
+    def test_a_git_failure_during_the_checks_deletes_nothing(self):
+        self.move('moved')
+        self.listed['moved'] = self.git('rev-parse', 'work')
+        # an unreadable object: the first branch can be deleted, the check of the second fails
+        broken = self.clone / '.git' / 'objects' / self.listed['moved'][:2] / self.listed['moved'][2:]
+        broken.chmod(0o644)
+        broken.write_bytes(b'not an object')
+        done = self.run_list(self.listed, '--delete')
+        self.assertEqual((done.returncode, done.stdout), (2, ''))
+        self.assertEqual(self.heads(), {'main', 'done', 'moved', 'kept'})
+
 
 if __name__ == '__main__':
     unittest.main()
