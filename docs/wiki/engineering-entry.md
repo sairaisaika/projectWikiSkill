@@ -124,6 +124,9 @@ review rounds each time it was written by reading the format's rules. Before the
    random inputs against the tool, and change the code under test one mutation at a time until every
    change makes a test fail.
 
+For a script that deletes or pushes, have someone who did not write it run it in temporary repositories before the first
+review, and first ask whether Git or the host already has a command for it.
+
 The plan check keeps both in the repository. After changing the plan reader in `pws/plan.py`, run
 `python -B evals/plan_check_mutations.py`: it applies each of 735 recorded mutations to a copy of
 the checkout and fails if the plan tests miss one, one no longer applies or gives no valid Python, or the plan tests already
@@ -135,6 +138,20 @@ calls, reads the hourly limit first and skips with the reason when `gh` cannot r
 during the run, or too few calls remain; it retries only answers that say "rate limit"; `--cache FILE` keeps the renderings for the next run.
 [`tests/test_plan_check_tools.py`](../../tests/test_plan_check_tools.py) fails when a mutation
 no longer applies or the generator makes different plans.
+
+To delete merged remote branches, work in a fresh, full clone and keep the list outside the repository: it is what
+restores a branch (`git push origin COMMIT:refs/heads/NAME`). Git refuses a branch that no longer has the listed commit
+and goes on with the others. The list does not show squash-merged branches, nor that an open pull request uses a branch.
+
+```sh
+git fetch --prune origin
+git for-each-ref --merged refs/remotes/origin/main --format='%(refname:lstrip=3) %(objectname)' refs/remotes/origin |
+  grep -vE '^(HEAD|main|beta|stable) ' > LIST
+# after the owner has read LIST
+while read -r name commit || [ -n "$name" ]; do
+  git push --no-follow-tags --force-with-lease="refs/heads/$name:$commit" origin ":refs/heads/$name" < /dev/null
+done < LIST
+```
 
 After merging a base branch into a pull request, list every conflicted file with
 `git diff --name-only --diff-filter=U` and read the merge output whole.
