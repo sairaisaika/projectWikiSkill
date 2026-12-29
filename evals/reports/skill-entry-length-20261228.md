@@ -8,7 +8,9 @@ agent that loads a short text still use the wiki, answer right and reuse what th
 
 Real headless Claude Code 2.1.351 sessions on Windows with `claude-sonnet-5-5`. Every session loaded project settings
 only, so its one copy of the skill was the one in its folder: the long text at `f3610a8`, the first short
-one at `4398bd7` or the final one at `9775c2b`, with the same helper otherwise. The final text ran after the other two, on the same day. Nothing was judged by a model.
+one at `4398bd7` or the final one at `9775c2b`, with the same helper otherwise. The final text ran after the other two, on
+the same day. Two sentences of its table of host operations went back to the old wording afterwards; that text did not
+run again. Nothing was judged by a model.
 
 - [`entry_style_trial.py`](../entry_style_trial.py), arms `skill-before` and `skill-after`: checkouts of this
   repository at `f3610a8` without `AGENTS.md` and `CLAUDE.md`, both question sets (6 and 10 questions), two runs each.
@@ -50,8 +52,8 @@ allowed. It was refused, read the manifest and the source instead, and imported 
 - No measured result is clearly worse with the final text: over both sets it used the wiki in 25 of 32 runs, as the long
   text did, and cost $0.144 per question against $0.170. With two runs per question, a difference of one or two runs
   is noise.
-- The trial did not find what the readers found. They confirmed 22 places where the first short text said more or less
-  than the long one, such as when to read on to a file's rules, and its scores here were no lower.
+- The trial did not find what the readers found. Of their 25 findings on the first short text, 22 held, such as
+  that it no longer said when to read on to a file's rules, and its scores here were no lower.
 - Every answer was right with every text, so these questions cannot show a small loss of quality.
 - The questions ask where something is and the scripts test reuse. Writing pages, plans, diagrams and handoffs from a
   short text was not tried, nor another host, another model or a project with its own wiki.

@@ -199,12 +199,12 @@ request. Report what was produced and checked, what is uncertain, and whether an
 
 Use the [collaboration workflow](references/collaboration-workflow.md) for packet
 mechanics after establishing the task's knowledge scope. Select only the relevant
-operation; these do not substitute for planning from the wiki or for returning lessons to it.
+operation; these do not substitute for the Wiki-first plan or semantic return.
 
 | Situation | Required distinction and reference |
 |---|---|
 | Startup/resume/compaction delivery | Optional explicitly selected packet, matching workspace and normal hook review; saved context is not fresh authority. [Lifecycle delivery](references/collaboration-workflow.md#optional-lifecycle-delivery) |
-| Worker forbidden Git | `context` and the default `show` call Git; without it `context` prints `RULE REVIEW REQUIRED` for unchanged rules. Coordinator checks first; worker runs `workflow.py show --capture FILE --snapshot-only`, with currentness unchecked. [Reading restrictions](references/collaboration-workflow.md#reading-when-the-worker-cannot-invoke-git) |
+| Worker forbidden Git | Default show performs a freshness check. Coordinator checks first; worker uses explicit snapshot-only, with currentness unchecked. `context` calls Git too: without it, unchanged rules read `RULE REVIEW REQUIRED`. [Reading restrictions](references/collaboration-workflow.md#reading-when-the-worker-cannot-invoke-git) |
 | Read-only review | Inspect start/delegate's saved baseline; a dirty starting tree may prevent unchanged return without reviewer edits. Do not clean or expand permissions to conceal it. [Baseline observation](references/collaboration-workflow.md#read-only-baseline-observation) |
 | Implementation return | Coordinator capture-return uses actual root/peer differences and reviewed native argv with explicit opt-in; review and finish remain separate. Missing peers/unplanned files must stay visible. [Return workflow](references/collaboration-workflow.md) |
 | Selected source identity | When supported, compare the native router's reported checkouts with the declared peers using native-source-context. A match is not physical-read, delivery or semantic proof. [Source comparison](references/collaboration-workflow.md) |
