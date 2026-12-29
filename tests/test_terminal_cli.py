@@ -1,5 +1,6 @@
 """Terminal CLI v0: find/status/eval fail closed and keep witnessed measurement opt-in and strict."""
 import contextlib
+from datetime import timedelta
 import hashlib
 import importlib.util
 import io
@@ -962,6 +963,45 @@ class TerminalCliTests(unittest.TestCase):
         code, result = self.call_json('eval', '--tasks', str(REPO / 'evals/tasks.json'), '--ledger', str(path))
         self.assertEqual((code, result['valid']), (1, False))
         self.assertIn('line 1: invalid JSON', result['error'])
+
+    def eval_in(self, visibility, *records, days_ago=1):
+        """What eval answers on these records in a project whose manifest states this visibility, or none."""
+        manifest = json.loads(json.dumps(self.manifest))
+        manifest.pop('repository', None)
+        if visibility is not None:
+            manifest['repository'] = {'visibility': visibility, 'basis': 'repository metadata',
+                                      'observed_at': (wiki.visibility_today() - timedelta(days=days_ago)).isoformat()}
+        (self.root / 'docs/wiki/routes.json').write_text(json.dumps(manifest, ensure_ascii=False), encoding='utf-8')
+        self.assertEqual(self.call('build')[0], 0)
+        return self.call_json('eval', '--tasks', str(REPO / 'evals/tasks.json'), '--ledger', str(self.ledger(*records)))
+
+    def test_private_repository_accepts_private_records(self):
+        """S-50, and the observation of exactly 30 days that S-54 still counts as valid."""
+        for days_ago in (0, 30):
+            with self.subTest(days_ago=days_ago):
+                code, result = self.eval_in('private', header(data_class='private'), trial('t1', KNOWN), days_ago=days_ago)
+                self.assertEqual((code, result.get('error')), (0, None))
+                self.assertEqual(result['tiers']['witnessed']['data_class'], 'private')
+                self.assertEqual(result['tiers']['cold_discovery']['numerator'], 1)
+
+    def test_private_records_are_refused_where_the_repository_is_not_stated_private(self):
+        """S-51, S-63, S-652 and S-653."""
+        for visibility, days_ago in (('public', 1), ('internal', 1), ('private', 31), (None, 1)):
+            with self.subTest(visibility=visibility, days_ago=days_ago):
+                code, result = self.eval_in(visibility, header(data_class='private'), trial('t1', KNOWN), days_ago=days_ago)
+                self.assertEqual((code, set(result), result['valid']), (1, {'valid', 'error'}, False))
+                self.assertIn('ledger line 1: data_class private needs a manifest that states the repository private', result['error'])
+
+    def test_a_private_repository_keeps_every_other_rule_of_the_ledger(self):
+        """S-52 and S-654."""
+        for name, records, reason in (
+                ('unexpected field', [header(data_class='private'), trial('t1', KNOWN, transcript='raw')], 'line 2: trial fields must be exactly'),
+                ('another class', [header(data_class='internal'), trial('t1', KNOWN)], 'line 1: data_class must be'),
+                ('a class that is no text', [header(data_class=['private']), trial('t1', KNOWN)], 'line 1: data_class must be')):
+            with self.subTest(name):
+                code, result = self.eval_in('private', *records)
+                self.assertEqual((code, set(result)), (1, {'valid', 'error'}))
+                self.assertIn(reason, result['error'])
 
     def test_ledger_rejects_without_echoing_values_and_wrong_owner_does_not_validate(self):
         path = self.ledger(header(project='DO_NOT_ECHO'), trial('t1', KNOWN))
