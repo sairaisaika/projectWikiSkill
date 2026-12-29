@@ -584,13 +584,18 @@ def changed(repository, commit):
     return {path: count for path, count in counts.items() if path not in new and path.endswith(('.py', *SCRIPT)) and not TEST.search(path)}
 
 
+# Names that lead elsewhere or are no file on Windows: empty, ending in a dot or blank (so `.` and `..` too), with a sign it does not allow, or a device.
+NO_FILE = re.compile(r'^$|[. ]$|[\\:<>"|?*\x00-\x1f]|^(con|prn|aux|nul|conin\$|conout\$|(com|lpt)[0-9¹²³]) *(\.|$)', re.I)
+
+
 def unpack(archive, folder):
-    """Write the ordinary files of another project's archive below FOLDER. A link or an address that leads out of it is refused."""
+    """Write the ordinary files of another project's archive below FOLDER. A link, an address that leads
+    out of it and a name that is no file on Windows are refused on every system."""
     with tarfile.open(fileobj=io.BytesIO(archive)) as packed:
         for member in packed:
             if member.isdir():
                 continue
-            if not member.isfile() or member.name.startswith('/') or '..' in member.name.split('/') or re.search(r'[\\:]', member.name):
+            if not member.isfile() or any(NO_FILE.search(part) for part in member.name.split('/')):
                 raise ValueError(f'{member.name}: only ordinary files inside the project can be unpacked')
             path = folder / member.name
             path.parent.mkdir(parents=True, exist_ok=True)

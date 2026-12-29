@@ -275,11 +275,13 @@ class Preparing(Projects):
                 packed.addfile(member, io.BytesIO(b'a\r\n'))
             return held.getvalue()
         into = self.kept.parent / 'into'
-        load().unpack(pack('a/b.py'), into)
-        self.assertEqual((into / 'a/b.py').read_bytes(), b'a\r\n')
+        for name in ('a/b.py', '.env', 'app/[id]/(shop)/+page.ts', 'console/nullable.py', 'com10/x.con', 'a b/é$.py'):
+            load().unpack(pack(name), into)
+            self.assertEqual((into / name).read_bytes(), b'a\r\n')
         load().unpack(pack('empty', tarfile.DIRTYPE), into)
         for name, kind in (('link', tarfile.SYMTYPE), ('hard', tarfile.LNKTYPE), ('../out.py', tarfile.REGTYPE), ('a/../../out.py', tarfile.REGTYPE),
-                           ('/out.py', tarfile.REGTYPE), ('C:/out.py', tarfile.REGTYPE), ('a\\..\\..\\out.py', tarfile.REGTYPE)):
+                           ('/out.py', tarfile.REGTYPE), ('C:/out.py', tarfile.REGTYPE), ('a\\..\\..\\out.py', tarfile.REGTYPE),
+                           *((name, tarfile.REGTYPE) for name in ('NUL', 'a/nul.txt', 'con/a.py', 'Com1', 'lpt9.tar.gz', 'COM¹', 'aux .py', 'CONIN$', 'a/.. /out.py', 'out.', 'out ', 'a/out?', 'out*.py'))):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, re.escape(name)):
                 load().unpack(pack(name, kind), into)
         self.assertEqual([path.name for path in into.parent.iterdir() if path.name.startswith('out')], [])
