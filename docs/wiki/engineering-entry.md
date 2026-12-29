@@ -62,7 +62,14 @@ add `"review": {"section": "<one of the route's docs with an anchor>"}` to the r
 run `build`, and commit the receipt. Receipts are verified against the commit they
 name, so merge with a merge commit, not a squash. CI also runs `check --root . --reviews`:
 once a rule has a receipt, a later change to its section, cited sources or tests needs a
-new receipt in the same pull request, because a stale receipt closes `find` for that route. Details:
+new receipt in the same pull request, because a stale receipt closes `find` for that route. Both checks also
+read the commits of the branch for private information, because this repository's manifest states `public`: an
+added line, a new path or a commit message with a machine path, a private session link or a secret-looking
+string fails the step with one line that counts each kind; the commit, file and line of each entry are in
+`private_information` of the report (`python scripts/prepush.py --report FILE` saves the one of the base
+comparison). For an example that must stay, add its exact string to
+`repository.allowed` in `docs/wiki/routes.json`; observe the visibility again and renew `observed_at` within 30
+days, after which the check goes on as `unknown` with a note. Details:
 [comparing against a base tree](../../project-wiki/references/route-contract.md#comparing-against-a-base-tree).
 
 For incident symptoms and technical contract changes, use the shipped
