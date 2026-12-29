@@ -17,7 +17,7 @@ comparison = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(comparison)
 # The last revision before the move and the one that moved the code. Later changes to an answer are not this test's.
 BEFORE = '249e2cf453acf3620aa0ce937940925a0cfa4325'
-AFTER = BEFORE
+AFTER = 'dab5a9814af7a4fa995b01adb19e135277327a88'
 
 
 def names_of(source):

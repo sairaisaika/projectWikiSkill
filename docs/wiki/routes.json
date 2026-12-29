@@ -360,6 +360,27 @@
           "path": "evals/reports/fixture-routing.json",
           "reason": "Saved evaluate result for the fixture project; a test requires it to equal live output",
           "whole_file": true
+        },
+        {
+          "id": "part-loader",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "part",
+          "reason": "Loads pws/base.py and pws/plan.py by their place beside wiki.py, never from sys.path, without writing bytecode"
+        },
+        {
+          "id": "parts-package",
+          "role": "declaration",
+          "path": "project-wiki/scripts/pws/__init__.py",
+          "whole_file": true,
+          "reason": "Makes the pws folder a package, so that its files can name each other"
+        },
+        {
+          "id": "command-comparison",
+          "role": "implementation",
+          "path": "evals/command_comparison.py",
+          "symbol": "compare",
+          "reason": "Runs every command with two versions of the helper at the same path and lists each answer that differs"
         }
       ],
       "docs": [
@@ -770,7 +791,8 @@
         "tests/test_python_floor.py",
         "tests/test_question_ranking.py",
         "tests/test_live_index.py",
-        "tests/test_prepush.py"
+        "tests/test_prepush.py",
+        "tests/test_command_comparison.py"
       ],
       "checks": [
         {
@@ -4377,7 +4399,7 @@
     },
     {
       "id": "plan-sections",
-      "title": "Plan sections in the SDD shape (page-status guide, wiki.py plan_sections)",
+      "title": "Plan sections in the SDD shape (page-status guide, pws/plan.py plan_sections)",
       "kind": "behavior",
       "aliases": [
         "plan section",
