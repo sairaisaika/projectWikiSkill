@@ -26,15 +26,14 @@ RECORD = json.loads((ROOT / 'evals/plan-render-comparison.json').read_text(encod
 
 class MutationListTest(unittest.TestCase):
     def test_every_mutation_still_applies_once_to_the_plan_reader(self):
-        source = (ROOT / 'project-wiki/scripts/wiki.py').read_text(encoding='utf-8')
         self.assertEqual(len(mutations.MUTATIONS), 735)
         self.assertEqual(len({name for name, _, _ in mutations.MUTATIONS}), 735)
-        self.assertEqual(mutations.stale(source), [])
+        self.assertEqual(mutations.stale(mutations.sources(ROOT)), [])
         for name, old, new in mutations.MUTATIONS:
             self.assertNotEqual(old, new, name)
 
     def test_a_mutation_the_tests_miss_is_reported_and_fails(self):
-        source = (ROOT / 'project-wiki/scripts/wiki.py').read_text(encoding='utf-8')
+        source = (ROOT / 'project-wiki/scripts/pws/plan.py').read_text(encoding='utf-8')
         line = 'def plan_check('
         self.assertEqual(source.count(line), 1)
         found = mutations.run(ROOT, [('caught', 'def plan_check(', 'def plan_check_gone('),
@@ -71,7 +70,7 @@ class MutationListTest(unittest.TestCase):
         self.assertEqual(mutations.verdict({**found, 'survived': [], 'broken': []}), 0)
 
     def test_a_mutation_that_no_longer_applies_is_reported(self):
-        found = mutations.run(ROOT, [('gone', 'text that is not in wiki.py', 'x')], workers=1)
+        found = mutations.run(ROOT, [('gone', 'text that is in none of the files', 'x')], workers=1)
         self.assertEqual(found['stale'], ['gone'])
         self.assertEqual(mutations.verdict(found), 1)
 

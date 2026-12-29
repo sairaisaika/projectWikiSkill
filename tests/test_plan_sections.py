@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('plan_wiki', ROOT / 'project-wiki/scripts/wiki.py')
 wiki = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(wiki)
+reader = wiki.part('plan')
 ADOPTION = importlib.util.spec_from_file_location('plan_adoption', ROOT / 'project-wiki/scripts/adoption.py')
 adoption = importlib.util.module_from_spec(ADOPTION)
 ADOPTION.loader.exec_module(adoption)
@@ -475,8 +476,8 @@ class SubsetForms(PlanCase):
         self.put('docs/assets/plan.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>')
         for path in ('.././../assets/plan.svg', './plan.svg', '../assets/./plan.svg'):
             with self.subTest(path=path):
-                self.assertIn("the name '.'", wiki.plan_image_problem(path, 'docs/wiki/orders.md', self.root))
-        self.assertIsNone(wiki.plan_image_problem('../assets/plan.svg', 'docs/wiki/orders.md', self.root))
+                self.assertIn("the name '.'", reader.plan_image_problem(path, 'docs/wiki/orders.md', self.root))
+        self.assertIsNone(reader.plan_image_problem('../assets/plan.svg', 'docs/wiki/orders.md', self.root))
 
     def test_default_ignorable_characters_are_not_content(self):
         for invisible in ('\u034f', '\u00ad', '\u2060', '\ufe0f', '\U000e0020', '\u200b', '\x01', '\x00'):
@@ -622,23 +623,23 @@ class SubsetForms(PlanCase):
             found = real_lstat(path, *args, **kwargs)
             return Marked(found) if path.name == 'joined' else found
         with unittest.mock.patch.object(Path, 'lstat', lstat):
-            self.assertIn('through a link', wiki.plan_image_problem('joined/p.png', 'docs/wiki/orders.md', self.root))
-        self.assertIsNone(wiki.plan_image_problem('joined/p.png', 'docs/wiki/orders.md', self.root))
+            self.assertIn('through a link', reader.plan_image_problem('joined/p.png', 'docs/wiki/orders.md', self.root))
+        self.assertIsNone(reader.plan_image_problem('joined/p.png', 'docs/wiki/orders.md', self.root))
 
     def test_a_page_cited_through_dot_names_resolves_images_from_its_folder(self):
         self.put('docs/assets/plan.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>')
         for page in ('docs/assets/../wiki/orders.md', 'docs/./wiki/orders.md'):
             with self.subTest(page=page):
-                self.assertIsNone(wiki.plan_image_problem('../assets/plan.svg', page, self.root))
-        self.assertIn('a page outside the repository', wiki.plan_image_problem('plan.svg', '../orders.md', self.root))
+                self.assertIsNone(reader.plan_image_problem('../assets/plan.svg', page, self.root))
+        self.assertIn('a page outside the repository', reader.plan_image_problem('plan.svg', '../orders.md', self.root))
 
     def test_a_link_above_the_page_is_reported(self):
         self.put('outside/wiki/plan.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>')
         self.link('outside/wiki', 'docs/linked')
-        self.assertIn('through a link', wiki.plan_image_problem('plan.svg', 'docs/linked/orders.md', self.root))
-        self.assertIsNone(wiki.plan_image_problem('../../outside/wiki/plan.svg', 'docs/wiki/orders.md', self.root))
+        self.assertIn('through a link', reader.plan_image_problem('plan.svg', 'docs/linked/orders.md', self.root))
+        self.assertIsNone(reader.plan_image_problem('../../outside/wiki/plan.svg', 'docs/wiki/orders.md', self.root))
         self.put('docs/assets/plan.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>')
-        self.assertIn('through a link', wiki.plan_image_problem('../assets/plan.svg', 'docs/linked/orders.md', self.root))
+        self.assertIn('through a link', reader.plan_image_problem('../assets/plan.svg', 'docs/linked/orders.md', self.root))
 
     def test_an_image_inside_text_is_not_a_diagram(self):
         self.put('docs/wiki/plan.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>')
@@ -663,7 +664,7 @@ class RecordedGitHubVerdicts(unittest.TestCase):
         for plan in self.data['plans']:
             with self.subTest(text=plan['text']):
                 self.assertTrue(plan['github_problems'])
-                problems = wiki.plan_check(*wiki.plan_block(plan['text']))[2]
+                problems = reader.plan_check(*reader.plan_block(plan['text']))[2]
                 self.assertTrue(problems)
                 if any(problem.startswith('line ') for problem in problems):
                     outside += 1  # written outside the subset: reported for that, whatever GitHub shows
@@ -723,7 +724,7 @@ class NativePlanAgainstGitHub(unittest.TestCase):
         for event in case['events']:
             if event[0] == 'h':
                 open_ = [entry for entry in open_ if entry[1] < event[1]]
-                task = wiki.PLAN_TASK_HEADING.match(event[2])
+                task = reader.PLAN_TASK_HEADING.match(event[2])
                 if task:
                     tasks.append('Task ' + task.group(2))
                     open_.append(('Task ' + task.group(2), event[1]))
@@ -764,8 +765,8 @@ class NativePlanAgainstGitHub(unittest.TestCase):
             text, lines = case['text'], case['text'].split('\n')
             with tempfile.TemporaryDirectory() as temp:
                 (Path(temp) / 'p.md').write_text(text, encoding='utf-8', newline='\n')
-                plan = wiki.declared_plan(Path(temp).resolve(), 'p.md')
-            headed, _, _ = wiki.plan_task_sections(text)
+                plan = reader.declared_plan(Path(temp).resolve(), 'p.md')
+            headed, _, _ = reader.plan_task_sections(text)
             noted = {int(note.split(':')[0][5:]): note for note in plan['notes'] if note.startswith('line ')}
             stops = sorted(number for number, note in noted.items() if 'no label or step after it' in note)
             tasks, labels = self.shown(case)
@@ -783,7 +784,7 @@ class NativePlanAgainstGitHub(unittest.TestCase):
                     self.assertTrue(at in noted or any(heading <= stop < at for stop in stops), (name, kind, value))
                     counts['labels named'] += 1
                 for title in case['tasks']:
-                    name = 'Task ' + wiki.PLAN_TASK_HEADING.match(title).group(2)
+                    name = 'Task ' + reader.PLAN_TASK_HEADING.match(title).group(2)
                     if name not in names:  # a heading over lines is named on its first
                         at = start = self.line_of(lines, name)
                         while start > 1 and lines[start - 2].strip() and 'heading' not in noted.get(start, ''):
@@ -816,10 +817,10 @@ class OrdinaryNativePlan(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()
             (root / 'p.md').write_text(case['text'], encoding='utf-8', newline='\n')
-            plan = wiki.declared_plan(root, 'p.md')
+            plan = reader.declared_plan(root, 'p.md')
             self.assertEqual(adoption.unmarked_plan(wiki, root, 'p.md'), 5)
         self.assertEqual((plan['tasks'], plan['notes']), (5, []))
-        headed, _, stepped = wiki.plan_task_sections(case['text'])
+        headed, _, stepped = reader.plan_task_sections(case['text'])
         self.assertEqual([name for name, _, _ in headed], tasks)
         read = [(name, kind, value) for name, row, state in headed
                 for kind, value in [*row.items(), *([('state', state)] if state else [])]]
@@ -847,9 +848,9 @@ class OrdinaryNativePlan(unittest.TestCase):
             with self.subTest(text=case['text']):
                 tasks, labels = NativePlanAgainstGitHub.shown(NativePlanAgainstGitHub(), case)
                 self.assertEqual((tasks, len(labels)), (['Task 1', 'Task 2', 'Task 3'], 4))
-                headed, notes, stepped = wiki.plan_task_sections(case['text'])
+                headed, notes, stepped = reader.plan_task_sections(case['text'])
                 self.assertEqual(([name for name, _, _ in headed], notes, stepped), (tasks, [], 1))
-                native = wiki.plan_native(case['text'])
+                native = reader.plan_native(case['text'])
                 self.assertEqual(sorted(native['stops'].values()), [4, 4])
                 self.assertEqual([what for number, what, _ in native['unread'] if number in native['stops']],
                                  ['a heading', 'a heading'])
@@ -860,7 +861,7 @@ class OrdinaryNativePlan(unittest.TestCase):
     def test_an_emoji_name_is_read_as_written(self):
         guide = re.sub(r'\s+', ' ', (ROOT / 'project-wiki/references/page-status.md').read_text(encoding='utf-8'))
         self.assertIn('An emoji name such as `:x:`, for which GitHub shows a picture, is read as written.', guide)
-        headed, notes, _ = wiki.plan_task_sections('### Task 1\n\n**First check:** `test_read` :x:\n')
+        headed, notes, _ = reader.plan_task_sections('### Task 1\n\n**First check:** `test_read` :x:\n')
         self.assertEqual((headed, notes), ([('Task 1', {'first check': 'test_read :x:'}, '')], []))
 
     def test_text_no_cell_may_hold_is_named(self):
@@ -870,7 +871,7 @@ class OrdinaryNativePlan(unittest.TestCase):
             root = Path(temp).resolve()
             for text, line, tasks in ((page, 4, 1), ('### Task 1`:` Read\n\n- [ ] Write the test\n', 1, 0)):
                 (root / 'p.md').write_text(text, encoding='utf-8', newline='\n')
-                plan = wiki.declared_plan(root, 'p.md')
+                plan = reader.declared_plan(root, 'p.md')
                 with self.subTest(text=text):
                     self.assertEqual((plan['tasks'], len(plan['notes'])), (tasks, 1))
                     self.assertTrue(plan['notes'][0].startswith(f'line {line}: '), plan['notes'])
@@ -886,7 +887,7 @@ class RecordedGitHubRenderings(unittest.TestCase):
         self.assertEqual(len(self.data['blocks']), 102)
         inside = fewer = 0
         for case in self.data['blocks']:
-            tables, diagrams, problems = wiki.plan_block(case['text'])
+            tables, diagrams, problems = reader.plan_block(case['text'])
             if problems:
                 continue  # outside the subset: reported, not read
             inside += 1
@@ -901,7 +902,7 @@ class RecordedGitHubRenderings(unittest.TestCase):
         for case in self.data['headings']:
             with tempfile.TemporaryDirectory() as temp:
                 (Path(temp) / 'p.md').write_text(case['text'], encoding='utf-8', newline='\n')
-                found = wiki.plan_sections(Path(temp), {'routes': [{'docs': ['p.md']}]})
+                found = reader.plan_sections(Path(temp), {'routes': [{'docs': ['p.md']}]})
             listed = [entry['heading'] for entry in (found or {}).get('unmarked', [])]
             with self.subTest(text=case['text']):
                 self.assertTrue(all(heading in case['headings'] for heading in listed))
@@ -914,7 +915,7 @@ class RecordedGitHubRenderings(unittest.TestCase):
         for case in shown_as_code:
             with tempfile.TemporaryDirectory() as temp:
                 (Path(temp) / 'p.md').write_text(case['text'], encoding='utf-8', newline='\n')
-                found = wiki.plan_sections(Path(temp), {'routes': [{'docs': ['p.md']}]})
+                found = reader.plan_sections(Path(temp), {'routes': [{'docs': ['p.md']}]})
             with self.subTest(text=case['text']):
                 self.assertFalse(found and found['plans'])
 
@@ -929,11 +930,11 @@ MILESTONE_LINES = {
 
 def task_dependencies(plan, page='docs/wiki/sdd-roadmap.md'):
     """Task ID -> the task IDs its dependency column names, read by the plan check's own table reader."""
-    tables, _, problems = wiki.plan_block(plan, page, ROOT)  # the page and root plan_sections passes
+    tables, _, problems = reader.plan_block(plan, page, ROOT)  # the page and root plan_sections passes
     assert not problems, problems
     depends = {}
     for header, rows in tables:
-        names = [wiki.plan_without_notes(name).strip().lower() for name in header]  # as plan_header_columns
+        names = [reader.plan_without_notes(name).strip().lower() for name in header]  # as plan_header_columns
         columns = [index for index, name in enumerate(names) if name in ('依赖', 'depends on')]
         if len(columns) > 1:  # one would be read and the other ignored
             raise ValueError(f'a task table with {len(columns)} dependency columns')
@@ -954,7 +955,7 @@ def milestone_edges(block):
 
     Any other line raises, so a form this reader does not know cannot hide or invent a dependency.
     """
-    edges, lines = set(), wiki.plan_lines(block)  # not splitlines: U+0085, U+2028 and U+2029 end no line
+    edges, lines = set(), reader.plan_lines(block)  # not splitlines: U+0085, U+2028 and U+2029 end no line
     assert lines and re.fullmatch(r'flowchart (?:TB|TD|LR|RL|BT)', lines[0].strip()), lines[:1]
     for line in lines[1:]:
         text = line.strip()
@@ -971,11 +972,11 @@ def milestone_edges(block):
 
 def the_plan(page):
     """The text between a page's one pair of plan markers, found as plan_sections finds them (plan_page)."""
-    entries, _ = wiki.plan_page(page)
+    entries, _ = reader.plan_page(page)
     markers = [(number, line) for number, line, kind in entries if kind == 'marker']
-    assert [line for _, line in markers] == [wiki.PLAN_OPEN, wiki.PLAN_CLOSE], markers
+    assert [line for _, line in markers] == [reader.PLAN_OPEN, reader.PLAN_CLOSE], markers
     (start, _), (end, _) = markers
-    return '\n'.join(wiki.plan_lines(page)[start:end - 1]) + '\n'
+    return '\n'.join(reader.plan_lines(page)[start:end - 1]) + '\n'
 
 
 def dependency_ids(task, cell):
@@ -997,10 +998,10 @@ def mermaid_under(plan, heading):
     A fence opens on a line PLAN_SUBSET_FENCE matches whole and closes at the next line of at least
     as many backticks (capped at 255), so a Mermaid example inside a longer fence is not taken.
     """
-    lines, found, under, index = wiki.plan_lines(plan), [], None, 0
+    lines, found, under, index = reader.plan_lines(plan), [], None, 0
     while index < len(lines):
         line = lines[index]
-        fence = wiki.PLAN_SUBSET_FENCE.fullmatch(line.rstrip(' '))
+        fence = reader.PLAN_SUBSET_FENCE.fullmatch(line.rstrip(' '))
         if fence:
             run, info = fence.groups()
             closing = re.compile(r' {0,3}`{' + str(min(len(run), 255)) + r',}[ \t]*')
@@ -1010,7 +1011,7 @@ def mermaid_under(plan, heading):
                 found.append('\n'.join(lines[index + 1:end]))
             index = end + 1
             continue
-        if wiki.PLAN_SUBSET_HEADING.fullmatch(line):
+        if reader.PLAN_SUBSET_HEADING.fullmatch(line):
             under = line.rstrip(' ')
         index += 1
     assert len(found) == 1, f'{len(found)} Mermaid blocks under {heading}'
@@ -1038,11 +1039,11 @@ UNTRACED_RECORD = ROOT / 'tests/data/untraced-plan-rows.json'
 def scenarios_without_numbers(plan, page):
     """Scenario rows whose case has no number before or after its last then. The guide asks for real values, which may be
     words; this repository's sample and plan use amounts and counts, so their scenarios are held to numbers here."""
-    tables, _, _ = wiki.plan_block(plan, page, ROOT)
+    tables, _, _ = reader.plan_block(plan, page, ROOT)
     lacking = []
     for header, rows in tables:
-        names = [wiki.plan_without_notes(name).strip().lower() for name in header]
-        at = next((index for index, name in enumerate(names) if name in wiki.PLAN_TRACE_COLUMNS['scenario']), None)
+        names = [reader.plan_without_notes(name).strip().lower() for name in header]
+        at = next((index for index, name in enumerate(names) if name in reader.PLAN_TRACE_COLUMNS['scenario']), None)
         if at is None:
             continue
         for cells in rows:
@@ -1056,15 +1057,15 @@ def scenarios_without_numbers(plan, page):
 
 
 def trace_problems(plan, page):
-    """A plan's traces as `check` reads them (wiki.plan_trace): ([(task, state)] traced, {task: digest} untraced,
+    """A plan's traces as `check` reads them (reader.plan_trace): ([(task, state)] traced, {task: digest} untraced,
     [problem]). The digest covers the cells that define an untraced task, its outcome and requirements, so a changed
     task no longer matches the record of untraced rows (UNTRACED_RECORD)."""
-    tables, _, found = wiki.plan_block(plan, page, ROOT)
-    trace = wiki.plan_trace(tables)
+    tables, _, found = reader.plan_block(plan, page, ROOT)
+    trace = reader.plan_trace(tables)
     traced, untraced = [], {}
     for header, rows in tables:
-        columns = wiki.plan_header_columns(header)[0]
-        names = [wiki.plan_without_notes(name).strip().lower() for name in header]
+        columns = reader.plan_header_columns(header)[0]
+        names = [reader.plan_without_notes(name).strip().lower() for name in header]
         outcome = next((index for index, name in enumerate(names) if name in ('outcome', '结果')), None)
         for cells in rows:
             name = (cells[0] or '').strip()
@@ -1074,8 +1075,8 @@ def trace_problems(plan, page):
                 text = f"{cells[outcome] if outcome is not None else ''}\n{cells[columns['requirements']]}"
                 untraced[name] = hashlib.sha256(text.encode()).hexdigest()[:16]
             else:
-                state = wiki.PLAN_STATE.match((cells[columns['state']] or '').strip().lower())
-                traced.append((name, wiki.PLAN_STATES[state.group(1)] if state else None))
+                state = reader.PLAN_STATE.match((cells[columns['state']] or '').strip().lower())
+                traced.append((name, reader.PLAN_STATES[state.group(1)] if state else None))
     return traced, untraced, list(found) + trace['missing']
 
 
@@ -1329,19 +1330,19 @@ class FeedbackReport(PlanCase):
                           f'| ID | Task | Feedback |\n|---|---|---|\n| [a](b(c)d){cell} | T-1 | none |\n',
                           f'| ID | Task | Feedback |\n|---|---|---|\n| -[a](b(c)d){cell}1 | T-1 | none |\n'):
                 start = time.perf_counter()
-                wiki.plan_block(table)
+                reader.plan_block(table)
                 self.assertLess(time.perf_counter() - start, 5, (mark, table.replace(cell, '...')))  # the first one too slow ends the test
         start = time.perf_counter()
-        self.assertEqual(wiki.plan_header_columns(['(' * 80000, 'State (now) (', 'Evidence (a) b (c)']), ({}, set()))
+        self.assertEqual(reader.plan_header_columns(['(' * 80000, 'State (now) (', 'Evidence (a) b (c)']), ({}, set()))
         self.assertLess(time.perf_counter() - start, 5)
         start = time.perf_counter()
-        self.assertEqual(wiki.plan_shown_text('<!--' * 30000), '<!--' * 30000)
+        self.assertEqual(reader.plan_shown_text('<!--' * 30000), '<!--' * 30000)
         self.assertLess(time.perf_counter() - start, 5)
         start = time.perf_counter()
-        self.assertEqual(len(wiki.plan_left_unread(['### ' + 'Task 1a' * 8000], ['line 1: a task heading whose number goes on'])), 1)
+        self.assertEqual(len(reader.plan_left_unread(['### ' + 'Task 1a' * 8000], ['line 1: a task heading whose number goes on'])), 1)
         self.assertLess(time.perf_counter() - start, 5)
         start = time.perf_counter()
-        self.assertEqual(wiki.plan_settled('www.' * 40000), (None, []))
+        self.assertEqual(reader.plan_settled('www.' * 40000), (None, []))
         self.assertLess(time.perf_counter() - start, 5)
 
     def test_tags_left_out_are_those_the_pattern_finds(self):
@@ -1351,7 +1352,7 @@ class FeedbackReport(PlanCase):
         texts = ['', '<a>', 'x<a b="c>d">y', "<a b='>' c>z", '<a ="<b>', '<a =<b>', '< a > b', '<<a>', '<a = "b" <c>', "<a ='<b> <c"]
         texts += [''.join(draw.choices(pieces, k=draw.randint(1, 14))) for _ in range(3000)]
         for text in texts:
-            self.assertEqual(wiki.plan_without_tags(text), re.sub(wiki.PLAN_TAG_TEXT, '', text), text)
+            self.assertEqual(reader.plan_without_tags(text), re.sub(reader.PLAN_TAG_TEXT, '', text), text)
 
     def test_an_id_that_may_show_is_the_one_the_pattern_finds(self):
         """plan_maybe_id reads a cell once and finds what PLAN_MAYBE_ID would."""
@@ -1359,7 +1360,7 @@ class FeedbackReport(PlanCase):
         pieces = ['F', 'T', 'R', '-', '*', '1', '23', ' ', 'a', '&#45;', '&R;', '&', ';', '_', '|', '[', ']', '(', '反']
         for _ in range(6000):
             cell, kinds = ''.join(draw.choices(pieces, k=draw.randint(0, 12))), draw.choice(('F', 'RST', 'RSTF'))
-            found, plain = wiki.plan_maybe_id(cell, kinds), re.search(wiki.PLAN_MAYBE_ID.format(kinds), cell)
+            found, plain = reader.plan_maybe_id(cell, kinds), re.search(reader.PLAN_MAYBE_ID.format(kinds), cell)
             self.assertEqual(found and found.span(), plain and plain.span(), (cell, kinds))
 
     def test_a_footnote_mark_in_code_is_text(self):
@@ -1367,22 +1368,22 @@ class FeedbackReport(PlanCase):
         for cell, first in (('T-9[^x]', 'T-9'), ('**T-9**[^x]', 'T-9'), ('[^x] T-9 [^y]', 'T-9'), ('`T-9`[^x]', 'T-9'), ('`T-9[^x]`', None),
                             ('**`T-9[^x]`**', None), ('``T-9[^x]`` [^y]', None), ('T-9\\[^x]', None), ('`T-9[^x]`[^x]', None)):
             with self.subTest(cell=cell):
-                self.assertEqual(wiki.plan_first_id(f'| {cell} | y |'), first)
+                self.assertEqual(reader.plan_first_id(f'| {cell} | y |'), first)
                 with tempfile.TemporaryDirectory() as folder:
                     root = Path(folder).resolve()  # a runner's folder may be named through a link
                     (root / 'p.md').write_text(f'# Notes\n\n| Name | Note |\n|---|---|\n| {cell} | y |\n', encoding='utf-8')
                     self.assertEqual(adoption.unmarked_plan(wiki, root, 'p.md') is not None, first is not None)
-                    self.assertEqual(len(wiki.declared_plan(root, 'p.md')['notes']), 0 if first is None else 1)
+                    self.assertEqual(len(reader.declared_plan(root, 'p.md')['notes']), 0 if first is None else 1)
 
     def test_a_plain_link_is_the_one_the_older_pattern_found(self):
         """PLAN_PLAIN_LINK takes a run of spaces in one way only, and finds what it found when it took it in every way."""
-        older = (r'!?' + wiki.PLAN_BRACKETED + r'(?:\([ \t]*[^\s()<>`\\]*(?:[ \t]+"[^"`<\\\n]*")?[ \t]*\)'
+        older = (r'!?' + reader.PLAN_BRACKETED + r'(?:\([ \t]*[^\s()<>`\\]*(?:[ \t]+"[^"`<\\\n]*")?[ \t]*\)'
                  r'|\[[^\[\]`<\\\n]*\]|(?![\[(]))')
         draw = random.Random(74)
         pieces = ['[a]', '![a]', '(', ')', ' ', ' ', '\t', '"', '"t"', 'b', 'b.md', '[', ']', '\n', '`', '<', '\\']
         for _ in range(8000):
             text = '[a](' * draw.randint(0, 1) + ''.join(draw.choices(pieces, k=draw.randint(0, 9)))
-            self.assertEqual([found.span() for found in re.finditer(wiki.PLAN_PLAIN_LINK, text)],
+            self.assertEqual([found.span() for found in re.finditer(reader.PLAN_PLAIN_LINK, text)],
                              [found.span() for found in re.finditer(older, text)], text)
 
     def test_a_note_in_a_name_is_left_out(self):
@@ -1391,7 +1392,7 @@ class FeedbackReport(PlanCase):
                             ('(a) State (b) (c)', ' State  '), ('State (a (b)', 'State '), ('State (a', 'State (a'),
                             ('State ) (a', 'State ) (a'), ('State (a) b) (c', 'State  b) (c'), ('State (a\nb)', 'State ')):
             with self.subTest(name=name):
-                self.assertEqual(wiki.plan_without_notes(name), shown)
+                self.assertEqual(reader.plan_without_notes(name), shown)
 
     def test_a_task_in_a_row_left_unread_is_not_said_to_be_lacking(self):
         """S-168: the reader names the line of the task, requirement or scenario; whether the plan has it cannot be told."""
@@ -1492,11 +1493,11 @@ class FeedbackReport(PlanCase):
         for name in ('*Task^2*', '*Task$2*', '**Task$2$**', '*Task* [2]', '*Task2*', '**Feedback 2**[^1]', '*Task*2', '**User3**<sup>1</sup>', '**User story**', '**Task-list**', '**Finding / place**', '**Users**', '*Task: owner*', "*Task's owner*",  # S-172
                      "**User's role**", '**Feedback — reason**', '**反哺：理由**', '**Finding #2**', '**Feedback 2**', '**Feedback?**',
                      "Task's owner[^1]", 'Task: **owner**', '**Task (x) list**'):
-            self.assertEqual(wiki.plan_feedback_names(f'| ID | {name} | Task | Feedback |'), {2: 'Task', 3: 'Feedback'})
+            self.assertEqual(reader.plan_feedback_names(f'| ID | {name} | Task | Feedback |'), {2: 'Task', 3: 'Feedback'})
         for name in ('Task[^note]', '**Task** [^1] [^2]', 'Task<sup>12</sup>', '**Task<sup>a</sup>**', '*Task* <sup>1</sup>', '[Task][x]', '[Task (it)](a(b)) (it)', '![i](a.png) *Task*', '**Task**\\*', 'Task$^1$'):
-            self.assertEqual(wiki.plan_feedback_names(f'| ID | {name} | Feedback |'), {1: 'Task', 2: 'Feedback'})
+            self.assertEqual(reader.plan_feedback_names(f'| ID | {name} | Feedback |'), {1: 'Task', 2: 'Feedback'})
         for name in ('Task:', 'Task1', 'Task^2', 'Feedback 2', 'User.'):  # one the reader reads is known by its whole name
-            self.assertEqual(wiki.plan_feedback_names(f'| ID | {name} | Task | Feedback |'), {2: 'Task', 3: 'Feedback'})
+            self.assertEqual(reader.plan_feedback_names(f'| ID | {name} | Task | Feedback |'), {2: 'Task', 3: 'Feedback'})
         # S-161: a row with a cell too few or too many is named once, and what it decides cannot be told
         for row in ('| F-2 | T-2 | too strict | tighten R-1 |', '| F-2 | T-2 | too strict | none | | |', '| *F-2* | T-2 |'):
             with self.subTest(row=row):
@@ -1629,9 +1630,9 @@ class AcceptanceGaps(PlanCase):
         self.assertEqual(self.gaps(self.changed((case, chinese.replace('假如', '假如「假如」的') + '，「那么」不算'))), [])
         self.assertEqual(self.gaps(self.changed((case, chinese + '，当前没有别的'))), [])  # S-186
         self.assertEqual(self.gaps(self.changed((case, '「假如」有 0 张订单，假如是这样，当导出结束，那么文件有 1 行，「那么」'))), [])
-        self.assertEqual(wiki.plan_case_gap('S-2', chinese + '，当前没有别的', ('假如', '当', '那么')),
+        self.assertEqual(reader.plan_case_gap('S-2', chinese + '，当前没有别的', ('假如', '当', '那么')),
                          'S-2 writes 当 2 times outside 「」, not once')  # as this repository's own test asks
-        self.assertEqual(wiki.plan_case_gap('S-2', '假如 1，假如 2，当 3，那么 4，那么 5'),
+        self.assertEqual(reader.plan_case_gap('S-2', '假如 1，假如 2，当 3，那么 4，那么 5'),
                          'S-2 writes 假如 2 times and 那么 2 times outside 「」, not once')
 
     def test_a_placeholder_in_a_cell_is_listed(self):
@@ -1658,7 +1659,7 @@ class AcceptanceGaps(PlanCase):
                 page = self.changed(('| An empty export keeps its header |', f'| {cell} |'))
                 self.assertEqual(self.gaps(page), [f'T-2 holds a placeholder: {mark}' for mark in marks])
         # this repository's test counts every one of them
-        self.assertEqual(wiki.plan_placeholders('a… … todo 待定项'), [('…', False), ('…', False), ('todo', False), ('待定', False)])
+        self.assertEqual(reader.plan_placeholders('a… … todo 待定项'), [('…', False), ('…', False), ('todo', False), ('待定', False)])
         # every cell of a row with an ID is read, a feedback row among them
         self.assertEqual(self.gaps(self.changed(('| Nobody had thought of an export without orders |', '| TBA |'))),
                          ['F-1 holds a placeholder: TBA'])
@@ -1688,7 +1689,7 @@ class AcceptanceGaps(PlanCase):
         self.assertEqual(self.gaps(self.changed((then, f'「WHEN」{then}「THEN」'))), [])
         self.assertEqual(self.gaps(self.changed((then, f'First {then}'))),
                          ['R-1 has an acceptance that is not WHEN … THEN …: First'])
-        self.assertEqual(wiki.plan_acceptance_clauses(f'{then}; {shall}; WHEN x'),
+        self.assertEqual(reader.plan_acceptance_clauses(f'{then}; {shall}; WHEN x'),
                          [(then, 'then'), (shall, 'shall'), ('WHEN x', 'neither')])
 
     def test_reading_a_long_acceptance_stays_fast(self):
@@ -1696,7 +1697,7 @@ class AcceptanceGaps(PlanCase):
                      '「' * 40000, '…' * 40000, 'a.' * 20000, '假如' + '当' * 40000 + '那么 1', '「a」' + '... ' * 240000,
                      '\u3000' + '…' * 300000):
             start = time.perf_counter()
-            wiki.plan_acceptance_clauses(cell), wiki.plan_placeholders(cell), wiki.plan_case_counts(cell)
+            reader.plan_acceptance_clauses(cell), reader.plan_placeholders(cell), reader.plan_case_counts(cell)
             self.assertLess(time.perf_counter() - start, 5, cell[:20])
 
     def test_without_a_repository_the_other_gaps_are_still_listed(self):
@@ -1705,7 +1706,7 @@ class AcceptanceGaps(PlanCase):
         page = self.recorded('failed at a1b2c3d', ('| S-1 | R-1 |', self.THIRD.replace('R-2', 'R-1') + '| S-1 | R-1 |'))
         self.assertEqual(self.told(page), (['S-3 is named by no task'], [
             'the revisions the first checks record were not looked up: Git finds no repository here that it will read']))
-        with unittest.mock.patch.object(wiki, 'history_git', side_effect=AssertionError('Git was asked')):
+        with unittest.mock.patch.object(reader, 'history_git', side_effect=AssertionError('Git was asked')):
             self.assertEqual(self.told(self.PLAN), ([], None))  # S-192
 
     def test_a_shallow_clone_is_not_asked_for_revisions(self):
@@ -1963,19 +1964,19 @@ class AcceptanceGaps(PlanCase):
             f'| T-3 | The file is closed | R-1 | S-1 | `test_closed`: failed at {failed}, passed at 0000000 | current stage; gate: tests | accepted | |'))
         self.assertEqual(self.told(page)[0], ['T-3 names 0000000, which is not in this history'])
         late = ['the revisions the first checks record were not looked up: Git did not answer in time']
-        with unittest.mock.patch.object(wiki, 'history_git', side_effect=subprocess.TimeoutExpired('git', 15)):
+        with unittest.mock.patch.object(reader, 'history_git', side_effect=subprocess.TimeoutExpired('git', 15)):
             self.assertEqual(self.told(page), ([], late))
-        with unittest.mock.patch.object(wiki, 'PLAN_HISTORY_SECONDS', 0):
+        with unittest.mock.patch.object(reader, 'PLAN_HISTORY_SECONDS', 0):
             self.assertEqual(self.told(page), ([], late))
-        with unittest.mock.patch.object(wiki, 'history_git', side_effect=OSError('no git')):
+        with unittest.mock.patch.object(reader, 'history_git', side_effect=OSError('no git')):
             self.assertEqual(self.told(page), ([], [
                 'the revisions the first checks record were not looked up: Git is not installed or cannot be started']))
         # every question shares the limit: each is given what is left of it
         with unittest.mock.patch.object(wiki.subprocess, 'run', wraps=subprocess.run) as started:
             self.told(page)
         limits = [call.kwargs['timeout'] for call in started.call_args_list]
-        self.assertEqual(wiki.PLAN_HISTORY_SECONDS, 15)  # as the guide says
-        self.assertTrue(limits and all(0 < limit <= wiki.PLAN_HISTORY_SECONDS for limit in limits), limits)
+        self.assertEqual(reader.PLAN_HISTORY_SECONDS, 15)  # as the guide says
+        self.assertTrue(limits and all(0 < limit <= reader.PLAN_HISTORY_SECONDS for limit in limits), limits)
         self.assertEqual(limits, sorted(limits, reverse=True))
         self.assertGreater(limits[0], limits[-1])
         self.assertEqual(sum('rev-list' in call.args[0] for call in started.call_args_list), 1)
@@ -1988,7 +1989,7 @@ class AcceptanceGaps(PlanCase):
             if args[0] == 'cat-file':
                 raise subprocess.TimeoutExpired('git', 15)
             return real(root, *args, **options)
-        with unittest.mock.patch.object(wiki, 'history_git', side_effect=slow):
+        with unittest.mock.patch.object(reader, 'history_git', side_effect=slow):
             self.assertEqual(self.told(page), (['T-3 names 0000000, which is not in this history'], [
                 'the revisions the first checks record were not all looked up: the 15 seconds one run gives Git ran out']))
 
@@ -1999,7 +2000,7 @@ class AcceptanceGaps(PlanCase):
         self.assertEqual(self.told(page), ([f'{long} is named by no task'], None))
         named = page.replace('| R-1 | S-1 | `test_rows`', f'| R-1 | S-1, {long} | `test_rows`')
         self.assertEqual(self.told(named), ([f'T-1 names {long}, which the plan at {failed} lacks and no feedback row of its own adds'], None))
-        self.assertEqual(sorted(['S-10', 'S-9', 'S-010', 'S-' + '1' * 5000, 'S-2'], key=wiki.plan_id_order),
+        self.assertEqual(sorted(['S-10', 'S-9', 'S-010', 'S-' + '1' * 5000, 'S-2'], key=reader.plan_id_order),
                          ['S-2', 'S-9', 'S-10', 'S-010', 'S-' + '1' * 5000])
 
     def fake_git(self, listing, page=None, blob=0, inside='true\n'):
@@ -2012,7 +2013,7 @@ class AcceptanceGaps(PlanCase):
             if args[0] == 'ls-tree':
                 return 0, b'100644 blob ' + b'1' * 40 + b'\t' + self.PAGE.encode() + b'\0'
             return blob, (page or self.PLAN).encode()
-        return unittest.mock.patch.object(wiki, 'history_git', side_effect=answer)
+        return unittest.mock.patch.object(reader, 'history_git', side_effect=answer)
 
     def test_a_revision_two_commits_start_with_is_said_so(self):
         """S-209: a short revision that 2 commits of the history start with names neither."""
@@ -2049,7 +2050,7 @@ class AcceptanceGaps(PlanCase):
             'T-1 says where its first check failed in a form that is not read, so its revisions were not looked up'])
 
     def test_a_fault_in_this_reading_stops_nothing(self):
-        with unittest.mock.patch.object(wiki, 'plan_row_gaps', side_effect=RuntimeError('boom')):
+        with unittest.mock.patch.object(reader, 'plan_row_gaps', side_effect=RuntimeError('boom')):
             self.assertEqual(self.told(self.PLAN), ([], ['the gaps were not all looked for: the reading stopped with RuntimeError']))
 
     def test_a_column_name_left_unread_is_a_column_not_read(self):
@@ -2242,13 +2243,13 @@ class AcceptanceGaps(PlanCase):
         """No scenario: how the history keeps its cost down. The answer for a pair of commits is kept, and a walk of
         few commits looks at the clock too."""
         names = [f'{at:040x}' for at in range(3000)]
-        history = wiki.PlanHistory(self.root)
+        history = reader.PlanHistory(self.root)
         with self.fake_git(''.join(f'{name} {parent}\n' for name, parent in zip(names, names[1:])) + names[-1] + '\n'):
             self.assertIsNone(history.load())
         self.assertTrue(history.before(names[-1], names[0]))
         history.parents.clear()  # the answer for a pair of commits is kept
         self.assertTrue(history.before(names[-1], names[0]))
-        history = wiki.PlanHistory(self.root)
+        history = reader.PlanHistory(self.root)
         with self.fake_git(''.join(f'{name} {parent}\n' for name, parent in zip(names, names[1:])) + names[-1] + '\n'):
             history.load()
         history.deadline = time.monotonic() - 1
@@ -2269,7 +2270,7 @@ class AcceptanceGaps(PlanCase):
             if args[0] == 'cat-file':
                 raise subprocess.TimeoutExpired('git', 15)
             return real(root, *args, **options)
-        with unittest.mock.patch.object(wiki, 'history_git', side_effect=slow):
+        with unittest.mock.patch.object(reader, 'history_git', side_effect=slow):
             self.assertEqual(self.told(page), (['T-2 names 0000000, which is not in this history'], [
                 'the revisions the first checks record were not all looked up: the 15 seconds one run gives Git ran out']))
         # a file named HEAD in the root
@@ -2314,7 +2315,7 @@ class AcceptanceGaps(PlanCase):
             time.sleep(options['timeout'] + 4)
             raise subprocess.TimeoutExpired(argv, options['timeout'])
         page = self.recorded('failed at abcdef1')
-        with unittest.mock.patch.object(wiki, 'PLAN_HISTORY_SECONDS', 0.2), \
+        with unittest.mock.patch.object(reader, 'PLAN_HISTORY_SECONDS', 0.2), \
                 unittest.mock.patch.object(wiki.subprocess, 'run', side_effect=stuck):
             start = time.perf_counter()
             told = self.told(page)
@@ -2405,7 +2406,7 @@ class AcceptanceGaps(PlanCase):
         self.assertEqual([(plan['problems'][:1], plan['gaps'], plan.get('unchecked')) for plan in plans], [
             ([], [], [f'what T-1 names was not compared with the plan at {whole}: the page marks 2 plans now']),
             ([f'line {len(late.splitlines()) + 3}: a plan marker the check cannot read: it reads the line as inside a comment or '
-              'HTML, or in code that does not follow a blank line'], [], [wiki.PLAN_GAPS_GATE])])
+              'HTML, or in code that does not follow a blank line'], [], [reader.PLAN_GAPS_GATE])])
         # S-266: a line that is a marker and is not read as one, then: the page may have held another plan
         veiled = (self.PLAN + '\n1. More of the plan:\n\n    <!-- pws:plan -->\n    | ID | Requirement | Scenario |\n    |---|---|---|\n'
                   '    | S-3 | R-1 | Given 1 order when the user prints then 1 page comes out |\n    <!-- /pws:plan -->\n',
@@ -2423,7 +2424,7 @@ class AcceptanceGaps(PlanCase):
         # a closing marker without its opening one
         code, report = self.check('# Orders\n\n<!-- /pws:plan -->\n')
         self.assertEqual([(plan['problems'], plan['gaps'], plan.get('unchecked')) for plan in report['plan_sections']['plans']],
-                         [(['closing plan marker without an opening one'], [], [wiki.PLAN_GAPS_GATE])])
+                         [(['closing plan marker without an opening one'], [], [reader.PLAN_GAPS_GATE])])
 
     def test_a_long_counter_is_read_in_time(self):
         """S-262: 4000 labels, each before its number, in front of the first WHEN are read in under 5 seconds."""
@@ -2464,7 +2465,7 @@ class AcceptanceGaps(PlanCase):
         unnamed = [f'{name} is named by no task' for name in ('R-1', 'S-1', 'S-2')]  # a dropped task names nothing
         with self.fake_git(listing):
             self.assertEqual(self.told(page), (unnamed, None))
-        with unittest.mock.patch.object(wiki, 'PLAN_HISTORY_SECONDS', 1), \
+        with unittest.mock.patch.object(reader, 'PLAN_HISTORY_SECONDS', 1), \
                 unittest.mock.patch.object(wiki.subprocess, 'run', side_effect=answering):
             self.assertEqual(self.told(page), (unnamed, [
                 'the revisions the first checks record were not all looked up: the 1 seconds one run gives Git ran out']))
@@ -2540,7 +2541,7 @@ class AcceptanceGaps(PlanCase):
             time.sleep(0.4)
             return subprocess.CompletedProcess(argv, 0, b'true\n' if 'rev-parse' in argv else b'git version 2.30.0\n', b'')
         page = self.recorded('failed at abcdef1')
-        with unittest.mock.patch.object(wiki, 'PLAN_HISTORY_SECONDS', 0.3), \
+        with unittest.mock.patch.object(reader, 'PLAN_HISTORY_SECONDS', 0.3), \
                 unittest.mock.patch.object(wiki.subprocess, 'run', side_effect=refusing):
             told = self.told(page)
         self.assertEqual((told, len(started)), (([], ['the revisions the first checks record were not looked up: Git did not answer in time']), 2))
@@ -2558,7 +2559,7 @@ class AcceptanceGaps(PlanCase):
                                       ('/Git/cmd/git.exe', True, False), ('C:cmd\\git.exe', True, False), ('cmd\\git.exe', True, False),
                                       ('/usr/bin/git', False, True), ('bin/git', False, False), ('./git', False, False)):
             with self.subTest(found=found, windows=windows):
-                self.assertEqual(wiki.whole_path(found, windows), whole)
+                self.assertEqual(wiki.SHARED.whole_path(found, windows), whole)
         if os.name == 'nt':
             self.put('bin/git.exe', '')
             before = os.getcwd()
@@ -2584,7 +2585,7 @@ class AcceptanceGaps(PlanCase):
                 return 128, b''
             return real(root, *args, **options)
         self.assertEqual(self.told(self.recorded('failed at 0000000')), (['T-1 names 0000000, which is not in this history'], None))
-        with unittest.mock.patch.object(wiki, 'history_git', side_effect=unlisted):
+        with unittest.mock.patch.object(reader, 'history_git', side_effect=unlisted):
             self.assertEqual(self.told(self.recorded('failed at 0000000')), ([], [
                 'the revisions the first checks record were not looked up: Git did not list what the commit HEAD names holds']))
 
@@ -2733,9 +2734,9 @@ class TracedPlanSample(unittest.TestCase):
         return found.group(2).split('\n', 1)[1].rsplit('\n', 1)[0] + '\n'
 
     def test_the_guide_shows_a_traced_plan_that_check_reads(self):
-        tables, diagrams, problems = wiki.plan_block(self.sample(), 'project-wiki/references/page-status.md', ROOT)
+        tables, diagrams, problems = reader.plan_block(self.sample(), 'project-wiki/references/page-status.md', ROOT)
         self.assertEqual(problems, [])
-        requirements, tasks, problems = wiki.plan_check(tables, diagrams, [])
+        requirements, tasks, problems = reader.plan_check(tables, diagrams, [])
         self.assertEqual(problems, [])
         self.assertGreaterEqual((requirements, tasks), (1, 2))
 
@@ -2780,8 +2781,8 @@ class ThisRepositoryPlan(unittest.TestCase):
         self.assertEqual(problems, [])
         self.assertEqual(scenarios_without_numbers(the_plan(page), 'docs/wiki/sdd-roadmap.md'), [])
         self.assertLessEqual({'T-69', 'T-70', 'T-71'}, {name for name, _ in traced})
-        tables, diagrams, found = wiki.plan_block(the_plan(page), 'docs/wiki/sdd-roadmap.md', ROOT)
-        self.assertEqual(len(traced) + len(untraced), wiki.plan_check(tables, diagrams, found)[1])  # every task is read
+        tables, diagrams, found = reader.plan_block(the_plan(page), 'docs/wiki/sdd-roadmap.md', ROOT)
+        self.assertEqual(len(traced) + len(untraced), reader.plan_check(tables, diagrams, found)[1])  # every task is read
         recorded = json.loads(UNTRACED_RECORD.read_text(encoding='utf-8'))
         self.assertEqual({name: digest for name, digest in untraced.items() if recorded.get(name) != digest}, {},
                          'a task added or changed (outcome or requirements) needs its scenarios, first check and stage')
@@ -2790,7 +2791,7 @@ class ThisRepositoryPlan(unittest.TestCase):
         plan = the_plan((ROOT / 'docs/wiki/sdd-roadmap.md').read_text(encoding='utf-8'))
         traced, _, problems = trace_problems(plan, 'docs/wiki/sdd-roadmap.md')
         self.assertEqual(problems, [])
-        landed = [name for name, state in traced if state in wiki.PLAN_LANDED]
+        landed = [name for name, state in traced if state in reader.PLAN_LANDED]
         self.assertGreaterEqual(len(landed), 6)
         without = re.sub(r'(?m)^\| F-[0-9]+ \|.*\n', '', plan)  # the same plan with its feedback rows taken out
         self.assertEqual(trace_problems(without, 'docs/wiki/sdd-roadmap.md')[2], [f'{name} has no feedback decision' for name in landed])
@@ -2842,7 +2843,7 @@ class ThisRepositoryPlan(unittest.TestCase):
         plan = plan.replace('| T-2 | Cached totals |', '| `T-2` | Cached \\| totals |')
         self.assertEqual(task_dependencies(plan), {'T-1': set(), 'T-2': {'T-1'}})
         spaced = plan.replace('| `T-2` |', '| `  T-2  ` |')
-        self.assertEqual(wiki.plan_check(*wiki.plan_block(spaced))[1], 2)  # the check counts both tasks
+        self.assertEqual(reader.plan_check(*reader.plan_block(spaced))[1], 2)  # the check counts both tasks
         self.assertEqual(task_dependencies(spaced), {'T-1': set(), 'T-2': {'T-1'}})
         twice = spaced.replace('| `  T-2  ` |', '| T-1 | again | R-1 | none | proposed | x |\n| `  T-2  ` |', 1)
         with self.assertRaises(ValueError):
@@ -2851,7 +2852,7 @@ class ThisRepositoryPlan(unittest.TestCase):
                        .replace('|---|---|---|---|---|---|', '|---|---|---|---|---|---|---|', 1)
                        .replace('| R-1 | none |', '| R-1 | none | |', 1)
                        .replace('| R-2 | T-1 |', '| R-2 | | T-1 |', 1))  # T-2's dependency moves to the second column
-        self.assertEqual(wiki.plan_block(two_columns, 'docs/wiki/sdd-roadmap.md', ROOT)[2], [])
+        self.assertEqual(reader.plan_block(two_columns, 'docs/wiki/sdd-roadmap.md', ROOT)[2], [])
         with self.assertRaises(ValueError):
             task_dependencies(two_columns)
 
@@ -3232,7 +3233,7 @@ class DeclaredPlanTrace(NativePlanCase):
         # GitHub shows a table without its outer pipes; the reader leaves it out, and says so
         bare = 'ID | Task | Finding | Feedback\n---|---|---|---\nF-1 | Task 1 | nothing to change | none\n'
         plan = self.declared('wiki/stage.md', page + bare)
-        self.assertEqual(plan['notes'], [f'line 36: a F-1 {wiki.PLAN_OUTSIDE_ROW}'])
+        self.assertEqual(plan['notes'], [f'line 36: a F-1 {reader.PLAN_OUTSIDE_ROW}'])
         linked = self.declared('wiki/stage.md', page + bare.replace('F-1', '[F-1](a(b)c)'))  # S-158
         self.assertEqual(linked['notes'], plan['notes'])
         self.assertEqual(plan['trace']['missing'], [f'{name} has no feedback decision' for name in ('Task 1', 'Task 2', '任务 3')])
@@ -3375,7 +3376,7 @@ class DeclaredPlanTrace(NativePlanCase):
         self.assertEqual(plan['notes'], ['line 42: a task label inside a comment, which the reader does not read',
                                          'line 46: a task label inside HTML, which the reader does not read',
                                          'line 59: a task heading whose number goes on with a letter, digit or _, '
-                                         'which the reader does not read; ' + wiki.PLAN_STOPPED])
+                                         'which the reader does not read; ' + reader.PLAN_STOPPED])
 
     def test_tables_in_comments_html_and_code_are_not_read(self):
         # a row left in a comment or HTML is named, as it may be a task set aside; one in code is an example
@@ -3420,14 +3421,14 @@ class DeclaredPlanTrace(NativePlanCase):
                             ('# Plan\n\n- Notes\n\nTask 1: decision\n----------------\n', ['Task 1']),
                             ('# Plan\n\n- Task 1: Reader\n  --------------\n', [])):
             with self.subTest(page=page):
-                headed, _, _ = wiki.plan_task_sections(page)
+                headed, _, _ = reader.plan_task_sections(page)
                 self.assertEqual([name for name, _, _ in headed], tasks)
 
     def test_a_list_item_holds_lines_indented_to_its_content(self):
         for page, tasks in (('-   Work\n\n  ### Task 1\n', ['Task 1']), ('-   Work\n\n    ### Task 1\n', []),
                             ('- Work\n\n  ### Task 1\n', []), ('-     code\n\n  ### Task 1\n', [])):
             with self.subTest(page=page):
-                headed, _, _ = wiki.plan_task_sections(page)
+                headed, _, _ = reader.plan_task_sections(page)
                 self.assertEqual([name for name, _, _ in headed], tasks)
 
     def test_a_fence_needs_an_info_string_without_backticks(self):
@@ -3435,11 +3436,11 @@ class DeclaredPlanTrace(NativePlanCase):
                           ('### Task 1\n\n``` ab\n\n**First check:** `c`\n', {}),
                           ('### Task 1\n\n~~~ a`b`\n\n**First check:** `c`\n', {})):
             with self.subTest(page=page):
-                headed, _, _ = wiki.plan_task_sections(page)
+                headed, _, _ = reader.plan_task_sections(page)
                 self.assertEqual([r for _, r, _ in headed], [row])
 
     def test_a_requirement_label_is_left_to_the_tables(self):
-        headed, notes, _ = wiki.plan_task_sections('### Task 1\n\n**Requirement:** *R-1*\n\n**需求:** R-2\n')
+        headed, notes, _ = reader.plan_task_sections('### Task 1\n\n**Requirement:** *R-1*\n\n**需求:** R-2\n')
         self.assertEqual(([r for _, r, _ in headed], notes), ([{}], []))
 
     def test_inline_html_across_lines_hides_what_it_holds(self):
@@ -3455,7 +3456,7 @@ class DeclaredPlanTrace(NativePlanCase):
                 ('### Task 1\n\ntext <!--\n**First check:** `a`\n', {'first check': 'a'}, []),
                 ('### Task 1\n\n`<!--` text\n**First check:** `a`\n-->\n', {'first check': 'a'}, [])):
             with self.subTest(page=page):
-                headed, _, _ = wiki.plan_task_sections(page)
+                headed, _, _ = reader.plan_task_sections(page)
                 plan = self.declared('wiki/stage.md', page)
                 self.assertEqual(([r for _, r, _ in headed], plan['notes']), ([row], notes))
 
@@ -3464,7 +3465,7 @@ class DeclaredPlanTrace(NativePlanCase):
                             ('[x]: /url "title"\n[y]: <a b>\nTask 1: Reader\n-----\n', ['Task 1']),
                             ('[x]: /url\n=====\n\n### Task 2\n', ['Task 2'])):
             with self.subTest(page=page):
-                headed, _, _ = wiki.plan_task_sections(page)
+                headed, _, _ = reader.plan_task_sections(page)
                 self.assertEqual([name for name, _, _ in headed], tasks)
 
     def test_a_task_heading_written_with_formatting_is_named_and_stops_reading(self):
@@ -3478,7 +3479,7 @@ class DeclaredPlanTrace(NativePlanCase):
                 ('- ### **Task 1**\n\n  - [ ] x\n', [],
                  ['line 1: a task heading inside a list item, which the reader does not read' + STOP])):
             with self.subTest(page=page):
-                headed, _, _ = wiki.plan_task_sections(page)
+                headed, _, _ = reader.plan_task_sections(page)
                 plan = self.declared('wiki/stage.md', page)
                 self.assertEqual(([(n, r) for n, r, _ in headed], plan['notes']), (read, notes))
 
@@ -3496,7 +3497,7 @@ class DeclaredPlanTrace(NativePlanCase):
                               ('### Task 1\n\n- Write\n\n  ```\n  - [ ] example\n  ```\n\n  - [ ] real\n', 1),
                               ('### Task 1\n\n- ~~~\n  ### Task 2\n  ~~~\n', 0)):
             with self.subTest(page=page):
-                headed, _, found = wiki.plan_task_sections(page)
+                headed, _, found = reader.plan_task_sections(page)
                 self.assertEqual(([n for n, _, _ in headed], found), (['Task 1'], stepped))
                 self.assertEqual(self.declared('wiki/stage.md', page)['notes'], [])
 
@@ -3521,11 +3522,11 @@ class DeclaredPlanTrace(NativePlanCase):
                 ('### Task 1\n\n> > ```\n> > ### Task 2\n> > ```\n\n**First check:** `test_outer`\n', ['Task 1'], [])):
             with self.subTest(page=page):
                 plan = self.declared('wiki/stage.md', page)
-                headed, _, _ = wiki.plan_task_sections(page)
+                headed, _, _ = reader.plan_task_sections(page)
                 self.assertEqual(([n for n, _, _ in headed], plan['notes']), (tasks, notes))
-        headed, _, _ = wiki.plan_task_sections('### Task 1\n\n> > ```\n> > ### Task 2\n> > ```\n\n**First check:** `a`\n')
+        headed, _, _ = reader.plan_task_sections('### Task 1\n\n> > ```\n> > ### Task 2\n> > ```\n\n**First check:** `a`\n')
         self.assertEqual([r for _, r, _ in headed], [{'first check': 'a'}])
-        headed, _, stepped = wiki.plan_task_sections('### Task 1\n\n- a\n  - ```\n    - [ ] x\n    ```\n')
+        headed, _, stepped = reader.plan_task_sections('### Task 1\n\n- a\n  - ```\n    - [ ] x\n    ```\n')
         self.assertEqual(stepped, 0)
         plan = self.declared('wiki/stage.md', '# S\n\n| ID | Outcome |\n|---|---|\n| T&#45;1 | Reader |\n')
         self.assertEqual((plan['tasks'], [note.split(':')[0] for note in plan['notes']]), (0, ['line 5']))
@@ -3542,9 +3543,9 @@ class DeclaredPlanTrace(NativePlanCase):
                 ('Task 1\n``` a`b`\n=====\n', ['Task 1'], [])):
             with self.subTest(page=page):
                 plan = self.declared('wiki/stage.md', page)
-                headed, _, _ = wiki.plan_task_sections(page)
+                headed, _, _ = reader.plan_task_sections(page)
                 self.assertEqual(([n for n, _, _ in headed], plan['notes']), (tasks, notes))
-        self.assertEqual(wiki.plan_first_id('| <!-- a > b -->T-1 | Reader |'), 'T-1')
+        self.assertEqual(reader.plan_first_id('| <!-- a > b -->T-1 | Reader |'), 'T-1')
         # as GitHub renders them: HTML in a quote, a title over lines, and a heading left unclosed before a label
         for page, row, noted in (
                 ('### Task 1\n\n> <h3>Task 2</h3>\n\n**First check:** `a`\n', {}, 'line 3: a task heading inside a quote'),
@@ -3553,10 +3554,10 @@ class DeclaredPlanTrace(NativePlanCase):
                 ('### Task 1\n\n<h3>\nTask 2\n</h3>\n\n**First check:** `a`\n', {}, 'line 4: a task heading inside HTML'),
                 ('### Task 1\n\n<h3>Task 2\n\n**First check:** `a`\n', {}, 'line 3: a task heading inside HTML')):
             with self.subTest(page=page):
-                headed, _, _ = wiki.plan_task_sections(page)
+                headed, _, _ = reader.plan_task_sections(page)
                 self.assertEqual([r for _, r, _ in headed], [row])
                 self.assertTrue(any(n.startswith(noted) for n in self.declared('wiki/stage.md', page)['notes']))
-        headed, _, _ = wiki.plan_task_sections('### Task 1\n\n> - > ```\n>   > ### Task 2\n>   > ```\n\n'
+        headed, _, _ = reader.plan_task_sections('### Task 1\n\n> - > ```\n>   > ### Task 2\n>   > ```\n\n'
                                               '**First check:** `a`\n')
         self.assertEqual([r for _, r, _ in headed], [{'first check': 'a'}])
 
@@ -3570,11 +3571,11 @@ class DeclaredPlanTrace(NativePlanCase):
                 ('### Task 1\n\n<h3\n>Task 2\n\n**First check:** `w`\n', ['Task 1'], 'line 4: a task heading inside HTML'),
                 ('`' * 256 + '\nx\n' + '`' * 255 + '\n\n### Task 1\n', ['Task 1'], None)):
             with self.subTest(page=page[:40]):
-                headed, _, _ = wiki.plan_task_sections(page)
+                headed, _, _ = reader.plan_task_sections(page)
                 notes = self.declared('wiki/stage.md', page)['notes']
                 self.assertEqual([n for n, _, _ in headed], tasks)
                 self.assertTrue(any(n.startswith(noted) for n in notes) if noted else not notes, notes)
-        headed, _, _ = wiki.plan_task_sections('### Task 1\n\n<h3\n>Task 2\n\n**First check:** `w`\n')
+        headed, _, _ = reader.plan_task_sections('### Task 1\n\n<h3\n>Task 2\n\n**First check:** `w`\n')
         self.assertEqual([r for _, r, _ in headed], [{}])
         # as GitHub renders them: a cell with no row tag; HTML in a quote ends at a blank line or its end, a fence
         # after it is a fence, a comment shows nothing, and quotes nested around HTML lose their markers
@@ -3592,10 +3593,10 @@ class DeclaredPlanTrace(NativePlanCase):
         page = '<h3\n>Task 1: a\n<h3\n>Task 2: b</h3>\n'
         self.assertEqual([n for n in self.declared('wiki/stage.md', page)['notes'] if n.startswith('line 4')],
                          ['line 4: a task heading inside HTML, which the reader does not read' + STOP])
-        headed, _, _ = wiki.plan_task_sections('- <h3\n  >Task 1: a</h3>\nTask 2: b\n=====\n')
+        headed, _, _ = reader.plan_task_sections('- <h3\n  >Task 1: a</h3>\nTask 2: b\n=====\n')
         self.assertEqual([n for n, _, _ in headed], ['Task 2'])
-        headed, _, _ = wiki.plan_task_sections('### Task 1\n\n- <div>\n  ```\n  ### Task 2\n')
-        self.assertEqual(wiki.plan_native('- <div>\n  ```\n  ### Task 2\n')['unread'][-1][:2], (3, 'a task heading'))
+        headed, _, _ = reader.plan_task_sections('### Task 1\n\n- <div>\n  ```\n  ### Task 2\n')
+        self.assertEqual(reader.plan_native('- <div>\n  ```\n  ### Task 2\n')['unread'][-1][:2], (3, 'a task heading'))
 
     def test_review_round_15_cases_are_read_or_named(self):
         """As GitHub renders them: an item that cannot interrupt a paragraph in a nested quote opens no fence; a comment
@@ -3610,10 +3611,10 @@ class DeclaredPlanTrace(NativePlanCase):
                 notes = self.declared('wiki/stage.md', page)['notes']
                 self.assertTrue(any(n.startswith(noted) for n in notes), notes)
                 if 'Task 1' in page:
-                    headed, _, _ = wiki.plan_task_sections(page)
+                    headed, _, _ = reader.plan_task_sections(page)
                     self.assertEqual([r for _, r, _ in headed], [{}])
         # a heading in indented code is not shown, so it stops nothing; HTML in a comment over a blank line is not shown
-        headed, _, _ = wiki.plan_task_sections('### Task 1\n\n    ### Task 2\n\n**First check:** `a`\n')
+        headed, _, _ = reader.plan_task_sections('### Task 1\n\n    ### Task 2\n\n**First check:** `a`\n')
         self.assertEqual([r for _, r, _ in headed], [{'first check': 'a'}])
         self.assertEqual(self.declared('wiki/stage.md', '> <!--\n>\n> <h3>Task 1</h3>\n> -->\n')['notes'], [])
 
@@ -3630,13 +3631,13 @@ class DeclaredPlanTrace(NativePlanCase):
                 ('### Task 1\n\n<div title="<h3>Task 2</h3>">\n</div>\n\n**First check:** `a`\n', ['Task 1'],
                  ['line 3: a task heading ' + html + STOP])):
             with self.subTest(page=page):
-                headed, _, _ = wiki.plan_task_sections(page)
+                headed, _, _ = reader.plan_task_sections(page)
                 self.assertEqual(([n for n, _, _ in headed], self.declared('wiki/stage.md', page)['notes']), (tasks, noted))
                 self.assertEqual([r for _, r, _ in headed], [{}] * len(tasks))
-        self.assertEqual(wiki.plan_task_sections('### Task 1\n\n- <!--\n  - [ ] example\n  -->\n')[2], 0)
+        self.assertEqual(reader.plan_task_sections('### Task 1\n\n- <!--\n  - [ ] example\n  -->\n')[2], 0)
         # a later line of quoted HTML loses the quote marker, not the > that closes a tag; an ID in a tag is not shown
         for page in ('> <h3\n> >Task 1</h3>\n', '> > <h3\n> > >Task 1</h3>\n'):
-            self.assertEqual(wiki.plan_native(page)['unread'], [(2, 'a task heading', 'a quote')])
+            self.assertEqual(reader.plan_native(page)['unread'], [(2, 'a task heading', 'a quote')])
         self.assertEqual(self.declared('wiki/stage.md', '<div title="T-1">\n</div>\n')['notes'], [])
         # a heading tag in a table row, or in a line continuing a list item lazily, also stops reading
         for page, line in (('ID | Outcome\n---|---\nText <h3>Task 2</h3>\n', 3), ('- a\n\n\tb\nText <h3>Task 2</h3>\n', 4)):
@@ -3644,7 +3645,7 @@ class DeclaredPlanTrace(NativePlanCase):
                 notes = self.declared('wiki/stage.md', '### Task 1\n\n' + page + '\n**First check:** `a`\n')['notes']
                 self.assertIn(f'line {line + 2}: a task heading ' + html + STOP, notes)
         # a heading tag in a code span is code
-        headed, _, _ = wiki.plan_task_sections('### Task 1\n\nText `<h3>` here\n**First check:** `a`\n')
+        headed, _, _ = reader.plan_task_sections('### Task 1\n\nText `<h3>` here\n**First check:** `a`\n')
         self.assertEqual([r for _, r, _ in headed], [{'first check': 'a'}])
 
     def test_review_round_17_cases_are_read_or_named(self):
@@ -3659,10 +3660,10 @@ class DeclaredPlanTrace(NativePlanCase):
         for page in ('Task 1 <span title="<h3>Task 2</h3>">x</span>\n======\n\n**First check:** `a`\n',
                      '### Task 1 <span title="<h3>Task 2</h3>">x</span>\n\n**First check:** `a`\n'):
             with self.subTest(page=page):
-                headed, _, _ = wiki.plan_task_sections(page)
+                headed, _, _ = reader.plan_task_sections(page)
                 self.assertEqual([r for _, r, _ in headed], [{}])
-        self.assertEqual(wiki.plan_task_sections('### Task 1\n\n- first\n\n      - [ ] code example\n')[2], 0)
-        self.assertEqual(wiki.plan_task_sections('### Task 1\n\n- first\n\n  - [ ] a step\n')[2], 1)
+        self.assertEqual(reader.plan_task_sections('### Task 1\n\n- first\n\n      - [ ] code example\n')[2], 0)
+        self.assertEqual(reader.plan_task_sections('### Task 1\n\n- first\n\n  - [ ] a step\n')[2], 1)
 
     def test_review_round_18_cases_are_read_or_named(self):
         """As GitHub renders them: a form feed or vertical tab after <pre opens raw HTML; an ID whose inline tag runs
@@ -3675,31 +3676,31 @@ class DeclaredPlanTrace(NativePlanCase):
                          ['notes'], ['line 2: a T-1 row inside HTML, which the reader does not read'])
         # HTML in a quote holds no paragraph, so the next line is no lazy continuation: it is read by its own blocks,
         # though on GitHub the <div> left open wraps it
-        self.assertEqual(wiki.plan_task_sections('### Task 1\n\n> <div>\n**First check:** `a`\n')[0],
+        self.assertEqual(reader.plan_task_sections('### Task 1\n\n> <div>\n**First check:** `a`\n')[0],
                          [('Task 1', {'first check': 'a'}, '')])
         nested = '### Task 1\n\n- first\n  - second\n    - third\n      - [ ] Write the test\n'
-        self.assertEqual(wiki.plan_task_sections(nested)[2], 1)
-        self.assertEqual(wiki.plan_task_sections('### Task 1\n\n- first\n  - second\n\n          - [ ] code\n')[2], 0)
-        self.assertEqual(wiki.plan_task_sections('### Task 1\n\n- first\n  - second\n\n  text\n\n      - [ ] code\n')[2], 0)
+        self.assertEqual(reader.plan_task_sections(nested)[2], 1)
+        self.assertEqual(reader.plan_task_sections('### Task 1\n\n- first\n  - second\n\n          - [ ] code\n')[2], 0)
+        self.assertEqual(reader.plan_task_sections('### Task 1\n\n- first\n  - second\n\n  text\n\n      - [ ] code\n')[2], 0)
 
     def test_review_round_19_cases_are_read_or_named(self):
         """As GitHub renders them: a > inside a quoted attribute or a comment does not end a tag, so the text after
         it shows; a link title over lines shows no label; a checkbox in an item nested on the same line is a step."""
-        headed, _, _ = wiki.plan_task_sections('### <span title=">">Task 1</span>\n')
+        headed, _, _ = reader.plan_task_sections('### <span title=">">Task 1</span>\n')
         self.assertEqual(self.declared('wiki/stage.md', '### <span title=">">Task 1</span>\n')['notes'],
                          ['line 1: a task heading written with formatting, which the reader does not read' + STOP])
         page = '| ID | Outcome |\n|---|---|\n| T-<span title=">">1</span> | r |\n'
         self.assertTrue(any(n.startswith('line 3: ') for n in self.declared('wiki/stage.md', page)['notes']))
         # a comment over lines, a > inside it, is skipped whole
-        self.assertEqual(wiki.plan_native('<table><tr><td>T-<!--\n> x\n-->1</td></tr></table>\n')['unread'],
+        self.assertEqual(reader.plan_native('<table><tr><td>T-<!--\n> x\n-->1</td></tr></table>\n')['unread'],
                          [(1, 'a T-1 row', 'HTML')])
         self.assertEqual(self.declared('wiki/stage.md', '<table>\n<tr><td>T-<!-- a > b -->1</td></tr>\n</table>\n')
                          ['notes'], ['line 2: a T-1 row inside HTML, which the reader does not read'])
         page = '### Task 1\n\n[x](https://example.com "a\n**First check:** hidden\nb")\n'
-        self.assertEqual(wiki.plan_task_sections(page)[0], [('Task 1', {}, '')])
+        self.assertEqual(reader.plan_task_sections(page)[0], [('Task 1', {}, '')])
         self.assertIn('line 4: a task label inside a paragraph after a code span, link or tag left open, which the reader does not read',
                       self.declared('wiki/stage.md', page)['notes'])
-        self.assertEqual(wiki.plan_task_sections('### Task 1\n\n- - [ ] Step 1\n')[2], 1)
+        self.assertEqual(reader.plan_task_sections('### Task 1\n\n- - [ ] Step 1\n')[2], 1)
 
     def test_review_round_20_cases_are_read_or_named(self):
         """As GitHub renders them: a label line inside a link's destination or title, also one with parentheses or
@@ -3712,19 +3713,19 @@ class DeclaredPlanTrace(NativePlanCase):
                      '[x\n**First check:** shown\n](u)\n'):
             with self.subTest(page=page):
                 page = '### Task 1\n\n' + page
-                self.assertEqual(wiki.plan_task_sections(page)[0], [('Task 1', {}, '')])
+                self.assertEqual(reader.plan_task_sections(page)[0], [('Task 1', {}, '')])
                 self.assertIn('line 4: a task label inside a paragraph after a code span, link or tag left open, which the reader does not read',
                               self.declared('wiki/stage.md', page)['notes'])
         # a [ never closed is text, so the label after it is read
-        self.assertEqual(wiki.plan_task_sections('### Task 1\n\nsee [draft\n**First check:** a\n')[0],
+        self.assertEqual(reader.plan_task_sections('### Task 1\n\nsee [draft\n**First check:** a\n')[0],
                          [('Task 1', {'first check': 'a'}, '')])
         # a table in a quote or list item is no paragraph: a line without the marker after it is not lazy
         for page in ('> | ID | Outcome |\n> |---|---|\n> T-1\nTask 2: t\n=====\n',
                      '- | ID | Outcome |\n  |---|---|\n  T-1\nTask 2: t\n=====\n'):
             with self.subTest(page=page):
-                self.assertEqual([n for n, _, _ in wiki.plan_task_sections(page)[0]], ['Task 2'])
+                self.assertEqual([n for n, _, _ in reader.plan_task_sections(page)[0]], ['Task 2'])
         # a delimiter row of another width keeps the paragraph, which the next line continues lazily
-        self.assertEqual(wiki.plan_task_sections('> a | b\n> |---|\nTask 2: t\n=====\n')[0], [])
+        self.assertEqual(reader.plan_task_sections('> a | b\n> |---|\nTask 2: t\n=====\n')[0], [])
         for page, where in (('> | ID | Outcome |\n> |---|---|\n> T-1\n', 'a quote'),
                             ('- | ID | Outcome |\n  |---|---|\n  T-1\n', 'a list item')):
             with self.subTest(page=page):
@@ -3737,19 +3738,19 @@ class DeclaredPlanTrace(NativePlanCase):
         with parentheses in its destination or title shows its text."""
         for page in ('![a `]`\n**First check:** hidden\nend](p.png)\n', '![a <b title="]">\n**First check:** hidden\nend](p.png)\n'):
             with self.subTest(page=page):
-                self.assertEqual(wiki.plan_task_sections('### Task 1\n\n' + page)[0], [('Task 1', {}, '')])
+                self.assertEqual(reader.plan_task_sections('### Task 1\n\n' + page)[0], [('Task 1', {}, '')])
         for page in ('> | ID | Outcome |\n> |---|---|\n> - child\n**First check:** hidden\n',
                      '> | ID | Outcome |\n> |---|---|\n> > child\n**First check:** hidden\n'):
             with self.subTest(page=page):
-                self.assertEqual(wiki.plan_task_sections('### Task 1\n\n' + page)[0], [('Task 1', {}, '')])
+                self.assertEqual(reader.plan_task_sections('### Task 1\n\n' + page)[0], [('Task 1', {}, '')])
         page = '### Task 1\n\n#### [Task 2](/a "a(b)")\n\n**First check:** hidden\n'
         self.assertEqual(self.declared('wiki/stage.md', page)['notes'],
                          ['line 3: a task heading written with formatting, which the reader does not read' + STOP])
-        self.assertEqual(wiki.plan_task_sections(page)[0], [('Task 1', {}, '')])
+        self.assertEqual(reader.plan_task_sections(page)[0], [('Task 1', {}, '')])
         page = '| ID | Outcome |\n|---|---|\n| [T-1](/a(b)) | Reader |\n'
         self.assertEqual(self.declared('wiki/stage.md', page)['notes'],
                          ['line 3: a bracket that is not part of a link [text](path)'])  # the row's line is named
-        self.assertEqual(wiki.plan_shown_text('[a](/x) and [b][r] and ![c](i.png) and [d] and \\[e](f)'),
+        self.assertEqual(reader.plan_shown_text('[a](/x) and [b][r] and ![c](i.png) and [d] and \\[e](f)'),
                          'a and b and  and d and [e](f)')
         # an image's description is no heading text: the setext heading after it shows Task 2
         page = '![a `]`\n**First check:** hidden\nend](p.png)\nTask 2: t\n--------\n'
@@ -3772,24 +3773,24 @@ class DeclaredPlanTrace(NativePlanCase):
                      'a <?>\n**First check:** hidden\n?>\n'):  # <? runs to the next ?>
             with self.subTest(page=page):
                 page = '### Task 1\n\n' + page
-                self.assertEqual(wiki.plan_task_sections(page)[0], [('Task 1', {}, '')])
+                self.assertEqual(reader.plan_task_sections(page)[0], [('Task 1', {}, '')])
                 self.assertIn('line 4: a task label ' + left_open, self.declared('wiki/stage.md', page)['notes'])
         for above in ('`a`', '``a`b``', '[a](b)', '[`a`](b "c (d)")', '![a](b)', '[a]', '[a][b]', '<b>a</b>', 'a < b',
                       '<https://example.com>', '<!-- ` [ -->', '\\` \\[ \\<b', '`[`', '`a\\`', '`https://a.b`', 'https://a.b/c `d`'):
             with self.subTest(above=above):
                 page = f'### Task 1\n\ntext {above} text\n**First check:** shown\n'
-                self.assertEqual(wiki.plan_task_sections(page)[0], [('Task 1', {'first check': 'shown'}, '')])
+                self.assertEqual(reader.plan_task_sections(page)[0], [('Task 1', {'first check': 'shown'}, '')])
                 self.assertEqual(self.declared('wiki/stage.md', page)['notes'], [])
         for title in ('[Task 2](<a)b> "title")', '[Ta](<a)b>)sk 2', '[`a](b)` Task 2'):
             with self.subTest(title=title):
                 page = f'### Task 1\n\n#### {title}\n\n**First check:** later\n'
                 self.assertEqual(self.declared('wiki/stage.md', page)['notes'],
                                  ['line 3: a task heading written with formatting, which the reader does not read' + STOP])
-                self.assertEqual(wiki.plan_task_sections(page)[0], [('Task 1', {}, '')])
+                self.assertEqual(reader.plan_task_sections(page)[0], [('Task 1', {}, '')])
         self.assertEqual(self.declared('wiki/stage.md', '### A [b [c]]\n')['notes'], [])  # no digit, so no task
         for cell, shown in (('[T-1](<a)b>)', 'T-1'), ('[T](<a)b>)-1', 'T-n'), ('[T-](<a)b>)1', 'T-n'), ('[The](<a)b>)-1', None)):
             with self.subTest(cell=cell):
-                self.assertEqual(wiki.plan_first_id(f'| {cell} | r |'), shown)
+                self.assertEqual(reader.plan_first_id(f'| {cell} | r |'), shown)
         # the line that leaves the form open is itself read, and says why its value is not
         notes = self.declared('wiki/stage.md', '### Task 1\n\n**First check:** a `b\nc`\n')['notes']
         self.assertEqual([note[:40] for note in notes], ['line 3: Task 1 First check is not read: '])
@@ -3808,14 +3809,14 @@ class DeclaredPlanTrace(NativePlanCase):
         for title in ('"x\\\n**First check:** hidden\ny"', "'x\\\n**First check:** hidden\ny'", '(x\\\n**First check:** hidden\ny)'):
             with self.subTest(title=title):
                 page = f'### Task 1\n\n[a]: /u {title}\n'
-                self.assertEqual(wiki.plan_task_sections(page)[0], [('Task 1', {}, '')])
+                self.assertEqual(reader.plan_task_sections(page)[0], [('Task 1', {}, '')])
                 self.assertEqual(self.declared('wiki/stage.md', page)['notes'],
                                  ['line 4: a task label inside a link reference definition, which the reader does not read'])
         page = '### Task 1\n\n[a]: /u "`t"\n**First check:** shown\n`\n'  # the definition's backtick is not the paragraph's
-        self.assertEqual(wiki.plan_task_sections(page)[0], [('Task 1', {'first check': 'shown'}, '')])
+        self.assertEqual(reader.plan_task_sections(page)[0], [('Task 1', {'first check': 'shown'}, '')])
         for start in ('[a]: /u\x7f\n', '[\u00a0]: /u\n', '[a]: /u\u00a0\n', '[a]: /u\u2003x\n', '[a\\\nb]: /u\n'):
             with self.subTest(start=start):
-                self.assertEqual([n for n, _, _ in wiki.plan_task_sections(start + 'Task 1: Reader\n=====\n')[0]], ['Task 1'])
+                self.assertEqual([n for n, _, _ in reader.plan_task_sections(start + 'Task 1: Reader\n=====\n')[0]], ['Task 1'])
         page = '### Task 1\n\n[a]: /u b\n**First check:** shown\n'
         self.assertEqual(self.declared('wiki/stage.md', page)['notes'],
                          ['line 4: a task label inside a paragraph after a code span, link or tag left open, which the '
@@ -3828,7 +3829,7 @@ class DeclaredPlanTrace(NativePlanCase):
                              ('任' * 333, ['Task 2']), ('任' * 334, [])):
             with self.subTest(label=label[:2], size=len(label)):
                 page = f'[{label}]: /u\nTask 2\n=====\n'
-                self.assertEqual([name for name, _, _ in wiki.plan_task_sections(page)[0]], tasks)
+                self.assertEqual([name for name, _, _ in reader.plan_task_sections(page)[0]], tasks)
                 self.assertEqual(len(self.declared('wiki/stage.md', page)['notes']), 0 if tasks else 1)
         for cell in ('T-&#49', 'T-&#x31', '&#84-1'):
             with self.subTest(cell=cell):
@@ -3928,27 +3929,27 @@ class DeclaredPlanTrace(NativePlanCase):
                          '> Review\n> ---'):
             for deeper in ('##### Details', '###### Details'):
                 with self.subTest(left_out=left_out, deeper=deeper):
-                    headed, _, _ = wiki.plan_task_sections(f'### Task 1\n\n{left_out}\n\n{deeper}\n\n{label}')
+                    headed, _, _ = reader.plan_task_sections(f'### Task 1\n\n{left_out}\n\n{deeper}\n\n{label}')
                     self.assertEqual(headed, [('Task 1', {}, '')])
         for left_out, after in (('#### **Task 2**', '#### Details'), ('> ##### Review', '#### Details'),
                                 ('<h5>Review</h5>', '##### Details'), ('##### `Task 2`', '#### Details'),
                                 ('> ##### Review\n> ---', '#### Details')):
             with self.subTest(left_out=left_out, after=after):
-                headed, _, _ = wiki.plan_task_sections(f'### Task 1\n\n{left_out}\n\n{after}\n\n{label}')
+                headed, _, _ = reader.plan_task_sections(f'### Task 1\n\n{left_out}\n\n{after}\n\n{label}')
                 self.assertEqual(headed, [('Task 1', {'first check': 'test_inner'}, '')])
         for left_out in ('> #### Review <h2>x</h2>', '<h3\n>Review</h3>'):  # the highest level; not known from the line
-            headed, _, _ = wiki.plan_task_sections(f'### Task 1\n\n{left_out}\n\n#### Details\n\n{label}')
+            headed, _, _ = reader.plan_task_sections(f'### Task 1\n\n{left_out}\n\n#### Details\n\n{label}')
             self.assertEqual(headed, [('Task 1', {}, '')])
-        headed, _, _ = wiki.plan_task_sections(f'# Task 1\n\n> Review\n> ---\n\n## Details\n\n{label}')
+        headed, _, _ = reader.plan_task_sections(f'# Task 1\n\n> Review\n> ---\n\n## Details\n\n{label}')
         self.assertEqual(headed, [('Task 1', {'first check': 'test_inner'}, '')])
-        headed, _, _ = wiki.plan_task_sections(f'### Task 1\n\n#### **Task 2**\n\n##### Task 3\n\n{label}\n##### Details\n\n**State:** done\n')
+        headed, _, _ = reader.plan_task_sections(f'### Task 1\n\n#### **Task 2**\n\n##### Task 3\n\n{label}\n##### Details\n\n**State:** done\n')
         self.assertEqual(headed, [('Task 1', {}, ''), ('Task 3', {'first check': 'test_inner'}, '')])
         for code in ('>     ### Example', '- text\n\n      ### Example', '>     <h3>Example</h3>', '-     ### Example', '-     <h3>Example</h3>',
                      '> | a |\n> |---|\n>     ### Example'):
             with self.subTest(code=code):
-                headed, _, _ = wiki.plan_task_sections(f'### Task 1\n\n{code}\n\nText\n\n{label}')
+                headed, _, _ = reader.plan_task_sections(f'### Task 1\n\n{code}\n\nText\n\n{label}')
                 self.assertEqual(headed, [('Task 1', {'first check': 'test_inner'}, '')])
-        headed, _, _ = wiki.plan_task_sections(f'### Task 1\n\n> text\n>     more\n> ===\n\n{label}')
+        headed, _, _ = reader.plan_task_sections(f'### Task 1\n\n> text\n>     more\n> ===\n\n{label}')
         self.assertEqual(headed, [('Task 1', {}, '')])  # more text of the quoted paragraph, not code
 
     def test_review_round_37_a_heading_tag_in_code_gives_no_level(self):
@@ -3960,12 +3961,12 @@ class DeclaredPlanTrace(NativePlanCase):
             with self.subTest(left_out=left_out):
                 after = '##' if '---' in left_out else '####'
                 first = '# Task 1' if '---' in left_out else '### Task 1'
-                headed, notes, _ = wiki.plan_task_sections(f'{first}\n\n{left_out}\n\n{after} Continue\n\n{label}')
+                headed, notes, _ = reader.plan_task_sections(f'{first}\n\n{left_out}\n\n{after} Continue\n\n{label}')
                 self.assertEqual((headed, notes), ([('Task 1', {'first check': 'test_read'}, '')], []))
         for left_out in ('> <div>\n> `<h2>Review</h2>` <h5>More</h5>\n> </div>', '<div>\n`<h2>Review</h2>` <h5>More</h5>\n</div>',
                          '- <div>\n  `<h2>Review</h2>` <h5>More</h5>\n  </div>'):
             with self.subTest(left_out=left_out):
-                headed, _, _ = wiki.plan_task_sections(f'### Task 1\n\n{left_out}\n\n#### Continue\n\n{label}')
+                headed, _, _ = reader.plan_task_sections(f'### Task 1\n\n{left_out}\n\n#### Continue\n\n{label}')
                 self.assertEqual(headed, [('Task 1', {}, '')])
 
     def test_review_round_29_white_space_and_headers(self):
@@ -3984,7 +3985,7 @@ class DeclaredPlanTrace(NativePlanCase):
                               ('- [\u00a0] s', 1), ('- \\[ ] s', 1), ('- [ ]\vs', 0), ('- [ ]', 0), ('- [ ] ', 0), ('- [ ]\n  s', 0),
                               ('- [ ]s', 0), ('-     [ ] s', 0), ('- **[ ] s**', 0), ('- [ ](/u) s', 0), ('- text\n  - [ ]\fs', 1), ('> - [ ]\fs', 1)):
             with self.subTest(step=step):
-                self.assertEqual(wiki.plan_task_sections(f'### Task 1\n\n{step}\n')[2], counted)
+                self.assertEqual(reader.plan_task_sections(f'### Task 1\n\n{step}\n')[2], counted)
         for end in ('\f', '\v', '\u00a0', '\u2028'):
             for first, rest in (('', ''), ('> ', '> '), ('- ', '  ')):
                 with self.subTest(end=end, first=first):
@@ -4026,7 +4027,7 @@ class DeclaredPlanTrace(NativePlanCase):
                 for page, row in ((f'{header}\n{divider}{label}', columns != cells),  # no row of a table
                                   (f'> {header}\n> {divider}{label}', columns == cells)):  # no more of a quoted paragraph
                     with self.subTest(page=page):
-                        read = wiki.plan_task_sections(f'### Task 1\n\n{page}')[0][0][1]
+                        read = reader.plan_task_sections(f'### Task 1\n\n{page}')[0][0][1]
                         self.assertEqual(read, {'first check': 'aa'} if row else {})
 
     def test_a_quote_in_a_tag_holds_a_value_only_after_an_equals_sign(self):
@@ -4094,7 +4095,7 @@ class DeclaredPlanTrace(NativePlanCase):
                 ('[^a b]: /u "t\n**First check:** `aa`"\n', {}, 4, 'a task label inside a link reference definition')):
             with self.subTest(text=text):
                 page = '### Task 1\n\n' + text
-                self.assertEqual(wiki.plan_task_sections(page)[0][0][1], row)
+                self.assertEqual(reader.plan_task_sections(page)[0][0][1], row)
                 self.assertEqual([note.split(',')[0] for note in self.declared('wiki/stage.md', page)['notes']],
                                  [f'line {line}: {what}'] if line else [])
         for text, steps in (('[^n]: - [ ] s\n', 1), ('[^n]: a\n\n    - [ ] s\n', 1), ('[^n]: a\n    \n    - [ ] s\n', 1),
@@ -4106,11 +4107,11 @@ class DeclaredPlanTrace(NativePlanCase):
                             ('- [^n]: ```\n     - [ ] s\n', 1), ('- [^n]: - ```\n     - [ ] s\n', 1),
                             ('- [^n]: ### a\n        - [ ] s\n', 1), ('> - a\n>\n>     - [ ] s\n', 1)):
             with self.subTest(steps=text):
-                self.assertEqual(wiki.plan_task_sections('### Task 1\n\n' + text)[2], steps)
+                self.assertEqual(reader.plan_task_sections('### Task 1\n\n' + text)[2], steps)
         page = '### Task 1\n\n[^n]: ### Note\n\n**First check:** `aa`\n'  # GitHub shows the label in Task 1; the note says why it is not read
-        self.assertEqual(wiki.plan_task_sections(page)[0][0][1], {})
+        self.assertEqual(reader.plan_task_sections(page)[0][0][1], {})
         self.assertEqual(self.declared('wiki/stage.md', page)['notes'], [
-            'line 3: a heading inside a footnote, which the reader does not read; ' + wiki.PLAN_STOPPED])
+            'line 3: a heading inside a footnote, which the reader does not read; ' + reader.PLAN_STOPPED])
 
     def test_a_label_that_may_look_like_an_id_is_named_as_a_label(self):
         label = '<b>[First&nbsp;<b>check</b>](<a b> "t")&#58;</b> v7'
@@ -4127,7 +4128,7 @@ class DeclaredPlanTrace(NativePlanCase):
                 found = self.declared('wiki/stage.md', f'### Task 7\n\n#### Task 1{after}\n\n**First check:** `aa`\n')
                 self.assertEqual((found['tasks'], found['trace']['untraced']), (1, ['Task 7']))
                 self.assertEqual(found['notes'], ['line 3: a task heading whose number goes on with a letter, digit or _, which '
-                                                  'the reader does not read; ' + wiki.PLAN_STOPPED])
+                                                  'the reader does not read; ' + reader.PLAN_STOPPED])
         for after in '\u5b9e\u3042\uac00' + '\uff1b\u3001\u2014\U0001f600/;':
             with self.subTest(after=after):
                 found = self.declared('wiki/stage.md', f'### 任务 1{after}\n')
@@ -4142,11 +4143,11 @@ class DeclaredPlanTrace(NativePlanCase):
         for indent, table in (('   ', True), ('    ', False), ('\t', False), ('  \t', False)):
             with self.subTest(divider=indent):
                 page = f'### Task 1\n\n| a | b |\n{indent}|---|---|\n**First check:** `aa`\n'
-                self.assertEqual(wiki.plan_task_sections(page)[0][0][1], {} if table else {'first check': 'aa'})
+                self.assertEqual(reader.plan_task_sections(page)[0][0][1], {} if table else {'first check': 'aa'})
         for title, name in (('Task 1; Write', 'Task 1'), ('Task 1! Write', 'Task 1'), ('Task 1/2', 'Task 1'), ('Task 1\u2014x', 'Task 1'),
                             ('任务 1；实现', '任务 1'), ('任务1实现', '任务 1'), ('任务 12、实现', '任务 12'), ('Task 1 a', 'Task 1')):
             with self.subTest(title=title):
-                self.assertEqual([row[0] for row in wiki.plan_task_sections(f'### {title}\n')[0]], [name])
+                self.assertEqual([row[0] for row in reader.plan_task_sections(f'### {title}\n')[0]], [name])
                 self.assertEqual(self.declared('wiki/stage.md', f'### {title}\n')['notes'], [])
         runs_on = 'a task heading whose number goes on with a letter, digit or _, which the reader does not read'
         formatted = 'a task heading written with formatting, which the reader does not read'
@@ -4158,7 +4159,7 @@ class DeclaredPlanTrace(NativePlanCase):
                 page = f'### Task 7\n\n#### {title}\n\n**First check:** `aa`\n'
                 found = self.declared('wiki/stage.md', page)
                 self.assertEqual((found['tasks'], found['trace']['untraced']), (1, ['Task 7']))
-                self.assertEqual(found['notes'], [f'line 3: {what}; {wiki.PLAN_STOPPED}'])
+                self.assertEqual(found['notes'], [f'line 3: {what}; {reader.PLAN_STOPPED}'])
         self.assertIn('a task heading inside a quote', self.declared('wiki/stage.md', '> ### Task 1a\n')['notes'][0])
 
     def test_review_round_30_limits_github_sets(self):
@@ -4173,14 +4174,14 @@ class DeclaredPlanTrace(NativePlanCase):
         for nest, counted in (('- ' * 100, 1), ('- ' * 101, 0), ('- ' * 110, 0), ('> ' * 98 + '- ', 1), ('> ' * 99 + '- ', 0),
                               ('> - ' * 49 + '- ', 1), ('> - ' * 50 + '- ', 0), ('> ' * 99 + '- - ', 0)):
             with self.subTest(blocks=len(nest) // 2, first=nest[:4]):
-                self.assertEqual(wiki.plan_task_sections(f'### Task 1\n\n{nest}[ ] s\n')[2], counted)
+                self.assertEqual(reader.plan_task_sections(f'### Task 1\n\n{nest}[ ] s\n')[2], counted)
         deep = ''.join('  ' * at + '- a\n' for at in range(104)) + '  ' * 104 + '- [ ] s\n'
-        self.assertEqual(wiki.plan_task_sections('### Task 1\n\n' + deep)[2], 1)  # over lines there is no such limit
+        self.assertEqual(reader.plan_task_sections('### Task 1\n\n' + deep)[2], 1)  # over lines there is no such limit
         for page, line in (('### Task 1\n\n- [ ] s\n\nx\x00y\n', 5), ('| ID | O |\n|---|---|\n| T-1 | r\x00 |\n', 3),
                            ('> ### Task 1\n\x00\n- [ ] s\n', 2)):
             with self.subTest(page=page):
                 found = self.declared('wiki/stage.md', page)
-                self.assertEqual((found['tasks'], found['notes']), (0, [f'line {line}: {wiki.PLAN_NUL}']))
+                self.assertEqual((found['tasks'], found['notes']), (0, [f'line {line}: {reader.PLAN_NUL}']))
 
     def test_fences_nested_in_blocks_end_with_their_block(self):
         # a fence ends where the quote or list item nested around it ends, and what follows is named as before
@@ -4191,20 +4192,20 @@ class DeclaredPlanTrace(NativePlanCase):
                 ('### Task 1\n\n> note\n> ```\n> ### Task 2\n> ```' + label, {'first check': 'a'}),
                 ('### Task 1\n\n>     code\n**First check:** `a`\n', {'first check': 'a'})):
             with self.subTest(page=page):
-                headed, _, _ = wiki.plan_task_sections(page)
+                headed, _, _ = reader.plan_task_sections(page)
                 self.assertEqual([r for _, r, _ in headed], [row])
 
     def test_a_definition_hides_its_lines_and_a_footnote_is_not_one(self):
         # as GitHub renders them: a title running over lines hides the label in it; a footnote shows no heading
-        headed, _, _ = wiki.plan_task_sections('### Task 1\n\n[x]: /url "a\n**First check:** `b`\n"\n')
+        headed, _, _ = reader.plan_task_sections('### Task 1\n\n[x]: /url "a\n**First check:** `b`\n"\n')
         self.assertEqual([r for _, r, _ in headed], [{}])
-        headed, _, _ = wiki.plan_task_sections('[^1]: /url\nTask 1: Reader\n=====\n\nText[^1]\n')
+        headed, _, _ = reader.plan_task_sections('[^1]: /url\nTask 1: Reader\n=====\n\nText[^1]\n')
         self.assertEqual(headed, [])
 
     def test_indented_code_ends_a_table(self):
         # GitHub ends a table at a line indented four columns, so the underlined heading after it is shown
         page = '# S\n\n| ID | Outcome |\n|---|---|\n| R-1 | r |\n    code\nTask 1: Reader\n=====\n**First check:** `a`\n'
-        headed, _, _ = wiki.plan_task_sections(page)
+        headed, _, _ = reader.plan_task_sections(page)
         self.assertEqual(headed, [('Task 1', {'first check': 'a'}, '')])
 
     def test_a_heading_inside_a_list_item_is_named_and_stops_reading(self):
@@ -4214,7 +4215,7 @@ class DeclaredPlanTrace(NativePlanCase):
         page = ('# Stage\n\n### Task 1: Reader\n\n**Scenarios:** S-1\n\n- ### Review\n\n  **First check:** `test_review`\n\n'
                 '- ### Task 2: Writer\n\n  - [ ] **Step 1: Write the failing test**\n\n'
                 '- - ### Task 3: Report\n\n**State:** done\n\n### Task 4: Index\n\n**State:** done\n')
-        headed, _, stepped = wiki.plan_task_sections(page)
+        headed, _, stepped = reader.plan_task_sections(page)
         self.assertEqual(([(name, row, state) for name, row, state in headed], stepped),
                          ([('Task 1', {'scenario': 'S-1'}, ''), ('Task 4', {}, 'done')], 1))  # the step may be Task 1's, so adopt counts it
         plan = self.declared('wiki/stage.md', page)
@@ -4233,9 +4234,9 @@ class DeclaredPlanTrace(NativePlanCase):
                 ('### Task 1: A\n\n' + table + '**First check:** `test_in_a_cell`\n', [('Task 1', {})]),
                 ('### Task 1: A\n\n**First check:** `test_header` | b\n|---|---|\n', [('Task 1', {})])):
             with self.subTest(page=page):
-                headed, _, stepped = wiki.plan_task_sections(page)
+                headed, _, stepped = reader.plan_task_sections(page)
                 self.assertEqual([(name, row) for name, row, _ in headed], tasks)
-        self.assertEqual(wiki.plan_task_sections('### Task 0: A\n\n' + table + '- [ ] step\n')[2], 1)
+        self.assertEqual(reader.plan_task_sections('### Task 0: A\n\n' + table + '- [ ] step\n')[2], 1)
 
     def test_a_label_inside_a_code_span_across_lines_is_not_read(self):
         for page, row in (('### Task 1\n\n`example\n**First check:** check\nend`\n', {}),
@@ -4244,7 +4245,7 @@ class DeclaredPlanTrace(NativePlanCase):
                           ('### Task 1\n\n`a` b\n**First check:** `check`\n', {'first check': 'check'}),
                           ('### Task 1\n\n- `example\n**First check:** check\nend`\n', {})):
             with self.subTest(page=page):
-                headed, _, _ = wiki.plan_task_sections(page)
+                headed, _, _ = reader.plan_task_sections(page)
                 self.assertEqual([r for _, r, _ in headed], [row])
 
     def test_a_heading_or_label_the_reader_may_have_missed_is_noted(self):
@@ -4275,7 +4276,7 @@ class DeclaredPlanTrace(NativePlanCase):
                           ('### Task 1\n\n> Note\n    ```' + label[1:], {}),
                           ('### Task 1\n\nReview\n*\n---' + label, {})):
             with self.subTest(page=page):
-                headed, _, _ = wiki.plan_task_sections(page)
+                headed, _, _ = reader.plan_task_sections(page)
                 self.assertEqual([r for _, r, _ in headed], [row])
 
     def test_a_table_may_leave_out_its_outer_pipes(self):
@@ -4284,7 +4285,7 @@ class DeclaredPlanTrace(NativePlanCase):
                                        ('**First check:** `test_reader` | note', '|---|---|', {}),
                                        ('**First check:** `test_reader` \\| x | note', '---|---', {})):
             with self.subTest(header=header, delimiter=delimiter):
-                headed, _, _ = wiki.plan_task_sections('### Task 1\n\n' + header + '\n' + delimiter + '\n')
+                headed, _, _ = reader.plan_task_sections('### Task 1\n\n' + header + '\n' + delimiter + '\n')
                 self.assertEqual([r for _, r, _ in headed], [row])
 
     def test_a_task_row_in_a_table_without_outer_pipes_is_noted(self):
@@ -4321,36 +4322,36 @@ class DeclaredPlanTrace(NativePlanCase):
                                  ('*First check:* `a`', {}, near), ('**Files:**`a.py`', {}, []),
                                  ('First check: `a`', {}, [])):
             with self.subTest(line=line):
-                headed, found, _ = wiki.plan_task_sections('### Task 1\n\n' + line + '\n')
+                headed, found, _ = reader.plan_task_sections('### Task 1\n\n' + line + '\n')
                 self.assertEqual(([r for _, r, _ in headed], found), ([row], notes))
 
     def test_a_label_line_in_a_paragraph_may_be_indented(self):
         # Markdown takes a paragraph line's indent off, a tab included, and GitHub shows the label
         for page in ('### Task 1\n\nPlain text\n\t**First check:** `a`\n', '### Task 1\n\nText\n      **First check:** `a`\n'):
             with self.subTest(page=page):
-                headed, _, _ = wiki.plan_task_sections(page)
+                headed, _, _ = reader.plan_task_sections(page)
                 self.assertEqual([r for _, r, _ in headed], [{'first check': 'a'}])
 
     def test_a_line_of_an_underlined_title_is_not_a_label(self):
-        headed, _, _ = wiki.plan_task_sections('# Task 1\n\nReview\n**First check:** `a`\n-----\n')
+        headed, _, _ = reader.plan_task_sections('# Task 1\n\nReview\n**First check:** `a`\n-----\n')
         self.assertEqual([r for _, r, _ in headed], [{}])
 
     def test_a_label_given_twice_names_both_lines(self):
-        headed, notes, _ = wiki.plan_task_sections('### Task 1\n\n**First check:** `a`\n\n**First check:** `b`\n')
+        headed, notes, _ = reader.plan_task_sections('### Task 1\n\n**First check:** `a`\n\n**First check:** `b`\n')
         self.assertEqual(([r for _, r, _ in headed], notes), ([{'first check': 'b'}], [
             'line 3: Task 1 First check is given again on line 5, which the reader keeps instead']))
 
     def test_a_task_resumes_after_a_task_nested_in_it_ends(self):
-        headed, _, stepped = wiki.plan_task_sections(
+        headed, _, stepped = reader.plan_task_sections(
             '### Task 1\n\n#### Task 2\n\n#### Details\n\n**First check:** `test_outer`\n\n- [ ] implement\n')
         self.assertEqual(([(n, r) for n, r, _ in headed], stepped), ([('Task 1', {'first check': 'test_outer'}), ('Task 2', {})], 1))
-        headed, _, _ = wiki.plan_task_sections(
+        headed, _, _ = reader.plan_task_sections(
             '### Task 1\n\n#### Task 2\n\n**First check:** `a`\n\n### Task 3\n\n**First check:** `b`\n\n## Notes\n\n**State:** done\n')
         self.assertEqual([(n, r, s) for n, r, s in headed],
                          [('Task 1', {}, ''), ('Task 2', {'first check': 'a'}, ''), ('Task 3', {'first check': 'b'}, '')])
 
     def test_a_line_that_continues_a_quote_lazily_is_part_of_it(self):
-        self.assertEqual(wiki.plan_task_sections('> Notes\nTask 1: decision\n----------------\n\n- [ ] Follow up\n'), ([], [], 0))
+        self.assertEqual(reader.plan_task_sections('> Notes\nTask 1: decision\n----------------\n\n- [ ] Follow up\n'), ([], [], 0))
         for page, row in (('### Task 1\n\n> Note\n**First check:** `a`\n', {}),
                           ('### Task 1\n\n> Note\n\n**First check:** `a`\n', {'first check': 'a'}),
                           ('### Task 1\n\n> Note\ntext\n\n**First check:** `a`\n', {'first check': 'a'}),
@@ -4358,9 +4359,9 @@ class DeclaredPlanTrace(NativePlanCase):
                           ('### Task 1\n\n> # Note\n**First check:** `a`\n', {}),
                           ('### Task 0\n\n> Note\n#### Detail\n**First check:** `a`\n', {'first check': 'a'})):
             with self.subTest(page=page):
-                headed, _, _ = wiki.plan_task_sections(page)
+                headed, _, _ = reader.plan_task_sections(page)
                 self.assertEqual([r for _, r, _ in headed], [row])
-        headed, _, _ = wiki.plan_task_sections('> Note\n- ### Task 1\n')
+        headed, _, _ = reader.plan_task_sections('> Note\n- ### Task 1\n')
         self.assertEqual(headed, [])
 
     def test_lines_a_quote_or_list_item_may_hold_are_named_not_read(self):
@@ -4376,7 +4377,7 @@ class DeclaredPlanTrace(NativePlanCase):
                 ('### Task 1\n\n> - Note\n>   ---\n**First check:** `a`\n', {}, [stop])):  # the outer block
             with self.subTest(page=page):
                 plan = self.declared('wiki/stage.md', page)
-                headed, _, _ = wiki.plan_task_sections(page)
+                headed, _, _ = reader.plan_task_sections(page)
                 self.assertEqual(([r for _, r, _ in headed], plan['notes']), ([read], notes))
         plan = self.declared('wiki/stage.md', '### Task 1\n\n> Note\n> =====\n\n### Task 2\n\n**First check:** `a`\n')
         self.assertEqual((plan['tasks'], plan['notes']), (2, [stop]))  # reading goes on at the next heading
@@ -4529,8 +4530,8 @@ class DeclaredGaps(NativePlanCase):
             code, report = self.call('adopt')
         self.assertEqual(code, 0, report)
         self.assertNotIn('gaps', json.dumps(report))
-        self.assertNotIn('gaps', wiki.declared_plan(self.root, 'wiki/stage.md'))
-        self.assertEqual(sorted(wiki.declared_plan(self.root, 'wiki/gone.md')), ['notes', 'page', 'tasks', 'trace'])  # nor for a page that is gone
+        self.assertNotIn('gaps', reader.declared_plan(self.root, 'wiki/stage.md'))
+        self.assertEqual(sorted(reader.declared_plan(self.root, 'wiki/gone.md')), ['notes', 'page', 'tasks', 'trace'])  # nor for a page that is gone
 
     def test_a_column_name_left_unread_is_noted_with_its_header(self):
         """S-214: the header line of a table with task rows is noted when a column's name is outside the subset, and
@@ -4553,7 +4554,7 @@ class DeclaredGaps(NativePlanCase):
         for cell in ('<' * 40000, '<a ' * 13000, '<' * 40000 + '>', '`<`' * 13000):
             self.declare('wiki/stage.md', f'| ID | Outcome |\n|---|---|\n| T-1 | {cell} |\n')
             start = time.perf_counter()
-            wiki.declared_plan(self.root, 'wiki/stage.md', wiki.PlanHistory(self.root))
+            reader.declared_plan(self.root, 'wiki/stage.md', reader.PlanHistory(self.root))
             self.assertLess(time.perf_counter() - start, 5, cell[:8])
 
     CASES = ('| ID | Requirement | Scenario |\n|---|---|---|\n| S-1 | R-1 | Given 2 orders when the export ends then 2 rows are there |\n'

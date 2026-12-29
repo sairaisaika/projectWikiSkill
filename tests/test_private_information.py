@@ -11,6 +11,7 @@ import runpy
 import subprocess
 import sys
 import tempfile
+import time
 from types import SimpleNamespace
 import unittest
 import unittest.mock
@@ -587,7 +588,7 @@ class ByVisibility(BranchCase):
                 entries, found = self.listed(*options)
             self.assertEqual(found['entries'], [{'place': 'history', 'categories': ['history_incomplete'],
                                                  'reason': 'Git did not give the history in time'}], options)
-            with unittest.mock.patch.object(wiki, 'git_program', side_effect=FileNotFoundError('git')):
+            with unittest.mock.patch.object(wiki.SHARED, 'git_program', side_effect=FileNotFoundError('git')):
                 entries, found = self.listed(*options)
             self.assertEqual(found['entries'][0]['reason'], 'Git is not installed or cannot be started', options)
             with unittest.mock.patch.object(wiki, 'history_git', side_effect=RuntimeError('an error nobody foresaw')):
@@ -624,7 +625,7 @@ class ByVisibility(BranchCase):
                 return real(argv, *args, timeout=60, **more)
             clock[0] = 0
             with unittest.mock.patch.object(wiki.subprocess, 'run', slow_git), \
-                    unittest.mock.patch.object(wiki.time, 'monotonic', lambda: clock[0]):
+                    unittest.mock.patch.object(time, 'monotonic', lambda: clock[0]):
                 code, report, _ = self.check(*options)
             return code, report['private_information']
         late = [{'place': 'history', 'categories': ['history_incomplete'], 'reason': 'Git did not give the history in time'}]
@@ -796,7 +797,7 @@ class ByVisibility(BranchCase):
                 self.assertEqual(self.listed(*options)[1]['entries'], [{'place': 'history', 'categories': ['history_incomplete'],
                                                                         'reason': 'Git 2.45 or newer is needed'}], options)
         # simulated: the options are given one that no Git knows, and the question about the version is answered for it
-        with unittest.mock.patch.object(wiki, 'GIT_SAFE', wiki.GIT_SAFE + ('--no-such-option',)):
+        with unittest.mock.patch.object(wiki.SHARED, 'GIT_SAFE', wiki.GIT_SAFE + ('--no-such-option',)):
             with unittest.mock.patch.object(wiki, 'history_refusal', return_value='git_too_old'):
                 self.assertEqual(self.listed()[1]['entries'], [{'place': 'history', 'categories': ['history_incomplete'],
                                                                 'reason': 'Git 2.45 or newer is needed'}])
@@ -1956,9 +1957,9 @@ class Statement(unittest.TestCase):
             asked.append(timeout)
             clock[0] += 20
             return 0, b'false\n' if '--is-shallow-repository' in args else b'a' * 40 + b'\n'
-        helper = SimpleNamespace(time=SimpleNamespace(monotonic=lambda: clock[0]), history_git=history_git,
-                                 visibility_today=lambda: self.TODAY, history_refusal=lambda *args, **more: 'not_a_repository')
-        with unittest.mock.patch.dict(os.environ, {'PROJECT_WIKI_PRIVATE_NAMES': ''}):
+        helper = SimpleNamespace(history_git=history_git, visibility_today=lambda: self.TODAY, history_refusal=lambda *args, **more: 'not_a_repository')
+        with unittest.mock.patch.dict(os.environ, {'PROJECT_WIKI_PRIVATE_NAMES': ''}), \
+                unittest.mock.patch.object(time, 'monotonic', lambda: clock[0]):
             found = self.rules.section(helper, ROOT, {})
         self.assertEqual((asked, self.rules.SECONDS), ([30, 10], 30))
         self.assertEqual(found['entries'], [{'place': 'history', 'categories': ['history_incomplete'],

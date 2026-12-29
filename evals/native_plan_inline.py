@@ -206,8 +206,8 @@ def compare(wiki, kind, text, shown):
             read = adoption_of(wiki).unmarked_plan(wiki, Path(temp).resolve(), 'p.md') is not None
             return 'read' if read else 'left out', None if read == shown else \
                 'counts a step GitHub does not show' if read else 'misses a step GitHub shows'
-        plan = wiki.declared_plan(Path(temp).resolve(), 'p.md')
-    headed = wiki.plan_task_sections(page)[0]
+        plan = wiki.part('plan').declared_plan(Path(temp).resolve(), 'p.md')
+    headed = wiki.part('plan').plan_task_sections(page)[0]
     what = kind.split()[-1]
     if what == 'task':  # an underlined one may end Task 1, as it is of a higher level
         read = any(name == f'Task {TOKEN}' for name, _, _ in headed)

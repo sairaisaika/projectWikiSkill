@@ -22,6 +22,7 @@ from collections import namedtuple
 from datetime import date
 import re
 import subprocess
+import time
 from unicodedata import normalize
 
 MACHINE_PATH, SESSION_LINK, SECRET, PRIVATE_NAME = 'machine_path', 'session_link', 'secret', 'private_name'
@@ -565,17 +566,17 @@ def section(wiki, root, stated, base=None, snapshot=False, option=None):
 
     visibility = effective_visibility(stated, wiki.visibility_today(), option)
     state, names = read_names(environ.get(NAMES_VARIABLE))
-    deadline = wiki.time.monotonic() + SECONDS
+    deadline = time.monotonic() + SECONDS
 
     def ask(*args, given=None):
-        left = deadline - wiki.time.monotonic()
+        left = deadline - time.monotonic()
         if left <= 0:
             raise subprocess.TimeoutExpired('git', SECONDS)
         return wiki.history_git(root, *args, timeout=left, raw=True, given=given)
     reading = read(ask, base, snapshot)
     if reading.incomplete == 'no_repository':  # a Git that does not know the fixed options refuses every question
         try:
-            why = wiki.history_refusal(root, timeout=lambda: max(deadline - wiki.time.monotonic(), 1))
+            why = wiki.history_refusal(root, timeout=lambda: max(deadline - time.monotonic(), 1))
         except subprocess.TimeoutExpired:
             why = 'unanswered'
         except OSError:

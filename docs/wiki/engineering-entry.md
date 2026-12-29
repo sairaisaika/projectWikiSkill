@@ -120,7 +120,7 @@ review rounds each time it was written by reading the format's rules. Before the
    random inputs against the tool, and change the code under test one mutation at a time until every
    change makes a test fail.
 
-The plan check keeps both in the repository. After changing the plan reader in `wiki.py`, run
+The plan check keeps both in the repository. After changing the plan reader in `pws/plan.py`, run
 `python -B evals/plan_check_mutations.py`: it applies each of 735 recorded mutations to a copy of
 the checkout and fails if the plan tests miss one, one no longer applies or gives no valid Python, or the plan tests already
 fail on the copy without any mutation. Then run

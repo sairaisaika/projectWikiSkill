@@ -17,30 +17,30 @@ ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('plan_tests', ROOT / 'tests/test_plan_sections.py')
 plans = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(plans)
-wiki = plans.wiki
+reader = plans.reader
 PAGE = 'docs/wiki/sdd-roadmap.md'
 ASKED_SINCE = '718e3a3'  # the last merge before T-75, which first asked the review for an answer to each criterion
 NEEDED = {  # by the letter of a table's rows, the columns the readers look up by name
-    'R': {'requirement': wiki.PLAN_REQUIREMENTS_NAMES, 'acceptance': wiki.PLAN_COLUMNS['acceptance']},
-    'S': {'requirement': wiki.PLAN_TRACE_COLUMNS['requirement'], 'scenario': wiki.PLAN_TRACE_COLUMNS['scenario']},
-    'T': {'requirements': wiki.PLAN_REQUIREMENTS_NAMES, 'state': wiki.PLAN_COLUMNS['state'],
-          **{name: wiki.PLAN_TRACE_COLUMNS[kind] for kind, name in wiki.PLAN_TRACE_NAMES.items()}},
-    'F': {'ID': {'id', '编号'}, **wiki.PLAN_FEEDBACK_COLUMNS}}
-KINDS = [wiki.PLAN_REQUIREMENTS_NAMES, *wiki.PLAN_COLUMNS.values(), *wiki.PLAN_TRACE_COLUMNS.values(),
-         *wiki.PLAN_FEEDBACK_COLUMNS.values()]  # names of one column
+    'R': {'requirement': reader.PLAN_REQUIREMENTS_NAMES, 'acceptance': reader.PLAN_COLUMNS['acceptance']},
+    'S': {'requirement': reader.PLAN_TRACE_COLUMNS['requirement'], 'scenario': reader.PLAN_TRACE_COLUMNS['scenario']},
+    'T': {'requirements': reader.PLAN_REQUIREMENTS_NAMES, 'state': reader.PLAN_COLUMNS['state'],
+          **{name: reader.PLAN_TRACE_COLUMNS[kind] for kind, name in reader.PLAN_TRACE_NAMES.items()}},
+    'F': {'ID': {'id', '编号'}, **reader.PLAN_FEEDBACK_COLUMNS}}
+KINDS = [reader.PLAN_REQUIREMENTS_NAMES, *reader.PLAN_COLUMNS.values(), *reader.PLAN_TRACE_COLUMNS.values(),
+         *reader.PLAN_FEEDBACK_COLUMNS.values()]  # names of one column
 FIRST_CHECK = re.compile(r'(?:[^\s,:]|::)+(?:, (?:written first|先写)|'
                          r': failed at ([0-9a-f]{7,40})(?:, passed at ([0-9a-f]{7,40}))?)?')
 
 
 def columns(header):
     """A table's column names as `check` matches them: without a note in brackets, in lower case."""
-    return [wiki.plan_without_notes(name).strip().lower() for name in header]
+    return [reader.plan_without_notes(name).strip().lower() for name in header]
 
 
 def rows_of(plan, letters):
     """The plan's rows whose ID starts with one of the letters, as [(ID, {column: text})], without the cells the plan
     reader leaves unread."""
-    tables, _, _ = wiki.plan_block(plan, PAGE, ROOT)
+    tables, _, _ = reader.plan_block(plan, PAGE, ROOT)
     found = []
     for header, rows in tables:
         for cells in rows:
@@ -54,35 +54,35 @@ def cell(row, names):
     return next((row[name] for name in row if name in names), '')
 
 
-outside = wiki.plan_outside_examples  # the text with every example, which stands between 「 and 」, blanked out
+outside = reader.plan_outside_examples  # the text with every example, which stands between 「 and 」, blanked out
 
 
 def requirement(row):
-    return cell(row, wiki.PLAN_REQUIREMENTS_NAMES)
+    return cell(row, reader.PLAN_REQUIREMENTS_NAMES)
 
 
 def scenario(row):
-    return cell(row, wiki.PLAN_TRACE_COLUMNS['scenario'])
+    return cell(row, reader.PLAN_TRACE_COLUMNS['scenario'])
 
 
-bare = wiki.plan_bare  # what a text says: white space and the marks of an example are no part of it
+bare = reader.plan_bare  # what a text says: white space and the marks of an example are no part of it
 
 
 def said(name, row):
     """What a requirement or scenario row says: its requirement, and its acceptance or its case. Other columns say no more."""
-    return bare(requirement(row)), bare(cell(row, wiki.PLAN_COLUMNS['acceptance']) if name.startswith('R') else scenario(row))
+    return bare(requirement(row)), bare(cell(row, reader.PLAN_COLUMNS['acceptance']) if name.startswith('R') else scenario(row))
 
 
 def written_before(now, early):
     """Of the requirements and scenarios of a plan, {ID: row}: the IDs of those an earlier plan, [(ID, row)], already held in
     the same words and, for a scenario, of the same requirement, under this number or another, as a merge may renumber them;
     and the numbers of its other rows, whose words changed since or which are gone. `check` pairs them the same way
-    (wiki.plan_written_before)."""
+    (reader.plan_written_before)."""
     rows, then = {}, {}
     for letter in 'RS':
         rows[letter] = {name: said(name, row) for name, row in now.items() if name[0] == letter}
         then[letter] = [(name, said(name, row)) for name, row in early if name[0] == letter]
-    return wiki.plan_written_before(rows['R'], rows['S'], then['R'], then['S'])
+    return reader.plan_written_before(rows['R'], rows['S'], then['R'], then['S'])
 
 
 def written_since(rows, early):
@@ -90,9 +90,9 @@ def written_since(rows, early):
     was only moved, or given another number, was not written since: one earlier row stands for one row of now, and as
     many are paired as can be. A row is left out only if every such pairing needs it, so the order of the rows decides
     nothing."""
-    read = [{kind: bare(cell(old, words)) for kind, words in wiki.PLAN_FEEDBACK_COLUMNS.items() if words & set(old)} for old in early]
+    read = [{kind: bare(cell(old, words)) for kind, words in reader.PLAN_FEEDBACK_COLUMNS.items() if words & set(old)} for old in early]
     fits = [[at for at, row in enumerate(rows)
-             if all(bare(cell(row, wiki.PLAN_FEEDBACK_COLUMNS[kind])) == text for kind, text in then.items())] if then else []
+             if all(bare(cell(row, reader.PLAN_FEEDBACK_COLUMNS[kind])) == text for kind, text in then.items())] if then else []
             for then in read]
 
     def paired(without=None):
@@ -115,30 +115,30 @@ def written_since(rows, early):
     return [row for at, row in enumerate(rows) if len(paired(at)) == len(most)]
 
 
-ids = wiki.plan_named  # the IDs `check` reads in a cell; a range such as S-1 到 S-3 names only its two ends
+ids = reader.plan_named  # the IDs `check` reads in a cell; a range such as S-1 到 S-3 names only its two ends
 
 
 def state(row):
-    found = wiki.PLAN_STATE.match(cell(row, wiki.PLAN_COLUMNS['state']).lower())
-    return wiki.PLAN_STATES[found.group(1)] if found else None
+    found = reader.PLAN_STATE.match(cell(row, reader.PLAN_COLUMNS['state']).lower())
+    return reader.PLAN_STATES[found.group(1)] if found else None
 
 
 def landed(plan):
-    return {name for name, row in rows_of(plan, 'T') if state(row) in wiki.PLAN_LANDED}
+    return {name for name, row in rows_of(plan, 'T') if state(row) in reader.PLAN_LANDED}
 
 
 def hidden_gaps(plan):
     """What hides a row or a cell from the readers below: a cell outside the plan subset, which the plan reader leaves
     unread; one column under two names, or not there; a row whose ID is not written as S-1 in a table the readers look
     things up in; and one ID on two rows, as when two branches each add a T-9."""
-    tables, _, outside_subset = wiki.plan_block(plan, PAGE, ROOT)
+    tables, _, outside_subset = reader.plan_block(plan, PAGE, ROOT)
     if outside_subset:
         return outside_subset
     everywhere = [name for name, row in rows_of(plan, 'A-Z') if name[0] in 'RST' or '谁查' in row]
     gaps = [f'{name} is written twice' for name in everywhere if everywhere.count(name) > 1]
     for header, rows in tables:
         names, known = columns(header), [cells[0].strip() for cells in rows]
-        feedback = {'F'} if wiki.PLAN_FEEDBACK_COLUMNS['feedback'] & set(names) else set()  # whatever its rows are numbered with
+        feedback = {'F'} if reader.PLAN_FEEDBACK_COLUMNS['feedback'] & set(names) else set()  # whatever its rows are numbered with
         looked_up = '谁查' in names or any(all(words & set(names) for words in NEEDED[kind].values()) for kind in 'RST')
         looked_up = looked_up or names[0] in ('id', '编号') or any(re.fullmatch('[A-Z]-[0-9]+', name) for name in known)
         if looked_up or feedback:
@@ -154,14 +154,14 @@ def hidden_gaps(plan):
 
 def acceptance_gaps(plan, root):
     """A-1: an acceptance is one or more WHEN … THEN … clauses, each with one trigger and one result. `check` reads the
-    clauses the same way (wiki.plan_acceptance_clauses) and also takes WHEN … THE … SHALL …, which this plan does not write."""
+    clauses the same way (reader.plan_acceptance_clauses) and also takes WHEN … THE … SHALL …, which this plan does not write."""
     gaps = []
     for name, row in rows_of(plan, 'R'):
-        written = cell(row, wiki.PLAN_COLUMNS['acceptance'])
-        if not wiki.plan_has_content(written):
+        written = cell(row, reader.PLAN_COLUMNS['acceptance'])
+        if not reader.plan_has_content(written):
             continue  # reported by trace_gaps
         gaps += [f'{name} has an acceptance that is not WHEN … THEN …: {clause}'
-                 for clause, kind in wiki.plan_acceptance_clauses(written) if kind != 'then']
+                 for clause, kind in reader.plan_acceptance_clauses(written) if kind != 'then']
     return gaps
 
 
@@ -173,9 +173,9 @@ def placeholder_gaps(plan, root):
 
 def placeholders(text):
     """The marks in a cell's text that stand for an answer still to come, outside its examples and in their order
-    (wiki.plan_placeholders). An ellipsis that touches other text counts here too, which `check` leaves out: in this plan
+    (reader.plan_placeholders). An ellipsis that touches other text counts here too, which `check` leaves out: in this plan
     nothing is shortened with one."""
-    return [mark for mark, _ in wiki.plan_placeholders(text)]
+    return [mark for mark, _ in reader.plan_placeholders(text)]
 
 
 def unserved_gaps(plan, root):
@@ -200,33 +200,33 @@ def case_gaps(plan, root):
     here, so the word has to go."""
     gaps = []
     for name, row in rows_of(plan, 'S'):
-        if not wiki.PLAN_SCENARIO.fullmatch(scenario(row)):
+        if not reader.PLAN_SCENARIO.fullmatch(scenario(row)):
             continue  # reported by trace_gaps
-        wrong = wiki.plan_case_gap(name, scenario(row), ('when', '假如', '当', '那么'))  # `check` does not count 当
+        wrong = reader.plan_case_gap(name, scenario(row), ('when', '假如', '当', '那么'))  # `check` does not count 当
         if wrong:
             gaps.append(wrong)
-        elif not wiki.PLAN_SCENARIO.fullmatch(outside(scenario(row))):
+        elif not reader.PLAN_SCENARIO.fullmatch(outside(scenario(row))):
             gaps.append(f'{name} is not one Given … when … then … case outside 「」')
     return gaps
 
 
 def number_gaps(plan, root):
     """B-2, for this repository only: a scenario has a number before and after its last 那么."""
-    cases = {name for name, row in rows_of(plan, 'S') if wiki.PLAN_SCENARIO.fullmatch(scenario(row))}  # or trace_gaps reports it
+    cases = {name for name, row in rows_of(plan, 'S') if reader.PLAN_SCENARIO.fullmatch(scenario(row))}  # or trace_gaps reports it
     return [f'{name} has no number before or after its last then' for name in plans.scenarios_without_numbers(plan, PAGE)
             if name in cases]
 
 
 def trace_gaps(plan, root):
-    """A-3, B-1, C-1, C-2, D-1 and D-3 as far as `check` reads them (wiki.plan_check and plan_trace)."""
-    tables, diagrams, found = wiki.plan_block(plan, PAGE, ROOT)
-    return wiki.plan_check(tables, diagrams, found)[2] + wiki.plan_trace(tables)['missing']
+    """A-3, B-1, C-1, C-2, D-1 and D-3 as far as `check` reads them (reader.plan_check and plan_trace)."""
+    tables, diagrams, found = reader.plan_block(plan, PAGE, ROOT)
+    return reader.plan_check(tables, diagrams, found)[2] + reader.plan_trace(tables)['missing']
 
 
 def record_gaps(plan, root):
     """C-2: a first check is a name, alone, with 先写, or with where it failed and passed. Any other record is listed
     here, since revision_gaps passes it over, unless trace_gaps already says what is wrong with it."""
-    checks = [(name, cell(row, wiki.PLAN_TRACE_COLUMNS['first check'])) for name, row in rows_of(plan, 'T')]
+    checks = [(name, cell(row, reader.PLAN_TRACE_COLUMNS['first check'])) for name, row in rows_of(plan, 'T')]
     told = {gap.split(' ')[0] for gap in trace_gaps(plan, root) if 'first check' in gap}
     return [f'{name} has a first check whose record is not read: {check}' for name, check in checks
             if check and not FIRST_CHECK.fullmatch(check) and name not in told]
@@ -234,9 +234,9 @@ def record_gaps(plan, root):
 
 def decided(row):
     """(the task a feedback row names, what it does, the requirements and scenarios it does that to)."""
-    found = wiki.PLAN_FEEDBACK.fullmatch(cell(row, wiki.PLAN_FEEDBACK_COLUMNS['feedback']))
+    found = reader.PLAN_FEEDBACK.fullmatch(cell(row, reader.PLAN_FEEDBACK_COLUMNS['feedback']))
     does, to = found.groups() if found else (None, None)
-    return cell(row, wiki.PLAN_FEEDBACK_COLUMNS['task']), (does or '').lower(), ids('[RS]', to or '')
+    return cell(row, reader.PLAN_FEEDBACK_COLUMNS['task']), (does or '').lower(), ids('[RS]', to or '')
 
 
 def revision_gaps(plan, root):
@@ -244,7 +244,7 @@ def revision_gaps(plan, root):
     failure already held the task's requirements and scenarios as they read now, under any number. A scenario may come later where the task's
     own feedback adds it (补充), and a text may change where a feedback row written or changed since then names it. Whether
     a scenario added later was reworded, or one was deleted, is left to the review."""
-    found = [(name, row, FIRST_CHECK.fullmatch(cell(row, wiki.PLAN_TRACE_COLUMNS['first check']))) for name, row in rows_of(plan, 'T')]
+    found = [(name, row, FIRST_CHECK.fullmatch(cell(row, reader.PLAN_TRACE_COLUMNS['first check']))) for name, row in rows_of(plan, 'T')]
     tasks = [(name, row, *match.groups()) for name, row, match in found if match and match.group(1)]
     history = git(root, 'rev-list', 'HEAD').stdout.decode().split()
     fed, now, gaps = [told for _, told in rows_of(plan, 'F')], dict(rows_of(plan, 'RS')), []
@@ -291,7 +291,7 @@ def has_history(root):
 
 def git(root, *args):
     return subprocess.run(['git', '-C', str(root), *args], stdin=subprocess.DEVNULL, capture_output=True, timeout=60,
-                          env=wiki.git_environment())
+                          env=plans.wiki.git_environment())
 
 
 def plan_at(root, revision):
@@ -335,7 +335,7 @@ def criteria_gaps(plan):
 def untraced_gaps(plan, before=()):
     """Tasks that landed, apart from those that had before, with none of the cells that trace a task. Only a row older
     than those columns may lack them, and only until it lands."""
-    untraced = wiki.plan_trace(wiki.plan_block(plan, PAGE, ROOT)[0])['untraced']
+    untraced = reader.plan_trace(reader.plan_block(plan, PAGE, ROOT)[0])['untraced']
     return [f'{name} is in source without scenarios, a first check and a stage and gate'
             for name in sorted(landed(plan).difference(before)) if name in untraced]
 
@@ -343,7 +343,7 @@ def untraced_gaps(plan, before=()):
 def answer_gaps(plan, before=()):
     """What the table of review answers (复审回答) lacks: a column for each criterion the review judges and for no other, a
     row for each task that landed, apart from those that had before, and in a landed task's row 过, or 不适用 with a reason."""
-    tables, _, _ = wiki.plan_block(plan, PAGE, ROOT)
+    tables, _, _ = reader.plan_block(plan, PAGE, ROOT)
     found = [([name.strip() for name in header], rows) for header, rows in tables]
     found = [(names, rows) for names, rows in found if {'任务', '复审'} <= set(names)]
     if len(found) != 1:
@@ -388,7 +388,7 @@ class ThisPlan(unittest.TestCase):
 
     def test_check_lists_no_gap_in_this_plan(self):
         """S-210: `check` lists no gap in this plan and, with the whole history here, leaves nothing unlooked at."""
-        found = wiki.plan_sections(ROOT, {'routes': [{'docs': [PAGE]}]})['plans']
+        found = reader.plan_sections(ROOT, {'routes': [{'docs': [PAGE]}]})['plans']
         self.assertEqual([(plan['page'], plan['problems'], plan['gaps']) for plan in found], [(PAGE, [], [])])
         if has_history(ROOT):
             self.assertNotIn('unchecked', found[0])
@@ -470,7 +470,7 @@ class Gaps(unittest.TestCase):
         acceptance = 'WHEN the page reloads THEN the total shown equals the saved total'
         plan = self.changed((acceptance, 'WHEN a THE SYSTEM SHALL b'))
         self.assertEqual(machine_gaps(plan, None)[0], ['R-1 has an acceptance that is not WHEN … THEN …: WHEN a THE SYSTEM SHALL b'])
-        self.assertEqual(wiki.plan_row_gaps(wiki.plan_gap_rows(wiki.plan_block(plan, PAGE, ROOT)[0]))[0], [])
+        self.assertEqual(reader.plan_row_gaps(reader.plan_gap_rows(reader.plan_block(plan, PAGE, ROOT)[0]))[0], [])
 
     def test_a_gap_in_what_the_machine_judges_is_listed_once(self):
         acceptance = 'WHEN the page reloads THEN the total shown equals the saved total'
@@ -531,7 +531,7 @@ class Gaps(unittest.TestCase):
     def test_a_note_within_a_note_is_no_part_of_a_column_name(self):
         """The readers here take a column's name as `check` does."""
         self.assertEqual(columns(['Feedback (decision (see guide))', '反哺（无（或补充））', 'Task (it)']), ['feedback', '反哺', 'task'])
-        self.assertEqual(columns(['State (a']), [wiki.plan_without_notes('State (a').lower()])
+        self.assertEqual(columns(['State (a']), [reader.plan_without_notes('State (a').lower()])
 
     def test_a_cell_still_to_fill_is_listed(self):
         """S-110 and S-111: each mark that stands for an answer, and no word that only holds one, as mastodon holds todo."""

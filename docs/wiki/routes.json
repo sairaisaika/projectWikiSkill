@@ -238,21 +238,21 @@
         {
           "id": "git-query",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/base.py",
           "symbol": "history_git",
           "reason": "Runs one fixed read-only Git query and gives up on it a second after its time at the latest"
         },
         {
           "id": "git-program",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/base.py",
           "symbol": "git_program",
           "reason": "Finds Git in a folder of PATH given by its whole path, so not in the folder the helper runs in unless PATH names it"
         },
         {
           "id": "git-whole-path",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/base.py",
           "symbol": "whole_path",
           "reason": "Tells whether a path names its place by itself, which on Windows needs its drive or share"
         },
@@ -294,7 +294,7 @@
         {
           "id": "reading-once",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/base.py",
           "symbol": "reading_once",
           "reason": "Keeps what route resolution in one find, query or context call has resolved, scanned and read, for that call and thread only"
         },
@@ -329,7 +329,7 @@
         {
           "id": "where",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/base.py",
           "symbol": "where",
           "reason": "Prints a source as path:line, or as the whole file"
         },
@@ -360,6 +360,27 @@
           "path": "evals/reports/fixture-routing.json",
           "reason": "Saved evaluate result for the fixture project; a test requires it to equal live output",
           "whole_file": true
+        },
+        {
+          "id": "part-loader",
+          "role": "implementation",
+          "path": "project-wiki/scripts/wiki.py",
+          "symbol": "part",
+          "reason": "Loads pws/base.py and pws/plan.py by their place beside wiki.py, never from sys.path, without writing bytecode"
+        },
+        {
+          "id": "parts-package",
+          "role": "declaration",
+          "path": "project-wiki/scripts/pws/__init__.py",
+          "whole_file": true,
+          "reason": "Makes the pws folder a package, so that its files can name each other"
+        },
+        {
+          "id": "command-comparison",
+          "role": "implementation",
+          "path": "evals/command_comparison.py",
+          "symbol": "compare",
+          "reason": "Runs every command with two versions of the helper at the same path and lists each answer that differs"
         }
       ],
       "docs": [
@@ -419,7 +440,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#wiki-helper",
             "baseline": {
-              "revision": "f9c54eda097baa3299d5151539a9abb72fcc32af",
+              "revision": "2d690754800dfb3d71cc1a98914448942f20d76c",
               "statement_sha256": "560a88f4b4345f1f7f815301779c2a45a02d4ec127f3240b0007085d8f69e4dc",
               "targets": [
                 {
@@ -427,7 +448,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "wiki-helper",
-                  "sha256": "3036c97645ef38402eac8eff22c562b260db689791b20c7ee86d4429798bea69",
+                  "sha256": "348b473000c4ca157a88a0375edac540436788ac07b24a0db00158c30a961aa6",
                   "line": 13,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -437,7 +458,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "resolve_route",
                   "sha256": "4c9a8b495f85fef35eb3d686a4617c1d30afba78da5fae418a5e22898ce7ee11",
-                  "line": 864,
+                  "line": 834,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -485,7 +506,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#wiki-helper",
             "baseline": {
-              "revision": "f9c54eda097baa3299d5151539a9abb72fcc32af",
+              "revision": "2d690754800dfb3d71cc1a98914448942f20d76c",
               "statement_sha256": "4840edb957e667eb5e88d2db3521309aa6e292b9187be5580eea4e83520c8864",
               "targets": [
                 {
@@ -493,7 +514,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "wiki-helper",
-                  "sha256": "3036c97645ef38402eac8eff22c562b260db689791b20c7ee86d4429798bea69",
+                  "sha256": "348b473000c4ca157a88a0375edac540436788ac07b24a0db00158c30a961aa6",
                   "line": 13,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -503,7 +524,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "audit",
                   "sha256": "a305ae9834dadc42cbed6aca79c6f0030cd310752462e5ddb96c4f3a8acea0ce",
-                  "line": 1015,
+                  "line": 985,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -536,7 +557,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#wiki-helper",
             "baseline": {
-              "revision": "f9c54eda097baa3299d5151539a9abb72fcc32af",
+              "revision": "2d690754800dfb3d71cc1a98914448942f20d76c",
               "statement_sha256": "ae0517a934de58e028aeb8199a5f996dcaee6f7d879a9d42b1726dc67fdac0ca",
               "targets": [
                 {
@@ -544,7 +565,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "wiki-helper",
-                  "sha256": "3036c97645ef38402eac8eff22c562b260db689791b20c7ee86d4429798bea69",
+                  "sha256": "348b473000c4ca157a88a0375edac540436788ac07b24a0db00158c30a961aa6",
                   "line": 13,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -553,8 +574,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "run_check",
-                  "sha256": "6dadac3c5cff1afcd493b9d91805f41f09db6301fc999ec7aafa5deb0c13a3fb",
-                  "line": 5911,
+                  "sha256": "1b317e5889566cdf6d6ff49258e8b0039169929ad4a4cf65da51600a3404f913",
+                  "line": 3050,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -563,7 +584,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "run_build",
                   "sha256": "f8736ce8a382576509b50d9252e8f58e4dcbddc9902099421ae7b2568d66afa8",
-                  "line": 5838,
+                  "line": 2894,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -770,7 +791,8 @@
         "tests/test_python_floor.py",
         "tests/test_question_ranking.py",
         "tests/test_live_index.py",
-        "tests/test_prepush.py"
+        "tests/test_prepush.py",
+        "tests/test_command_comparison.py"
       ],
       "checks": [
         {
@@ -2265,7 +2287,62 @@
           "tests": [
             "tests/test_plugin_package.py",
             "tests/test_package_integrity.py"
-          ]
+          ],
+          "review": {
+            "section": "docs/wiki/architecture.md#packaging",
+            "baseline": {
+              "revision": "6ddfa75b70c493f704ce038fc88326ef9981da6b",
+              "statement_sha256": "943d2fc88cbdf785553f94d5875b698cb31b4ac8a337b6ae973583fb50a47d5f",
+              "targets": [
+                {
+                  "key": "section",
+                  "kind": "section",
+                  "path": "docs/wiki/architecture.md",
+                  "selector": "packaging",
+                  "sha256": "6eadb3c897473df3027fbd6788b48a7b83c921a592615e1cce142520bf7330ee",
+                  "line": 626,
+                  "git_path": "docs/wiki/architecture.md"
+                },
+                {
+                  "key": "source:build",
+                  "kind": "symbol",
+                  "path": "scripts/package_plugin.py",
+                  "selector": "build",
+                  "sha256": "b7c0cbffa298b5c9090172fc23c68edefd9bb91831066378e5985ee163970139",
+                  "line": 56,
+                  "git_path": "scripts/package_plugin.py"
+                },
+                {
+                  "key": "source:doctor",
+                  "kind": "symbol",
+                  "path": "scripts/plugin_doctor.py",
+                  "selector": "inspect",
+                  "sha256": "22cc08dcea18c48555a97207d2a6438f1d155caf456ea6b462b4fde71e401d76",
+                  "line": 244,
+                  "git_path": "scripts/plugin_doctor.py"
+                },
+                {
+                  "key": "test:tests/test_plugin_package.py",
+                  "kind": "file",
+                  "path": "tests/test_plugin_package.py",
+                  "selector": "",
+                  "sha256": "43c61c0b167041eeae57cbac9001863fa91c338a91ef1e954cd0a9f65e721d98",
+                  "line": 1,
+                  "git_path": "tests/test_plugin_package.py"
+                },
+                {
+                  "key": "test:tests/test_package_integrity.py",
+                  "kind": "file",
+                  "path": "tests/test_package_integrity.py",
+                  "selector": "",
+                  "sha256": "c8a57fd3352764af0a9b6b2ddea1d169f008311ded721b26aa49eb0bc93c04dc",
+                  "line": 1,
+                  "git_path": "tests/test_package_integrity.py"
+                }
+              ],
+              "repository_url": null
+            }
+          }
         },
         {
           "id": "layout-default",
@@ -2528,7 +2605,62 @@
           "tests": [
             "tests/test_codex_hooks.py",
             "tests/test_codex_inventory.py"
-          ]
+          ],
+          "review": {
+            "section": "docs/wiki/architecture.md#doctor",
+            "baseline": {
+              "revision": "6ddfa75b70c493f704ce038fc88326ef9981da6b",
+              "statement_sha256": "494625954b906ec1a9f1865f83a681ba3655779109ce42a8ce24fcdfe37fad74",
+              "targets": [
+                {
+                  "key": "section",
+                  "kind": "section",
+                  "path": "docs/wiki/architecture.md",
+                  "selector": "doctor",
+                  "sha256": "9a0918c70f29a48c5cc631740575b18a362985da7ad49d674108b87a63ca8ebb",
+                  "line": 787,
+                  "git_path": "docs/wiki/architecture.md"
+                },
+                {
+                  "key": "source:inspect",
+                  "kind": "symbol",
+                  "path": "scripts/plugin_doctor.py",
+                  "selector": "inspect",
+                  "sha256": "22cc08dcea18c48555a97207d2a6438f1d155caf456ea6b462b4fde71e401d76",
+                  "line": 244,
+                  "git_path": "scripts/plugin_doctor.py"
+                },
+                {
+                  "key": "source:hooks",
+                  "kind": "symbol",
+                  "path": "scripts/plugin_doctor.py",
+                  "selector": "inspect_codex_hooks",
+                  "sha256": "27ed2d13eaeaaaa34466b445bc41c7a0462a95f56bc49aa391a495306b7ffb1f",
+                  "line": 98,
+                  "git_path": "scripts/plugin_doctor.py"
+                },
+                {
+                  "key": "test:tests/test_codex_hooks.py",
+                  "kind": "file",
+                  "path": "tests/test_codex_hooks.py",
+                  "selector": "",
+                  "sha256": "0a3d43b771a1cfbb4245fc982d458838a14e2447451bb0957932cf74257f555e",
+                  "line": 1,
+                  "git_path": "tests/test_codex_hooks.py"
+                },
+                {
+                  "key": "test:tests/test_codex_inventory.py",
+                  "kind": "file",
+                  "path": "tests/test_codex_inventory.py",
+                  "selector": "",
+                  "sha256": "a7d258d00b5b90d034e9d0b48c45010da2b907fc05220b6eaf5abfa732e3f8b6",
+                  "line": 1,
+                  "git_path": "tests/test_codex_inventory.py"
+                }
+              ],
+              "repository_url": null
+            }
+          }
         },
         {
           "id": "claude-launch-attribution",
@@ -2553,7 +2685,7 @@
         },
         {
           "id": "tamper-detected",
-          "statement": "Tampered, extra or stale payload and changed support tools are reported.",
+          "statement": "Tampered, extra or stale payload, changed support tools and a package that lacks a part its helper loads are reported.",
           "source_ids": [
             "inspect",
             "ship"
@@ -2572,7 +2704,53 @@
           ],
           "tests": [
             "tests/test_release_sync.py"
-          ]
+          ],
+          "review": {
+            "section": "docs/wiki/release-channel-plan.md#distribution-contract",
+            "baseline": {
+              "revision": "6ddfa75b70c493f704ce038fc88326ef9981da6b",
+              "statement_sha256": "664c401328b5ee5748d5cd0ed053f8c2c21daa34d7724f8de46cab8c554af028",
+              "targets": [
+                {
+                  "key": "section",
+                  "kind": "section",
+                  "path": "docs/wiki/release-channel-plan.md",
+                  "selector": "distribution-contract",
+                  "sha256": "ccb9d05643dfd2019b33e0f5055abd269bb4a06b59cff3d1d6f2289c4669bc09",
+                  "line": 33,
+                  "git_path": "docs/wiki/release-channel-plan.md"
+                },
+                {
+                  "key": "source:sync-check",
+                  "kind": "symbol",
+                  "path": "scripts/pws_sync.py",
+                  "selector": "check",
+                  "sha256": "19d58df3ae86ea23568e0347aa665ee8cd712f1916ae8b4b34c606ff7fd3babb",
+                  "line": 122,
+                  "git_path": "scripts/pws_sync.py"
+                },
+                {
+                  "key": "source:inspect",
+                  "kind": "symbol",
+                  "path": "scripts/plugin_doctor.py",
+                  "selector": "inspect",
+                  "sha256": "22cc08dcea18c48555a97207d2a6438f1d155caf456ea6b462b4fde71e401d76",
+                  "line": 244,
+                  "git_path": "scripts/plugin_doctor.py"
+                },
+                {
+                  "key": "test:tests/test_release_sync.py",
+                  "kind": "file",
+                  "path": "tests/test_release_sync.py",
+                  "selector": "",
+                  "sha256": "ed0e0753e2dc96b54cb09cd1c8279947b949b4d5f1cad1e09caf9fd0bf1d268e",
+                  "line": 1,
+                  "git_path": "tests/test_release_sync.py"
+                }
+              ],
+              "repository_url": null
+            }
+          }
         }
       ],
       "impact": [
@@ -3518,7 +3696,7 @@
           "review": {
             "section": "project-wiki/references/route-contract.md#routes-derived-by-adopt",
             "baseline": {
-              "revision": "2da5684489ac22899885dc92bea148039b80e909",
+              "revision": "2d690754800dfb3d71cc1a98914448942f20d76c",
               "statement_sha256": "0fd9dd35f5ca86bc9b95995d000ed7760917147282eae9b12c0f3106bc267a64",
               "targets": [
                 {
@@ -3536,7 +3714,7 @@
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "survey",
                   "sha256": "3d6f48c7a4f539c5c53ba3953aac381f8021ef4633ab62a9fda816d55b349eea",
-                  "line": 1109,
+                  "line": 1111,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -3544,8 +3722,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "unmarked_plan",
-                  "sha256": "67ed9dd1be89213bc86b9200357a9024f14475fa16397a346c1abf9d97b8c546",
-                  "line": 478,
+                  "sha256": "d4357412e40ae65b29a877d55730cd2119c716b6a916ff7a9f24277933bc810c",
+                  "line": 479,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -3554,7 +3732,7 @@
                   "path": "project-wiki/scripts/adoption.py",
                   "selector": "write",
                   "sha256": "82e956d519618cba945cf359936d742f9b3b7b3738bad8f0b4c71ee54bc392b3",
-                  "line": 1422,
+                  "line": 1424,
                   "git_path": "project-wiki/scripts/adoption.py"
                 },
                 {
@@ -3563,7 +3741,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "load",
                   "sha256": "674c2ec6bb9ba7e74e4ab5433f3a82cc1024b73c25bd00335f57a6e55340d6e2",
-                  "line": 147,
+                  "line": 143,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -3571,7 +3749,7 @@
                   "kind": "file",
                   "path": "tests/test_plan_sections.py",
                   "selector": "",
-                  "sha256": "86dc8bbbf06732a6482e5b225422047aa63b5f0f836e2dcd4a53f967bf399d5f",
+                  "sha256": "a5aa6eddf6f5e1818bc91101f5560158157dd145da378ba09fd1e0a0a4580b76",
                   "line": 1,
                   "git_path": "tests/test_plan_sections.py"
                 }
@@ -4377,7 +4555,7 @@
     },
     {
       "id": "plan-sections",
-      "title": "Plan sections in the SDD shape (page-status guide, wiki.py plan_sections)",
+      "title": "Plan sections in the SDD shape (page-status guide, pws/plan.py plan_sections)",
       "kind": "behavior",
       "aliases": [
         "plan section",
@@ -4412,210 +4590,210 @@
         {
           "id": "sections",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_sections",
           "reason": "Finds marked plan blocks and unmarked plan headings on the Markdown pages routes cite, and passes each block's raw lines to plan_block"
         },
         {
           "id": "page",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_page",
           "reason": "Finds where the real markers are: a marker line outside code, comments, HTML blocks, quotes and lists"
         },
         {
           "id": "block",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_block",
           "reason": "Reads a block's raw lines against the plan subset: blocks with blank lines between them, complete tables, cells of text, code spans and inline links, mermaid blocks and picture files; reports every other form with its page line"
         },
         {
           "id": "cells",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_cell",
           "reason": "Reads one table cell as GitHub shows it, or names the form outside the subset"
         },
         {
           "id": "image",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_image_problem",
           "reason": "Checks that an image path names a regular picture file in the repository, with exact case, no link on the way and no LFS pointer"
         },
         {
           "id": "shape",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_check",
           "reason": "Reads the requirement and task rows and diagrams of one block and names what is missing"
         },
         {
           "id": "trace",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_trace",
           "reason": "Reads each task's scenarios, first check and stage and gate and lists what is missing, reported only"
         },
         {
           "id": "feedback",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_feedback",
           "reason": "Reads the feedback rows F-n and lists a landed task without a decision and what a row lacks, reported only"
         },
         {
           "id": "feedback-names",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_feedback_names",
           "reason": "Finds the columns of a feedback table by the names GitHub shows, also one the plan subset does not read"
         },
         {
           "id": "gaps",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_row_gaps",
           "reason": "Lists what the rows read lack beyond their shape: acceptance clauses, placeholders, rows no task names and how often a scenario writes its words; reported only"
         },
         {
           "id": "marked-gaps",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_marked_gaps",
           "reason": "Lists no gap while a marked plan holds lines outside the subset, and has the plan at a failing revision compared"
         },
         {
           "id": "declared-gaps",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_declared_gaps",
           "reason": "Asks a page named under plans only of its table rows and of the revisions its tasks record"
         },
         {
           "id": "reported-gaps",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_reported_gaps",
           "reason": "Puts what was not looked at under unchecked, so that nothing in this reading stops check"
         },
         {
           "id": "revision-gaps",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_revision_gaps",
           "reason": "Lists a revision that is not in the history of HEAD, one several commits start with, and a failure not before its pass"
         },
         {
           "id": "late-scenarios",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_late_scenarios",
           "reason": "Finds the scenarios a task names that the marked plan at its failing revision lacked and no feedback row of the task adds, and says where the two plans cannot be compared for sure"
         },
         {
           "id": "late-reader",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_late_reader",
           "reason": "Reads what the plan says today once and each earlier text of the page once, however many tasks failed there"
         },
         {
           "id": "held-then",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_held_then",
           "reason": "Tells which scenarios an earlier plan held, by their words under whatever requirement, which numbers it used, which of its scenarios no row has word for word now and which rows of today it held word for word"
         },
         {
           "id": "tasks-said",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_tasks_said",
           "reason": "Gives what each task of a plan says in its second cell, and nothing where several tasks say the same"
         },
         {
           "id": "rows-telling",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_telling",
           "reason": "Names the requirement and scenario rows that say something, read as written, so that an example is no placeholder"
         },
         {
           "id": "clause-counter",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_counter",
           "reason": "Decides whether a word before the first WHEN only counts the clause"
         },
         {
           "id": "marked-count",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_marked_count",
           "reason": "Counts the plans of a page as check reports them, for today's page and for its earlier texts alike"
         },
         {
           "id": "unread-markers",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_unread_markers",
           "reason": "Finds the marker lines the reader did not take for markers, which check reports and counts as plans"
         },
         {
           "id": "history",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "PlanHistory",
           "reason": "Asks Git once in a run of check, within one time limit that the walks between commits count against, for the commits HEAD reaches and the pages they hold"
         },
         {
           "id": "task-sections",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_task_sections",
           "reason": "Reads the tasks a page writes as Task N headings at its top level and the labels written **Label:** value that give their trace"
         },
         {
           "id": "declared",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "declared_plan",
           "reason": "Reads a page the manifest names under plans, whole and without changing it, and reports its trace"
         },
         {
           "id": "native",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_native",
           "reason": "Reads a page's top level as GitHub finds where each block ends, and names each line inside a quote, list item, footnote, HTML, comment or indented code that may show a heading, label or task row"
         },
         {
           "id": "opener",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_opener",
           "reason": "Tells a line that starts a block from one that continues a paragraph, also one continued lazily in a quote, list item or footnote"
         },
         {
           "id": "shown-text",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_shown_text",
           "reason": "Gives roughly the text GitHub shows for a heading or cell, so a task heading or ID written with formatting or a character reference is named"
         },
         {
           "id": "unread-kind",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_unread_kind",
           "reason": "Names a heading, task label or task row on a line the reader leaves out, so a task is not lost silently"
         },
         {
           "id": "first-id",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_first_id",
           "reason": "Reads the ID a table row shows in its first cell, outer pipe written or not, so a row the reader leaves out is named"
         },
@@ -4723,7 +4901,7 @@
           "review": {
             "section": "project-wiki/references/page-status.md#mark-the-plan-so-check-reads-it",
             "baseline": {
-              "revision": "f9c54eda097baa3299d5151539a9abb72fcc32af",
+              "revision": "2d690754800dfb3d71cc1a98914448942f20d76c",
               "statement_sha256": "effe135af4abd320e2a933352e3c4f28910af34dd1ba048f4178a0f5d015b76e",
               "targets": [
                 {
@@ -4738,108 +4916,108 @@
                 {
                   "key": "source:sections",
                   "kind": "symbol",
-                  "path": "project-wiki/scripts/wiki.py",
+                  "path": "project-wiki/scripts/pws/plan.py",
                   "selector": "plan_sections",
                   "sha256": "3de740a6264945903ca9b66b5352139ec17c05370cff03a98ff41fb118ab937a",
-                  "line": 5240,
-                  "git_path": "project-wiki/scripts/wiki.py"
+                  "line": 2753,
+                  "git_path": "project-wiki/scripts/pws/plan.py"
                 },
                 {
                   "key": "source:page",
                   "kind": "symbol",
-                  "path": "project-wiki/scripts/wiki.py",
+                  "path": "project-wiki/scripts/pws/plan.py",
                   "selector": "plan_page",
                   "sha256": "ef1023e2aa7dcbcff14c618d64c8d7ea73a1c8566d2fe77bd86d8eb1727c4d21",
-                  "line": 2823,
-                  "git_path": "project-wiki/scripts/wiki.py"
+                  "line": 336,
+                  "git_path": "project-wiki/scripts/pws/plan.py"
                 },
                 {
                   "key": "source:block",
                   "kind": "symbol",
-                  "path": "project-wiki/scripts/wiki.py",
+                  "path": "project-wiki/scripts/pws/plan.py",
                   "selector": "plan_block",
                   "sha256": "b1536510f891356bb87f35d779a6a4e0567eb8749d3a2956d61afea471616e12",
-                  "line": 3189,
-                  "git_path": "project-wiki/scripts/wiki.py"
+                  "line": 702,
+                  "git_path": "project-wiki/scripts/pws/plan.py"
                 },
                 {
                   "key": "source:cells",
                   "kind": "symbol",
-                  "path": "project-wiki/scripts/wiki.py",
+                  "path": "project-wiki/scripts/pws/plan.py",
                   "selector": "plan_cell",
                   "sha256": "e1afef830b654c6bc2188b8f66c94ed0908aa10ca23669e92a15eee138a7b629",
-                  "line": 3080,
-                  "git_path": "project-wiki/scripts/wiki.py"
+                  "line": 593,
+                  "git_path": "project-wiki/scripts/pws/plan.py"
                 },
                 {
                   "key": "source:image",
                   "kind": "symbol",
-                  "path": "project-wiki/scripts/wiki.py",
+                  "path": "project-wiki/scripts/pws/plan.py",
                   "selector": "plan_image_problem",
                   "sha256": "87406c01d621444fcb48598bd92ed72b58befb884267a6ce95129ff797ec5d0e",
-                  "line": 3128,
-                  "git_path": "project-wiki/scripts/wiki.py"
+                  "line": 641,
+                  "git_path": "project-wiki/scripts/pws/plan.py"
                 },
                 {
                   "key": "source:shape",
                   "kind": "symbol",
-                  "path": "project-wiki/scripts/wiki.py",
+                  "path": "project-wiki/scripts/pws/plan.py",
                   "selector": "plan_check",
                   "sha256": "0a4f63791fc4b10dac007357438588322c4f778e1785d46c992776f1b83f1ff8",
-                  "line": 3372,
-                  "git_path": "project-wiki/scripts/wiki.py"
+                  "line": 885,
+                  "git_path": "project-wiki/scripts/pws/plan.py"
                 },
                 {
                   "key": "source:check",
                   "kind": "symbol",
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "run_check",
-                  "sha256": "6dadac3c5cff1afcd493b9d91805f41f09db6301fc999ec7aafa5deb0c13a3fb",
-                  "line": 5911,
+                  "sha256": "1b317e5889566cdf6d6ff49258e8b0039169929ad4a4cf65da51600a3404f913",
+                  "line": 3050,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
                   "key": "source:trace",
                   "kind": "symbol",
-                  "path": "project-wiki/scripts/wiki.py",
+                  "path": "project-wiki/scripts/pws/plan.py",
                   "selector": "plan_trace",
                   "sha256": "2735746177afe57d0362fdb1ad6c44852562fdd35f0598c3cddc9c4798aa587f",
-                  "line": 3422,
-                  "git_path": "project-wiki/scripts/wiki.py"
+                  "line": 935,
+                  "git_path": "project-wiki/scripts/pws/plan.py"
                 },
                 {
                   "key": "source:feedback",
                   "kind": "symbol",
-                  "path": "project-wiki/scripts/wiki.py",
+                  "path": "project-wiki/scripts/pws/plan.py",
                   "selector": "plan_feedback",
                   "sha256": "52c434b79dbb36f681176b7e8b775d57c687ecb84808030ab46d246e9f4567ee",
-                  "line": 3526,
-                  "git_path": "project-wiki/scripts/wiki.py"
+                  "line": 1039,
+                  "git_path": "project-wiki/scripts/pws/plan.py"
                 },
                 {
                   "key": "source:feedback-names",
                   "kind": "symbol",
-                  "path": "project-wiki/scripts/wiki.py",
+                  "path": "project-wiki/scripts/pws/plan.py",
                   "selector": "plan_feedback_names",
                   "sha256": "5a6d46b8db32486585c0ff421314feff3825b5dea46069a9ddffc46757380aa6",
-                  "line": 4452,
-                  "git_path": "project-wiki/scripts/wiki.py"
+                  "line": 1965,
+                  "git_path": "project-wiki/scripts/pws/plan.py"
                 },
                 {
                   "key": "source:first-id",
                   "kind": "symbol",
-                  "path": "project-wiki/scripts/wiki.py",
+                  "path": "project-wiki/scripts/pws/plan.py",
                   "selector": "plan_first_id",
                   "sha256": "6dbd68985269e1df01653b521a4a57b9499361130bcfe2cbf509766b48d6982c",
-                  "line": 4497,
-                  "git_path": "project-wiki/scripts/wiki.py"
+                  "line": 2010,
+                  "git_path": "project-wiki/scripts/pws/plan.py"
                 },
                 {
                   "key": "test:tests/test_plan_sections.py",
                   "kind": "file",
                   "path": "tests/test_plan_sections.py",
                   "selector": "",
-                  "sha256": "86dc8bbbf06732a6482e5b225422047aa63b5f0f836e2dcd4a53f967bf399d5f",
+                  "sha256": "a5aa6eddf6f5e1818bc91101f5560158157dd145da378ba09fd1e0a0a4580b76",
                   "line": 1,
                   "git_path": "tests/test_plan_sections.py"
                 }
@@ -4869,7 +5047,7 @@
           "review": {
             "section": "project-wiki/references/page-status.md#a-plan-kept-in-the-projects-own-wiki",
             "baseline": {
-              "revision": "2e2d2deb01ce9e1c046db07b30409cd4b5f6d411",
+              "revision": "2d690754800dfb3d71cc1a98914448942f20d76c",
               "statement_sha256": "bbd5ba0d85a1211199d0fd65664d7bd700ad6d9ba11253ad24b16cd02506de62",
               "targets": [
                 {
@@ -4884,99 +5062,99 @@
                 {
                   "key": "source:sections",
                   "kind": "symbol",
-                  "path": "project-wiki/scripts/wiki.py",
+                  "path": "project-wiki/scripts/pws/plan.py",
                   "selector": "plan_sections",
                   "sha256": "3de740a6264945903ca9b66b5352139ec17c05370cff03a98ff41fb118ab937a",
-                  "line": 5206,
-                  "git_path": "project-wiki/scripts/wiki.py"
+                  "line": 2753,
+                  "git_path": "project-wiki/scripts/pws/plan.py"
                 },
                 {
                   "key": "source:task-sections",
                   "kind": "symbol",
-                  "path": "project-wiki/scripts/wiki.py",
+                  "path": "project-wiki/scripts/pws/plan.py",
                   "selector": "plan_task_sections",
                   "sha256": "913827875ded4e5971e774eb8e7c331e0a8eebfbc1a7be45065bb25c487f0adc",
-                  "line": 3568,
-                  "git_path": "project-wiki/scripts/wiki.py"
+                  "line": 1115,
+                  "git_path": "project-wiki/scripts/pws/plan.py"
                 },
                 {
                   "key": "source:native",
                   "kind": "symbol",
-                  "path": "project-wiki/scripts/wiki.py",
+                  "path": "project-wiki/scripts/pws/plan.py",
                   "selector": "plan_native",
                   "sha256": "8f82f6e9ce8092a6522fbd28d1354f5d693a637496deca6021fea3ce3873ab53",
-                  "line": 3686,
-                  "git_path": "project-wiki/scripts/wiki.py"
+                  "line": 1233,
+                  "git_path": "project-wiki/scripts/pws/plan.py"
                 },
                 {
                   "key": "source:opener",
                   "kind": "symbol",
-                  "path": "project-wiki/scripts/wiki.py",
+                  "path": "project-wiki/scripts/pws/plan.py",
                   "selector": "plan_opener",
                   "sha256": "b34acb11ce0b185805a77606620a331f3544cf639951581b860f248041c1d086",
-                  "line": 4225,
-                  "git_path": "project-wiki/scripts/wiki.py"
+                  "line": 1772,
+                  "git_path": "project-wiki/scripts/pws/plan.py"
                 },
                 {
                   "key": "source:shown-text",
                   "kind": "symbol",
-                  "path": "project-wiki/scripts/wiki.py",
+                  "path": "project-wiki/scripts/pws/plan.py",
                   "selector": "plan_shown_text",
                   "sha256": "8b9233cbde2ed84372f545d54202e27a22960832360eb1554e54a3193f74a0ef",
-                  "line": 4142,
-                  "git_path": "project-wiki/scripts/wiki.py"
+                  "line": 1689,
+                  "git_path": "project-wiki/scripts/pws/plan.py"
                 },
                 {
                   "key": "source:declared",
                   "kind": "symbol",
-                  "path": "project-wiki/scripts/wiki.py",
+                  "path": "project-wiki/scripts/pws/plan.py",
                   "selector": "declared_plan",
                   "sha256": "09eac26eb52396365f0f5b4b0d8d9146ad6738830329b54587fa58974297d1f6",
-                  "line": 5145,
-                  "git_path": "project-wiki/scripts/wiki.py"
+                  "line": 2692,
+                  "git_path": "project-wiki/scripts/pws/plan.py"
                 },
                 {
                   "key": "source:trace",
                   "kind": "symbol",
-                  "path": "project-wiki/scripts/wiki.py",
+                  "path": "project-wiki/scripts/pws/plan.py",
                   "selector": "plan_trace",
                   "sha256": "2735746177afe57d0362fdb1ad6c44852562fdd35f0598c3cddc9c4798aa587f",
-                  "line": 3388,
-                  "git_path": "project-wiki/scripts/wiki.py"
+                  "line": 935,
+                  "git_path": "project-wiki/scripts/pws/plan.py"
                 },
                 {
                   "key": "source:unread-kind",
                   "kind": "symbol",
-                  "path": "project-wiki/scripts/wiki.py",
+                  "path": "project-wiki/scripts/pws/plan.py",
                   "selector": "plan_unread_kind",
                   "sha256": "1f749fc9050aa087dc6273f76d88c29035b9f721caa5281efd14a3ec5cd8df3e",
-                  "line": 4310,
-                  "git_path": "project-wiki/scripts/wiki.py"
+                  "line": 1857,
+                  "git_path": "project-wiki/scripts/pws/plan.py"
                 },
                 {
                   "key": "source:first-id",
                   "kind": "symbol",
-                  "path": "project-wiki/scripts/wiki.py",
+                  "path": "project-wiki/scripts/pws/plan.py",
                   "selector": "plan_first_id",
                   "sha256": "6dbd68985269e1df01653b521a4a57b9499361130bcfe2cbf509766b48d6982c",
-                  "line": 4463,
-                  "git_path": "project-wiki/scripts/wiki.py"
+                  "line": 2010,
+                  "git_path": "project-wiki/scripts/pws/plan.py"
                 },
                 {
                   "key": "source:feedback-names",
                   "kind": "symbol",
-                  "path": "project-wiki/scripts/wiki.py",
+                  "path": "project-wiki/scripts/pws/plan.py",
                   "selector": "plan_feedback_names",
                   "sha256": "5a6d46b8db32486585c0ff421314feff3825b5dea46069a9ddffc46757380aa6",
-                  "line": 4418,
-                  "git_path": "project-wiki/scripts/wiki.py"
+                  "line": 1965,
+                  "git_path": "project-wiki/scripts/pws/plan.py"
                 },
                 {
                   "key": "test:tests/test_plan_sections.py",
                   "kind": "file",
                   "path": "tests/test_plan_sections.py",
                   "selector": "",
-                  "sha256": "86dc8bbbf06732a6482e5b225422047aa63b5f0f836e2dcd4a53f967bf399d5f",
+                  "sha256": "a5aa6eddf6f5e1818bc91101f5560158157dd145da378ba09fd1e0a0a4580b76",
                   "line": 1,
                   "git_path": "tests/test_plan_sections.py"
                 }
@@ -5014,7 +5192,7 @@
           "review": {
             "section": "project-wiki/references/page-status.md#what-the-rows-of-a-plan-lack",
             "baseline": {
-              "revision": "2da5684489ac22899885dc92bea148039b80e909",
+              "revision": "2d690754800dfb3d71cc1a98914448942f20d76c",
               "statement_sha256": "5b3a2ad79ad8c4667ffca2521a6eb1be56537fa551d4a0efe19d20918d6f7193",
               "targets": [
                 {
@@ -5029,171 +5207,171 @@
                 {
                   "key": "source:sections",
                   "kind": "symbol",
-                  "path": "project-wiki/scripts/wiki.py",
+                  "path": "project-wiki/scripts/pws/plan.py",
                   "selector": "plan_sections",
                   "sha256": "3de740a6264945903ca9b66b5352139ec17c05370cff03a98ff41fb118ab937a",
-                  "line": 5239,
-                  "git_path": "project-wiki/scripts/wiki.py"
+                  "line": 2753,
+                  "git_path": "project-wiki/scripts/pws/plan.py"
                 },
                 {
                   "key": "source:declared",
                   "kind": "symbol",
-                  "path": "project-wiki/scripts/wiki.py",
+                  "path": "project-wiki/scripts/pws/plan.py",
                   "selector": "declared_plan",
                   "sha256": "09eac26eb52396365f0f5b4b0d8d9146ad6738830329b54587fa58974297d1f6",
-                  "line": 5178,
-                  "git_path": "project-wiki/scripts/wiki.py"
+                  "line": 2692,
+                  "git_path": "project-wiki/scripts/pws/plan.py"
                 },
                 {
                   "key": "source:gaps",
                   "kind": "symbol",
-                  "path": "project-wiki/scripts/wiki.py",
+                  "path": "project-wiki/scripts/pws/plan.py",
                   "selector": "plan_row_gaps",
                   "sha256": "e88a43926d9e27e3c290e5e78629aae5d15b886c404065e61d409af32f540ce1",
-                  "line": 4770,
-                  "git_path": "project-wiki/scripts/wiki.py"
+                  "line": 2284,
+                  "git_path": "project-wiki/scripts/pws/plan.py"
                 },
                 {
                   "key": "source:marked-gaps",
                   "kind": "symbol",
-                  "path": "project-wiki/scripts/wiki.py",
+                  "path": "project-wiki/scripts/pws/plan.py",
                   "selector": "plan_marked_gaps",
                   "sha256": "244624ec354fdeb13c74824be4fc76f7d66adec6976b69626657c55c97988925",
-                  "line": 5146,
-                  "git_path": "project-wiki/scripts/wiki.py"
+                  "line": 2660,
+                  "git_path": "project-wiki/scripts/pws/plan.py"
                 },
                 {
                   "key": "source:declared-gaps",
                   "kind": "symbol",
-                  "path": "project-wiki/scripts/wiki.py",
+                  "path": "project-wiki/scripts/pws/plan.py",
                   "selector": "plan_declared_gaps",
                   "sha256": "85423c043f167c6ce11729bb363f248ff4eb54e7e7ae07c59a020b48d88b3356",
-                  "line": 5155,
-                  "git_path": "project-wiki/scripts/wiki.py"
+                  "line": 2669,
+                  "git_path": "project-wiki/scripts/pws/plan.py"
                 },
                 {
                   "key": "source:reported-gaps",
                   "kind": "symbol",
-                  "path": "project-wiki/scripts/wiki.py",
+                  "path": "project-wiki/scripts/pws/plan.py",
                   "selector": "plan_reported_gaps",
                   "sha256": "f4d8f6d2a965c0e0f9e429e1d1c40eceff907c9c7bdc8b8b480caaa6c646524a",
-                  "line": 5129,
-                  "git_path": "project-wiki/scripts/wiki.py"
+                  "line": 2643,
+                  "git_path": "project-wiki/scripts/pws/plan.py"
                 },
                 {
                   "key": "source:revision-gaps",
                   "kind": "symbol",
-                  "path": "project-wiki/scripts/wiki.py",
+                  "path": "project-wiki/scripts/pws/plan.py",
                   "selector": "plan_revision_gaps",
                   "sha256": "d9c5d6cbf750728b946b7ccd7752ea85aae88e95004db09f0c5a35d287230439",
-                  "line": 5088,
-                  "git_path": "project-wiki/scripts/wiki.py"
+                  "line": 2602,
+                  "git_path": "project-wiki/scripts/pws/plan.py"
                 },
                 {
                   "key": "source:late-scenarios",
                   "kind": "symbol",
-                  "path": "project-wiki/scripts/wiki.py",
+                  "path": "project-wiki/scripts/pws/plan.py",
                   "selector": "plan_late_scenarios",
                   "sha256": "8a8a81632cebb4783e8092344779b91dad4b853cb4ab47bf755e5c6018819878",
-                  "line": 5035,
-                  "git_path": "project-wiki/scripts/wiki.py"
+                  "line": 2549,
+                  "git_path": "project-wiki/scripts/pws/plan.py"
                 },
                 {
                   "key": "source:late-reader",
                   "kind": "symbol",
-                  "path": "project-wiki/scripts/wiki.py",
+                  "path": "project-wiki/scripts/pws/plan.py",
                   "selector": "plan_late_reader",
                   "sha256": "5d63e932ca46d9e815428fbd1f59f7ea15384bae269dffa63d08ab1e1581b1e1",
-                  "line": 5071,
-                  "git_path": "project-wiki/scripts/wiki.py"
+                  "line": 2585,
+                  "git_path": "project-wiki/scripts/pws/plan.py"
                 },
                 {
                   "key": "source:held-then",
                   "kind": "symbol",
-                  "path": "project-wiki/scripts/wiki.py",
+                  "path": "project-wiki/scripts/pws/plan.py",
                   "selector": "plan_held_then",
                   "sha256": "397a560d36e32821ad81feac5856220a190457a2d233d19ede654494a072bc91",
-                  "line": 4723,
-                  "git_path": "project-wiki/scripts/wiki.py"
+                  "line": 2237,
+                  "git_path": "project-wiki/scripts/pws/plan.py"
                 },
                 {
                   "key": "source:tasks-said",
                   "kind": "symbol",
-                  "path": "project-wiki/scripts/wiki.py",
+                  "path": "project-wiki/scripts/pws/plan.py",
                   "selector": "plan_tasks_said",
                   "sha256": "c9d36ced0a2c75b5ce08ba47b77a852d8ec8cfbbf7f033061cd735dbf6315847",
-                  "line": 5011,
-                  "git_path": "project-wiki/scripts/wiki.py"
+                  "line": 2525,
+                  "git_path": "project-wiki/scripts/pws/plan.py"
                 },
                 {
                   "key": "source:rows-telling",
                   "kind": "symbol",
-                  "path": "project-wiki/scripts/wiki.py",
+                  "path": "project-wiki/scripts/pws/plan.py",
                   "selector": "plan_telling",
                   "sha256": "197958ad858722083885e3a590b4776442ac8a111946ee94f2969e8e8ec9b6bd",
-                  "line": 4716,
-                  "git_path": "project-wiki/scripts/wiki.py"
+                  "line": 2230,
+                  "git_path": "project-wiki/scripts/pws/plan.py"
                 },
                 {
                   "key": "source:clause-counter",
                   "kind": "symbol",
-                  "path": "project-wiki/scripts/wiki.py",
+                  "path": "project-wiki/scripts/pws/plan.py",
                   "selector": "plan_counter",
                   "sha256": "4c9e08035b0915e5ff0b4a1fde34e40060b16ace536a79c6bae30e00398efc4c",
-                  "line": 4578,
-                  "git_path": "project-wiki/scripts/wiki.py"
+                  "line": 2092,
+                  "git_path": "project-wiki/scripts/pws/plan.py"
                 },
                 {
                   "key": "source:marked-count",
                   "kind": "symbol",
-                  "path": "project-wiki/scripts/wiki.py",
+                  "path": "project-wiki/scripts/pws/plan.py",
                   "selector": "plan_marked_count",
                   "sha256": "d548e13c9d5bb6e9e0c4a9eedd926f134eb25a140fe266c59c43f118821e3647",
-                  "line": 4964,
-                  "git_path": "project-wiki/scripts/wiki.py"
+                  "line": 2478,
+                  "git_path": "project-wiki/scripts/pws/plan.py"
                 },
                 {
                   "key": "source:unread-markers",
                   "kind": "symbol",
-                  "path": "project-wiki/scripts/wiki.py",
+                  "path": "project-wiki/scripts/pws/plan.py",
                   "selector": "plan_unread_markers",
                   "sha256": "dd1d0f95ebd0ce59aad58b209303ddb8fe81216efdbf8ef1b1566afc663d333d",
-                  "line": 4936,
-                  "git_path": "project-wiki/scripts/wiki.py"
+                  "line": 2450,
+                  "git_path": "project-wiki/scripts/pws/plan.py"
                 },
                 {
                   "key": "source:history",
                   "kind": "symbol",
-                  "path": "project-wiki/scripts/wiki.py",
+                  "path": "project-wiki/scripts/pws/plan.py",
                   "selector": "PlanHistory",
                   "sha256": "0e04fcba93e0dd6a499976ee4fecfbfeded8a315924087b5cc8ca21424e52420",
-                  "line": 4813,
-                  "git_path": "project-wiki/scripts/wiki.py"
+                  "line": 2327,
+                  "git_path": "project-wiki/scripts/pws/plan.py"
                 },
                 {
                   "key": "source:feedback",
                   "kind": "symbol",
-                  "path": "project-wiki/scripts/wiki.py",
+                  "path": "project-wiki/scripts/pws/plan.py",
                   "selector": "plan_feedback",
                   "sha256": "52c434b79dbb36f681176b7e8b775d57c687ecb84808030ab46d246e9f4567ee",
-                  "line": 3525,
-                  "git_path": "project-wiki/scripts/wiki.py"
+                  "line": 1039,
+                  "git_path": "project-wiki/scripts/pws/plan.py"
                 },
                 {
                   "key": "source:block",
                   "kind": "symbol",
-                  "path": "project-wiki/scripts/wiki.py",
+                  "path": "project-wiki/scripts/pws/plan.py",
                   "selector": "plan_block",
                   "sha256": "b1536510f891356bb87f35d779a6a4e0567eb8749d3a2956d61afea471616e12",
-                  "line": 3188,
-                  "git_path": "project-wiki/scripts/wiki.py"
+                  "line": 702,
+                  "git_path": "project-wiki/scripts/pws/plan.py"
                 },
                 {
                   "key": "test:tests/test_plan_sections.py",
                   "kind": "file",
                   "path": "tests/test_plan_sections.py",
                   "selector": "",
-                  "sha256": "86dc8bbbf06732a6482e5b225422047aa63b5f0f836e2dcd4a53f967bf399d5f",
+                  "sha256": "a5aa6eddf6f5e1818bc91101f5560158157dd145da378ba09fd1e0a0a4580b76",
                   "line": 1,
                   "git_path": "tests/test_plan_sections.py"
                 }
@@ -5404,7 +5582,7 @@
           "id": "environment",
           "role": "implementation",
           "reason": "The variables no Git query of the helper inherits.",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/base.py",
           "symbol": "git_environment"
         },
         {
@@ -5541,7 +5719,7 @@
           "review": {
             "section": "project-wiki/references/repository-hygiene.md#what-check-lists-by-the-stated-visibility",
             "baseline": {
-              "revision": "a864d4e7932c6dd05955f0a2f0069ea16c5af921",
+              "revision": "2d690754800dfb3d71cc1a98914448942f20d76c",
               "statement_sha256": "ffae6d2d842944e46af67c5faddd8c10068748ed6dfac3a5c4cc91cc9b25dd02",
               "targets": [
                 {
@@ -5559,7 +5737,7 @@
                   "path": "project-wiki/scripts/private_information.py",
                   "selector": "scan",
                   "sha256": "dae83a6e5c7d49a25206e838582a79f5a21ac69bb51c5d5d3ed20f20de56a11d",
-                  "line": 213,
+                  "line": 214,
                   "git_path": "project-wiki/scripts/private_information.py"
                 },
                 {
@@ -5568,7 +5746,7 @@
                   "path": "project-wiki/scripts/private_information.py",
                   "selector": "categories",
                   "sha256": "72edb9d254ab5289f01a05941b6dc9b60f837e3c6c399e21ca7e113ffebf8b01",
-                  "line": 77,
+                  "line": 78,
                   "git_path": "project-wiki/scripts/private_information.py"
                 },
                 {
@@ -5577,7 +5755,7 @@
                   "path": "project-wiki/scripts/private_information.py",
                   "selector": "kept_back",
                   "sha256": "84e61061896105883dad6ee292783fd6ce2225612b3d7a1a5c7a9f6e6f3441ec",
-                  "line": 205,
+                  "line": 206,
                   "git_path": "project-wiki/scripts/private_information.py"
                 },
                 {
@@ -5586,7 +5764,7 @@
                   "path": "project-wiki/scripts/private_information.py",
                   "selector": "hiding",
                   "sha256": "d5cbeb91b75d13b544b7b32c797a00ee952341a1a9073c4ce009d432c133cb25",
-                  "line": 183,
+                  "line": 184,
                   "git_path": "project-wiki/scripts/private_information.py"
                 },
                 {
@@ -5595,7 +5773,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "without_kept_back_text",
                   "sha256": "0b1c0d9e151bc70f67ae247502bc0309e1bee514a63a6bef5edd173dc0541250",
-                  "line": 5913,
+                  "line": 2951,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -5603,8 +5781,8 @@
                   "kind": "symbol",
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "check_error",
-                  "sha256": "25392fb3d167af2041bc23c5f32aa16eb0d4f0ab4bfbdf5147ac0894fbdc8ef0",
-                  "line": 5940,
+                  "sha256": "813342daa290bcb9c5e499225f0bb8ef399f82e83a8edb3dc721bdd75bb397ed",
+                  "line": 2978,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -5613,7 +5791,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "refused_argument",
                   "sha256": "f2825d4e257373e35ef39ef2ad6f7095f670c6295fe3085607555c5ee0a787f0",
-                  "line": 5971,
+                  "line": 3010,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -5622,7 +5800,7 @@
                   "path": "project-wiki/scripts/private_information.py",
                   "selector": "kinds_of",
                   "sha256": "4fef0721d361ac3a258411715484168560f7bf97fbd2176857bc40dd558317e0",
-                  "line": 95,
+                  "line": 96,
                   "git_path": "project-wiki/scripts/private_information.py"
                 },
                 {
@@ -5631,7 +5809,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "main",
                   "sha256": "68e9d948f24ba110272a85bfedb5952c514aa2814d96a68043c97f6f676c5beb",
-                  "line": 6061,
+                  "line": 3100,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -5640,7 +5818,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "parsed_arguments",
                   "sha256": "8e4c0a69b741e059531fe83641fed280558fa91f81d91be167c9c28ff2294d79",
-                  "line": 5996,
+                  "line": 3035,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -5649,7 +5827,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "CommandParser",
                   "sha256": "c3e561f0e7d06b9ef122bedf26620c8be761c8e3724435f16e77a933ba27900d",
-                  "line": 5748,
+                  "line": 2786,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -5658,7 +5836,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "print_check_error",
                   "sha256": "1cd0da63787b13c458efed36d0669e9f77825e383d3df5b1466c4d14d318559f",
-                  "line": 5957,
+                  "line": 2996,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -5667,7 +5845,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "require_supported_python",
                   "sha256": "8b402916ec380a7a283955f66a90b91896af12355ffada0807d487f47b04bd68",
-                  "line": 5735,
+                  "line": 2773,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -5676,7 +5854,7 @@
                   "path": "project-wiki/scripts/private_information.py",
                   "selector": "unescaped",
                   "sha256": "7ac2a8c754c62de3e42319abe97ec991f0a663f3ea5423ac9c73604d9c8105ac",
-                  "line": 166,
+                  "line": 167,
                   "git_path": "project-wiki/scripts/private_information.py"
                 },
                 {
@@ -5684,7 +5862,7 @@
                   "kind": "file",
                   "path": "tests/test_private_information.py",
                   "selector": "",
-                  "sha256": "9a34c286d893824d197d2f5e2cb2df79a94d11300b3234c194bf35ab1352421e",
+                  "sha256": "bc43131ce78ddb2068704d9282ce795576b75a376b48413387593ee2cf299f08",
                   "line": 1,
                   "git_path": "tests/test_private_information.py"
                 }
@@ -5707,7 +5885,98 @@
           ],
           "tests": [
             "tests/test_private_information.py"
-          ]
+          ],
+          "review": {
+            "section": "project-wiki/references/repository-hygiene.md#what-check-lists-by-the-stated-visibility",
+            "baseline": {
+              "revision": "6ddfa75b70c493f704ce038fc88326ef9981da6b",
+              "statement_sha256": "962c40f4e0c7650da11dd558f5263f7ad2fbbbf76d0ff22db0f773e78b367a43",
+              "targets": [
+                {
+                  "key": "section",
+                  "kind": "section",
+                  "path": "project-wiki/references/repository-hygiene.md",
+                  "selector": "what-check-lists-by-the-stated-visibility",
+                  "sha256": "e3357d806b28dfa5e9e510993d32faed237db6bb565b9fff3ec4ff977b70880e",
+                  "line": 186,
+                  "git_path": "project-wiki/references/repository-hygiene.md"
+                },
+                {
+                  "key": "source:reading",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/private_information.py",
+                  "selector": "read",
+                  "sha256": "59449dc26142b91a50f4d2e56a5f3fe27af42f5186b4755c45969d24968de7f8",
+                  "line": 547,
+                  "git_path": "project-wiki/scripts/private_information.py"
+                },
+                {
+                  "key": "source:branch",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/private_information.py",
+                  "selector": "read_branch",
+                  "sha256": "584dfe028b71d1a25336469c9a0eaaeb464600bb0d4f8cebac67f643a6325e08",
+                  "line": 460,
+                  "git_path": "project-wiki/scripts/private_information.py"
+                },
+                {
+                  "key": "source:snapshot",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/private_information.py",
+                  "selector": "read_snapshot",
+                  "sha256": "15505eba526cca62046a7633315e757fdb2891b0613f2877b07c0253d5cd55b4",
+                  "line": 528,
+                  "git_path": "project-wiki/scripts/private_information.py"
+                },
+                {
+                  "key": "source:file-blobs",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/private_information.py",
+                  "selector": "file_blobs",
+                  "sha256": "3a3e27eda27f9fa5fd70d79daceb8ae8dce13381b0cf1687bc82eb8b8e7cd713",
+                  "line": 341,
+                  "git_path": "project-wiki/scripts/private_information.py"
+                },
+                {
+                  "key": "source:section",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/private_information.py",
+                  "selector": "section",
+                  "sha256": "01c3b83f2f3a057bbedb2b4242bdd2957e02e23553072f218afa829171ec9089",
+                  "line": 563,
+                  "git_path": "project-wiki/scripts/private_information.py"
+                },
+                {
+                  "key": "source:report",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/private_information.py",
+                  "selector": "scan",
+                  "sha256": "dae83a6e5c7d49a25206e838582a79f5a21ac69bb51c5d5d3ed20f20de56a11d",
+                  "line": 214,
+                  "git_path": "project-wiki/scripts/private_information.py"
+                },
+                {
+                  "key": "source:environment",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/pws/base.py",
+                  "selector": "git_environment",
+                  "sha256": "722251bd7888c72fc164b4163a6e235a37aa33c4771833fd7310e32860095533",
+                  "line": 89,
+                  "git_path": "project-wiki/scripts/pws/base.py"
+                },
+                {
+                  "key": "test:tests/test_private_information.py",
+                  "kind": "file",
+                  "path": "tests/test_private_information.py",
+                  "selector": "",
+                  "sha256": "bc43131ce78ddb2068704d9282ce795576b75a376b48413387593ee2cf299f08",
+                  "line": 1,
+                  "git_path": "tests/test_private_information.py"
+                }
+              ],
+              "repository_url": null
+            }
+          }
         },
         {
           "id": "private-lists-secrets-only",
@@ -5722,7 +5991,7 @@
           "review": {
             "section": "project-wiki/references/repository-hygiene.md#what-check-lists-by-the-stated-visibility",
             "baseline": {
-              "revision": "a864d4e7932c6dd05955f0a2f0069ea16c5af921",
+              "revision": "2d690754800dfb3d71cc1a98914448942f20d76c",
               "statement_sha256": "db48dfe112d71ee566a0c1c140b5a8338de71194f5249eaf855dc71fbca794fa",
               "targets": [
                 {
@@ -5740,7 +6009,7 @@
                   "path": "project-wiki/scripts/private_information.py",
                   "selector": "effective_visibility",
                   "sha256": "85d677bde0389314d1afe0c23401bc88b96901a79e89874cd0ed0ccd77e1b693",
-                  "line": 105,
+                  "line": 106,
                   "git_path": "project-wiki/scripts/private_information.py"
                 },
                 {
@@ -5749,7 +6018,7 @@
                   "path": "project-wiki/scripts/private_information.py",
                   "selector": "categories",
                   "sha256": "72edb9d254ab5289f01a05941b6dc9b60f837e3c6c399e21ca7e113ffebf8b01",
-                  "line": 77,
+                  "line": 78,
                   "git_path": "project-wiki/scripts/private_information.py"
                 },
                 {
@@ -5757,7 +6026,7 @@
                   "kind": "file",
                   "path": "tests/test_private_information.py",
                   "selector": "",
-                  "sha256": "9a34c286d893824d197d2f5e2cb2df79a94d11300b3234c194bf35ab1352421e",
+                  "sha256": "bc43131ce78ddb2068704d9282ce795576b75a376b48413387593ee2cf299f08",
                   "line": 1,
                   "git_path": "tests/test_private_information.py"
                 }
@@ -5801,7 +6070,7 @@
           "review": {
             "section": "project-wiki/references/repository-hygiene.md#what-check-lists-by-the-stated-visibility",
             "baseline": {
-              "revision": "a864d4e7932c6dd05955f0a2f0069ea16c5af921",
+              "revision": "2d690754800dfb3d71cc1a98914448942f20d76c",
               "statement_sha256": "eec9147c4a166a4478e47f525a1a0d546ae3509d9aed9fe7ee9482acc6c6cc2f",
               "targets": [
                 {
@@ -5819,7 +6088,7 @@
                   "path": "project-wiki/scripts/private_information.py",
                   "selector": "read_branch",
                   "sha256": "584dfe028b71d1a25336469c9a0eaaeb464600bb0d4f8cebac67f643a6325e08",
-                  "line": 459,
+                  "line": 460,
                   "git_path": "project-wiki/scripts/private_information.py"
                 },
                 {
@@ -5828,7 +6097,7 @@
                   "path": "project-wiki/scripts/private_information.py",
                   "selector": "file_change",
                   "sha256": "a905ff2a1362b652affffc48a6f00c04a1e9b083fce372022aaf36d89916ba87",
-                  "line": 436,
+                  "line": 437,
                   "git_path": "project-wiki/scripts/private_information.py"
                 },
                 {
@@ -5837,7 +6106,7 @@
                   "path": "project-wiki/scripts/private_information.py",
                   "selector": "commit_fields",
                   "sha256": "18af537caf99fd5af6c6e249d7ce2e082193aa272a6b8b60dabd35d0f486a973",
-                  "line": 348,
+                  "line": 349,
                   "git_path": "project-wiki/scripts/private_information.py"
                 },
                 {
@@ -5845,7 +6114,7 @@
                   "kind": "file",
                   "path": "tests/test_private_information.py",
                   "selector": "",
-                  "sha256": "9a34c286d893824d197d2f5e2cb2df79a94d11300b3234c194bf35ab1352421e",
+                  "sha256": "bc43131ce78ddb2068704d9282ce795576b75a376b48413387593ee2cf299f08",
                   "line": 1,
                   "git_path": "tests/test_private_information.py"
                 }

@@ -1,12 +1,12 @@
-"""Mutations of the plan check (wiki.py plan_page, plan_block, plan_cell, plan_check, plan_trace, plan_feedback, plan_row_gaps); each must make tests/test_plan_sections.py fail.
+"""Mutations of the plan check (pws/plan.py plan_page, plan_block, plan_cell, plan_check, plan_trace, plan_feedback, plan_row_gaps); each must make tests/test_plan_sections.py fail.
 
 usage: python -B evals/plan_check_mutations.py [--root CHECKOUT] [--workers N]
 
-Each mutation replaces one piece of wiki.py that occurs exactly once. The runner copies the checkout (without .git)
+Each mutation replaces one piece that occurs exactly once in the files of TARGETS together. The runner copies the checkout (without .git)
 once per worker into a temporary folder, applies one mutation at a time to the copy and runs the plan tests there,
 so the checkout itself is never changed. The plan tests first run on each copy without a mutation; if they fail
 there, it prints their output ("BASELINE"), runs no mutation and exits 1. It prints every mutation the tests missed ("SURVIVED"), every one whose
-piece is no longer in wiki.py ("STALE") and every one that gives no valid Python ("BROKEN"), and exits 1 if there is any. The first 100 are the list that ended the review
+piece is no longer in them ("STALE") and every one that gives no valid Python ("BROKEN"), and exits 1 if there is any. The first 100 are the list that ended the review
 of #97, all caught then (docs/wiki/plan-history/reviews-and-retrospectives.md); the next 25 cover the trace report (T-69), the next 301 the plans a manifest names (T-70), the next 5 a line
 outside a table in a quote or list item (T-79), the next 110 the feedback table (T-74) and the last 194 what the
 rows of a plan lack (T-76). When the plan reader changes,
@@ -21,7 +21,7 @@ import subprocess
 import sys
 import tempfile
 
-TARGET = 'project-wiki/scripts/wiki.py'
+TARGETS = ('project-wiki/scripts/pws/plan.py', 'project-wiki/scripts/pws/base.py', 'project-wiki/scripts/wiki.py')
 
 MUTATIONS = [
     # code spans
@@ -789,9 +789,15 @@ MUTATIONS = [
 ]
 
 
-def stale(source, mutations=None):
-    """Names of the mutations whose piece does not occur exactly once in this wiki.py source."""
-    return [name for name, old, _ in (MUTATIONS if mutations is None else mutations) if source.count(old) != 1]
+def sources(root):
+    """The text of each file of TARGETS."""
+    return {target: (Path(root) / target).read_text(encoding='utf-8') for target in TARGETS}
+
+
+def stale(texts, mutations=None):
+    """Names of the mutations whose piece does not occur exactly once in these texts together."""
+    return [name for name, old, _ in (MUTATIONS if mutations is None else mutations)
+            if sum(text.count(old) for text in texts.values()) != 1]
 
 
 def _copy(root, into):
@@ -815,7 +821,7 @@ def run(root, mutations=None, workers=None):
     'baseline_failure' holds their exit code and the end of their output, because a failure would then say nothing about a mutation."""
     root = Path(root)
     mutations = MUTATIONS if mutations is None else mutations
-    original = (root / TARGET).read_text(encoding='utf-8')
+    original = sources(root)
     gone = set(stale(original, mutations))
     todo = [(name, old, new) for name, old, new in mutations if name not in gone]
     workers = max(1, min(workers or max(1, (os.cpu_count() or 2) // 2), len(todo) or 1))
@@ -833,15 +839,16 @@ def run(root, mutations=None, workers=None):
         def work(index):
             copy = copies[index]
             for name, old, new in todo[index::workers]:
-                changed = original.replace(old, new)
+                target = next(target for target in TARGETS if old in original[target])
+                changed = original[target].replace(old, new)
                 try:
-                    compile(changed, TARGET, 'exec')
+                    compile(changed, target, 'exec')
                 except SyntaxError:
                     outcome[name] = 'broken'
                     continue
-                (copy / TARGET).write_text(changed, encoding='utf-8', newline='\n')
+                (copy / target).write_text(changed, encoding='utf-8', newline='\n')
                 outcome[name] = _plan_tests(copy)[0] != 0
-            (copy / TARGET).write_text(original, encoding='utf-8', newline='\n')
+                (copy / target).write_text(original[target], encoding='utf-8', newline='\n')
         with concurrent.futures.ThreadPoolExecutor(workers) as pool:
             list(pool.map(work, range(workers)))
     return {'caught': [name for name in names if outcome.get(name) is True],
