@@ -11,6 +11,7 @@ import runpy
 import subprocess
 import sys
 import tempfile
+import time
 from types import SimpleNamespace
 import unittest
 import unittest.mock
@@ -624,7 +625,7 @@ class ByVisibility(BranchCase):
                 return real(argv, *args, timeout=60, **more)
             clock[0] = 0
             with unittest.mock.patch.object(wiki.subprocess, 'run', slow_git), \
-                    unittest.mock.patch.object(wiki.time, 'monotonic', lambda: clock[0]):
+                    unittest.mock.patch.object(time, 'monotonic', lambda: clock[0]):
                 code, report, _ = self.check(*options)
             return code, report['private_information']
         late = [{'place': 'history', 'categories': ['history_incomplete'], 'reason': 'Git did not give the history in time'}]

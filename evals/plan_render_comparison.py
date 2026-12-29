@@ -36,14 +36,15 @@ RECORD = HERE / 'plan-render-comparison.json'
 CONTEXT = 'sairaisaika/projectWikiSkill'
 
 
-def load_wiki(root):
+def load_reader(root):
+    """The plan reader of a checkout: its own file, or in a checkout from before the move, wiki.py itself."""
     spec = importlib.util.spec_from_file_location('plan_render_wiki', Path(root) / 'project-wiki/scripts/wiki.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module
+    return module.part('plan') if hasattr(module, 'part') else module
 
 
-wiki = load_wiki(HERE.parent)
+reader = load_reader(HERE.parent)
 
 
 def shown(fragment):
@@ -52,11 +53,11 @@ def shown(fragment):
 
 def has_content(text):
     # the rule's own definition of an empty cell, applied to what GitHub shows
-    return any(not (c.isspace() or unicodedata.category(c) in ('Cc', 'Zs', 'Zl', 'Zp') or wiki.PLAN_IGNORABLE.match(c)) for c in text)
+    return any(not (c.isspace() or unicodedata.category(c) in ('Cc', 'Zs', 'Zl', 'Zp') or reader.PLAN_IGNORABLE.match(c)) for c in text)
 
 
 def columns(header):
-    kinds = dict(wiki.PLAN_COLUMNS, requirements=wiki.PLAN_REQUIREMENTS_NAMES)
+    kinds = dict(reader.PLAN_COLUMNS, requirements=reader.PLAN_REQUIREMENTS_NAMES)
     found = {}
     for index, cell in enumerate(header):
         name = re.sub(r'[(（].*?[)）]', '', cell).strip().lower()
@@ -95,8 +96,8 @@ def truth(page):
         named = set(re.findall(r'(?<![\w-])R-[0-9]+(?![\w-])', cells[at['requirements']])) if 'requirements' in at else set()
         if not named & requirements:
             problems.add('tracing')
-        found = wiki.PLAN_STATE.match(cells[at['state']].strip().lower()) if 'state' in at else None
-        state = wiki.PLAN_STATES[found.group(1)] if found else None
+        found = reader.PLAN_STATE.match(cells[at['state']].strip().lower()) if 'state' in at else None
+        state = reader.PLAN_STATES[found.group(1)] if found else None
         if state is None:
             problems.add('state')
         elif state in ('deployed', 'verified') and not ('evidence' in at and has_content(cells[at['evidence']])):
@@ -112,7 +113,7 @@ KINDS = (('has no acceptance criteria', 'acceptance'), ('requirement table has n
 
 def ours(text, repo):
     """The check's verdict on one plan, or None and its problems when it reports a form outside the subset."""
-    problems = wiki.plan_check(*wiki.plan_block(text, 'docs/p.md', repo))[2]
+    problems = reader.plan_check(*reader.plan_block(text, 'docs/p.md', repo))[2]
     if any(problem.startswith('line ') or 'twice' in problem for problem in problems):
         return None, problems
     return {kind for problem in problems for words, kind in KINDS if words in problem}, problems
@@ -230,7 +231,7 @@ def render(text, run, cache):
 
 
 def main(argv=None, run=run_command, out=sys.stdout):
-    global wiki
+    global reader
     record = json.loads(RECORD.read_text(encoding='utf-8'))
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--root', type=Path, default=HERE.parent)
@@ -239,7 +240,7 @@ def main(argv=None, run=run_command, out=sys.stdout):
     parser.add_argument('--cache', type=Path)
     parser.add_argument('--add-to', type=Path)
     args = parser.parse_args(argv)
-    wiki = load_wiki(args.root)
+    reader = load_reader(args.root)
     texts = plans(args.seed, args.count)
     cache = json.loads(args.cache.read_text(encoding='utf-8')) if args.cache and args.cache.exists() else {}
     needed = sum(hashlib.sha256(text.encode('utf-8')).hexdigest() not in cache for text in texts)

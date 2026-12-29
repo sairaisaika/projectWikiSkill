@@ -464,12 +464,13 @@ def page_sources(page, apart=None):
 def in_table(wiki, lines, number):
     """Whether a line inside a quote, list item, footnote or HTML stands in a table: a delimiter row or an HTML cell is
     written on it or above it, with no blank line between, or a delimiter row under it."""
-    below = wiki.plan_unwrapped(lines[number]) if number < len(lines) else ''
-    if '|' in below and wiki.PLAN_DELIMITER_LINE.fullmatch(below):
+    plan = wiki.part('plan')
+    below = plan.plan_unwrapped(lines[number]) if number < len(lines) else ''
+    if '|' in below and plan.PLAN_DELIMITER_LINE.fullmatch(below):
         return True
-    while number and wiki.plan_unwrapped(lines[number - 1]).strip(' \t'):
-        text = wiki.plan_unwrapped(lines[number - 1])
-        if re.search(r'(?i)<t[dh](?=[\s/>]|$)', text) or '|' in text and wiki.PLAN_DELIMITER_LINE.fullmatch(text):
+    while number and plan.plan_unwrapped(lines[number - 1]).strip(' \t'):
+        text = plan.plan_unwrapped(lines[number - 1])
+        if re.search(r'(?i)<t[dh](?=[\s/>]|$)', text) or '|' in text and plan.PLAN_DELIMITER_LINE.fullmatch(text):
             return True
         number -= 1
     return False
@@ -484,11 +485,12 @@ def unmarked_plan(wiki, root, page):
     not ended. T-n rows are a plan's own form, also in a table the trace leaves out, and inside a quote, list item,
     footnote or HTML where a table holds them."""
     text = (root / page).read_text(encoding='utf-8-sig', errors='replace')
-    if any(kind == 'marker' for _, _, kind in wiki.plan_page(text)[0]):
+    plan = wiki.part('plan')
+    if any(kind == 'marker' for _, _, kind in plan.plan_page(text)[0]):
         return None
-    read, lines, native = wiki.declared_plan(root, page), wiki.plan_lines(text), wiki.plan_native(text)
-    headed, _, stepped = wiki.plan_task_sections(text)
-    bare = any((wiki.plan_first_id(lines[at - 1]) or '').startswith('T-')  # also an ID the trace cannot read
+    read, lines, native = plan.declared_plan(root, page), plan.plan_lines(text), plan.plan_native(text)
+    headed, _, stepped = plan.plan_task_sections(text)
+    bare = any((plan.plan_first_id(lines[at - 1]) or '').startswith('T-')  # also an ID the trace cannot read
                for header, _, rows, _ in native['tables'] for at in [header, *rows])
     steps = native['steps'] | native['quoted_steps']
     held = bool(steps) and any(

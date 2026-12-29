@@ -238,21 +238,21 @@
         {
           "id": "git-query",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/base.py",
           "symbol": "history_git",
           "reason": "Runs one fixed read-only Git query and gives up on it a second after its time at the latest"
         },
         {
           "id": "git-program",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/base.py",
           "symbol": "git_program",
           "reason": "Finds Git in a folder of PATH given by its whole path, so not in the folder the helper runs in unless PATH names it"
         },
         {
           "id": "git-whole-path",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/base.py",
           "symbol": "whole_path",
           "reason": "Tells whether a path names its place by itself, which on Windows needs its drive or share"
         },
@@ -294,7 +294,7 @@
         {
           "id": "reading-once",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/base.py",
           "symbol": "reading_once",
           "reason": "Keeps what route resolution in one find, query or context call has resolved, scanned and read, for that call and thread only"
         },
@@ -329,7 +329,7 @@
         {
           "id": "where",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/base.py",
           "symbol": "where",
           "reason": "Prints a source as path:line, or as the whole file"
         },
@@ -4412,210 +4412,210 @@
         {
           "id": "sections",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_sections",
           "reason": "Finds marked plan blocks and unmarked plan headings on the Markdown pages routes cite, and passes each block's raw lines to plan_block"
         },
         {
           "id": "page",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_page",
           "reason": "Finds where the real markers are: a marker line outside code, comments, HTML blocks, quotes and lists"
         },
         {
           "id": "block",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_block",
           "reason": "Reads a block's raw lines against the plan subset: blocks with blank lines between them, complete tables, cells of text, code spans and inline links, mermaid blocks and picture files; reports every other form with its page line"
         },
         {
           "id": "cells",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_cell",
           "reason": "Reads one table cell as GitHub shows it, or names the form outside the subset"
         },
         {
           "id": "image",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_image_problem",
           "reason": "Checks that an image path names a regular picture file in the repository, with exact case, no link on the way and no LFS pointer"
         },
         {
           "id": "shape",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_check",
           "reason": "Reads the requirement and task rows and diagrams of one block and names what is missing"
         },
         {
           "id": "trace",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_trace",
           "reason": "Reads each task's scenarios, first check and stage and gate and lists what is missing, reported only"
         },
         {
           "id": "feedback",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_feedback",
           "reason": "Reads the feedback rows F-n and lists a landed task without a decision and what a row lacks, reported only"
         },
         {
           "id": "feedback-names",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_feedback_names",
           "reason": "Finds the columns of a feedback table by the names GitHub shows, also one the plan subset does not read"
         },
         {
           "id": "gaps",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_row_gaps",
           "reason": "Lists what the rows read lack beyond their shape: acceptance clauses, placeholders, rows no task names and how often a scenario writes its words; reported only"
         },
         {
           "id": "marked-gaps",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_marked_gaps",
           "reason": "Lists no gap while a marked plan holds lines outside the subset, and has the plan at a failing revision compared"
         },
         {
           "id": "declared-gaps",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_declared_gaps",
           "reason": "Asks a page named under plans only of its table rows and of the revisions its tasks record"
         },
         {
           "id": "reported-gaps",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_reported_gaps",
           "reason": "Puts what was not looked at under unchecked, so that nothing in this reading stops check"
         },
         {
           "id": "revision-gaps",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_revision_gaps",
           "reason": "Lists a revision that is not in the history of HEAD, one several commits start with, and a failure not before its pass"
         },
         {
           "id": "late-scenarios",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_late_scenarios",
           "reason": "Finds the scenarios a task names that the marked plan at its failing revision lacked and no feedback row of the task adds, and says where the two plans cannot be compared for sure"
         },
         {
           "id": "late-reader",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_late_reader",
           "reason": "Reads what the plan says today once and each earlier text of the page once, however many tasks failed there"
         },
         {
           "id": "held-then",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_held_then",
           "reason": "Tells which scenarios an earlier plan held, by their words under whatever requirement, which numbers it used, which of its scenarios no row has word for word now and which rows of today it held word for word"
         },
         {
           "id": "tasks-said",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_tasks_said",
           "reason": "Gives what each task of a plan says in its second cell, and nothing where several tasks say the same"
         },
         {
           "id": "rows-telling",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_telling",
           "reason": "Names the requirement and scenario rows that say something, read as written, so that an example is no placeholder"
         },
         {
           "id": "clause-counter",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_counter",
           "reason": "Decides whether a word before the first WHEN only counts the clause"
         },
         {
           "id": "marked-count",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_marked_count",
           "reason": "Counts the plans of a page as check reports them, for today's page and for its earlier texts alike"
         },
         {
           "id": "unread-markers",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_unread_markers",
           "reason": "Finds the marker lines the reader did not take for markers, which check reports and counts as plans"
         },
         {
           "id": "history",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "PlanHistory",
           "reason": "Asks Git once in a run of check, within one time limit that the walks between commits count against, for the commits HEAD reaches and the pages they hold"
         },
         {
           "id": "task-sections",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_task_sections",
           "reason": "Reads the tasks a page writes as Task N headings at its top level and the labels written **Label:** value that give their trace"
         },
         {
           "id": "declared",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "declared_plan",
           "reason": "Reads a page the manifest names under plans, whole and without changing it, and reports its trace"
         },
         {
           "id": "native",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_native",
           "reason": "Reads a page's top level as GitHub finds where each block ends, and names each line inside a quote, list item, footnote, HTML, comment or indented code that may show a heading, label or task row"
         },
         {
           "id": "opener",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_opener",
           "reason": "Tells a line that starts a block from one that continues a paragraph, also one continued lazily in a quote, list item or footnote"
         },
         {
           "id": "shown-text",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_shown_text",
           "reason": "Gives roughly the text GitHub shows for a heading or cell, so a task heading or ID written with formatting or a character reference is named"
         },
         {
           "id": "unread-kind",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_unread_kind",
           "reason": "Names a heading, task label or task row on a line the reader leaves out, so a task is not lost silently"
         },
         {
           "id": "first-id",
           "role": "implementation",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/plan.py",
           "symbol": "plan_first_id",
           "reason": "Reads the ID a table row shows in its first cell, outer pipe written or not, so a row the reader leaves out is named"
         },
@@ -5404,7 +5404,7 @@
           "id": "environment",
           "role": "implementation",
           "reason": "The variables no Git query of the helper inherits.",
-          "path": "project-wiki/scripts/wiki.py",
+          "path": "project-wiki/scripts/pws/base.py",
           "symbol": "git_environment"
         },
         {
