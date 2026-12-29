@@ -2925,7 +2925,15 @@
           "id": "delete-branches",
           "role": "implementation",
           "path": "scripts/delete_branches.py",
-          "reason": "Which listed remote branches may be deleted, and why the others stay"
+          "reason": "Which listed remote branches may be deleted, and why the others stay",
+          "symbol": "reason_to_keep"
+        },
+        {
+          "id": "read-list",
+          "role": "implementation",
+          "path": "scripts/delete_branches.py",
+          "reason": "The one address to check and delete at, and every branch checked before the first is deleted",
+          "symbol": "read"
         }
       ],
       "interface": {
@@ -2957,7 +2965,8 @@
           "id": "moved-or-unmerged-stays",
           "statement": "A listed branch is deleted only when the repository the remote pushes to still holds the listed commit and has it in its main; main, beta and stable are never deleted, every branch is checked before the first is deleted, and nothing is deleted without --delete.",
           "source_ids": [
-            "delete-branches"
+            "delete-branches",
+            "read-list"
           ],
           "review": {
             "section": "docs/wiki/engineering-entry.md#maintenance",
