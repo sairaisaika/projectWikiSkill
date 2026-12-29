@@ -1,0 +1,125 @@
+{
+  "rules": [
+    {
+      "id": "1",
+      "statement": "The shipped skill refers to nothing outside its own folder and needs only the standard library.",
+      "basis": [
+        "docs/wiki/architecture.md",
+        "docs/wiki/architecture.md#packaging"
+      ],
+      "held_by": []
+    },
+    {
+      "id": "2",
+      "statement": "docs/wiki/engineering-entry.md#where-knowledge-lives",
+      "basis": [
+        "docs/wiki/engineering-entry.md#where-knowledge-lives"
+      ],
+      "held_by": []
+    },
+    {
+      "id": "3",
+      "statement": "The route view is generated from the manifest and never edited by hand.",
+      "basis": [
+        "docs/wiki/architecture.md#wiki-helper"
+      ],
+      "held_by": [
+        "scripts/prepush.py"
+      ]
+    },
+    {
+      "id": "4",
+      "statement": "The helper never runs a recorded command.",
+      "basis": [
+        "docs/wiki/invariants.md#wiki-helper-wikipy"
+      ],
+      "held_by": [
+        "tests/test_wiki.py"
+      ]
+    },
+    {
+      "id": "5",
+      "statement": "docs/wiki/sdd-roadmap.md#验收标准",
+      "basis": [
+        "docs/wiki/sdd-roadmap.md#验收标准"
+      ],
+      "held_by": [
+        "tests/test_sbts_criteria.py"
+      ]
+    },
+    {
+      "id": "6",
+      "statement": "Nothing private goes into what is published.",
+      "basis": [
+        "project-wiki/references/repository-hygiene.md#visibility-and-publication-scope"
+      ],
+      "held_by": [
+        "scripts/prepush.py"
+      ]
+    }
+  ],
+  "areas": [
+    {
+      "name": "skill",
+      "path": "project-wiki",
+      "holds": "the shipped method and its helpers",
+      "not": "facts about this repository",
+      "new": [
+        "references/*.md",
+        "scripts/*.py",
+        "scripts/pws/*.py"
+      ],
+      "may_use": {
+        "rule": "1",
+        "areas": []
+      },
+      "public": true
+    },
+    {
+      "name": "wiki",
+      "path": "docs",
+      "holds": "docs/wiki/engineering-entry.md#where-knowledge-lives",
+      "new": [
+        "wiki/*.md",
+        "wiki/plan-history/*.md",
+        "assets/*"
+      ]
+    },
+    {
+      "name": "tests",
+      "path": "tests",
+      "holds": "one test file per behaviour, and their data",
+      "new": [
+        "test_*.py",
+        "data/*"
+      ]
+    },
+    {
+      "name": "trials",
+      "path": "evals",
+      "holds": "trials and their dated reports",
+      "new": [
+        "*.py",
+        "fixtures/*",
+        "fixture-project/**",
+        "reports/*"
+      ]
+    },
+    {
+      "name": "maintenance",
+      "path": "scripts",
+      "holds": "commands for this repository only, not shipped",
+      "new": [
+        "*.py"
+      ]
+    },
+    {
+      "name": "hooks",
+      "path": "hooks",
+      "holds": "what the hosts run at a session's events",
+      "new": [
+        "*"
+      ]
+    }
+  ]
+}

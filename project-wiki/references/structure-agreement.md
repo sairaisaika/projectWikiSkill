@@ -1,0 +1,87 @@
+# Structure agreement: base rules and areas
+
+> Reviewed: 2026-12-29 against `project-wiki/scripts/structure.py`.
+
+A project grows without end, but a few things in it stay fixed: the rules everything else follows, and the
+real folders it is laid out in. The structure agreement writes those few down in `.project-wiki/structure.json`,
+so that a new file has a place before it is written and a broken rule is a written, agreed exception.
+It is optional. Without the file every command answers as before.
+
+Write it from the project as it is, with the owner. Use the project's own folder and rule names, and do not
+create folders to fit a model. An early project that still changes its layout every month needs few areas or none.
+
+## Write it
+
+```json
+{
+  "rules": [
+    {"id": "1", "statement": "The web part uses only the shared library.",
+     "basis": ["docs/wiki/architecture.md#layers"], "held_by": ["tests/test_layers.py"]}
+  ],
+  "areas": [
+    {"name": "web", "path": "src/web", "holds": "pages and their handlers", "not": "price rules",
+     "new": ["*/**"], "may_use": {"rule": "1", "areas": ["lib"]}},
+    {"name": "lib", "path": "src/lib", "holds": "helpers without state", "new": ["*.py"], "public": true}
+  ],
+  "exceptions": [
+    {"rule": "1", "path": "src/web/old", "may_use": "billing", "reason": "Moves with the next release.",
+     "agreed": "2026-12-01", "until": "2027-03-01"}
+  ],
+  "kept_apart": [
+    {"name": "round_price", "paths": ["src/web/tax.py", "src/billing/tax.py"],
+     "reason": "The law asks for two ways of rounding.", "together": true}
+  ],
+  "limits": {"rules": 9, "reason": "Two products share this repository."}
+}
+```
+
+| Part | What to write |
+|---|---|
+| `rules` | At most seven. Ask: what runs when, who may use whom, who owns state, what outsiders rely on, where a new thing is registered, what is generated from what, how a change gets in. Leave out a question the project has no answer to. |
+| `statement`, `basis` | One line, and at least one path (or `page#heading`) that shows it. When a wiki page already states the rule, let the statement name that page instead of saying it a second time; the page is what counts. |
+| `held_by` | The tests or checks that fail when the rule is broken, by path. Write `[]` when nothing does; that is an answer, silence is not. |
+| `areas` | A real folder each, with the `name` the other parts call it by, at most nine beside each other. `holds` says what belongs there; `not`, which may be left out, what does not and is easily put there. An area may lie inside another; a path belongs to the area with the longest path that holds it. Files directly in the project root belong to none. |
+| `new` | How a new file in the area is addressed, from the folder of the area down: `*` stands for one name or a part of it, `**` for one or more names. Without it, or with `[]`, no form is agreed. |
+| `may_use` | The areas this one may refer to, and the rule that says so; `[]` means none. An area may always refer to itself. Naming an area names those inside it too, and an area without its own `may_use` follows the one it lies in. Leave it out when nothing is agreed. |
+| `public` | `true` when something outside the repository uses the addresses in this area. |
+| `exceptions` | The rule, the path and the area that may be used besides, with the reason and the day a person agreed. `until` is the last day it holds. |
+| `kept_apart` | Functions of one name that are separate on purpose, where they are and why. `together` is `true` when a change to one asks for a look at the others. |
+| `limits` | Another number of rules or areas, with the reason. The numbers are reading budgets, not laws; without a reason the default stays. The number of areas holds for every level. |
+
+An `id` or `name` is any text that no other entry of its part has. `id` and `statement` of a rule, `name`, `path` and `holds` of an
+area, `rule`, `path`, `may_use` and `reason` of an exception, and `name`, `paths` and `reason` of functions kept apart are needed for the file to be read at all.
+Every path is written from the project root with `/`, in the case it has there.
+
+A [file placement table](repository-hygiene.md#file-placement) says who owns a place and how long a file stays.
+Where a project has both, let `holds` name the table's heading and do not copy it.
+
+## What check lists
+
+`check` adds `structure_agreement` with `status`, `total`, at most ten `items` and the number of rules nothing
+holds. It is a notice: it never changes `ready` or the exit code. In a project without a route manifest `check` still
+answers with exit code 2 and names the missing manifest; the agreement stands beside that answer.
+
+| `kind` | Meaning |
+|---|---|
+| `unreadable` | The file is not valid JSON or not in the shape above; `error` says why, `part` and `number` which entry. Nothing else in it is judged. |
+| `path_missing`, `same_path` | The path of an area is not there or is no folder, a path of an exception or of functions kept apart is not there, or two areas have the same one. A folder that cannot be listed counts as empty. |
+| `name_unknown` | `may_use` names an area or a rule that is not in the agreement. |
+| `folder_without_area` | A top-level folder that no area holds or lies in. Folders whose name starts with a dot, folders with a usual name of build output or dependencies (`build`, `dist`, `node_modules` and the like) folders Git ignores and folders without a file, which Git does not keep, are not looked at. |
+| `rule_without_basis` | No path of `basis` is there. The heading after `#` is not looked up. |
+| `held_by_missing`, `held_by_not_said` | A named test or check is not there, or the rule does not say what holds it. |
+| `too_many_rules`, `too_many_areas` | More than the limit; areas are counted beside each other, by the area they lie in. |
+| `exception_without_rule`, `exception_not_agreed` | The rule is not in the list, or `agreed` is missing, no date or still to come. |
+| `exception_over` | The day in `until` has passed, or is no date. A day counts for as long as it is that day anywhere on earth. |
+
+An item about one entry has its `number` in the file, one about two areas their `numbers`, and one about a folder without an area the
+place of the folder in the sorted list of those looked at. When a path or a name is kept back because the
+[stated visibility](repository-hygiene.md#what-check-lists-by-the-stated-visibility) asks for it, the number still finds it.
+
+`check` does not judge whether a rule is right, whether a named test really holds it, or whether `may_use` says
+what the page says. Those are for the review of the change. It also does not yet compare new files, references or copies with the agreement.
+
+## When to add a level
+
+A new folder level changes real addresses, so it needs a reason that a check or a person can hold it to: what is
+inside is used by others than its neighbours, is built apart, runs at another time, lives for another span or is kept by someone else.
+A number of files is not a reason by itself. The owner decides; do not move files on your own.
