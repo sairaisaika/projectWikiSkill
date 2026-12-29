@@ -142,7 +142,8 @@ A branch stays, with the reason, when the remote holds another commit than the l
 `main`, or when it is `main`, `beta` or `stable`. It does not look for open pull requests that use a branch.
 Every branch is checked before the first is deleted: when Git fails during the checks, nothing is deleted. Each
 deletion is one atomic push that also requires `main` to be the commit that was checked, so a remote that reads from
-one repository and pushes to another loses nothing there unless both have that `main`. When one push fails, that
+one repository and pushes to another loses nothing there unless both have that `main`. Git compares `main` when the
+push begins, so do not rewrite `main` while the script runs. When one push fails, that
 branch stays with the reason and the others go on; the same list can be run again.
 
 After merging a base branch into a pull request, list every conflicted file with

@@ -2963,14 +2963,14 @@
             "Git cannot fetch, list or compare; the message names the Git command, not the address."
           ],
           "unsupported": [
-            "Branches whose pull request was squashed, open pull requests that use a branch, and restoring a branch."
+            "Branches whose pull request was squashed, open pull requests that use a branch, a main that is rewritten while a push runs, and restoring a branch."
           ]
         }
       },
       "rules": [
         {
           "id": "moved-or-unmerged-stays",
-          "statement": "A listed branch is deleted only when the repository the remote pushes to still holds the listed commit and has the checked main, which contains it; main, beta and stable are never deleted, every branch is checked before the first is deleted, and nothing is deleted without --delete.",
+          "statement": "A listed branch is deleted only when the repository the remote pushes to still holds the listed commit and has, when the push begins, the checked main, which contains it; main, beta and stable are never deleted, every branch is checked before the first is deleted, and nothing is deleted without --delete.",
           "source_ids": [
             "delete-branches",
             "read-list",

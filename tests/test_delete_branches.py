@@ -116,11 +116,16 @@ class DeleteBranches(unittest.TestCase):
 
     def test_a_failure_does_not_print_a_password_of_the_address(self):
         word = 'made-up-word'
-        self.git('remote', 'set-url', 'origin', f'http://someone:{word}@127.0.0.1:1/none.git')
-        done = self.run_list(self.listed, '--delete')
-        self.assertEqual((done.returncode, done.stdout), (2, ''))
-        self.assertIn('nothing deleted', done.stderr)
-        self.assertNotIn(word, done.stderr)
+        address = f'http://someone:{word}@127.0.0.1:1/none.git'
+        del self.listed['moved']
+        for options, expected in ((['--push'], (1, 'kept done: the push failed\n')), ([], (2, ''))):
+            with self.subTest(options):
+                self.git('remote', 'set-url', *options, 'origin', address)
+                done = self.run_list(self.listed, '--delete')
+                self.assertEqual((done.returncode, done.stdout), expected)
+                self.assertIn('127.0.0.1', done.stderr)
+                self.assertNotIn(word, done.stderr)
+        self.assertIn('nothing deleted: git fetch failed', done.stderr)
 
     def test_one_refused_push_keeps_that_branch_and_the_others_go_on(self):
         hook = self.remote / 'hooks' / 'update'

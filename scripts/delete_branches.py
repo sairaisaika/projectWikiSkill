@@ -4,8 +4,9 @@
 A branch stays, with the reason, when the remote now holds another commit than the listed one, when the listed
 commit is not in the remote's main, or when it is main, beta or stable. The list itself is the record that can
 restore a branch. Nothing is deleted without `--delete`. Every branch is checked before the first is deleted, and
-each deletion holds only where main is the one that was checked, whatever repository the remote pushes to. Exit code 1
-when a listed branch stays; 2, with nothing deleted, when the list or the remote cannot be read.
+each push deletes only where it finds main at the checked commit, whatever repository the remote pushes to. A main
+that is rewritten while a push runs is not noticed. Exit code 1 when a listed branch stays; 2, with nothing deleted,
+when the list or the remote cannot be read.
 """
 import argparse
 from pathlib import Path
@@ -52,10 +53,11 @@ def read(path, remote):
 
 
 def delete(name, commit, main, remote):
-    """Whether the remote deleted the branch, which it does only while both main and the branch are as checked.
+    """Whether the push deleted the branch; it does so only if it finds both main and the branch as checked.
 
     The push names main at the commit it must already have, so it cannot move main: with any other main the lease
-    fails, and `--atomic` then refuses the deletion too.
+    fails, and `--atomic` then refuses the deletion too. Git compares main once, with what the remote reports when
+    the push begins; the remote itself compares only the deleted branch again.
     """
     return not git('push', '-q', '--atomic', '--no-follow-tags', f'--force-with-lease=refs/heads/main:{main}',
                    f'--force-with-lease=refs/heads/{name}:{commit}', remote,
