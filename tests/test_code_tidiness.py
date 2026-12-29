@@ -3,7 +3,8 @@
 Read with the standard library, so the check needs no tool. A name counts as defined when any statement of its
 scope gives it a value, whether or not that statement runs first. Names inside strings and the type parameters of
 Python 3.12 are not read, an import tried under `except ImportError` counts as unused when nothing reads it, unused
-local variables are not judged, and neither are the imports of a module that computes its `__all__`."""
+local variables are not judged. A file that names `__all__` other than once, as a list of names written out, is
+listed: which of its top-level imports it exports cannot be read."""
 import ast
 import builtins
 import subprocess
@@ -112,8 +113,23 @@ def scopes(tree):
     return found
 
 
+def exports(tree):
+    """The names a file's `__all__` holds, and the line to list where they cannot be read: it is read only where the file
+    names it once, as a list or tuple of strings written out at the top level."""
+    lines = [node.lineno for node in ast.walk(tree)
+             if '__all__' == next((found.split('.')[0] for field in ('asname', 'name', 'id', 'rest')
+                                   if isinstance(found := getattr(node, field, None), str)), None)]
+    for node in tree.body if len(lines) == 1 else ():
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
+        if [getattr(target, 'id', None) for target in targets] == ['__all__'] and isinstance(node.value, (ast.List, ast.Tuple)):
+            names = [getattr(part, 'value', None) for part in node.value.elts]
+            if all(isinstance(found, str) for found in names):
+                return set(names), None
+    return set(), min(lines, default=None)
+
+
 def untidy_names(source, name):
-    """Undefined global names and unused imports of one file, in the order of their lines."""
+    """Undefined global names, unused imports and an `__all__` that cannot be read of one file, in the order of their lines."""
     tree = ast.parse(source)
     read = scopes(tree)
     module, used, missing = read[0], set(), {}
@@ -124,17 +140,14 @@ def untidy_names(source, name):
             if owner is None and found not in GIVEN:
                 missing[found] = min(line, missing.get(found, line))
     problems = [(line, f'{name}: {found} is not defined') for found, line in missing.items()]
-    exports = [getattr(node, 'value', None) for node in tree.body for part in ast.walk(node)
-               if isinstance(part, ast.Name) and part.id == '__all__']
-    try:
-        exported = set(ast.literal_eval(exports[0])) if len(exports) == 1 else set()
-        computed = len(exports) > 1
-    except (ValueError, TypeError):
-        exported, computed = set(), True
+    exported, unread = exports(tree)
+    if unread:
+        problems.append((unread, f'{name}:{unread}: its exports cannot be read, so its unused top-level imports are not known; '
+                                 'name __all__ once, as a list of names'))
     for scope in read:
         for line, found in scope.imports:
             owner = scope.owner(found)
-            if (owner, found) not in used and not (owner is module and (computed or found in exported)) and not isinstance(scope.node, ast.ClassDef):
+            if (owner, found) not in used and not (owner is module and (unread or found in exported)) and not isinstance(scope.node, ast.ClassDef):
                 problems.append((line, f'{name}:{line}: {found} is imported and not used'))
     return [problem for _, problem in sorted(problems)]
 
@@ -156,8 +169,42 @@ class CodeTidiness(unittest.TestCase):
         fine = 'from __future__ import annotations\nimport os.path as p\n\ndef f(a):\n    global g\n    g = [p for q in a]\n    return p, g, len(__file__)\n\n\ndef top(a):\n    b = a\n    return b\n'
         self.assertEqual(untidy_names(fine, 'three.py'), [])
 
+    def test_an_export_list_that_cannot_be_read_is_listed(self):
+        # S-636, S-638, S-666, S-667, S-668
+        unread = 'its exports cannot be read, so its unused top-level imports are not known; name __all__ once, as a list of names'
+        source = 'import copy\nimport json\n{0}\n\n\ndef f():\n    import os\n'
+        for written in ('__all__ = ["copy"]', '__all__ = ("copy",)', '__all__: list = ["copy"]'):
+            self.assertEqual(untidy_names(source.format(written), 'one.py'),
+                             ['one.py:2: json is imported and not used', 'one.py:7: os is imported and not used'], written)
+        self.assertEqual(untidy_names(source.format('__all__ = []'), 'one.py')[:2],
+                         ['one.py:1: copy is imported and not used', 'one.py:2: json is imported and not used'])
+        for written in ('__all__ = ["co" + "py"]', '__all__ = ["copy"] + []', '__all__ = "copy"', '__all__ = ["copy", 1]',
+                        '__all__ = {"copy"}', '__all__ = ["copy", *f()]', '__all__ = names = ["copy"]', '__all__: list',
+                        '__all__ += ["copy"]', '__all__ = ["copy"]; __all__ += ["json"]', '__all__ = ["copy"]; __all__.append("json")',
+                        'if copy: __all__ = ["json"]', 'for __all__ in [["copy", "json"]]: pass',
+                        '__all__ = ["copy"]; print(__all__)', 'from copy import __all__',
+                        'names = __all__ = ["copy"]', '__all__, names = ["copy"], 1', '__all__ = [b"copy"]',
+                        '__all__ = ["copy"]\ndef __all__(): pass', '__all__ = ["copy"]\n__all__ += ["json"]',
+                        'from copy import __all__\n__all__ = ["json"]', '__all__ = "copy"; names = ["json"]'):
+            found = untidy_names(source.format(written), 'two.py')
+            last = 7 + written.count('\n')
+            self.assertEqual(found, [f'two.py:3: {unread}', f'two.py:{last}: os is imported and not used'], written)
+        self.assertEqual(untidy_names('names = ["copy"]\nimport copy\n__all__ = "json"\n', 'four.py'), [f'four.py:3: {unread}'])
+        self.assertEqual(untidy_names('def f():\n    from copy import __all__\n    return __all__\n', 'five.py'), [f'five.py:2: {unread}'])
+        self.assertEqual(untidy_names('__all__ = ["__all__"]\nimport __all__.other\n', 'ten.py'), [f'ten.py:1: {unread}'])
+        self.assertEqual(untidy_names('import copy\nmatch {"copy": 1}:\n    case {**__all__}:\n        pass\n', 'nine.py'), [f'nine.py:3: {unread}'])
+        self.assertEqual(untidy_names('print(missing)\n__all__ = "json"\n', 'six.py'),
+                         ['six.py: missing is not defined', f'six.py:2: {unread}'])
+        # only what the module itself imports is exported
+        self.assertEqual(untidy_names('import copy\n__all__ = ["copy"]\n\n\ndef f():\n    import copy\n', 'seven.py'),
+                         ['seven.py:6: copy is imported and not used'])
+        self.assertEqual(untidy_names('__all__ = ["copy"]\n\n\ndef f():\n    global copy\n    import copy\n', 'eight.py'), [])
+        # what is not defined is still listed in such a file
+        self.assertEqual(untidy_names('__all__ = ["co" + "py"]\nprint(missing)\n', 'three.py'),
+                         [f'three.py:1: {unread}', 'three.py: missing is not defined'])
+
     def test_a_global_declaration_defines_nothing_and_an_import_in_a_function_is_read(self):
-        # S-625, S-626, S-629, S-630, S-633, S-634, S-636, S-638
+        # S-625, S-626, S-629, S-630, S-633, S-634
         self.assertEqual(untidy_names('def f():\n    global locate\n    return locate\n', 'one.py'), ['one.py: locate is not defined'])
         self.assertEqual(untidy_names('def f():\n    import copy\n    return 1\n', 'two.py'), ['two.py:2: copy is imported and not used'])
         self.assertEqual(untidy_names('import typing\nlocate: typing.Any\n\n\ndef f():\n    global locate\n    return locate\n', 'four.py'),
@@ -168,14 +215,6 @@ class CodeTidiness(unittest.TestCase):
         inside = 'def f():\n    {0}\n\n    class C:\n        global copy\n\n        def m(self):\n            return copy.copy([])\n    return C\n'
         self.assertEqual(untidy_names(inside.format('import copy'), 'six.py'), [])
         self.assertEqual(untidy_names('import copy\n' + inside.format('copy = 1'), 'seven.py'), ['seven.py:1: copy is imported and not used'])
-        # a list of exports that is written out is read; behind one that is computed no import of the module is judged
-        exports = 'import copy\nimport json\n__all__ = {0}\n\n\ndef f():\n    import os\n'
-        self.assertEqual(untidy_names(exports.format('["copy"]'), 'ten.py'),
-                         ['ten.py:2: json is imported and not used', 'ten.py:7: os is imported and not used'])
-        for computed in ('["copy"] + []', '["co" + "py"]', '["copy"]\n__all__ += ["json"]', '["copy"]\n__all__.append("json")',
-                         '[]\nfor __all__ in [["copy", "json"]]:\n    pass'):
-            self.assertEqual(untidy_names(exports.format(computed), 'ten.py')[-1].split(': ')[1], 'os is imported and not used')
-            self.assertEqual(len(untidy_names(exports.format(computed), 'ten.py')), 1, computed)
         # the names Python itself gives a class and the functions inside it, and nothing outside them
         given = 'class C:\n    a = __module__, __qualname__\n\n    def m(self):\n        return __class__, [__class__ for _ in self.a]\n'
         self.assertEqual(untidy_names(given + 'print(__builtins__, __annotations__, __cached__)\n', 'eight.py'), [])
