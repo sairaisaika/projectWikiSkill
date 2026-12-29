@@ -137,15 +137,17 @@ the brief: a copy does not follow later changes to the original.
 
 A worker's "not looked up" is a question for whoever wrote the brief. Run the lookup or
 read the source yourself before the next round, and put the answer in the next brief.
-In a project without a manifest the answer of `query` and `context` says
-`existing_implementations: not_looked_up`: read the project's own list of single-source
-or shared implementations, if it keeps one, then search the source by name.
+In a project without a manifest `query` and `context` answer
+`existing_implementations: not_looked_up`: the lookup is still open, and that field
+[names the two places to check](helper-commands.md#when-the-answer-names-no-owner).
 
 Say in the brief which commands write files, so that a read-only worker does not skip a
 lookup for want of knowing. `wiki.py query`, `context`, `find` and `locate` write no file
 in the project or the skill; Git, where they start it, gets read-only queries.
-`workflow.py prepare` writes the file named by `--output` and runs the project's own
-router. Read what that router writes before you call it read-only.
+With `--allow-native-execution`, `workflow.py prepare` runs the project's own router and
+writes the file named by `--output`. Without that option it refuses and does neither.
+When the file already holds the same request and is still current, it runs nothing and
+leaves the file as it is. Read what the router writes before you call it read-only.
 
 ## Evolve the Wiki through each task
 

@@ -65,7 +65,7 @@ What to do when an answer names no owner or carries a warning:
 | `stale_index` | Say why and which current files to read; rebuild only when asked, or when your own change to a route or cited source caused it |
 | `invalid_wiki`, `unresolved_source` | Run `audit`: it names the routes and the sources it cannot find. Read the source meanwhile and leave the owner open |
 | `RULE REVIEW REQUIRED` | The owner stands, its rule may be out of date: read both and the evidence, then `check --reviews`; leave receipts to a maintainer |
-| `helper_manifest_missing` | A project with its own wiki router: use the file-first entry below. Otherwise run `adopt` without `--write`, then read the project's own entry or the listed `native_doc_candidates`, which are unverified: leave the owner open. Existing implementations were not looked up: unknown, not absent. Before writing your own, read the project's list of shared implementations, if it keeps one, then search the source by name |
+| `helper_manifest_missing` | A project with its own wiki router: use the file-first entry below. Otherwise run `adopt` without `--write`, then read the project's own entry or the listed `native_doc_candidates`, which are unverified: leave the owner open. Existing implementations were not looked up: unknown, not absent. Before writing your own, read the project's list of shared implementations, if any, then search the source by name |
 
 In full: [asking](references/helper-commands.md#ask-for-context-or-an-existing-piece), [the interpreter](references/helper-commands.md#choose-the-interpreter),
 [reading an answer](references/helper-commands.md#read-a-context-answer), [an answer without an owner](references/helper-commands.md#when-the-answer-names-no-owner)

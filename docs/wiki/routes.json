@@ -414,6 +414,7 @@
         "errors": [
           "{\"valid\": false, \"error\": ...} with exit 1",
           "check exits 1 when audit is not ready or the index is stale",
+          "Without a manifest every command that needs one exits 2 with error_code helper_manifest_missing; query and context then carry existing_implementations {status: not_looked_up, meaning, check_before_writing}: whether the project has the piece is unknown, not absent, and no list of shared implementations is named",
           "find/status exit 1 with reason invalid_wiki|stale_index|unknown|ambiguous|unresolved_source and 2 with reason no_wiki; eval exits 1 when the self-test fails or the opt-in ledger has any defect",
           "Opted-in missing/ambiguous/changed evidence or unavailable reviewed Git commit fails closed; build never clears review"
         ],
