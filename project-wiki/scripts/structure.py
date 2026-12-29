@@ -153,10 +153,13 @@ def finder(root):
         return listings[folder]
 
     def find(path):
-        folder, _, name = path.rpartition('/')
-        if folder and find(folder) != 'folder':
-            return None
-        return {True: 'folder', False: 'file', None: None}[listing(folder).get(unicodedata.normalize('NFC', name))]
+        folder, found = '', 'folder'
+        for name in path.split('/'):
+            if found != 'folder':
+                return None
+            found = {True: 'folder', False: 'file', None: None}[listing(folder).get(unicodedata.normalize('NFC', name))]
+            folder = f'{folder}/{name}' if folder else name
+        return found
     return find
 
 

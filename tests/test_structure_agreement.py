@@ -226,6 +226,8 @@ class Agreement(Case):
         with patch.object(os, 'scandir', refused):
             found = self.one('path_missing', areas=[*GOOD['areas'], area('src/locked/x')])
         self.assertEqual(found['path'], 'src/locked/x')
+        deep = '/'.join(['x'] * 5000)
+        self.assertEqual(self.one('path_missing', areas=[*GOOD['areas'], area(deep)])['path'], deep)
 
     def test_the_case_of_a_path_counts(self):
         """S-727: on every system a path is there only as it is written."""
