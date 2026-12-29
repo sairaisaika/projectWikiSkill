@@ -16,6 +16,10 @@ a branch therefore needs origin/main in the checkout, and reads from it as the c
 the main the branch was cut from, or the branch is meant for another branch, commits the target already holds are
 read too. origin/main is always the remote-tracking branch refs/remotes/origin/main, never a tag or a local branch
 of that name.
+
+The last line counts the merges origin/main took in since the last three-step retrospective and says when one is due,
+or says that this branch adds one, or that it cannot count.
+It is a reminder: no step and no exit code depends on it.
 '''
 from __future__ import annotations
 
@@ -23,6 +27,7 @@ import argparse
 import io
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tarfile
@@ -183,6 +188,50 @@ def steps(args):
         yield 'fixture tests', lambda: command_step('-m', 'unittest', 'discover', '-s', f'{FIXTURE}/tests')
 
 
+RETROSPECTIVES = 'docs/wiki/plan-history/reviews-and-retrospectives.md'
+RETROSPECTIVE_EVERY = 3
+
+
+def retrospective_headings(text):
+    return re.findall('^### (第.+次三步回顾)[ \\t\\r]*$', text, re.MULTILINE)
+
+
+def retrospectives_at(revision):
+    '''The headings of the retrospectives one revision holds; none where it has no such page.'''
+    page = subprocess.run(['git', '-C', str(ROOT), 'show', f'{revision}:{RETROSPECTIVES}'], capture_output=True)
+    return retrospective_headings(page.stdout.decode(errors='replace')) if page.returncode == 0 else []
+
+
+def last_retrospective():
+    '''The newest commit of main's own line that holds more retrospectives than the one before it.
+
+    A commit without a parent, as the oldest one of a shallow checkout, cannot be compared: Git answers with an error.'''
+    for commit in git('rev-list', '--first-parent', MAIN, '--', RETROSPECTIVES).stdout.decode().split():
+        before = git('rev-parse', '--verify', commit + '^1').stdout.decode().strip()
+        if len(retrospectives_at(commit)) > len(retrospectives_at(before)):
+            return commit
+    raise ValueError('no retrospective on main')
+
+
+def retrospective_line():
+    '''How many merges origin/main took in since the one that added the last retrospective, and whether one is due.'''
+    try:
+        count = int(git('rev-list', '--count', '--first-parent', '--merges', f'{last_retrospective()}..{MAIN}').stdout)
+        here = retrospective_headings((ROOT / RETROSPECTIVES).read_text(encoding='utf-8'))
+        start = git('merge-base', 'HEAD', MAIN).stdout.decode().strip()
+    except (OSError, ValueError, subprocess.CalledProcessError):
+        return ('Retrospective: cannot count the merges since the last one '
+                '(origin/main, its history or the page of retrospectives cannot be read here).')
+    # Counted against the place where the branch left main: a reworded heading adds none, and one main took in since is not missed.
+    added = len(here) - len(retrospectives_at(start))
+    if added > 0:
+        return f'Retrospective: this branch adds {added}.'
+    if count < RETROSPECTIVE_EVERY:
+        return f'Retrospective: {count} merges into main since the last one; due at {RETROSPECTIVE_EVERY}.'
+    return (f'Retrospective due: {count} merges into main since the last one. '
+            'Write it before starting the next task.')
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--base', default=MAIN,
@@ -200,6 +249,7 @@ def main(argv=None):
         print(f'  {status} {name}' + (f': {detail}' if detail else ''))
     failed = [name for name, status, _ in results if status == 'FAIL']
     print('\n' + ('Not ready to push: ' + ', '.join(failed) if failed else 'Ready to push: every step of CI\'s check job passed here.'))
+    print(retrospective_line())
     return 1 if failed else 0
 
 
