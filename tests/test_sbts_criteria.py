@@ -378,6 +378,7 @@ class ThisPlan(unittest.TestCase):
         """S-16: nothing the machine judges is missing, and the review answered each of its criteria."""
         plan = plans.the_plan((ROOT / PAGE).read_text(encoding='utf-8'))
         self.assertEqual(hidden_gaps(plan), [])  # every row and cell can be read
+        self.assertEqual([name for name, row in rows_of(plan, 'F') if '影响' not in row], [])  # R-25
         self.assertLessEqual(set(READERS), {name for name, _ in criteria(plan)})
         missing, unread = machine_gaps(plan, ROOT)
         before = landed(plan if unread else plan_at(ROOT, ASKED_SINCE))  # without history nobody can tell
@@ -509,6 +510,32 @@ class Gaps(unittest.TestCase):
                 plan = self.changed((old, new))
                 self.assertEqual(machine_gaps(plan, None)[0], [gap])
                 self.assertEqual(machine_gaps(turned_round(plan), None)[0], [gap])  # S-135
+
+    def test_feedback_rows_state_their_impact(self):
+        """S-71 to S-74, S-655 and S-656: a feedback table with the column 影响 says one of three things in each row."""
+        def gaps(impact, feedback='不反哺', user=''):
+            row = f'| F-1 | T-1 | nothing to change | {feedback} | {impact} | {user} |'
+            plan = self.changed(('| 反哺 | 使用者 |\n|---|', '| 反哺 | 影响 | 使用者 |\n|---|---|'), (f'| F-1 | T-1 {NO_CHANGE}', row))
+            found = machine_gaps(plan, None)[0]
+            self.assertEqual(machine_gaps(turned_round(plan), None)[0], found)
+            return found
+
+        wrong = 'F-1 has an impact that is none of 留在任务, 通知 and 返回项目 as R-25 writes them: '
+        for impact in ('以后再看', '通知 T-2', '通知', '通知 T-2（以后改）', '通知 T-2（已改），T-1（不用改）', '通知 R-1（已改）', '留在任务；通知 T-2（已改）',
+                       '返回项目', '返回项目 S-1', '返回项目 R-1；留在任务', '返回项目 R-1（已改）', ''):
+            with self.subTest(impact=impact):
+                self.assertEqual(gaps(impact), [wrong + (impact or 'nothing')])
+        for impact, lacking in (('通知 T-99（不用改）', 'T-99'), ('通知 T-2（已改）、T-99（不用改）', 'T-99'), ('返回项目 D-99', 'D-99'),
+                                ('返回项目 R-1；通知 T-98（已改）', 'T-98'), ('返回项目 R-9、T-99', 'R-9, T-99')):
+            with self.subTest(impact=impact):
+                self.assertEqual(gaps(impact), [f'F-1 has an impact on {lacking}, which this plan lacks'])
+        for impact in ('留在任务', '通知 T-2（已改）', '通知 T-1（不用改）、T-2（已改）', '返回项目 R-1', '返回项目 R-1、T-2；通知 T-2（已改）'):
+            with self.subTest(impact=impact):
+                self.assertEqual(gaps(impact), [])
+        for impact in ('留在任务', '通知 T-2（已改）'):
+            with self.subTest(loosened=impact):
+                self.assertEqual(gaps(impact, '放宽 R-1', '2026-01-31 同意'), ['F-1 loosens, so its impact is 返回项目'])
+        self.assertEqual(gaps('返回项目 R-1', '放宽 R-1', '2026-01-31 同意'), [])
 
     def test_a_requirement_no_task_serves_is_listed(self):
         """S-134: a requirement that was dropped needs no task, nor do its scenarios."""
