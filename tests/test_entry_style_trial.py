@@ -102,6 +102,12 @@ class Plan(unittest.TestCase):
         self.trial = load()
         self.out = Path(tempfile.mkdtemp())
 
+    def test_only_the_arms_that_compare_two_skill_texts_leave_an_installed_copy_out(self):
+        for arms, alone in ((self.trial.ARMS, False), (self.trial.SKILL_ARMS, True)):
+            for arm in arms:
+                line = self.trial.command_line(arm, self.trial.TASKS[0], 'sonnet')
+                self.assertEqual('--setting-sources project' in ' '.join(line), alone, arm)
+
     def test_repeats_name_one_file_per_run(self):
         tasks = self.trial.TASK_SETS['first'][:2]
         planned = self.trial.plan(self.out, ['description', 'agents'], tasks, 3)

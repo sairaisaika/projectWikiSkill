@@ -4350,6 +4350,21 @@
               "repository_url": null
             }
           }
+        },
+        {
+          "id": "entry-stays-short",
+          "statement": "SKILL.md has fewer than 500 lines and at most 20,000 bytes; every section of working-rules.md and helper-commands.md, which hold its rules in full, is linked from it.",
+          "source_ids": [
+            "skill",
+            "working-rules",
+            "helper-commands"
+          ],
+          "tests": [
+            "tests/test_skill_entry.py"
+          ],
+          "review": {
+            "section": "docs/wiki/engineering-entry.md#per-change-surface-convention"
+          }
         }
       ],
       "impact": [

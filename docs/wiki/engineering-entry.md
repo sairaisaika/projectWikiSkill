@@ -266,6 +266,10 @@ A change touches at most these surfaces:
 Do not add a version paragraph to `README.md` or the top of
 `SKILL.md`. Do not restate caveats. Link to the report that measured them.
 
+`SKILL.md` is read whole on every use, so it stays under 500 lines and 20,000 bytes and holds the short form. The full
+rule is in `references/working-rules.md`, a command's output and limits in `references/helper-commands.md`. Change the
+full text first, then the line of `SKILL.md` that says it in short.
+
 | If you change… | Guarding tests | Also check |
 |---|---|---|
 | `project-wiki/scripts/wiki.py` | `test_wiki.py`, `test_task_maps.py`, `test_engineering_depth.py`, `test_skill_package.py` | `evals/fixture-project` (CI runs `check` and `evaluate` on it); `evals/reports/fixture-structure.json` and `fixture-routing.json` (must equal live `audit`/`evaluate` on the fixture); the fixture's `route-index.*` (`wiki.py build --root evals/fixture-project`); [route-contract.md](../../project-wiki/references/route-contract.md) |
