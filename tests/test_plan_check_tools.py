@@ -39,8 +39,16 @@ class MutationListTest(unittest.TestCase):
         found = mutations.run(ROOT, [('caught', 'def plan_check(', 'def plan_check_gone('),
                                      ('missed', 'def plan_check(', '# a comment the tests cannot see\ndef plan_check(')],
                               workers=1)
-        self.assertEqual((found['caught'], found['survived'], found['stale']), (['caught'], ['missed'], []))
+        self.assertEqual((found['caught'], found['survived'], found['stale']), (['caught'], ['missed'], []),
+                         found['output'].get('missed'))
         self.assertEqual(mutations.verdict(found), 1)
+
+    def test_what_the_tests_printed_is_kept_for_a_mutation_they_catch(self):
+        """A failure for another reason than the mutation can be told apart only by its output."""
+        with unittest.mock.patch.object(mutations, '_plan_tests', side_effect=[(0, ''), (1, 'FAIL: why'), (0, 'OK')]):
+            found = mutations.run(ROOT, [('caught', 'def plan_check(', 'def plan_check_gone('),
+                                         ('missed', 'def plan_check(', '# a comment\ndef plan_check(')], workers=1)
+        self.assertEqual((found['caught'], found['output']), (['caught'], {'caught': 'FAIL: why'}))
 
     def test_plan_tests_that_fail_without_any_mutation_stop_the_run(self):
         with tempfile.TemporaryDirectory() as scratch:
