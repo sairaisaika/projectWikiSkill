@@ -4319,7 +4319,7 @@
           "review": {
             "section": "docs/wiki/engineering-entry.md#per-change-surface-convention",
             "baseline": {
-              "revision": "a1a5c26791c0783710537cef8a5f3a73e52dd8fb",
+              "revision": "b6359b593a5ae5181de9805c0b13bb8617cbfea7",
               "statement_sha256": "8a66ba6418848725d66b486b4643f5106b7bf865842612845029909d311070a6",
               "targets": [
                 {
@@ -4328,7 +4328,7 @@
                   "path": "docs/wiki/engineering-entry.md",
                   "selector": "per-change-surface-convention",
                   "sha256": "d352f011359d2e79dbd0852d17cc649b39fb3e2e41ce02b6033f783125e8fa85",
-                  "line": 250,
+                  "line": 267,
                   "git_path": "docs/wiki/engineering-entry.md"
                 },
                 {
@@ -4336,7 +4336,7 @@
                   "kind": "file",
                   "path": "project-wiki/SKILL.md",
                   "selector": "",
-                  "sha256": "e4d629c99192456619836638e646547fc64ea476806ea019400fdba05733f38b",
+                  "sha256": "e0c7acdd51cd3fa5a59848831a3b5a4216b1bf4d0e5bccd135e10367684c0b96",
                   "line": 1,
                   "git_path": "project-wiki/SKILL.md"
                 },
@@ -4368,7 +4368,7 @@
           "review": {
             "section": "docs/wiki/engineering-entry.md#per-change-surface-convention",
             "baseline": {
-              "revision": "a8370c6392f4c607ba8ee68f1abf7af1ad2104dc",
+              "revision": "b6359b593a5ae5181de9805c0b13bb8617cbfea7",
               "statement_sha256": "6c79faeaa14408b0999cca3f13f3976c222593b5bdea348c92fb882afc0642f4",
               "targets": [
                 {
@@ -4385,7 +4385,7 @@
                   "kind": "file",
                   "path": "project-wiki/SKILL.md",
                   "selector": "",
-                  "sha256": "e4d629c99192456619836638e646547fc64ea476806ea019400fdba05733f38b",
+                  "sha256": "e0c7acdd51cd3fa5a59848831a3b5a4216b1bf4d0e5bccd135e10367684c0b96",
                   "line": 1,
                   "git_path": "project-wiki/SKILL.md"
                 },
@@ -4662,7 +4662,12 @@
         "mutations",
         "rendering comparison",
         "计划检查的变异",
-        "渲染对照"
+        "渲染对照",
+        "two levels",
+        "incoming request",
+        "feedback impact",
+        "两层 SBTS",
+        "反哺的影响"
       ],
       "sources": [
         {
@@ -4923,12 +4928,20 @@
           "path": "evals/plan-render-comparison.json",
           "whole_file": true,
           "reason": "The recorded seed, count, plan digest and counts of the 1,500-plan comparison that ended the review of #97"
+        },
+        {
+          "id": "new-request-trial",
+          "role": "declaration",
+          "path": "evals/new_request_trial.py",
+          "whole_file": true,
+          "reason": "Runs real sessions that get a new request during a task and reads whether the plan gained a requirement and a task before the source changed"
         }
       ],
       "docs": [
         "project-wiki/references/page-status.md#mark-the-plan-so-check-reads-it",
         "project-wiki/references/page-status.md#a-plan-kept-in-the-projects-own-wiki",
-        "project-wiki/references/page-status.md#what-the-rows-of-a-plan-lack"
+        "project-wiki/references/page-status.md#what-the-rows-of-a-plan-lack",
+        "project-wiki/references/page-status.md#two-levels-the-project-and-the-task"
       ],
       "tests": [
         "tests/test_plan_sections.py",
@@ -4937,7 +4950,9 @@
         "tests/data/untraced-plan-rows.json",
         "tests/data/native_plan_github_renderings.json",
         "tests/data/native_plan_guide_rendering.json",
-        "tests/test_plan_check_tools.py"
+        "tests/test_plan_check_tools.py",
+        "tests/test_stage_acceptance.py",
+        "tests/test_new_request_trial.py"
       ],
       "interface": {
         "inputs": [

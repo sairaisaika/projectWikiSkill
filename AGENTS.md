@@ -19,6 +19,8 @@ This repository documents itself with its own skill. Ask the wiki before reading
   4. SDD: a task row with its stage and merge gate. Once its check passes, record in the 反哺 table whether what was
      found changes the requirement or a scenario. "No change" is a valid decision; loosening an acceptance needs the
      user's consent first.
+  A request that arrives during a task, and a finding that reaches other tasks: decide by the three questions and three
+  impacts under 两层 SBTS there, and write the plan before the source.
 - Use `python3` where `python` is not on the path.
 - Before asking for review, match each new sentence that says the helper does something to a test or a measured number.
 - Before pushing, run `python scripts/prepush.py`. It builds, checks review receipts, compares with `origin/main`
