@@ -2944,7 +2944,7 @@
           "One line per listed branch: deleted, would delete, or kept with the reason; exit code 1 when a listed branch stays."
         ],
         "errors": [
-          "A Git command that fails while the remote is read or a branch is checked, or a remote with several push addresses, ends the run with exit code 2 before anything is deleted.",
+          "A Git command that fails while the remote is read or a branch is checked, or a remote whose push address is not one address that Git leaves as it is, ends the run with exit code 2 before anything is deleted.",
           "A push that fails keeps that branch with the reason; the others go on, and the same list can be run again."
         ],
         "compatibility": "Reads and writes only the named remote's branches; needs Git and a clone.",

@@ -45,6 +45,10 @@ def read(path, remote):
     addresses = git('remote', 'get-url', '--push', '--all', remote).stdout.splitlines()
     if len(addresses) != 1:
         raise ValueError(f'{remote} has {len(addresses)} push addresses; name one with --remote')
+    # Git rewrites an address by its prefix, for reading and for pushing by different rules
+    rewrites = git('config', '-z', '--get-regexp', r'^url\..*\.(push)?insteadof$', check=False).stdout.split('\0')
+    if any(addresses[0].startswith(rule.partition('\n')[2]) for rule in rewrites if rule):
+        raise ValueError(f'Git would rewrite the push address of {remote} again, so checks and deletion could differ')
     git('fetch', '-q', addresses[0], 'refs/heads/main')
     heads = {ref.removeprefix('refs/heads/'): commit for commit, ref in
              (line.split('\t') for line in git('ls-remote', '--heads', addresses[0]).stdout.splitlines())}
