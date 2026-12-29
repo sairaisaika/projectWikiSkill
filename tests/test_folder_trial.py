@@ -131,6 +131,7 @@ class Mixing(Projects):
         self.assertEqual({name(old)[0] for old in report['moves']}, {'f', 'h'})
         self.assertEqual(len(moved), 18)
 
+    @unittest.skipIf(sys.version_info < (3, 11), 'pyproject.toml is read with Python 3.11 or later')
     def test_python_is_named_from_the_roots_the_project_gives(self):
         """No file imports `worker.x`, but pyproject.toml says that names start there. A split import keeps the line ends."""
         for name, setting in (('found', '[tool.setuptools.packages.find]\nwhere = ["apps/worker"]\n'), ('tested', '[tool.pytest.ini_options]\npythonpath = [".", "./apps/worker/"]\n')):
@@ -142,6 +143,18 @@ class Mixing(Projects):
                 text = (self.mixed / name / 'main.py').read_bytes().decode()
                 self.assertIn(f'from worker import {moved}\r\n', text)
                 self.assertEqual(text.count('\n'), text.count('\r\n'))
+
+    def test_without_a_reader_of_the_settings_only_a_project_that_needs_it_stops(self):
+        """Python 3.10 cannot read pyproject.toml. A layout made without its import roots would differ, so there is none."""
+        trial = load()
+        with patch.object(trial, 'tomllib', None):
+            for n, setting in enumerate(('[tool.setuptools.packages.find]\nwhere = ["lib"]\n', '[tool.pytest.ini_options]\npythonpath = "."\n')):
+                with self.subTest(setting=setting):
+                    self.put({'pyproject.toml': setting, 'app/a.py': '', 'lib/b.py': ''})
+                    with self.assertRaisesRegex(ValueError, 'pyproject.toml.*Python 3.11'):
+                        trial.mix(self.root, self.kept / str(n), self.mixed / str(n), 1)
+            self.put({'pyproject.toml': '[project]\nname = "p"\n'})
+            self.assertEqual(trial.mix(self.root, self.kept / 'plain', self.mixed / 'plain', 1)['moves']['app/a.py'], 'lib/a.py')
 
     def test_half_addresses_in_comments_and_strings_follow(self):
         """A comment or the name of a log often gives only the end of an address; a web address is none."""
@@ -160,6 +173,7 @@ class Mixing(Projects):
         self.assertEqual((report['moves']['app/core/pay.py'], report['old_in_text']), ('app/web/pay.py', 0))
         self.assertEqual(self.read(self.mixed, 'main.py'), '# app.web.pay, app/web/pay.py and web.pay\n')
 
+    @unittest.skipIf(sys.version_info < (3, 11), 'pyproject.toml is read with Python 3.11 or later')
     def test_the_name_of_a_folder_is_no_address_of_a_file(self):
         """apps/api and app/core are folders here, whatever files are called api.py and core.py."""
         settings = '[tool.setuptools.packages.find]\nwhere = ["apps/api", "lib"]\n# app.core and app/core, not app/core.py\n'

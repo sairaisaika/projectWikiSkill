@@ -60,7 +60,11 @@ import tarfile
 import tempfile
 import threading
 import tokenize
-import tomllib
+
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python 3.10
+    tomllib = None
 
 import entry_style_trial
 
@@ -181,7 +185,9 @@ class Project:
                     if (self.module(folder, name) or '').endswith('.py'):
                         found[folder].add(name)
         for path, text in self.texts.items():
-            if path.rpartition('/')[2] == 'pyproject.toml':
+            if path.rpartition('/')[2] == 'pyproject.toml' and re.search('where|pythonpath', text):
+                if tomllib is None:
+                    raise ValueError(f'{path} may say where Python names start: pyproject.toml is read with Python 3.11 or later')
                 try:
                     tools = tomllib.loads(text).get('tool', {})
                     given = tools.get('setuptools', {}).get('packages', {}).get('find', {}).get('where', []), tools.get('pytest', {}).get('ini_options', {}).get('pythonpath', [])
