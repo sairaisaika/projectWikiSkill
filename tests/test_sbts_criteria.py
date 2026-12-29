@@ -239,6 +239,29 @@ def decided(row):
     return cell(row, reader.PLAN_FEEDBACK_COLUMNS['task']), (does or '').lower(), ids('[RS]', to or '')
 
 
+NOTIFIED = 'T-[0-9]+（(?:已改|不用改)）'
+NOTICE = f'通知 {NOTIFIED}(?:、{NOTIFIED})*'
+IMPACT = re.compile(f'留在任务|{NOTICE}|返回项目 [RDT]-[0-9]+(?:、[RDT]-[0-9]+)*(?:；{NOTICE})?')
+
+
+def impact_gaps(plan, root):
+    """R-25: in a feedback table with a column 影响 each row stays with its task, notifies tasks, or returns to the
+    project, which a loosened acceptance always does. Whether the impact is right is left to the review."""
+    known, gaps = {name for name, _ in rows_of(plan, 'RDT')}, []
+    for name, row in rows_of(plan, 'F'):
+        if '影响' not in row:
+            continue
+        impact = row['影响']
+        lacking = [item for item in ids('[RDT]', impact) if item not in known]
+        if not IMPACT.fullmatch(impact):
+            gaps.append(f'{name} has an impact that is none of 留在任务, 通知 and 返回项目 as R-25 writes them: {impact or "nothing"}')
+        elif lacking:
+            gaps.append(f'{name} has an impact on {", ".join(lacking)}, which this plan lacks')
+        elif decided(row)[1] in ('loosen', '放宽') and not impact.startswith('返回项目'):
+            gaps.append(f'{name} loosens, so its impact is 返回项目')
+    return gaps
+
+
 def revision_gaps(plan, root):
     """C-2 and D-2, from the Git history under root: both revisions are in it, the failure comes first, and the plan at the
     failure already held the task's requirements and scenarios as they read now, under any number. A scenario may come later where the task's
@@ -279,7 +302,7 @@ def revision_gaps(plan, root):
 READERS = {'A-1': (acceptance_gaps,), 'A-2': (placeholder_gaps,), 'A-3': (unserved_gaps, trace_gaps),
            'B-1': (case_gaps, trace_gaps), 'B-2': (number_gaps,), 'B-4': (unserved_gaps,), 'C-1': (trace_gaps,),
            'C-2': (trace_gaps, record_gaps, revision_gaps), 'D-1': (trace_gaps,), 'D-2': (revision_gaps,),
-           'D-3': (trace_gaps,)}
+           'D-3': (trace_gaps, impact_gaps)}
 
 
 def has_history(root):

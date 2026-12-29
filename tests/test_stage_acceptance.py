@@ -61,6 +61,7 @@ class Stages(unittest.TestCase):
             code = wiki.main(list(args))
         return code, json.loads(output.getvalue())
 
+    @unittest.expectedFailure  # until T-83, which lists the tasks a feedback row did not notify
     def test_stage_feedback_reaches_open_tasks(self):
         """S-88, the stage G-1 of T-82 and T-83: T-5 lands and adds a scenario of R-1 while T-6 of R-1 is still proposed."""
         answers = []

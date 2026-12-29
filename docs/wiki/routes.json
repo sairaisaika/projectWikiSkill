@@ -4662,7 +4662,12 @@
         "mutations",
         "rendering comparison",
         "计划检查的变异",
-        "渲染对照"
+        "渲染对照",
+        "two levels",
+        "incoming request",
+        "feedback impact",
+        "两层 SBTS",
+        "反哺的影响"
       ],
       "sources": [
         {
@@ -4923,12 +4928,20 @@
           "path": "evals/plan-render-comparison.json",
           "whole_file": true,
           "reason": "The recorded seed, count, plan digest and counts of the 1,500-plan comparison that ended the review of #97"
+        },
+        {
+          "id": "new-request-trial",
+          "role": "declaration",
+          "path": "evals/new_request_trial.py",
+          "whole_file": true,
+          "reason": "Runs real sessions that get a new request during a task and reads whether the plan gained a requirement and a task before the source changed"
         }
       ],
       "docs": [
         "project-wiki/references/page-status.md#mark-the-plan-so-check-reads-it",
         "project-wiki/references/page-status.md#a-plan-kept-in-the-projects-own-wiki",
-        "project-wiki/references/page-status.md#what-the-rows-of-a-plan-lack"
+        "project-wiki/references/page-status.md#what-the-rows-of-a-plan-lack",
+        "project-wiki/references/page-status.md#two-levels-the-project-and-the-task"
       ],
       "tests": [
         "tests/test_plan_sections.py",
@@ -4937,7 +4950,8 @@
         "tests/data/untraced-plan-rows.json",
         "tests/data/native_plan_github_renderings.json",
         "tests/data/native_plan_guide_rendering.json",
-        "tests/test_plan_check_tools.py"
+        "tests/test_plan_check_tools.py",
+        "tests/test_stage_acceptance.py"
       ],
       "interface": {
         "inputs": [

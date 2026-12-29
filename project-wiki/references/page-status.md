@@ -130,6 +130,7 @@ and 同意. Any table with a column headed Feedback or 反哺 and rows `F-n` is 
 finding, or says neither `none` nor what it does to which rows, a row that names a requirement or scenario
 the plan lacks or loosens one without that day, a feedback column named twice (that table is read no
 further), and a feedback ID written twice. Whether the decision is right, and whether the user did agree, is left to the reader.
+A plan with several tasks may add a column Impact: see [two levels](page-status.md#two-levels-the-project-and-the-task).
 
 ````markdown
 <!-- pws:plan -->
@@ -620,6 +621,50 @@ them and check the result on your own graph:
 - Try the graph on a fresh reader before relying on it: state one change, and ask
   what waits, what can continue and what is rechecked under which condition. Write
   the expected answer from the arrows first.
+
+## Two levels: the project and the task
+
+Use this for a plan whose tasks share requirements or depend on each other. The project and each task
+go through the same four steps, and hold different things. Two levels are enough; add no third.
+
+| Step | Project | Task |
+|---|---|---|
+| Specification | goals, trade-offs, shared rules, the interfaces between tasks | one requirement and its acceptance |
+| Scenarios | a use that crosses several tasks | one behaviour |
+| Check first | an acceptance of the stage, which passes once all its tasks have landed | one check that fails first |
+| Plan and gates | order, dependencies, parallel work, budget, release | the steps and the gate of one task |
+
+Between them stands an agreement. The project tells a task what to guarantee, what it may rely on and how
+much it may spend; the task returns the evidence of its checks and whatever it found that concerns others.
+
+**When a new request arrives during a task**, change no source yet. Ask in this order, and write the answer into the plan first:
+
+1. Which requirement of the plan does it belong to? None: go to the project. Add the requirement, its
+   scenario and a task of its own, and decide the order there. The task in progress keeps its scenarios.
+2. Would it stop a task that depends on this one from working as before? Yes: go to the project.
+3. Can the acceptance of the task in progress pass without it? No: add it to that task as a scenario.
+   Yes: open another task, and let the project decide the order.
+
+**When a task finds something**, take the first line that fits:
+
+| Impact | When | What to do |
+|---|---|---|
+| Return to the project | an acceptance is loosened; more is asked of input or of another task; an interface or shared rule changes so that dependants stop working as before; two requirements conflict; a premise fails or the user was misunderstood; the fifth round of review has not passed; release, permissions or what is public are touched | stop, and change the requirement, decision or task in the project's plan first; ask the user where the decision is theirs |
+| Notify | a requirement or scenario changed, and a task that has not landed serves the same requirement or depends on this task | carry on; look at each of those tasks and write down whether it changed |
+| Stay in the task | anything else, such as a change of the implementation alone | carry on |
+
+If another task relies on behaviour nobody wrote down, write it down as a scenario first; that is a change to notify.
+What returns to the project notifies the affected tasks as well.
+
+Record it in the feedback table, in a column headed Impact (or 影响), in one of these forms:
+
+| Form | 中文写法 |
+|---|---|
+| `stays in the task` | `留在任务` |
+| `notify T-6 (changed), T-7 (no change)` | `通知 T-6（已改）、T-7（不用改）` |
+| `return to the project R-1, D-3`, with `; notify T-6 (no change)` after it where tasks are affected | `返回项目 R-1、D-3；通知 T-6（不用改）` |
+
+`check` does not read this column yet, so the reviewer compares it with the plan.
 
 ## Retirement ledger: old implementations awaiting removal
 
