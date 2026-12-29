@@ -34,9 +34,10 @@ PYTHON "<skill-dir>/scripts/wiki.py" context --root "<project-root>" "What gover
   or extend it. Check a line marked "derived ..., not reviewed" before relying on it. Ask
   the same way when you work outside the repository on the project's files, assets or data,
   even for a throwaway script.
-- **Hand the lookup on.** A brief for another agent carries what the lookup returned and says to
-  call the shared implementation; copying it needs a stated reason. When a worker reports "not looked
-  up", look it up yourself before the next round. `query`, `context`, `find` and `locate` write no file.
+- **Hand the lookup on** (a suggestion, not a required step). A brief for another agent can carry what
+  the lookup returned and point to the shared implementation; if it asks for a copy, saying why helps.
+  When a worker reports "not looked up", consider looking it up before the next round.
+  `query`, `context`, `find` and `locate` write no file.
   [In full](references/working-rules.md#hand-work-to-another-agent).
 - **Read to the end of the owners, then the rules.** For `--file`, follow `NEXT PART` until line
   one ends with `FILE OWNER SUMMARY COMPLETE`: every owner is named by then, but its `RULE` lines may

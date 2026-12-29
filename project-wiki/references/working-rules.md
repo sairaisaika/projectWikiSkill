@@ -130,19 +130,22 @@ full-site reading for routine task lookup, block unrelated work, or claim wiki p
 
 ## Hand work to another agent
 
-Do the lookup before you write the brief, and put its result there: the `REUSE` line or
-the shared implementation with its path, or what you searched without finding one. Tell
-the worker to call or extend that implementation. Copying it needs a reason written in
-the brief: a copy does not follow later changes to the original.
+The advice in this section is a suggestion, not a required step. The user's instructions
+and the project's own rules decide what a brief must hold.
 
-A worker's "not looked up" is a question for whoever wrote the brief. Run the lookup or
-read the source yourself before the next round, and put the answer in the next brief.
+It helps to do the lookup before you write the brief and to put its result there: the
+`REUSE` line or the shared implementation with its path, or what you searched without
+finding one. The worker can then call or extend that implementation. If you ask for a copy
+instead, consider writing why: a copy does not follow later changes to the original.
+
+When a worker reports "not looked up", consider running the lookup or reading the source
+before the next round, so that the next brief can hold the answer.
 In a project without a manifest `query` and `context` answer
 `existing_implementations: not_looked_up`: the lookup is still open, and that field
 [names the two places to check](helper-commands.md#when-the-answer-names-no-owner).
 
-Say in the brief which commands write files, so that a read-only worker does not skip a
-lookup for want of knowing. `wiki.py query`, `context`, `find` and `locate` write no file
+Consider saying in the brief which commands write files, so that a read-only worker does
+not skip a lookup for want of knowing. `wiki.py query`, `context`, `find` and `locate` write no file
 in the project or the skill; Git, where they start it, gets read-only queries.
 With `--allow-native-execution`, `workflow.py prepare` runs the project's own router and
 writes the file named by `--output`. Without that option it refuses and does neither.
