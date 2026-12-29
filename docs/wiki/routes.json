@@ -29,6 +29,7 @@
       "C:\\\\Users\\\\alice b\\\\notes.md",
       "C:\\\\Users\\\\alice\\\\a.py",
       "C:\\\\Users\\\\alice\\\\notes.md",
+      "C:\\\\Users\\\\x\\\\.claude\\\\projects\\\\D--r-k-1\\\\s-1\\\\tool-results\\\\t1.txt",
       "X:/Users/名字/",
       "X:\\USERS\\alice\\",
       "X:\\Users\\名字\\",
@@ -4650,6 +4651,20 @@
           "whole_file": true
         },
         {
+          "id": "folder-mix",
+          "role": "implementation",
+          "path": "evals/folder_trial.py",
+          "reason": "Writes a project twice, folders kept and files mixed up with every import following, for the trial whether real folders save an agent searching; the same file runs the readers and gives the verdict",
+          "symbol": "mix"
+        },
+        {
+          "id": "folder-questions",
+          "role": "declaration",
+          "path": "evals/folder-trial-questions.json",
+          "reason": "The 24 questions of the folder trial with the change each comes from and the files it changed, fixed before the first session",
+          "whole_file": true
+        },
+        {
           "id": "index-merge",
           "role": "implementation",
           "path": "evals/index_merge_trial.py",
@@ -4684,12 +4699,15 @@
         "docs/wiki/plan-history/adoption-and-trials.md#只读检索的成本",
         "docs/wiki/plan-history/adoption-and-trials.md#历史回放",
         "docs/wiki/plan-history/adoption-and-trials.md#按一句需求查一次的成本",
+        "docs/wiki/plan-history/adoption-and-trials.md#怎么下结论",
+        "docs/wiki/plan-history/adoption-and-trials.md#真实文件夹实测的规程",
         "docs/wiki/plan-history/adoption-and-trials.md#完整问句的排序",
         "docs/wiki/plan-history/adoption-and-trials.md#生成的索引不在合并时冲突"
       ],
       "tests": [
         "tests/test_context_trial.py",
         "tests/test_entry_style_trial.py",
+        "tests/test_folder_trial.py",
         "tests/test_lookup_budget_trial.py",
         "tests/test_outside_repo_reuse_trial.py",
         "tests/test_skill_package.py"
@@ -4743,6 +4761,10 @@
         {
           "command": "python -m unittest discover -s tests -p test_entry_style_trial.py",
           "scope": "Entry trial planning, resume and scoring of stored transcripts; no session is started."
+        },
+        {
+          "command": "python -m unittest discover -s tests -p test_folder_trial.py",
+          "scope": "Mixing a project up, reading stored sessions and the verdict of the folder trial; no session is started."
         }
       ],
       "reviewed_at": "2026-12-10",

@@ -345,8 +345,8 @@ def command_line(arm, task, model):
             '--allowedTools', *ALLOWED, '--disallowedTools', *DISALLOWED]
 
 
-def run_one(base, out, arm, task, run, model):
-    command = command_line(arm, task, model)
+def run_one(base, out, arm, task, run, model, command=command_line):
+    command = command(arm, task, model)
     started = time.monotonic()
     with run_file(out, arm, task, run).open('w', encoding='utf-8') as handle:
         done = subprocess.run(command, cwd=base / arm, stdout=handle, stderr=subprocess.PIPE, text=True,
