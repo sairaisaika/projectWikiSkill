@@ -2,7 +2,7 @@
 (S-669 to S-682 and S-726 to S-733 in docs/wiki/sdd-roadmap.md)."""
 import contextlib
 import copy
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 import importlib.util
 import io
 import json
@@ -229,9 +229,10 @@ class Agreement(Case):
 
     def test_the_case_of_a_path_counts(self):
         """S-727: on every system a path is there only as it is written."""
-        found = self.listed(areas=[area('SRC'), *GOOD['areas'][1:]], rules=[rule(1, held_by=['tests/Test_a.py'])])
+        found = self.listed(areas=[area('SRC'), *GOOD['areas'][1:]], rules=[rule(1, held_by=['tests/Test_a.py', 'Tests/test_a.py'])])
         self.assertEqual([(item['kind'], item['path']) for item in found],
-                         [('held_by_missing', 'tests/Test_a.py'), ('path_missing', 'SRC'), ('folder_without_area', 'src')])
+                         [('held_by_missing', 'tests/Test_a.py'), ('held_by_missing', 'Tests/test_a.py'),
+                          ('path_missing', 'SRC'), ('folder_without_area', 'src')])
 
     def test_a_project_without_an_agreement(self):
         """S-677: no command says more than it does without the reader."""
@@ -297,6 +298,13 @@ class Agreement(Case):
             self.assertEqual(self.one('exception_not_agreed', exceptions=[open_one])['rule'], '2', day)
         self.assertEqual(self.listed(exceptions=[AN_EXCEPTION, {**AN_EXCEPTION, 'agreed': str(latest)}]), [])
 
+    def test_the_days_in_use(self):
+        """S-728: the first is the date where the day ends last, the second where it begins first."""
+        def there(hours):
+            return datetime.now(timezone(timedelta(hours=hours))).date()
+        before = there(-12), there(14)
+        self.assertIn(reader['days_in_use'](), (before, (there(-12), there(14))))
+
     def test_an_exception_that_is_over(self):
         """S-728: its last day still counts; the day after, and a text that is no date, are listed."""
         earliest, latest = reader['days_in_use']()
@@ -359,6 +367,11 @@ class Agreement(Case):
         report = json.loads(output)
         said = report.pop('structure_agreement')
         self.assertEqual((code, report['error_code'], [item['kind'] for item in said['items']]), (2, 'helper_manifest_missing', ['path_missing']))
+        self.assertNotIn('structure_agreement', self.call('build')[1])
+        names = self.root / 'names.txt'
+        names.write_text('gone\n', encoding='utf-8')
+        with patch.dict(os.environ, {'PROJECT_WIKI_PRIVATE_NAMES': str(names)}):
+            self.assertNotIn('gone', self.call('check')[1])  # no manifest says that the name may be printed
         (self.root / AGREEMENT).unlink()
         self.assertEqual((code, report), (2, json.loads(self.call('check')[1])))
 

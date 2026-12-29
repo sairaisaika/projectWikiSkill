@@ -51,12 +51,6 @@ def inside(value, what):
     return path
 
 
-def shown(value, what):
-    """What `basis` holds: a path of the project, with or without a heading after `#`."""
-    path, mark, heading = text(value, what).partition('#')
-    return inside(path or '.', what) + mark + heading
-
-
 def entry(part, number, found):
     """One entry of a part with every field it holds checked for its kind; paths come back in one writing."""
     place = f'{part} {number}'
@@ -72,7 +66,7 @@ def entry(part, number, found):
         if name in LISTS:
             if not isinstance(value, list):
                 raise Unreadable(f'{what} must be a list')
-            value = [text(item, what) if name == 'new' else shown(item, what) if name == 'basis' else inside(item, what)
+            value = [text(item, what) if name == 'new' else inside(text(item, what).partition('#')[0], what) if name == 'basis' else inside(item, what)
                      for item in value]
         elif name in ('public', 'together'):
             if not isinstance(value, bool):
@@ -189,7 +183,7 @@ def problems(agreement, folders, find, days):
     known, names = {rule['id'] for rule in rules}, {area['name'] for area in areas}
     for rule in rules:
         named = {'number': rule['number'], 'rule': rule['id']}
-        if not any(find(place.partition('#')[0]) for place in rule.get('basis', [])):
+        if not any(find(path) for path in rule.get('basis', [])):
             yield {'kind': 'rule_without_basis', **named}
         if 'held_by' not in rule:
             yield {'kind': 'held_by_not_said', **named}
