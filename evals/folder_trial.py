@@ -3,35 +3,40 @@
 
   folder_trial.py mix SOURCE KEPT MIXED --seed N
   folder_trial.py draw SOURCE --seed N
-  folder_trial.py prepare REPOSITORY QUESTIONS BASE --folders A,B --seed N
+  folder_trial.py prepare REPOSITORIES QUESTIONS BASE --folders A,B --seed N [--jobs N]
   folder_trial.py run BASE OUT QUESTIONS --folders A,B --model MODEL [--jobs N]
   folder_trial.py collect BASE OUT QUESTIONS --folders A,B --model MODEL
-  folder_trial.py report ANSWERS QUESTIONS [--again]
+  folder_trial.py report QUESTIONS ANSWERS [ANSWERS ...] [--again]
 
 `mix` writes the project twice. KEPT has its files where they are; in MIXED every source file that is not an entry file
 has changed places at random with files of the same language and the same build range (the nearest folder above it with a
 package.json, pyproject.toml or setup.py). Every folder keeps its number of files and every file its name. Imports and
 the paths written in text follow the files. Neither layout has the tests, which would tell the old places, nor the
-documentation and the instructions for agents, whose words about folders would be true in one layout and false in the
-other. It prints the moves and what could not be followed. The code of MIXED is for reading: what looks for a file
+documentation, the instructions for agents and the rules for linters, whose words about folders would be true in one
+layout and false in the other. All files have the same time, since finding by name lists the newest first. It prints the moves and what could not be followed. The code of MIXED is for reading: what looks for a file
 beside itself when it runs is not repaired.
 
 `draw` prints ten file names for the question whether a reader knows the project without tools.
 
 `prepare` writes both layouts for every question into BASE/ID/A (kept) and BASE/ID/B (mixed) and what `mix` printed into
-BASE/ID.json. QUESTIONS is a JSON list of {"id", "need", "commit", "main", "others"}: the paths of the kept layout that
-the commit changed. Its readers get the project as it was before that commit. A question whose main place or most of
-whose places did not move is not asked: it gets no layouts.
+BASE/ID.json. QUESTIONS is a JSON list of {"id", "repository", "need", "commit", "main", "others"}, such as
+evals/folder-trial-questions.json; REPOSITORIES holds a clone of every repository, as NAME or NAME.git. The answer is what
+the commit changed among the source files that were there: it stops when main and others say something else, main being
+the file with the most changed lines. Readers get the project as it was before that commit. A question whose main place or
+most of whose places did not move is not asked: it gets no layouts.
 
 `run` starts one real headless Claude Code session per question and layout, with only tools for reading, and stores its
-event stream in OUT. It needs the `claude` command, signed in, and spends usage on that account. The reader sees the
-names of BASE, ID, A and B, so they must say nothing. A finished session is not started again.
+event stream in OUT/MODEL. It needs the `claude` command, signed in, and spends usage on that account. The reader sees the
+names of BASE, ID, A and B, so they must say nothing. A session that read outside its folder, was cut off or gave no
+answer does not count and is tried again, twice at most; every try is kept. When the host itself refuses a session, such
+as at a usage limit, `run` stops, and that is no try. Started again, it goes on where it stopped.
 
 `collect` turns the stored streams into ANSWERS, a JSON list of {"model", "question", "layout": "kept"|"mixed", "main",
-"others", "tokens", "searches", "reads", "valid"}, with the paths of the kept layout.
-A session that read outside its folder, was cut off or gave no answer is not valid: delete its stream and run it again.
+"others", "tokens", "searches", "reads", "valid", "tries"}, with the paths of the kept layout.
+Whoever names an old place in the mixed layout has named a file that is not there.
 
-`report` prints per model what was missed and used and the verdict of the table 怎么下结论 in
+`report` leaves a question out in both layouts when all tries failed in one, says which, and stops when a question was not
+read. It prints per model what was missed and used and the verdict of the table 怎么下结论 in
 docs/wiki/plan-history/adoption-and-trials.md: more missed, useful, not useful, not enough evidence (漏得更多, 有用, 没有用, 证据不足)."""
 import argparse
 import ast
@@ -39,6 +44,7 @@ import collections
 import concurrent.futures
 import io
 import json
+import os
 from pathlib import Path
 import posixpath
 import random
@@ -48,6 +54,9 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
+import tokenize
+import tomllib
 
 import entry_style_trial
 
@@ -55,14 +64,17 @@ SCRIPT = ('.ts', '.tsx', '.js', '.jsx', '.svelte')
 READS_PATHS = SCRIPT + ('.mjs', '.cjs', '.mts', '.cts', '.vue')
 SKIPPED = {'.git', 'node_modules', '__pycache__', '.venv', 'dist'}
 TEST = re.compile(r'(^|/)(tests?|__tests__|e2e)/|\.(test|spec|stories)\.[a-z]+$|(^|/)(test_[^/]*|conftest)\.py$')
-WORDS = re.compile(r'\.(md|mdx|mdc|rst|adoc)$|(^|/)(llms[^/]*\.txt|\.cursorrules|\.github|\.claude|\.codex|\.cursor)(/|$)', re.I)
+WORDS = re.compile(r'\.(md|mdx|mdc|rst|adoc)$|(^|/)(llms[^/]*\.txt|\.cursorrules|\.github|\.claude|\.codex|\.cursor)(/|$)'
+                   r'|(^|/)(\.?(ox|es)lint[^/]*|\.importlinter|\.dependency-cruiser[^/]*)$', re.I)
 FIXED = re.compile(r'(^|/)(migrations|versions|generated|vendor)/|\.(d|gen|config)\.[a-z]+$|(^|/)\+[^/]*$'
                    r'|(^|/)(__init__|__main__|setup|index|main|page|layout|route|loading|error|global-error|not-found|template|default|middleware|instrumentation)\.[a-z]+$')
 RANGE = {'package.json', 'pyproject.toml', 'setup.py'}
 QUOTED = re.compile(r'''(['"`])((?:\.{1,2}(?:/[^'"`\s]*)?)|[@~$#][\w-]*/[^'"`\s]*)\1''')
 IMPORTS = re.compile(r'(?:\bfrom|\bimport|\brequire)\s*\(?\s*$')
 WRITTEN = re.compile(r'[\w.@+$\[\]-]+(?:/[\w.@+$\[\]-]+)+')
-ROUNDS, POINTS = 10000, 6
+HALF = re.compile(r'(?<![\w./$@{}-])/?[\w-]+(?:[./][\w-]+)+(?![\w/$({-])')
+SPOKEN = re.compile(r'''//[^\n]*|/\*.*?\*/|<!--.*?-->|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`''', re.S)
+ROUNDS, POINTS, TRIES, SAME_TIME, NOT_THERE = 10000, 6, 3, 1_700_000_000, 'not there: '
 
 
 def quotes(text):
@@ -98,6 +110,32 @@ def stem(path):
     """What an import may call the file: two of these in one folder could be taken for each other."""
     name = path.rpartition('/')[2].lower()
     return name if name.endswith('.svelte') else name.rpartition('.')[0]
+
+
+def fitting(path, names):
+    """How many of these folder names, from the last one, stand in this order above the file."""
+    folders, fits = path.split('/')[:-1], 0
+    while fits < len(names) and names[-1 - fits] in folders:
+        folders, fits = folders[:len(folders) - 1 - folders[::-1].index(names[-1 - fits])], fits + 1
+    return fits
+
+
+def spoken(path, text):
+    """Where the comments and strings of a program are, as (start, end)."""
+    if path.endswith(READS_PATHS):
+        return [found.span() for found in SPOKEN.finditer(text)]
+    if not path.endswith('.py'):
+        return []
+    starts, spans = [0], []
+    for line in io.StringIO(text, newline='').readlines():
+        starts.append(starts[-1] + len(line))
+    try:
+        for token in tokenize.generate_tokens(io.StringIO(text, newline='').readline):
+            if tokenize.tok_name[token.type] in ('COMMENT', 'STRING', 'FSTRING_MIDDLE'):
+                spans.append((starts[token.start[0] - 1] + token.start[1], starts[token.end[0] - 1] + token.end[1]))
+    except (tokenize.TokenError, SyntaxError):
+        return []
+    return spans
 
 
 class Project:
@@ -136,7 +174,16 @@ class Project:
                 for folder in {parent(folder) for folder in self.folders if folder.rpartition('/')[2] == name.split('.')[0]}:
                     if (self.module(folder, name) or '').endswith('.py'):
                         found[folder].add(name)
-        return list(found)
+        for path, text in self.texts.items():
+            if path.rpartition('/')[2] == 'pyproject.toml':
+                try:
+                    tools = tomllib.loads(text).get('tool', {})
+                    given = tools.get('setuptools', {}).get('packages', {}).get('find', {}).get('where', []), tools.get('pytest', {}).get('ini_options', {}).get('pythonpath', [])
+                except (tomllib.TOMLDecodeError, AttributeError):
+                    continue
+                for folder in (posixpath.normpath(posixpath.join(parent(path), one)) for part in given for one in ([part] if isinstance(part, str) else part)):
+                    found[folder].add(path)
+        return [folder for folder in found if folder in self.folders]
 
     def dotted(self, path):
         """The name under which the rest of the project imports a Python file."""
@@ -287,7 +334,12 @@ def places(project, seed):
 class Follow:
     """The text of a file in the mixed layout: its imports and the paths written in it name the new places."""
     def __init__(self, project, moves):
-        self.project, self.moves, self.left = project, {old: new for old, new in moves.items() if old != new}, 0
+        self.old = {new: old for old, new in moves.items()}
+        self.project, self.moves = project, {old: new for old, new in moves.items() if old != new}
+        self.stems = collections.defaultdict(list)
+        for old in project.files:
+            if old.endswith(('.py', *SCRIPT)) and '/' in old:
+                self.stems[old.rpartition('/')[2].partition('.')[0]].append(old)
         names = {project.dotted(old): old for old in self.moves if old.endswith('.py')}
         self.names = {name: project.dotted(self.moves[old]) for name, old in names.items() if '.' in name}
         self.named = re.compile(r'(?<![\w./])(?:%s)(?!\w)' % '|'.join(map(re.escape, sorted(self.names, key=len, reverse=True)))) if self.names else None
@@ -303,7 +355,6 @@ class Follow:
             if not any(hit in self.moves for hit in hits):
                 return found.group()
             if len(hits) > 1:
-                self.left += 1
                 return found.group()
             start, new = hits[0][:len(hits[0]) - len(words.removeprefix('./'))].rstrip('/'), self.new(hits[0])
             told = relative(start, new) if under(start, new) else new
@@ -322,7 +373,60 @@ class Follow:
         for start, end, new in sorted(spans):
             done += [self.words(path, text[last:start]), new]
             last = end
-        return ''.join(done) + self.words(path, text[last:])
+        return self.halves(path, ''.join(done) + self.words(path, text[last:]))
+
+    def halves(self, path, text):
+        """The ends of addresses in comments, strings and files that are not code, such as `core.pay` for app/core/pay.py: as many folders of the new
+        place as were given of the old one. Only what the whole addresses have left as it was: once is enough."""
+        done, last = [], 0
+        for found, same in zip(self.addresses(path, text), self.same(path, text)):
+            parts, at, hits = self.end(found.group())
+            if same and len(hits) == 1 and next(iter(hits)) in self.moves:
+                (old, fits), = hits.items()
+                start, sign = 2 * (at - fits), parts[2 * at - 1]
+                parts[start:2 * at] = [part for folder in self.new(old).split('/')[:-1][-fits:] for part in (folder, sign)]
+                done += [text[last:found.start()], ''.join(parts)]
+                last = found.end()
+        return ''.join(done) + text[last:]
+
+    def end(self, words):
+        """(names and signs, which name is a file's, {file: how many of its folders stand before it}). What starts with a
+        slash and has no file ending is a web address; what follows a file's name after a dot is something in it."""
+        parts = re.split('([./])', words)
+        lead, names = words.startswith('/'), parts[::2]
+        for at in range(len(names) - 1, 0, -1):
+            ends = parts[2 * at + 1:2 * at + 3]
+            if (ends and ends[0] == '/') or (lead and '.' + ''.join(ends[1:]) not in ('.py', *SCRIPT)):
+                break
+            hits = {}
+            for old in self.stems.get(names[at], ()):
+                fits = fitting(old, names[:at])
+                if fits:
+                    hits[old] = fits
+            if hits:
+                return parts, at, {old: fits for old, fits in hits.items() if fits == max(hits.values())}
+        return parts, 0, {}
+
+    def remains(self, after):
+        """Addresses in the finished text of the mixed layout that are written as before and do not fit all their files now."""
+        left = []
+        for path, text in after.items():
+            before = self.old.get(path, path)
+            for found, same in zip(self.addresses(before, text), self.same(before, text)):
+                parts, name, hits = self.end(found.group())
+                if same and any(fitting(self.new(old), parts[:2 * name:2]) < fits for old, fits in hits.items()):
+                    left.append(f'{path}: {found.group()}')
+        return left
+
+    def same(self, path, text):
+        """Which addresses in the text of a file, given by its old place, are written as they were."""
+        then, now = ([found.group() for found in self.addresses(path, words)] for words in (self.project.texts[path], text))
+        return [then[at] == words if len(then) == len(now) else words in then for at, words in enumerate(now)]
+
+    @staticmethod
+    def addresses(path, text):
+        spans = spoken(path, text) if path.endswith(('.py', *READS_PATHS)) else [(0, len(text))]
+        return [found for start, end in spans for found in HALF.finditer(text, start, end)]
 
     def quoted(self, path, spec):
         target, ending = self.project.script(path, spec)
@@ -342,7 +446,7 @@ class Follow:
 
     def python(self, path, text):
         """The import statements that have to change, as (start, end, new text)."""
-        lines, offsets = text.splitlines(keepends=True), [0]
+        lines, offsets = io.StringIO(text, newline='').readlines(), [0]
         for line in lines:
             offsets.append(offsets[-1] + len(line))
         at = lambda line, column: offsets[line - 1] + len(lines[line - 1].encode()[:column].decode())
@@ -371,7 +475,7 @@ class Follow:
             if len(groups) == 1:
                 new = re.sub(r'^from\s+[\w.\s]+?\s+import\b|^from\s*\.+[\w.]*\s+import\b', lambda _: f'from {next(iter(groups))} import', said, count=1)
             else:
-                margin = '\n' + text[offsets[node.lineno - 1]:start]
+                margin = ('\r\n' if '\r\n' in text else '\n') + text[offsets[node.lineno - 1]:start]
                 new = margin.join(f'from {name} import {", ".join(parts)}' for name, parts in groups.items())
             spans.append((start, end, new))
         return spans
@@ -408,7 +512,9 @@ def mix(source, kept, mixed, seed):
         for path, content in files.items():
             (Path(target) / path).parent.mkdir(parents=True, exist_ok=True)
             (Path(target) / path).write_bytes(content)
+            os.utime(Path(target) / path, (0, SAME_TIME))
     before, lost = project.targets()
+    left = follow.remains(after)
     now, lost_now = Project(after, others, project.roots).targets()
     wrong = {follow.new(path): (sorted(map(follow.new, hits)), now.get(follow.new(path))) for path, hits in before.items()
              if sorted(map(follow.new, hits)) != now.get(follow.new(path))}
@@ -416,7 +522,7 @@ def mix(source, kept, mixed, seed):
             'share_moved': round(sum(old != new for old, new in moves.items()) / max(1, len(moves) + len(held)), 3),
             'imports': sum(map(len, before.values())), 'unresolved_before': lost, 'unresolved_after': lost_now, 'old_in_imports': len(wrong),
             'wrong': {path: [[item for item in one if item not in other][:5] for one, other in ((said, got or []), (got or [], said))] for path, (said, got) in list(wrong.items())[:20]},
-            'old_in_text': follow.left, 'moves': moves}
+            'old_in_text': len(left), 'left': left[:20], 'moves': moves}
 
 
 def tells_its_folder(path):
@@ -450,24 +556,41 @@ def asked(key, moves):
     return moved[0] and 2 * sum(moved) >= len(moved)
 
 
-def prepare(repository, questions, base, folders, seed):
-    said = []
-    for question in questions:
-        with tempfile.TemporaryDirectory() as temporary:
-            source = Path(temporary) / 'source'
-            archive = subprocess.run(['git', '-C', str(repository), 'archive', question['commit'] + '^'], check=True, capture_output=True).stdout
-            with tarfile.open(fileobj=io.BytesIO(archive)) as packed:
-                packed.extractall(source, filter='data')
-            kept, mixed = (Path(temporary) / name for name in ('one', 'two'))
-            report = mix(source, kept, mixed, seed)
-            fit = asked(question, report['moves']) and mixed_enough(report)
-            base.mkdir(parents=True, exist_ok=True)
-            (base / (question['id'] + '.json')).write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding='utf-8')
-            if fit:
-                for layout, folder in zip((kept, mixed), folders):
-                    shutil.copytree(layout, base / question['id'] / folder)
-        said.append({'id': question['id'], 'asked': fit, **{part: report[part] for part in ('files', 'share_moved', 'unresolved_before', 'unresolved_after', 'old_in_imports', 'old_in_text')}})
-    return said
+def changed(repository, commit):
+    """{path: changed lines} of the source files that a commit changed or removed; the tests are not part of the layouts."""
+    lines, kinds = (subprocess.run(['git', '-C', str(repository), 'diff-tree', '-r', '--no-commit-id', '--no-renames', shape, commit], check=True,
+                                   capture_output=True, text=True, encoding='utf-8').stdout.splitlines() for shape in ('--numstat', '--name-status'))
+    new = {line.split('\t')[1] for line in kinds if line.startswith('A')}
+    counts = {path: int(more) + int(less) for more, less, path in (line.split('\t') for line in lines) if more != '-'}
+    return {path: count for path, count in counts.items() if path not in new and path.endswith(('.py', *SCRIPT)) and not TEST.search(path)}
+
+
+def prepare_one(repositories, question, base, folders, seed):
+    name = question['repository'].rpartition('/')[2]
+    repository = next(folder for folder in (repositories / name, repositories / (name + '.git')) if folder.is_dir())
+    said, wanted = changed(repository, question['commit']), {question['main'], *question['others']}
+    if set(said) != wanted or said[question['main']] < max(said.values()):
+        raise ValueError(f'{question["id"]}: the commit changed {said}')
+    with tempfile.TemporaryDirectory() as temporary:
+        source, kept, mixed = (Path(temporary) / part for part in ('source', 'one', 'two'))
+        archive = subprocess.run(['git', '-C', str(repository), 'archive', question['commit'] + '^'], check=True, capture_output=True).stdout
+        with tarfile.open(fileobj=io.BytesIO(archive)) as packed:
+            packed.extractall(source, filter='data')
+        report = mix(source, kept, mixed, seed)
+        fit = asked(question, report['moves']) and mixed_enough(report)
+        base.mkdir(parents=True, exist_ok=True)
+        (base / (question['id'] + '.json')).write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding='utf-8')
+        if fit:
+            for layout, folder in zip((kept, mixed), folders):
+                shutil.copytree(layout, base / question['id'] / folder)
+    return {'id': question['id'], 'asked': fit, **{part: value for part, value in report.items() if part not in ('moves', 'wrong', 'left', 'seed')}}
+
+
+def prepare(repositories, questions, base, folders, seed, jobs=1):
+    if jobs == 1:
+        return [prepare_one(repositories, question, base, folders, seed) for question in questions]
+    with concurrent.futures.ProcessPoolExecutor(jobs) as pool:
+        return [done.result() for done in [pool.submit(prepare_one, repositories, question, base, folders, seed) for question in questions]]
 
 
 def prompt(need):
@@ -483,12 +606,19 @@ def reader(folder, task, model):
             '--strict-mcp-config', '--no-session-persistence', '--tools', 'Read,Grep,Glob', '--allowedTools', 'Read', 'Grep', 'Glob']
 
 
+def whole(folder, words):
+    """A path a reader wrote, from the root of the drive and with one kind of slash."""
+    folder, words = folder.replace('\\', '/'), words.replace('\\', '/')
+    alone = words.startswith(('/', '~')) or re.match('[A-Za-z]:', words)
+    return posixpath.normpath(words if alone else posixpath.join(folder, words))
+
+
 def read_session(path, folder, moves):
     """The answer of one stored session in the places of the kept layout, and what finding it took. Every token counts once:
     what the session's first request found in the cache was put there by another session and is counted as read here."""
-    back, folder = {new: old for old, new in moves.items()}, folder.replace('\\', '/').rstrip('/')
+    back, root = {new: old for old, new in moves.items()}, whole(folder, '.')
     searches = reads = 0
-    first, last, inside = None, {}, True
+    first, last, inside, model = None, {}, True, None
     for line in Path(path).read_text(encoding='utf-8', errors='replace').splitlines():
         try:
             event = json.loads(line)
@@ -498,42 +628,77 @@ def read_session(path, folder, moves):
             last = event
         if event.get('type') != 'assistant':
             continue
-        first = first or event['message'].get('usage') or {}
+        first, model = first or event['message'].get('usage') or {}, event['message'].get('model') or model
         for block in event['message']['content']:
             if block.get('type') == 'tool_use':
                 given = block['input']
                 reads += block['name'] == 'Read'
                 searches += block['name'] in ('Grep', 'Glob')
-                for words in (given.get('file_path'), given.get('path'), given.get('pattern') if block['name'] == 'Glob' else None):
-                    place = posixpath.normpath(posixpath.join(folder, words.replace('\\', '/'))) if words else folder
-                    inside = inside and under(folder.lower(), place.lower() + '/')
+                named = [whole(root, given.get('file_path') or given.get('path') or '.')]
+                if block['name'] == 'Glob':
+                    named.append(whole(named[0], given.get('pattern') or '.'))
+                inside = inside and all(under(root.lower(), words.lower() + '/') for words in named)
     usage, answer = last.get('usage') or {}, None
     for found in re.findall(r'\{[^{}]*\}', last.get('result') or ''):
         try:
             said = json.loads(found)
-            answer = said if isinstance(said.get('main'), str) and isinstance(said.get('others'), list) else answer
         except ValueError:
             continue
+        answer = said if isinstance(said.get('main'), str) and said['main'].strip() and isinstance(said.get('others'), list) else answer
 
     def place(words):
-        words = str(words).replace('\\', '/')
-        words = words[len(folder):] if under(folder.lower(), words.lower()) else words
-        words = posixpath.normpath(words.lstrip('/'))
-        return back.get(words, words)
+        words = whole(root, str(words))
+        words = words[len(root) + 1:] if under(root.lower(), words.lower()) else words
+        return back.get(words, NOT_THERE + words if words in moves else words)
     return {'main': place(answer['main']) if answer else '', 'others': [place(words) for words in answer['others']] if answer else [],
             'tokens': sum(usage.get(part) or 0 for part in ('input_tokens', 'cache_creation_input_tokens', 'output_tokens'))
             + ((first or {}).get('cache_read_input_tokens') or 0),
-            'searches': searches, 'reads': reads, 'valid': bool(answer and inside and not last.get('is_error'))}
+            'searches': searches, 'reads': reads, 'valid': bool(answer and inside and not last.get('is_error')),
+            'refused': bool(last.get('is_error')), 'answered_by': model}
+
+
+def tried(base, out, question, folder, moves):
+    """Every stored try of one question in one layout, without a session that the host refused."""
+    found = [read_session(path, str(base / question['id'] / folder), moves) for _, path in entry_style_trial.transcripts(out, folder, question)]
+    return [said for said in found if not said['refused']]
+
+
+def moves_of(base, question):
+    return json.loads((base / (question['id'] + '.json')).read_text(encoding='utf-8'))['moves']
+
+
+def run(base, out, questions, folders, model, jobs):
+    out = out / model
+    out.mkdir(parents=True, exist_ok=True)
+    stop = threading.Event()
+
+    def ask(question):
+        moves, task = moves_of(base, question), {**question, 'prompt': prompt(question['need'])}
+        for folder in folders:
+            tries = tried(base, out, question, folder, moves)
+            while len(tries) < TRIES and not (tries and tries[-1]['valid']) and not stop.is_set():
+                try:
+                    print(*entry_style_trial.run_one(base / question['id'], out, folder, task, len(tries) + 1, model, reader), flush=True)
+                except subprocess.TimeoutExpired:
+                    print(question['id'], folder, 'took too long', flush=True)
+                before, tries = len(tries), tried(base, out, question, folder, moves)
+                if len(tries) == before:
+                    stop.set()
+    with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
+        list(pool.map(ask, questions))
+    if stop.is_set():
+        print('The host refused a session: no more were started. Run the same command again to go on.')
+    return int(stop.is_set())
 
 
 def collect(base, out, questions, folders, model):
     answers = []
     for question in questions:
-        moves = json.loads((base / (question['id'] + '.json')).read_text(encoding='utf-8'))['moves']
+        moves = moves_of(base, question)
         for layout, folder in zip(('kept', 'mixed'), folders):
-            for number, path in entry_style_trial.transcripts(out, folder, question):
-                said = read_session(path, str(base / question['id'] / folder), moves if layout == 'mixed' else {})
-                answers.append({'model': model, 'question': question['id'], 'layout': layout, 'run': number, **said})
+            tries = tried(base, out / model, question, folder, moves if layout == 'mixed' else {})
+            if tries:
+                answers.append({'model': model, 'question': question['id'], 'layout': layout, **tries[-1], 'tries': len(tries)})
     return answers
 
 
@@ -590,25 +755,39 @@ def decide(verdicts, again):
 
 
 def report(answers, key, again):
-    models = {}
+    if not answers:
+        raise ValueError('no answers')
+    models, often = {}, collections.Counter((answer['model'], answer['question'], answer['layout']) for answer in answers)
+    if max(often.values()) > 1:
+        raise ValueError(f'{", ".join(max(often, key=often.get))}: given twice')
     for model in sorted({answer['model'] for answer in answers}):
+        mine = {(answer['question'], answer['layout']): answer for answer in answers if answer['model'] == model}
+        absent = sorted({question for question in key for layout in ('kept', 'mixed') if (question, layout) not in mine})
+        if absent:
+            raise ValueError(f'{model} has not read {", ".join(absent)} in both layouts')
+        left_out = sorted({question for (question, _), answer in mine.items() if question not in key or not answer.get('valid', True)})
         rows, sums = [], collections.defaultdict(collections.Counter)
-        for answer in answers:
-            if answer['model'] == model:
-                count = missed(key[answer['question']], answer)
-                rows.append({**{part: answer[part] for part in ('question', 'layout', 'tokens')}, 'missed': count['main'] + count['others'], 'places': count['places']})
-                sums[answer['layout']].update({**count, 'tokens': answer['tokens'], 'answers': 1, 'searches': answer.get('searches', 0),
-                                                'without_a_search': int(answer.get('searches') == 0)})
+        for (question, layout), answer in mine.items():
+            if question not in left_out:
+                count = missed(key[question], answer)
+                rows.append({'question': question, 'layout': layout, 'tokens': answer['tokens'], 'missed': count['main'] + count['others'], 'places': count['places']})
+                sums[layout].update({**count, 'tokens': answer['tokens'], 'answers': 1, 'searches': answer.get('searches', 0),
+                                     'without_a_search': int(answer.get('searches') == 0)})
+        if not rows:
+            raise ValueError(f'{model} has no question left')
         numbers = estimate(rows)
-        models[model] = {**{layout: dict(count) for layout, count in sums.items()}, **numbers, 'verdict': verdict(*numbers['saving'], *numbers['fewer_missed'])}
+        models[model] = {**{layout: dict(count) for layout, count in sums.items()}, **numbers, 'left_out': left_out,
+                         'sessions_again': sum(answer.get('tries', 1) - 1 for answer in mine.values()),
+                         'answered_by': sorted({answer['answered_by'] for answer in mine.values() if answer.get('answered_by')}),
+                         'verdict': verdict(*numbers['saving'], *numbers['fewer_missed'])}
     return {'models': models, 'decision': decide({model: said['verdict'] for model, said in models.items()}, again)}
 
 
 def main(arguments=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest='command', required=True)
-    shapes = {'mix': ('source', 'kept', 'mixed'), 'draw': ('source',), 'prepare': ('repository', 'questions', 'base'),
-              'run': ('base', 'out', 'questions'), 'collect': ('base', 'out', 'questions'), 'report': ('answers', 'questions')}
+    shapes = {'mix': ('source', 'kept', 'mixed'), 'draw': ('source',), 'prepare': ('repositories', 'questions', 'base'),
+              'run': ('base', 'out', 'questions'), 'collect': ('base', 'out', 'questions'), 'report': ('questions',)}
     for name, given in shapes.items():
         command = commands.add_parser(name)
         for place in given:
@@ -619,9 +798,10 @@ def main(arguments=None):
             command.add_argument('--folders', required=True, type=lambda words: words.split(','))
         if name in ('run', 'collect'):
             command.add_argument('--model', required=True)
-        if name == 'run':
+        if name in ('prepare', 'run'):
             command.add_argument('--jobs', type=int, default=3)
         if name == 'report':
+            command.add_argument('answers', type=Path, nargs='+')
             command.add_argument('--again', action='store_true')
     args = parser.parse_args(arguments)
     load = lambda path: json.loads(path.read_text(encoding='utf-8'))  # noqa: E731
@@ -632,19 +812,13 @@ def main(arguments=None):
     elif args.command == 'draw':
         said = draw(args.source, args.seed)
     elif args.command == 'run':
-        tasks = [{**question, 'prompt': prompt(question['need'])} for question in load(args.questions)]
-        with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
-            list(pool.map(lambda task: entry_style_trial.run(args.base / task['id'], args.out, args.model, 1, None, args.folders, [task], command=reader), tasks))
-        return 0
+        return run(args.base.resolve(), args.out, load(args.questions), args.folders, args.model, args.jobs)
     elif args.command == 'prepare':
-        said = prepare(args.repository, load(args.questions), args.base, args.folders, args.seed)
+        said = prepare(args.repositories, load(args.questions), args.base, args.folders, args.seed, args.jobs)
     elif args.command == 'collect':
-        said = collect(args.base, args.out, load(args.questions), args.folders, args.model)
+        said = collect(args.base.resolve(), args.out, load(args.questions), args.folders, args.model)
     else:
-        answers = load(args.answers)
-        if not all(answer.get('valid', True) for answer in answers):
-            parser.error('ANSWERS holds sessions that are not valid: run those again')
-        said = report(answers, {question['id']: question for question in load(args.questions)}, args.again)
+        said = report([answer for path in args.answers for answer in load(path)], {question['id']: question for question in load(args.questions)}, args.again)
     print(json.dumps(said, ensure_ascii=False, indent=1))
 
 

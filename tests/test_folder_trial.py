@@ -2,13 +2,16 @@
 mixed up, who may read it, and how answers become a verdict (S-735 to S-743, S-746 and S-747 in docs/wiki/sdd-roadmap.md)."""
 import ast
 import collections
+import contextlib
 import importlib.util
+import io
 import json
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -115,15 +118,56 @@ class Mixing(Projects):
         """Tests would tell the old places and documentation would be wrong about the new ones, so neither layout has them;
         framework files stay where the framework looks."""
         self.put({'package.json': '{"name": "x", "main": "src/one/start.ts"}\n', 'src/one/start.ts': '', 'src/one/a.test.ts': '', 'tests/b.ts': '',
-                  'AGENTS.md': 'src/one holds the shop', 'docs/map.mdx': '', '.cursor/rules/a.txt': '', 'docs/notes.txt': '',
+                  'AGENTS.md': 'src/one holds the shop', 'docs/map.mdx': '', '.cursor/rules/a.txt': '', 'docs/notes.txt': '', '.oxlintrc.json': '{}', 'eslint.config.js': '',
                   'py/habit_test.py': 'A = 1\n', 'py/pay_test.py': 'import habit_test\n\n\ndef test_pay():\n    pass\n',
-                  'app/shop/page.tsx': '', 'app/shop/layout.tsx': '', 'src/two/+page.svelte': '', 'vite.config.ts': '', 'db/migrations/m1.ts': '',
+                  'app/shop/page.tsx': '', 'app/shop/layout.tsx': '', 'src/two/+page.svelte': '', 'vite.config.ts': '', 'db/migrations/m1.ts': '', 'src/two/route.ts': '', 'src/two/x.d.ts': '', 'src/two/loading.tsx': '',
+                  'src/one/a.spec.ts': '', 'src/one/__tests__/c.ts': '', 'e2e/d.ts': '', 'py/conftest.py': '', 'py/test_it.py': '', 'src/one/b.stories.ts': '',
                   **{f'src/{part}/f{part}{n}.ts': '' for part in ('one', 'two') for n in range(9)}})
         report = self.mix()
-        self.assertEqual(self.listed(self.kept), [path for path in self.listed(self.root) if path not in ('src/one/a.test.ts', 'tests/b.ts', 'AGENTS.md', 'docs/map.mdx', '.cursor/rules/a.txt', 'py/pay_test.py')])
+        self.assertEqual(self.listed(self.kept), [path for path in self.listed(self.root) if path not in (
+            'src/one/a.spec.ts', 'src/one/__tests__/c.ts', 'e2e/d.ts', 'py/conftest.py', 'py/test_it.py', 'src/one/b.stories.ts', 'src/one/a.test.ts', 'tests/b.ts', 'AGENTS.md', 'docs/map.mdx', '.cursor/rules/a.txt', 'py/pay_test.py', '.oxlintrc.json', 'eslint.config.js')])
         moved = [old for old, new in report['moves'].items() if old != new]
-        self.assertEqual({name(old)[0] for old in moved}, {'f'})
+        self.assertEqual({name(old)[0] for old in report['moves']}, {'f', 'h'})
         self.assertEqual(len(moved), 18)
+
+    def test_python_is_named_from_the_roots_the_project_gives(self):
+        """No file imports `worker.x`, but pyproject.toml says that names start there. A split import keeps the line ends."""
+        for name, setting in (('found', '[tool.setuptools.packages.find]\nwhere = ["apps/worker"]\n'), ('tested', '[tool.pytest.ini_options]\npythonpath = [".", "./apps/worker/"]\n')):
+            with self.subTest(name=name):
+                self.root = self.kept.parent / name
+                self.put({'pyproject.toml': setting, 'apps/worker/worker/a.py': '', 'core/b.py': '', 'core/c.py': '', 'core/__init__.py': '', 'main.py': 'from core import b, c\r\nimport os\r\n'})
+                report = load().mix(self.root, self.kept / name, self.mixed / name, 3)
+                moved = next(part for part in 'bc' if report['moves'][f'core/{part}.py'].startswith('apps/'))
+                text = (self.mixed / name / 'main.py').read_bytes().decode()
+                self.assertIn(f'from worker import {moved}\r\n', text)
+                self.assertEqual(text.count('\n'), text.count('\r\n'))
+
+    def test_half_addresses_in_comments_and_strings_follow(self):
+        """A comment or the name of a log often gives only the end of an address; a web address is none."""
+        code = "# as in core.pay, app.core.pay.total and app/core/pay\nimport shop\nlog = f('shop.app.core.pay')  # {x}\nurl = '/api/core/pay'\ny = core.pay(1)\n"
+        self.put({'setup.py': '', 'app/core/pay.py': '', 'app/web/zip.py': '', 'app/read.py': code, 'package.json': '{}',
+                  'ui/lib/i18n.ts': '', 'ui/view/chart.ts': '', 'ui/main.ts': '/* see lib/i18n */\n// lib/i18n.ts\nconst a = lib/i18n\n'})
+        report = self.mix()
+        self.assertEqual((report['moves']['app/core/pay.py'], report['moves']['ui/lib/i18n.ts']), ('app/web/pay.py', 'ui/view/i18n.ts'))
+        self.assertEqual(self.read(self.mixed, report['moves'].get('app/read.py', 'app/read.py')), code.replace('in core.', 'in web.').replace('app.core.', 'app.web.').replace('app/core/', 'app/web/'))
+        self.assertEqual(self.read(self.mixed, 'ui/main.ts'), '/* see view/i18n */\n// view/i18n.ts\nconst a = lib/i18n\n')
+
+    def test_an_address_follows_once_when_two_files_of_one_name_change_places(self):
+        """Whole addresses follow first, then their ends: the second pass must not lead the new address back."""
+        self.put({'setup.py': '', 'app/core/pay.py': '', 'app/web/pay.py': '', 'main.py': '# app.core.pay, app/core/pay.py and core.pay\n'})
+        report = self.mix()
+        self.assertEqual((report['moves']['app/core/pay.py'], report['old_in_text']), ('app/web/pay.py', 0))
+        self.assertEqual(self.read(self.mixed, 'main.py'), '# app.web.pay, app/web/pay.py and web.pay\n')
+
+    def test_the_file_that_fits_most_of_an_address_is_the_one_it_names(self):
+        self.put({'setup.py': '', 'app/core/pay.py': '', 'app/main.py': '# shop.app.core.pay and core.pay\n', 'lib/core/pay.py': '', 'app/web/zip.py': '', 'lib/net/tip.py': ''})
+        for seed in range(30):
+            report = load().mix(self.root, self.kept / str(seed), self.mixed / str(seed), seed)
+            if '/core/' not in report['moves']['app/core/pay.py'] + report['moves']['lib/core/pay.py']:
+                break
+        now = report['moves']['app/core/pay.py'].removesuffix('.py').split('/')
+        self.assertEqual((self.mixed / str(seed) / 'app/main.py').read_text(), f"# shop.{'.'.join(now)} and core.pay\n")
+        self.assertEqual(report['old_in_text'], 1)
 
     def test_a_package_that_imports_what_now_lies_in_it(self):
         self.put({'setup.py': '', 'app/one/__init__.py': 'from app.two import b\n', 'app/two/__init__.py': '', 'app/two/b.py': 'B = 1\n', 'app/one/a.py': 'A = 1\n'})
@@ -131,6 +175,30 @@ class Mixing(Projects):
         self.assertEqual(report['moves']['app/two/b.py'], 'app/one/b.py')
         self.assertEqual(self.read(self.mixed, 'app/one/__init__.py'), 'from app.one import b\n')
         self.assertEqual((report['old_in_imports'], report['wrong']), (0, {}))
+
+    def test_how_a_script_names_a_file_stays_its_way(self):
+        """Two folders with one file each: they change places, so every line is known in advance."""
+        lines = {"import a from './a'": "import a from '../right/a'", "import c from './a.js'": "import c from '../right/a.js'", "import d from '@/left/a?raw'": "import d from '@/right/a?raw'",
+                 "import e from '#in/right/b'": "import e from '#in/left/b'", "const f = require('../right/b.ts')": "const f = require('./b.ts')"}
+        self.put({'package.json': '{}', 'tsconfig.json': '{"compilerOptions": {"paths": {"@/*": ["./nowhere/*"]}}}', 'ui/tsconfig.json': '{"compilerOptions": {"paths": {"@/*": ["./*"], "#in/*": ["./*"]}}}',
+                  'ui/left/a.ts': "import { b } from '../right/b'\n", 'ui/right/b.ts': '', 'ui/left/index.ts': '\n'.join(lines)})
+        (self.root / 'ui/pic.bin').write_bytes(b'\xff\xfe\x00')
+        report = self.mix()
+        self.assertEqual(report['moves'], {'ui/left/a.ts': 'ui/right/a.ts', 'ui/right/b.ts': 'ui/left/b.ts'})
+        self.assertEqual(self.read(self.mixed, 'ui/left/index.ts').splitlines(), [*lines.values()])
+        self.assertEqual(self.read(self.mixed, 'ui/right/a.ts'), "import { b } from '../left/b'\n")
+        self.assertEqual([(root / 'ui/pic.bin').read_bytes() for root in (self.kept, self.mixed)], [b'\xff\xfe\x00'] * 2)
+        self.assertEqual((report['share_moved'], report['files']), (0.667, 3))
+
+    def test_the_counts_can_be_other_than_nothing(self):
+        """An import of a file that is not there counts before and after; one that is led astray counts as old."""
+        self.put({'package.json': '{}', 'left/a.ts': "import './gone'\n", 'right/b.ts': "import '../left/a'\n"})
+        report = self.mix()
+        self.assertEqual((report['unresolved_before'], report['unresolved_after'], report['old_in_imports']), (1, 1, 0))
+        trial = load()
+        with patch.object(trial.Follow, 'quoted', lambda self, path, spec: spec):
+            report = trial.mix(self.root, self.kept / 'x', self.mixed / 'x', 7)
+        self.assertEqual((report['unresolved_after'], report['old_in_imports']), (2, 1))
 
     def test_a_big_folder_does_not_keep_its_files(self):
         """Half of the files lie in one folder: chance alone leaves about half of them there."""
@@ -141,12 +209,12 @@ class Mixing(Projects):
                 self.assertEqual([old for old, new in report['moves'].items() if old == new], [])
 
     def test_old_places_left_in_words_are_counted(self):
-        self.put({'package.json': '{"name": "x"}\n', 'a/one/same.ts': '', 'b/one/same.ts': '', 'c/two/k.ts': '', 'c/three/l.ts': '', 'read.txt': 'one/same.ts is old\n'})
+        self.put({'package.json': '{"name": "x"}\n', 'a/one/same.ts': '', 'b/one/same.ts': '', 'c/two/k.ts': '', 'c/three/l.ts': '', 'read.txt': 'one/same.ts is old, so is one/same\n'})
         for seed in range(20):
             report = load().mix(self.root, self.kept / str(seed), self.mixed / str(seed), seed)
             if {'a/one/same.ts', 'b/one/same.ts'} & {old for old, new in report['moves'].items() if old != new}:
                 break
-        self.assertEqual(report['old_in_text'], 1)
+        self.assertEqual(report['old_in_text'], 2)
 
 
 class Preparing(Projects):
@@ -160,20 +228,31 @@ class Preparing(Projects):
         self.git('init', '-q')
         commits = []
         for text in ('one', 'two', 'three'):
-            self.put({'a/fa0.ts': text + '\n', **({} if text == 'one' else {f'c/{text}.ts': ''})})
+            self.put({'a/fa0.ts': 'x\n' * len(commits) + text + '\n', 'b/fb0.ts': text + '\n', 'a/look.css': text, 'tests/t.ts': text, **({} if text == 'one' else {f'c/{text}.ts': ''})})
             self.git('add', '-A')
             self.git('commit', '-qm', text)
             commits.append(self.git('rev-parse', 'HEAD'))
-        questions = [{'id': 'q1', 'need': 'n', 'commit': commits[1], 'main': 'a/fa0.ts', 'others': ['b/fb0.ts']},
-                     {'id': 'q2', 'need': 'n', 'commit': commits[1], 'main': 'a/index.ts', 'others': []}]
+        self.put({'a/index.ts': 'two\n'})
+        self.git('add', '-A')
+        self.git('commit', '-qm', 'entry')
+        question = {'id': 'q1', 'repository': 'someone/project', 'need': 'n', 'commit': commits[1], 'main': 'a/fa0.ts', 'others': ['b/fb0.ts']}
         base = self.kept.parent / 'base'
-        said = load().prepare(self.root, questions, base, ('k', 'm'), 5)
+        said = load().prepare(self.root.parent, [question, {**question, 'id': 'q2', 'commit': self.git('rev-parse', 'HEAD'), 'main': 'a/index.ts', 'others': []}], base, ('k', 'm'), 5)
         self.assertEqual({one['id']: one['asked'] for one in said}, {'q1': True, 'q2': False})
+        trial = load()
+        with patch.object(trial, 'mixed_enough', lambda report: False):
+            self.assertFalse(trial.prepare(self.root.parent, [question], base.parent / 'few', ('k', 'm'), 5)[0]['asked'])
+        self.assertEqual([path.name for path in (base.parent / 'few').iterdir()], ['q1.json'])
+        for wrong in ({'others': []}, {'others': ['b/fb0.ts', 'b/fb1.ts']}, {'main': 'b/fb0.ts', 'others': ['a/fa0.ts']}):
+            with self.subTest(wrong=wrong), self.assertRaisesRegex(ValueError, 'q1.*a/fa0.ts'):
+                load().prepare(self.root.parent, [{**question, **wrong}], base.parent / 'never', ('k', 'm'), 5)
         self.assertEqual(self.read(base / 'q1/k', 'a/fa0.ts'), 'one\n')
         self.assertEqual([path for path in self.listed(base) if path.endswith(('two.ts', 'three.ts'))], [])
-        moves = json.loads((base / 'q1.json').read_text(encoding='utf-8'))['moves']
+        moves, seed = (json.loads((base / 'q1.json').read_text(encoding='utf-8'))[part] for part in ('moves', 'seed'))
+        self.assertEqual(seed, 5)
         self.assertEqual(self.read(base / 'q1/m', moves['a/fa0.ts']), 'one\n')
         self.assertEqual(sorted(path.name for path in base.iterdir()), ['q1', 'q1.json', 'q2.json'])
+        self.assertEqual(len({path.stat().st_mtime for path in (base / 'q1').rglob('*') if path.is_file()}), 1, 'finding by name lists by time: it would tell the old order')
 
 
 class Verdicts(unittest.TestCase):
@@ -197,12 +276,13 @@ class Verdicts(unittest.TestCase):
         self.assertEqual(stop, {'go_on': False, 'tokens_more_percent': 23})
         self.assertTrue(trial.against_search({'main': 18, 'others_missed': 23, 'tokens': 100}, {'main': 18, 'others_missed': 23, 'tokens': 80})['go_on'])
         self.assertFalse(trial.against_search({'main': 18, 'others_missed': 23, 'tokens': 100}, {'main': 18, 'others_missed': 24, 'tokens': 80})['go_on'])
+        self.assertFalse(trial.against_search({'main': 18, 'others_missed': 23, 'tokens': 100}, {'main': 17, 'others_missed': 23, 'tokens': 80})['go_on'])
         # saving, its interval, fewer misses in points, its interval
         for numbers, verdict in (((30, 12, 44, -1, -4, 2), 'useful'), ((3, -5, 10, 0, -2, 9), 'not useful'), ((10, 5, 15, 0, -2, 9), 'not useful'),
                                  ((20, -10, 45, 0, -5, 5), 'not enough evidence'), ((30, 12, 44, -6, -9, -2), 'more missed'),
                                  ((30, 12, 44, -5, -9, 0), 'useful'), ((0, -9, 9, 14, 3, 25), 'useful'), ((-1, -9, 9, 14, 3, 25), 'not enough evidence'),
                                  ((20, 0.1, 40, 0, -2, 2), 'useful'), ((20, 0, 40, 0, -2, 2), 'not enough evidence'), ((19, 1, 20, 0, -2, 2), 'not enough evidence'),
-                                 ((19, 1, 19.9, 0, -2, 10), 'not enough evidence'), ((0, -5, 5, 10, 0.1, 20), 'useful'), ((0, -5, 5, 9, 1, 20), 'not enough evidence')):
+                                 ((19, 1, 19.9, 0, -2, 10), 'not enough evidence'), ((30, 12, 44, -5.1, -9, 0), 'more missed'), ((0, -5, 5, 10, 0, 20), 'not enough evidence'), ((0, -5, 5, 10, 0.1, 20), 'useful'), ((0, -5, 5, 9, 1, 20), 'not enough evidence')):
             with self.subTest(numbers=numbers):
                 self.assertEqual(trial.verdict(*numbers), verdict)
         no, open_, yes, worse = 'not useful', 'not enough evidence', 'useful', 'more missed'
@@ -220,12 +300,38 @@ class Verdicts(unittest.TestCase):
         self.assertEqual(trial.estimate(rows)['saving'][0], 5)
         twice = [row('q1', 'mixed', 100, 4), row('q1', 'mixed', 300, 0), row('q1', 'kept', 100, 1)]
         self.assertEqual([trial.estimate(twice)[part] for part in ('saving', 'fewer_missed')], [(50, 50, 50), (25, 25, 25)])
-        many = [row(f'q{n}', layout, tokens) for n in range(24) for layout, tokens in (('mixed', 100 + n), ('kept', (100 + n) * (0.6 if n % 2 else 0.8)))]
-        saving, low, high = trial.estimate(many)['saving']
-        self.assertTrue(20 < low < saving < high < 40, (low, saving, high))
+        many = [row(f'q{n}', layout, *given) for n in range(24) for layout, given in (('mixed', (100 + n, n % 3)), ('kept', ((100 + n) * (0.6 if n % 2 else 0.8), n % 2)))]
+        self.assertEqual(trial.estimate(many), {'saving': (30.044843, 26.661721, 33.39835), 'fewer_missed': (12.5, 4.166667, 20.833333)})  # worked out apart from this script
         self.assertEqual(trial.estimate(many), trial.estimate(many))
         with self.assertRaisesRegex(ValueError, 'q9'):
             trial.estimate(rows + [row('q9', 'kept', 1)])
+
+    def test_the_report_puts_the_numbers_of_every_model_together(self):
+        trial = load()
+        key = {q: {'main': 'a.py', 'others': ['b.py']} for q in ('q1', 'q2')}
+        row = lambda model, question, layout, tokens, main='a.py', others=('b.py',): {'model': model, 'question': question, 'layout': layout, 'main': main, 'others': [*others], 'tokens': tokens, 'searches': 1}
+        rows = [row('strong', q, 'kept', 50) for q in key] + [row('strong', q, 'mixed', 100, others=('x.py', 'y.py')) for q in key]
+        rows += [row('weak', q, 'kept', 100, main='x.py', others=()) for q in key] + [row('weak', q, 'mixed', 100, others=()) for q in key]
+        said = trial.report(rows, key, False)
+        strong, weak = said['models']['strong'], said['models']['weak']
+        self.assertEqual((strong['saving'], strong['fewer_missed'], strong['verdict']), ((50, 50, 50), (50, 50, 50), 'useful'))
+        self.assertEqual((weak['saving'], weak['fewer_missed'], weak['verdict']), ((0, 0, 0), (-50, -50, -50), 'more missed'))
+        self.assertEqual(said['decision'], ('blind test of T-98', ['strong']))
+        self.assertEqual(strong['mixed'], {'main': 0, 'others': 2, 'extra': 4, 'places': 4, 'tokens': 200, 'answers': 2, 'searches': 2, 'without_a_search': 0})
+        unsure = [{**one, 'tokens': tokens} for one, tokens in zip([row('m', q, layout, 0) for q in key for layout in ('kept', 'mixed')], (100, 200, 200, 100))]
+        self.assertEqual([trial.report(unsure, key, again)['decision'][0] for again in (False, True)], ['ask once more', 'stop'])
+        for wrong, words in (([], 'no answers'), (rows + rows[:1], 'strong.*q1.*kept.*twice'), ([{**one, 'valid': False} for one in rows], 'strong.*no question')):
+            with self.subTest(words=words), self.assertRaisesRegex(ValueError, words):
+                trial.report(wrong, key, False)
+
+    def test_the_names_for_the_question_whether_a_reader_knows_the_project(self):
+        with tempfile.TemporaryDirectory() as root:
+            for n in range(14):
+                for path in (f'src/part{n}/n{n}.py', f'src/part{n}/twice.py', f'src/billing{n}/Billing{n}.py'):
+                    (Path(root) / path).parent.mkdir(parents=True, exist_ok=True)
+                    (Path(root) / path).write_text('')
+            drawn = load().draw(Path(root), 5)
+            self.assertEqual((len(drawn), len(set(drawn)), {name(path)[0] for path in drawn}), (10, 10, {'n'}))
 
     def test_only_questions_whose_places_moved_are_asked(self):
         """S-749: the main place and half of all places have moved; a project of which less than 70 percent moved is not used."""
@@ -234,24 +340,27 @@ class Verdicts(unittest.TestCase):
         self.assertFalse(trial.asked(key, moved | {'a/m.py': 'z/m.py'}))
         self.assertTrue(trial.asked(key, moved | {'a/m.py': 'z/m.py', 'a/c.py': 'z/c.py'}))
         self.assertFalse(trial.asked(key, moved | {'a/b.py': 'z/b.py', 'a/c.py': 'z/c.py', 'a/d.py': 'z/d.py'}))
+        self.assertFalse(trial.asked({**key, 'others': key['others'] + ['a/e.py']}, moved | {'a/m.py': 'z/m.py', 'a/c.py': 'z/c.py'}))
         self.assertFalse(trial.asked(key, {'a/m.py': 'z/m.py'}))  # the others are entry files, which never move
-        self.assertEqual([trial.mixed_enough({'share_moved': share}) for share in (0.69, 0.7)], [False, True])
+        self.assertEqual([trial.mixed_enough({'share_moved': share}) for share in (0.699, 0.7)], [False, True])
 
 
 class Sessions(unittest.TestCase):
     """What is read from the stored event stream of one reader (S-750)."""
-    def stream(self, *, warm=0, path='/r/k/src/a.py', final='I looked.\n{"main": "z/m.py", "others": ["./b.py", "/r/k/z/c.py"]}', result=True):
+    def stream(self, *, warm=0, path='/r/k/src/a.py', more=None, error=False, final='I looked.\n{"main": "z/m.py", "others": ["./b.py", "/r/k/z/c.py"]}', result=True, folder='/r/k'):
         usage = lambda new, held: {'input_tokens': 10, 'cache_creation_input_tokens': new, 'cache_read_input_tokens': held, 'output_tokens': 1}
         call = lambda n, tool, given, use: {'type': 'assistant', 'message': {'id': f'm{n}', 'usage': use, 'content': [{'type': 'tool_use', 'name': tool, 'input': given}]}}
         events = [call(1, 'Grep', {'pattern': 'x'}, usage(6000 - warm, warm)), call(1, 'Glob', {'pattern': '*.py', 'path': 'src'}, usage(6000 - warm, warm)),
                   call(2, 'Read', {'file_path': path}, usage(2000, 6000))]
+        if more:
+            events.append(call(3, *more, usage(0, 0)))
         if result:
-            events.append({'type': 'result', 'is_error': False, 'result': final, 'usage': {
+            events.append({'type': 'result', 'is_error': error, 'result': final, 'usage': {
                 'input_tokens': 20, 'cache_creation_input_tokens': 8000 - warm, 'cache_read_input_tokens': 6000 + warm, 'output_tokens': 300}})
-        with tempfile.TemporaryDirectory() as folder:
-            stored = Path(folder) / 's.jsonl'
+        with tempfile.TemporaryDirectory() as temporary:
+            stored = Path(temporary) / 's.jsonl'
             stored.write_text('\n'.join(map(json.dumps, events)) + '\nnot json\n', encoding='utf-8')
-            return load().read_session(stored, '/r/k', {'src/m.py': 'z/m.py', 'src/c.py': 'z/c.py', 'b.py': 'b.py'})
+            return load().read_session(stored, folder, {'src/m.py': 'z/m.py', 'src/c.py': 'z/c.py', 'b.py': 'b.py'})
 
     def test_every_token_counts_once_whatever_was_in_the_cache(self):
         cold, warm = self.stream(), self.stream(warm=6000)
@@ -264,9 +373,89 @@ class Sessions(unittest.TestCase):
         self.assertEqual(self.stream(final='```json\n{"main": "q.py", "others": []}\n```')['main'], 'q.py')
 
     def test_a_session_that_does_not_count(self):
-        for name, given in (('outside', {'path': '/r/other/src/a.py'}), ('above', {'path': '../other/a.py'}), ('no answer', {'final': 'I do not know'}), ('cut off', {'result': False})):
+        for name, given in (('outside', {'path': '/r/other/src/a.py'}), ('above', {'path': '../other/a.py'}), ('drive', {'path': 'C:/r/k/a.py'}),
+                            ('back out', {'path': '/r/k/../m/a.py'}), ('begins alike', {'path': '/r/kk/a.py'}), ('no answer', {'final': 'I do not know'}), ('home', {'path': '~/a.py'}), ('refused', {'error': True}),
+                            ('looks outside', {'more': ('Grep', {'pattern': 'x', 'path': '/r/m'})}), ('names outside', {'more': ('Glob', {'pattern': '/r/m/**/*.py'})}),
+                            ('names above', {'more': ('Glob', {'pattern': '../../m/*.py', 'path': 'src'})}), ('empty main', {'final': '{"main": " ", "others": []}'}),
+                            ('no others', {'final': '{"main": "a.py"}'}), ('main is no name', {'final': '{"main": 1, "others": []}'}), ('cut off', {'result': False})):
             with self.subTest(name=name):
                 self.assertFalse(self.stream(**given)['valid'])
+
+    def test_what_stays_inside_counts(self):
+        for more in (('Grep', {'pattern': '../x'}), ('Glob', {'pattern': '../b/*.py', 'path': 'src'}), ('Glob', {'pattern': '/r/k/**/*.py'})):
+            with self.subTest(more=more):
+                self.assertTrue(self.stream(more=more)['valid'])
+        self.assertEqual(self.stream(final='{"main": "b.py", "others": []} no:\n{"main": "q.py", "others": []}')['main'], 'q.py')
+
+    def test_an_old_place_is_no_hit_in_the_mixed_layout(self):
+        """A reader that answers from memory names a file that is not there; the key is written with these very places."""
+        said = self.stream(final='{"main": "src/m.py", "others": ["src/c.py", "b.py"]}')
+        self.assertEqual(load().missed({'main': 'src/m.py', 'others': ['src/c.py', 'b.py']}, said), {'main': 1, 'others': 1, 'extra': 2, 'places': 3})
+
+    def test_places_on_windows(self):
+        for given, valid in (('D:\\r\\k\\src\\a.py', True), ('d:/R/k/src/a.py', True), ('src\\a.py', True), ('D:/r/k/../m/src/a.py', False),
+                             ('D:\\r\\m\\a.py', False), ('C:/r/k/src/a.py', False), ('/r/k/src/a.py', False), ('..\\m\\a.py', False)):
+            with self.subTest(given=given):
+                self.assertEqual(self.stream(path=given, folder='D:\\r\\k', final='{"main": "D:\\\\r\\\\k\\\\b.py", "others": []}')['valid'], valid)
+        self.assertEqual(self.stream(path='a.py', folder='D:\\r\\k', final='{"main": "d:\\\\r\\\\k\\\\z\\\\m.py", "others": []}')['main'], 'src/m.py')
+
+    def test_a_session_that_does_not_count_is_tried_twice_more_and_every_try_is_kept(self):
+        trial, started = load(), []
+
+        def session(command, *, cwd, stdout, **_):
+            started.append((command[command.index('--model') + 1], Path(cwd).name))
+            good = Path(cwd).name == 'k' or len([1 for one in started if one[1] == 'm']) >= 3
+            place = 'a.py' if Path(cwd).name == 'k' else 'z/a.py'
+            json.dump({'type': 'result', 'result': json.dumps({'main': place, 'others': []}) if good else 'no', 'usage': {}}, stdout)
+            return subprocess.CompletedProcess(command, 0)
+        with tempfile.TemporaryDirectory() as folder:
+            base, out = Path(folder) / 'base', Path(folder) / 'out'
+            for layout in 'km':
+                (base / 'q1' / layout).mkdir(parents=True)
+            (base / 'q1.json').write_text('{"moves": {"a.py": "z/a.py"}}')
+            questions = [{'id': 'q1', 'need': 'n', 'main': 'a.py', 'others': []}]
+            with patch('entry_style_trial.subprocess.run', session), contextlib.redirect_stdout(io.StringIO()):
+                for model in ('strong', 'strong', 'weak'):  # the second run finds all done; the other model starts its own
+                    trial.run(base, out, questions, ('k', 'm'), model, 2)
+                self.assertEqual(collections.Counter(started), {('strong', 'k'): 1, ('strong', 'm'): 3, ('weak', 'k'): 1, ('weak', 'm'): 1})
+                self.assertEqual([(row['layout'], row['tries'], row['valid'], row['main']) for row in trial.collect(base, out, questions, ('k', 'm'), 'strong')],
+                                 [('kept', 1, True, 'a.py'), ('mixed', 3, True, 'a.py')])
+                self.assertEqual(len(list((out / 'strong').iterdir())), 4)
+
+    def test_a_session_that_the_host_refuses_stops_the_run_and_is_no_try(self):
+        trial, started = load(), []
+
+        def session(command, *, stdout, **_):
+            started.append(1)
+            json.dump({'type': 'result', 'is_error': len(started) == 1, 'result': '{"main": "a.py", "others": []}', 'usage': {}}, stdout)
+            return subprocess.CompletedProcess(command, 0)
+        with tempfile.TemporaryDirectory() as folder, patch('entry_style_trial.subprocess.run', session), contextlib.redirect_stdout(io.StringIO()) as said:
+            base, out = Path(folder) / 'base', Path(folder) / 'out'
+            (base / 'q1').mkdir(parents=True)
+            (base / 'q1.json').write_text('{"moves": {}}')
+            questions = [{'id': 'q1', 'need': 'n', 'main': 'a.py', 'others': []}]
+            self.assertEqual((trial.run(base, out, questions, ('k', 'm'), 'x', 1), len(started)), (1, 1))
+            self.assertIn('refused', said.getvalue())
+            self.assertEqual((trial.run(base, out, questions, ('k', 'm'), 'x', 1), len(started)), (0, 3))
+            self.assertEqual([row['tries'] for row in trial.collect(base, out, questions, ('k', 'm'), 'x')], [1, 1])
+
+    def test_a_question_that_failed_in_one_layout_is_left_out_in_both(self):
+        trial = load()
+        row = lambda question, layout, valid=True: {'model': 'm', 'question': question, 'layout': layout, 'main': 'a.py', 'others': [], 'tokens': 100, 'searches': 1, 'valid': valid, 'tries': 3}
+        rows = [row('q1', 'kept'), row('q1', 'mixed'), row('q2', 'kept'), row('q2', 'mixed', False)]
+        key = {q: {'main': 'a.py', 'others': []} for q in ('q1', 'q2')}
+        said = trial.report(rows, key, False)['models']['m']
+        self.assertEqual((said['left_out'], said['kept']['answers'], said['mixed']['answers'], said['sessions_again']), (['q2'], 1, 1, 8))
+        with self.assertRaisesRegex(ValueError, 'q2'):
+            trial.report(rows[:2], key, False)
+
+    def test_the_questions_of_the_trial_can_be_read(self):
+        questions = json.loads((ROOT / 'evals/folder-trial-questions.json').read_text(encoding='utf-8'))
+        self.assertGreaterEqual(len(questions), 24)
+        self.assertEqual(len({question['id'] for question in questions}), len(questions))
+        for question in questions:
+            self.assertTrue({'id', 'repository', 'need', 'commit', 'main', 'others'} <= set(question))
+            self.assertTrue(2 <= len({question['main'], *question['others']}) == 1 + len(question['others']) <= 8, question['id'])
 
     def test_the_reader_is_told_nothing_of_a_trial(self):
         trial = load()
@@ -276,6 +465,7 @@ class Sessions(unittest.TestCase):
         for option in ('--safe-mode', '--strict-mcp-config', '--no-session-persistence'):
             self.assertIn(option, command)
         self.assertEqual(command[command.index('--tools') + 1], 'Read,Grep,Glob')
+        self.assertRegex(words, '--allowedTools "?Read[ ,]Grep[ ,]Glob')
 
     def test_the_report_tells_searches_and_questions_without_a_search(self):
         trial = load()

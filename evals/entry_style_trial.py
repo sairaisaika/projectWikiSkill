@@ -354,12 +354,12 @@ def run_one(base, out, arm, task, run, model, command=command_line):
     return arm, task['id'], run, done.returncode, round(time.monotonic() - started, 1)
 
 
-def run(base, out, model, jobs, only, arms=ARMS, tasks=TASKS, repeat=1, command=command_line):
+def run(base, out, model, jobs, only, arms=ARMS, tasks=TASKS, repeat=1):
     out.mkdir(parents=True, exist_ok=True)
     todo = [(arm, task, run) for arm, task, run in plan(out, arms, tasks, repeat)
             if only is None or only == f'{arm}:{task["id"]}']
     with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
-        for result in pool.map(lambda item: run_one(base, out, *item, model, command), todo):
+        for result in pool.map(lambda item: run_one(base, out, *item, model), todo):
             print(*result, flush=True)
 
 

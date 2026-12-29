@@ -1,260 +1,268 @@
-{
- "seed": 97,
- "projects": [
-  {
-   "repository": "umutkeltek/healthsave-observatory",
-   "questions": [
-    {
-     "id": "h00",
-     "need": "People who still use an old version of the iPhone app send day totals that do not say which day they belong to, and east of London we file them one day too early. The daily chart already shows the right day, but the data people download, the answer that tells the phone how far each kind of data has arrived, and the overview with the count and the first and last day of each kind still give the wrong one. All of these must name the day the total really belongs to, also when a download is limited to certain dates. Nothing that is already stored may be changed for this.",
-     "commit": "7bb9fd14903e4513ea218e5ddb564c1b3e34e5ff",
-     "main": "packages/py/storage/timescale/export.py",
-     "others": [
-      "apps/api/server/api/coverage.py",
-      "apps/api/server/api/status.py"
-     ]
-    },
-    {
-     "id": "h01",
-     "need": "When the database gives up on a write because it took too long, we tell the sender that its data is bad, and the sender then drops the upload for good. The data is fine, so the answer must be one that makes the sender try again later. This goes for uploads of health readings from the phone and also for lab results and genetic files.",
-     "commit": "760256d3da9c22daebf3836947c4f0487c8ee256",
-     "main": "apps/api/server/api/ingest.py",
-     "others": [
-      "packages/py/storage/timescale/labs.py"
-     ]
-    },
-    {
-     "id": "h02",
-     "need": "In a home whose phone sent only single walks and never a total for the day, the pages show one walk as if it were the whole day, while the page where people put together their own charts shows a different number. The answers that feed the charts must give one total per day for such homes too, counted from midnight and equal to the one on that page. The small cards in the list of all metrics, the little trend lines in the overview of what data is there, and the line under the goal a person has set must all follow the same rule: they draw the day totals where we have them and the single readings otherwise. A card that draws day totals must not split them by device. When someone filters the list of metrics, its cards should show only the readings that match, because a day's total may come from another device.",
-     "commit": "ab8bfc9643abfd6c5d76af1f5bf5b96dde1372ae",
-     "main": "apps/api/server/api/v2_metrics.py",
-     "others": [
-      "apps/web/app/lib/series.ts",
-      "apps/web/app/components/MetricCard.tsx",
-      "apps/web/app/lib/load.ts",
-      "apps/web/app/components/sections/DataSections.tsx",
-      "apps/web/app/components/GoalRibbon.tsx"
-     ]
-    },
-    {
-     "id": "h08",
-     "need": "When two apps on one Android phone record the same walk, the steps and other activity of that day are counted twice. The activity board already has the right total per phone and day, but the metric readings we hand out do not carry it, and the day-by-day view of a metric and the answers of the read-only connector for AI assistants still add everything up. The readings we hand out should come with that settled total, and the day-by-day view and the connector should use it, while the single readings stay available for detail. The connector must also not throw away days as incomplete when the phone's settled totals already cover them.",
-     "commit": "8ca2ae719f47ee43cc2d08429330af2266b01d7f",
-     "main": "apps/api/server/api/v2_metrics.py",
-     "others": [
-      "packages/py/storage/timescale/observations.py",
-      "packages/mcp/healthsave_mcp/tools.py",
-      "packages/mcp/healthsave_mcp/derive.py"
-     ]
-    },
-    {
-     "id": "h09",
-     "need": "The database software reports usage to its maker once a day, and nobody here agreed to that. Every time the step that brings the database up to date runs, these reports must be switched off in every database on that server that our database user can open, also after a backup was restored. A failure to do so must never stop the installation from starting. If our database user can open a database but is not allowed to switch the reports off there, the person running the step should see a warning that names those databases and says what their owner can do.",
-     "commit": "9a1342b91a9abe50a05f3d54c8ac4f8f45d2e050",
-     "main": "packages/py/db/migrate.py",
-     "others": [
-      "scripts/migrate.py"
-     ]
-    },
-    {
-     "id": "h13",
-     "need": "The smart home system that we send our values to shows old health numbers as if they were from today. When we have no value it keeps the last number it saw, where it should say that the value is unknown. We also hand over readings of any age: heart rate variability, blood oxygen and resting heart rate should count for one week, a night's sleep, the recovery score and strain for 36 hours, and burned calories only for today in the person's own time zone. The sleep values that are shown per device need the same limit as a night's sleep.",
-     "commit": "1a8dccc42f66de7f7ce7dea09f5b06979ccf8c7b",
-     "main": "packages/py/storage/timescale/homeassistant.py",
-     "others": [
-      "packages/py/homeassistant_mqtt/bridge.py"
-     ]
-    },
-    {
-     "id": "h22",
-     "need": "After only a few days of data we already draw a band and call it a person's usual range, which means nothing yet. Speak of a usual range only once there are at least two weeks of days, and until then draw the daily chart without the band and its middle line. On the start page the range should always come from the last 30 days, whatever period the chart shows, and the text below should say so. The chart descriptions for screen readers must not mention a band that is not there: on the start page, for the steps on the page about movement, and for the sleep duration on the page about the nights.",
-     "commit": "e2fb8997aa44c5a856c14248fb85d1b8992bcba0",
-     "main": "apps/web/app/components/BaselineRibbon.tsx",
-     "others": [
-      "apps/web/app/components/chart/dayScrub.ts",
-      "apps/web/app/components/TodayTrend.tsx",
-      "apps/web/app/activity/page.tsx",
-      "apps/web/app/sleep/page.tsx"
-     ]
-    },
-    {
-     "id": "h25",
-     "need": "The dashboard wants to save a time zone by itself for people who never chose one, but today such a save would overwrite a choice made a moment earlier in another window. A caller must be able to ask that the time zone and the start of the day are saved only if nothing has been saved yet. If something is already there, it must stay untouched and the caller must be told so. The normal save by a person keeps replacing the old choice.",
-     "commit": "beb539f4af0ca7ff16b6aa3d313c0df903961c3d",
-     "main": "packages/py/storage/timescale/observatory_settings.py",
-     "others": [
-      "apps/api/server/api/v2_settings.py"
-     ]
-    },
-    {
-     "id": "h26",
-     "need": "We warn about unusual days only for heart rate and heart rate variability. Resting heart rate should be checked in the same way against the person's own last 30 days. Use the values of one device only, the one that delivered most of them lately, because a watch and a ring differ by a few beats and that would look like an unusual day. Yesterday's value must still be checked when the phone sends it only the next morning.",
-     "commit": "6b7ba22d4cd11176792975a1fbdb8114d4917099",
-     "main": "packages/py/storage/timescale/analysis.py",
-     "others": [
-      "packages/py/analysis/statistical/anomaly.py",
-      "packages/py/analysis/engine.py"
-     ]
-    },
-    {
-     "id": "h27",
-     "need": "The automatic analyses run by the clock of the server, so the analysis of my recovery that is planned for six in the morning can come in the middle of my night. All planned analyses should follow the time zone I saved, and the server's own clock only when I saved none. When I change my time zone, the running background service must follow without a restart, and the day of the change must not go without its run.",
-     "commit": "152df5c59cb1f3b8d7084ad4db7cef634bed1d9d",
-     "main": "packages/py/analysis/scheduler.py",
-     "others": [
-      "apps/worker/worker/main.py"
-     ]
-    },
-    {
-     "id": "h33",
-     "need": "The written daily and weekly briefs always come in English, because the jobs that write them cannot see which language someone chose in the browser. Whoever runs the server should be able to choose Brazilian Portuguese for new briefs, and an unsupported choice should be ignored with a warning. A Portuguese brief must keep the same limits on medical statements, end with the same note that it is no medical advice, and write its numbers the Portuguese way without changing a value; if the model answers in English anyway, treat the text as English. The web page must show such briefs properly too: leave out headings and the note as it does in English, keep hyphenated words whole and recognise the suggestion at the end.",
-     "commit": "a101c25f4f5d8c4e12c4771b6f6b92fc63302cbb",
-     "main": "packages/py/analysis/llm/safety.py",
-     "others": [
-      "apps/web/app/lib/textPresentation.ts",
-      "packages/py/analysis/llm/client.py",
-      "packages/py/analysis/config.py",
-      "packages/py/analysis/llm/prompts/base.py"
-     ]
-    },
-    {
-     "id": "h34",
-     "need": "The sign-in page tells everyone that the password is in a file on the server, but people who installed from an app catalog such as TrueNAS have no such file, and after a later change the value there no longer works. Say in one short line each where the password is after an installation by command, after one from a catalog, and after a change in the dashboard, in every language we offer. Everybody must see the same lines, so that a visitor cannot learn how this server was set up. The card in the dashboard where this password is changed should explain the same, including what to do about a forgotten password when our command is not available.",
-     "commit": "620dd64a7b0cde5f67dd16a591f1bf0033f258c9",
-     "main": "apps/web/app/lib/i18n.ts",
-     "others": [
-      "apps/web/app/login/page.tsx",
-      "apps/web/app/components/WebSignInSettings.tsx"
-     ]
-    }
-   ]
-  },
-  {
-   "repository": "TedLin1993/all-set-tw",
-   "questions": [
-    {
-     "id": "a02",
-     "need": "Accounts that come in through the central securities depository (TDCC) are named only by their last five digits, while deposit accounts from the banks themselves show the kind of account plus the last four digits. Name the TDCC accounts the same way: the account kind the depository reports, followed by the last four digits, or only the last four digits when no kind is reported. Accounts that were stored earlier and have not been synced again should also show four digits instead of five right away; other banks' accounts stay as they are.",
-     "commit": "60e6bac4472ce69ee9b2206829cc350fcb391072",
-     "main": "apps/worker/src/sources/tdcc/protocol.ts",
-     "others": [
-      "apps/worker/src/features/bank/display.ts"
-     ]
-    },
-    {
-     "id": "a04",
-     "need": "In the monthly activity list, entries that do not count as income or expense, such as transfers between own accounts and card payments, take up space. Hide them by default and put a switch to the right of the all/expense/income filter that shows them again; the choice is remembered in the browser. Search results still contain everything, and the existing 'view' link under the monthly summary still lists only the excluded entries. That link must also stay available when some of the sources failed to load, so that hidden entries can always be found.",
-     "commit": "469ccfbd6d8c5349b35ce68530ccfd57fd352783",
-     "main": "apps/web/src/features/activity/ActivityPage.svelte",
-     "others": [
-      "shared/activity/filter.ts"
-     ]
-    },
-    {
-     "id": "a06",
-     "need": "Foreign residents cannot connect CTBC Bank because they enter their residence permit number, while the bank expects a login ID it issued itself (birth date in eight digits plus three letters). Explain this in a short note right below the ID field on the connection screen. Spaces around the ID and lower-case letters should not make a login fail. When the bank answers that it does not know this customer (SVC/9904), say so with the same explanation and wait for the user to correct it instead of letting scheduled syncs try again and again.",
-     "commit": "8b2df5ed88063fa1f3ce458412b166ff5875148d",
-     "main": "apps/web/src/features/settings/connectors/ConnectorPanel.svelte",
-     "others": [
-      "apps/worker/src/sources/ctbc/mobile-api.ts",
-      "shared/connector-catalog.ts"
-     ]
-    },
-    {
-     "id": "a07",
-     "need": "Transaction results (categories, matches, what counts as income or expense) are recalculated far too often. When a user makes several changes in quick succession, every single change starts a full recalculation; wait about three seconds and let only the last change do it. While the AI classification works through older records in many consecutive background steps, do not recalculate after each step either, but once when the scan has finished or paused. If something goes wrong with the check, the regular timed job catches up later.",
-     "commit": "e366f5f995ac615cf7153693abc5fa2469c92d3d",
-     "main": "apps/worker/src/features/bank/service.ts",
-     "others": [
-      "apps/worker/src/features/sync/scheduling/queue.ts",
-      "apps/worker/src/index.ts"
-     ]
-    },
-    {
-     "id": "a12",
-     "need": "Next Bank has suspended its web version, so our sync fails, and the error does not tell users why; they may suspect their password. When the bank already refuses access (HTTP 403) at the moment we ask for the captcha image, the error must say that the bank's web service is suspended and that the credentials are not the problem. On the settings screen of this bank, show a notice saying the same, with the advice to follow the bank's announcements and use its official app, as long as the last sync was not successful; hide it after a success. On the same screen, put the sentence about automatic syncing on one line with its button, because the card is needlessly tall.",
-     "commit": "4aaa15f967239982b16f50648d048d9a66d42039",
-     "main": "apps/web/src/features/settings/connectors/ConnectorPanel.svelte",
-     "others": [
-      "apps/worker/src/sources/nextbank/api.ts"
-     ]
-    },
-    {
-     "id": "a14",
-     "need": "When an AI assistant records a cash transaction for the user and the answer gets lost, our instructions tell it to simply send the same record again with the same identifier. That can overwrite or bring back a transaction. Change the guidance in both places the assistant reads. Where the identifier of each record is explained, warn that reusing it overwrites or recreates a transaction and that a lost answer has to be checked first. Where the recording tool is described, say to reuse the identifier only for a correction, and after a lost answer first to look the transaction up, not to resend it if it exists, and to ask the user if it is missing or different. The description of the assistant's statistics tool also needs a hint that rankings over several periods require fetching all result pages of each period, telling accounts apart by their unique identifier and adding up before ranking.",
-     "commit": "be1a68ffcd9be3a904db7d13c3f28edb7eabf25b",
-     "main": "apps/worker/src/features/manual-transactions/schema.ts",
-     "others": [
-      "apps/worker/src/features/mcp/route.ts"
-     ]
-    },
-    {
-     "id": "a17",
-     "need": "Remove the possibility to assign a transaction by hand to a single due date of a recurring expense. It has to disappear completely: the call from the web app, the server interface and its stored data, the mention in the AI assistant's guide, and the handling that moved these assignments along when transactions are merged, including the CTBC card authorizations and the merging of E.SUN card accounts. Recurring expenses that move to another account or a replaced card must still be recognized, and the user's tracking settings for them must follow the account of the latest charge instead of getting lost with the old one.",
-     "commit": "28393497398b7128ffc033cd9c4fed918a8843c4",
-     "main": "apps/worker/src/features/activity/repository.ts",
-     "others": [
-      "apps/worker/src/features/activity/route.ts",
-      "apps/worker/src/db/schema/bank.ts",
-      "apps/web/src/data/activity/queries.ts",
-      "apps/worker/src/sources/ctbc/authorizations.ts",
-      "apps/worker/src/features/sync/transaction-merge.ts",
-      "apps/worker/src/features/mcp/api.ts",
-      "apps/worker/src/sources/esun/repository.ts"
-     ]
-    },
-    {
-     "id": "a27",
-     "need": "We want to give users a way to support the project: an entry that opens a small window with two choices, giving the project a star on GitHub or making a voluntary donation. Place it next to the release history everywhere that one is offered: in the desktop sidebar, in the tablet navigation bar and on the phone's 'More' page. On the phone page, 'About' should also move above the release history.",
-     "commit": "b633d763238051cf453042e7d9dd0a21c698fff9",
-     "main": "apps/web/src/features/settings/components/MobileMore.svelte",
-     "others": [
-      "apps/web/src/app/App.svelte"
-     ]
-    },
-    {
-     "id": "a29",
-     "need": "When the app is opened without a connection, or a refresh in the background fails, the data saved on the device is still there, but the overview and the assets pages show an error page and the activity page marks its data as incomplete. Treat something as failed only when loading failed and there is no data at all to show; otherwise keep showing the saved data. This applies to the overview including its sync status, to the assets page including card bills and investment trades, and to the activity page including search results and invoice matching.",
-     "commit": "f71fd077e746a00366bf5433bba741b753b11372",
-     "main": "apps/web/src/features/activity/ActivityPage.svelte",
-     "others": [
-      "apps/web/src/features/overview/OverviewPage.svelte",
-      "apps/web/src/features/assets/AssetsPage.svelte"
-     ]
-    },
-    {
-     "id": "a34",
-     "need": "When a new version is out, the app reloads itself, and users lose what they were typing. It must not reload while something unfinished is on the screen: text in the activity search, a value being entered or corrected in the history of a manually kept asset, a classification rule that is being created or edited or the name of a new category, and changed but unsaved bank login details or a captcha, one-time code or other verification step in progress when connecting a source. Once the entry is saved or cleared, the automatic reload may happen again.",
-     "commit": "4bf61d536e86fcf596da29206e422844b95d5133",
-     "main": "apps/web/src/features/settings/connectors/ConnectorPanel.svelte",
-     "others": [
-      "apps/web/src/features/settings/components/ClassificationRulesPanel.svelte",
-      "apps/web/src/features/assets/ManualAssets.svelte",
-      "apps/web/src/features/activity/ActivityPage.svelte"
-     ]
-    },
-    {
-     "id": "a36",
-     "need": "Two requests to outside services can hang forever when the other side does not answer. Fetching the Cloudflare Access signing keys, which we need to check who is signed in, should give up after 10 seconds. Every request to the government's e-invoice service should give up after 30 seconds.",
-     "commit": "c3108337e8b07d3aaadb2c1f252cfac2a3770420",
-     "main": "apps/worker/src/platform/access-auth.ts",
-     "others": [
-      "apps/worker/src/sources/einvoice/api.ts"
-     ]
-    },
-    {
-     "id": "a41",
-     "need": "Syncing First Bank and Hua Nan Bank credit cards can delete unbilled card transactions we already have when the bank's page with unbilled items could not be fetched or read properly. The common result that a bank source hands to its sync must be able to state whether the unbilled list was really obtained in full, and both banks must fill this in. Only when it was may the sync merge stored transactions with new ones that have a different identifier; otherwise it only writes what it received. For Hua Nan, a page that clearly says there are no unbilled items counts as complete, but an empty or unreadable one does not. For First Bank, a missing or empty answer, or having no credit card, counts as not complete.",
-     "commit": "1f88062352f0a528e81ad71b2f5d5eb56d31f067",
-     "main": "apps/worker/src/sources/hncb/protocol.ts",
-     "others": [
-      "apps/worker/src/sources/firstbank/protocol.ts",
-      "apps/worker/src/sources/hncb/sync.ts",
-      "apps/worker/src/sources/types.ts",
-      "apps/worker/src/sources/firstbank/sync.ts"
-     ]
-    }
-   ]
-  }
- ]
-}
+[
+ {
+  "id": "h00",
+  "repository": "umutkeltek/healthsave-observatory",
+  "commit": "7bb9fd14903e4513ea218e5ddb564c1b3e34e5ff",
+  "need": "People who still use an old version of the iPhone app send day totals that do not say which day they belong to, and east of London we file them one day too early. The daily chart on our own web page already shows the right day, but the data people download, the answer that tells the phone how far each kind of data has arrived, and the overview with the count and the first and last day of each kind still give the wrong one. All of these must name the day the total really belongs to, also when a download is limited to certain dates. Nothing that is already stored may be changed for this.",
+  "main": "packages/py/storage/timescale/export.py",
+  "others": [
+   "apps/api/server/api/coverage.py",
+   "apps/api/server/api/status.py"
+  ]
+ },
+ {
+  "id": "h01",
+  "repository": "umutkeltek/healthsave-observatory",
+  "commit": "760256d3da9c22daebf3836947c4f0487c8ee256",
+  "need": "When the database gives up on a write because it took too long, we tell the sender that its data is bad, and the sender then drops the upload for good. The data is fine, so the answer must be one that makes the sender try again later. This goes for uploads of health readings from the phone and also for lab results and genetic files.",
+  "main": "apps/api/server/api/ingest.py",
+  "others": [
+   "packages/py/storage/timescale/labs.py"
+  ]
+ },
+ {
+  "id": "h02",
+  "repository": "umutkeltek/healthsave-observatory",
+  "commit": "ab8bfc9643abfd6c5d76af1f5bf5b96dde1372ae",
+  "need": "In a home whose phone sent only single walks and never a total for the day, the pages show one walk as if it were the whole day, while the page where people put together their own charts shows a different number. The answers that feed the charts must give one total per day for such homes too, counted from midnight and equal to the one on that page. The small cards in the list of all metrics, the little trend lines in the overview of what data is there, and the line under the goal a person has set must all follow the same rule: they draw the day totals where we have them and the single readings otherwise. A card that draws day totals must not split them by device. When someone filters the list of metrics, its cards should show only the readings that match, because a day's total may come from another device.",
+  "main": "apps/api/server/api/v2_metrics.py",
+  "others": [
+   "apps/web/app/lib/series.ts",
+   "apps/web/app/components/MetricCard.tsx",
+   "apps/web/app/lib/load.ts",
+   "apps/web/app/components/sections/DataSections.tsx",
+   "apps/web/app/components/GoalRibbon.tsx"
+  ]
+ },
+ {
+  "id": "h09",
+  "repository": "umutkeltek/healthsave-observatory",
+  "commit": "9a1342b91a9abe50a05f3d54c8ac4f8f45d2e050",
+  "need": "The database software reports usage to its maker once a day, and nobody here agreed to that. Every time the step that brings the database up to date runs, these reports must be switched off in every database on that server that our database user can open, also after a backup was restored. A failure to do so must never stop the installation from starting. If our database user can open a database but is not allowed to switch the reports off there, the person running the step should see a warning that names those databases and says what their owner can do.",
+  "main": "packages/py/db/migrate.py",
+  "others": [
+   "scripts/migrate.py"
+  ]
+ },
+ {
+  "id": "h13",
+  "repository": "umutkeltek/healthsave-observatory",
+  "commit": "1a8dccc42f66de7f7ce7dea09f5b06979ccf8c7b",
+  "need": "The smart home system that we send our values to shows old health numbers as if they were from today. When we have no value it keeps the last number it saw, where it should say that the value is unknown. We also hand over readings of any age: heart rate variability, blood oxygen and resting heart rate should count for one week, a night's sleep, the recovery score and strain for 36 hours, and burned calories only for today in the person's own time zone. The sleep values that are shown per device need the same limit as a night's sleep.",
+  "main": "packages/py/storage/timescale/homeassistant.py",
+  "others": [
+   "packages/py/homeassistant_mqtt/bridge.py"
+  ]
+ },
+ {
+  "id": "h22",
+  "repository": "umutkeltek/healthsave-observatory",
+  "commit": "e2fb8997aa44c5a856c14248fb85d1b8992bcba0",
+  "need": "After only a few days of data we already draw a band and call it a person's usual range, which means nothing yet. Speak of a usual range only once there are at least two weeks of days, and until then draw the daily chart without the band and its middle line. On the start page the range should always come from the last 30 days, whatever period the chart shows, and the text below should say so. The chart descriptions for screen readers must not mention a band that is not there: on the start page, for the steps on the page about movement, and for the sleep duration on the page about the nights.",
+  "main": "apps/web/app/components/BaselineRibbon.tsx",
+  "others": [
+   "apps/web/app/components/chart/dayScrub.ts",
+   "apps/web/app/components/TodayTrend.tsx",
+   "apps/web/app/activity/page.tsx",
+   "apps/web/app/sleep/page.tsx"
+  ]
+ },
+ {
+  "id": "h25",
+  "repository": "umutkeltek/healthsave-observatory",
+  "commit": "beb539f4af0ca7ff16b6aa3d313c0df903961c3d",
+  "need": "The dashboard wants to save a time zone by itself for people who never chose one, but today such a save would overwrite a choice made a moment earlier in another window. A caller must be able to ask that the time zone and the start of the day are saved only if nothing has been saved yet. If something is already there, it must stay untouched and the caller must be told so. The normal save by a person keeps replacing the old choice.",
+  "main": "packages/py/storage/timescale/observatory_settings.py",
+  "others": [
+   "apps/api/server/api/v2_settings.py"
+  ]
+ },
+ {
+  "id": "h26",
+  "repository": "umutkeltek/healthsave-observatory",
+  "commit": "6b7ba22d4cd11176792975a1fbdb8114d4917099",
+  "need": "We warn about unusual days only for heart rate and heart rate variability. Resting heart rate should be checked in the same way against the person's own last 30 days. Use the values of one device only, the one that delivered most of them lately, because a watch and a ring differ by a few beats and that would look like an unusual day. Yesterday's value must still be checked when the phone sends it only the next morning.",
+  "main": "packages/py/storage/timescale/analysis.py",
+  "others": [
+   "packages/py/analysis/statistical/anomaly.py",
+   "packages/py/analysis/engine.py"
+  ]
+ },
+ {
+  "id": "h27",
+  "repository": "umutkeltek/healthsave-observatory",
+  "commit": "152df5c59cb1f3b8d7084ad4db7cef634bed1d9d",
+  "need": "The automatic analyses run by the clock of the server, so the analysis of my recovery that is planned for six in the morning can come in the middle of my night. All planned analyses should follow the time zone I saved, and the server's own clock only when I saved none. When I change my time zone, the running background service must follow without a restart, and the day of the change must not go without its run.",
+  "main": "packages/py/analysis/scheduler.py",
+  "others": [
+   "apps/worker/worker/main.py"
+  ]
+ },
+ {
+  "id": "h33",
+  "repository": "umutkeltek/healthsave-observatory",
+  "commit": "a101c25f4f5d8c4e12c4771b6f6b92fc63302cbb",
+  "need": "The written daily and weekly briefs always come in English, because the jobs that write them cannot see which language someone chose in the browser. Whoever runs the server should be able to choose Brazilian Portuguese for new briefs, and an unsupported choice should be ignored with a warning. A Portuguese brief must keep the same limits on medical statements, end with the same note that it is no medical advice, and write its numbers the Portuguese way without changing a value; if the model answers in English anyway, treat the text as English. The web page must show such briefs properly too: leave out headings and the note as it does in English, keep hyphenated words whole and recognise the suggestion at the end.",
+  "main": "packages/py/analysis/llm/safety.py",
+  "others": [
+   "apps/web/app/lib/textPresentation.ts",
+   "packages/py/analysis/llm/client.py",
+   "packages/py/analysis/config.py",
+   "packages/py/analysis/llm/prompts/base.py"
+  ]
+ },
+ {
+  "id": "h34",
+  "repository": "umutkeltek/healthsave-observatory",
+  "commit": "620dd64a7b0cde5f67dd16a591f1bf0033f258c9",
+  "need": "The sign-in page tells everyone that the password is in a file on the server, but people who installed from an app catalog such as TrueNAS have no such file, and after a later change the value there no longer works. Say in one short line each where the password is after an installation by command, after one from a catalog, and after a change in the dashboard, in every language we offer. Everybody must see the same lines, so that a visitor cannot learn how this server was set up. The card in the dashboard where this password is changed should explain the same, including what to do about a forgotten password when our command is not available.",
+  "main": "apps/web/app/lib/i18n.ts",
+  "others": [
+   "apps/web/app/login/page.tsx",
+   "apps/web/app/components/WebSignInSettings.tsx"
+  ]
+ },
+ {
+  "id": "a02",
+  "repository": "TedLin1993/all-set-tw",
+  "commit": "60e6bac4472ce69ee9b2206829cc350fcb391072",
+  "need": "Accounts that come in through the central securities depository (TDCC) are named only by their last five digits, while deposit accounts from the banks themselves show the kind of account plus the last four digits. Name the TDCC accounts the same way: the account kind the depository reports, followed by the last four digits, or only the last four digits when no kind is reported. Accounts that were stored earlier and have not been synced again should also show four digits instead of five right away; other banks' accounts stay as they are.",
+  "main": "apps/worker/src/sources/tdcc/protocol.ts",
+  "others": [
+   "apps/worker/src/features/bank/display.ts"
+  ]
+ },
+ {
+  "id": "a03",
+  "repository": "TedLin1993/all-set-tw",
+  "commit": "86a1ff2698c09daa26a5e077502c860c2e9767e8",
+  "need": "The account list shows empty accounts whose currency nobody knows: the securities depository (TDCC) sends a placeholder instead of a currency for some bank accounts, and Hua Nan Bank leaves the currency blank in its deposit overview. When such an account has a balance of zero it should be treated as inactive and not be shown; if it has money it is shown as usual, and it comes back by itself once a balance appears. An account that stays inactive must keep the date on which it first became inactive, because a new date on every sync makes all transaction classifications be recalculated each time.",
+  "main": "apps/worker/src/sources/tdcc/protocol.ts",
+  "others": [
+   "apps/worker/src/sources/hncb/protocol.ts",
+   "apps/worker/src/features/sync/persistence.ts"
+  ]
+ },
+ {
+  "id": "a04",
+  "repository": "TedLin1993/all-set-tw",
+  "commit": "469ccfbd6d8c5349b35ce68530ccfd57fd352783",
+  "need": "In the monthly activity list, entries that do not count as income or expense, such as transfers between own accounts and card payments, take up space. Hide them by default and put a switch to the right of the all/expense/income filter that shows them again; the choice is remembered in the browser. Search results still contain everything, and the existing 'view' link under the monthly summary still lists only the excluded entries. That link must also stay available when some of the sources failed to load, so that hidden entries can always be found.",
+  "main": "apps/web/src/features/activity/ActivityPage.svelte",
+  "others": [
+   "shared/activity/filter.ts"
+  ]
+ },
+ {
+  "id": "a06",
+  "repository": "TedLin1993/all-set-tw",
+  "commit": "8b2df5ed88063fa1f3ce458412b166ff5875148d",
+  "need": "Foreign residents cannot connect CTBC Bank because they enter their residence permit number, while the bank expects a login ID it issued itself (birth date in eight digits plus three letters). Explain this in a short note right below the ID field on the connection screen. Spaces around the ID and lower-case letters should not make a login fail. When the bank answers that it does not know this customer (SVC/9904), say so with the same explanation and wait for the user to correct it instead of letting scheduled syncs try again and again.",
+  "main": "apps/web/src/features/settings/connectors/ConnectorPanel.svelte",
+  "others": [
+   "apps/worker/src/sources/ctbc/mobile-api.ts",
+   "shared/connector-catalog.ts"
+  ]
+ },
+ {
+  "id": "a07",
+  "repository": "TedLin1993/all-set-tw",
+  "commit": "e366f5f995ac615cf7153693abc5fa2469c92d3d",
+  "need": "Transaction results (categories, matches, what counts as income or expense) are recalculated far too often. When a user makes several changes in quick succession, every single change starts a full recalculation; wait about three seconds and let only the last change do it. While the AI classification works through older records in many consecutive background steps, do not recalculate after each step either, but once when the scan has finished or paused. If something goes wrong with the check, the regular timed job catches up later.",
+  "main": "apps/worker/src/features/bank/service.ts",
+  "others": [
+   "apps/worker/src/features/sync/scheduling/queue.ts",
+   "apps/worker/src/index.ts"
+  ]
+ },
+ {
+  "id": "a12",
+  "repository": "TedLin1993/all-set-tw",
+  "commit": "4aaa15f967239982b16f50648d048d9a66d42039",
+  "need": "Next Bank has suspended its web version, so our sync fails, and the error does not tell users why; they may suspect their password. When the bank already refuses access (HTTP 403) at the moment we ask for the captcha image, the error must say that the bank's web service is suspended and that the credentials are not the problem. On the settings screen of this bank, show a notice saying the same, with the advice to follow the bank's announcements and use its official app, as long as the last sync was not successful; hide it after a success. On the same screen, put the sentence about automatic syncing on one line with its button, because the card is needlessly tall.",
+  "main": "apps/web/src/features/settings/connectors/ConnectorPanel.svelte",
+  "others": [
+   "apps/worker/src/sources/nextbank/api.ts"
+  ]
+ },
+ {
+  "id": "a27",
+  "repository": "TedLin1993/all-set-tw",
+  "commit": "b633d763238051cf453042e7d9dd0a21c698fff9",
+  "need": "We want to give users a way to support the project: an entry that opens a small window with two choices, giving the project a star on GitHub or making a voluntary donation. Place it next to the release history everywhere that one is offered: in the desktop sidebar, in the tablet navigation bar and on the phone's 'More' page. On the phone page, 'About' should also move above the release history.",
+  "main": "apps/web/src/features/settings/components/MobileMore.svelte",
+  "others": [
+   "apps/web/src/app/App.svelte"
+  ]
+ },
+ {
+  "id": "a29",
+  "repository": "TedLin1993/all-set-tw",
+  "commit": "f71fd077e746a00366bf5433bba741b753b11372",
+  "need": "When the app is opened without a connection, or a refresh in the background fails, the data saved on the device is still there, but the overview and the assets pages show an error page and the activity page marks its data as incomplete. Treat something as failed only when loading failed and there is no data at all to show; otherwise keep showing the saved data. This applies to the overview including its sync status, to the assets page including card bills and investment trades, and to the activity page including search results and invoice matching.",
+  "main": "apps/web/src/features/activity/ActivityPage.svelte",
+  "others": [
+   "apps/web/src/features/overview/OverviewPage.svelte",
+   "apps/web/src/features/assets/AssetsPage.svelte"
+  ]
+ },
+ {
+  "id": "a34",
+  "repository": "TedLin1993/all-set-tw",
+  "commit": "4bf61d536e86fcf596da29206e422844b95d5133",
+  "need": "When a new version is out, the app reloads itself, and users lose what they were typing. It must not reload while something unfinished is on the screen: text in the activity search, a value being entered or corrected in the history of a manually kept asset, a classification rule that is being created or edited or the name of a new category, and changed but unsaved bank login details or a captcha, one-time code or other verification step in progress when connecting a source. Once the entry is saved or cleared, the automatic reload may happen again.",
+  "main": "apps/web/src/features/settings/connectors/ConnectorPanel.svelte",
+  "others": [
+   "apps/web/src/features/settings/components/ClassificationRulesPanel.svelte",
+   "apps/web/src/features/assets/ManualAssets.svelte",
+   "apps/web/src/features/activity/ActivityPage.svelte"
+  ]
+ },
+ {
+  "id": "a36",
+  "repository": "TedLin1993/all-set-tw",
+  "commit": "c3108337e8b07d3aaadb2c1f252cfac2a3770420",
+  "need": "Two requests to outside services can hang forever when the other side does not answer. Fetching the Cloudflare Access signing keys, which we need to check who is signed in, should give up after 10 seconds. Every request to the government's e-invoice service should give up after 30 seconds.",
+  "main": "apps/worker/src/platform/access-auth.ts",
+  "others": [
+   "apps/worker/src/sources/einvoice/api.ts"
+  ]
+ },
+ {
+  "id": "a41",
+  "repository": "TedLin1993/all-set-tw",
+  "commit": "1f88062352f0a528e81ad71b2f5d5eb56d31f067",
+  "need": "Syncing First Bank and Hua Nan Bank credit cards can delete unbilled card transactions we already have when the bank's page with unbilled items could not be fetched or read properly. The common result that a bank source hands to its sync must be able to state whether the unbilled list was really obtained in full, and both banks must fill this in. Only when it was may the sync merge stored transactions with new ones that have a different identifier; otherwise it only writes what it received. For Hua Nan, a page that clearly says there are no unbilled items counts as complete, but an empty or unreadable one does not. For First Bank, a missing or empty answer, or having no credit card, counts as not complete.",
+  "main": "apps/worker/src/sources/hncb/protocol.ts",
+  "others": [
+   "apps/worker/src/sources/firstbank/protocol.ts",
+   "apps/worker/src/sources/hncb/sync.ts",
+   "apps/worker/src/sources/types.ts",
+   "apps/worker/src/sources/firstbank/sync.ts"
+  ]
+ },
+ {
+  "id": "a43",
+  "repository": "TedLin1993/all-set-tw",
+  "commit": "45c1a88349c1d54a93f790dc011870825daa06a5",
+  "need": "The AI classification only gets to see transactions that no rule could classify, so it can never correct wrong guesses of our built-in keyword rules for spending (shopping, convenience stores, food, delivery, transport, software); a car park with a supermarket brand in its name ends up as shopping. Let the AI also judge transactions that only such a built-in spending rule has classified, and use its answer when it has one; otherwise the rule's category stays. The user's own rules, manual choices and the built-in rules for transfers, card payments, investments and fees keep priority. Give the AI short examples for video and music streaming, share subscription deposits and refunds, and car parks, and correct the explanations and confirmation texts on the AI settings screen accordingly.",
+  "main": "apps/worker/src/features/classification/service.ts",
+  "others": [
+   "apps/web/src/features/settings/components/AiClassificationPanel.svelte",
+   "apps/worker/src/features/classification/ai-service.ts",
+   "apps/worker/src/features/bank/service.ts",
+   "apps/worker/src/features/classification/ai-classifier.ts"
+  ]
+ },
+ {
+  "id": "a44",
+  "repository": "TedLin1993/all-set-tw",
+  "commit": "51e0aae44d9344d9c4a7f6f981daa5beedd82296",
+  "need": "Users cannot see which activities were categorized by the AI, so they cannot spot-check and correct them. Show a small sparkle icon with the hint 'automatically classified by AI' next to the category of such activities, in the activity list on the phone, in the desktop table and in the activity details. The sheet that opens on the phone when a category in the chart is tapped lists activities without a category label; there the icon goes next to the date.",
+  "main": "apps/web/src/features/activity/components/CategoryDetailSheet.svelte",
+  "others": [
+   "apps/web/src/features/activity/components/CategoryBadge.svelte",
+   "apps/web/src/features/activity/ActivityPage.svelte"
+  ]
+ }
+]
