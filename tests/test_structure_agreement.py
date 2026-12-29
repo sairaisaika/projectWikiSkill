@@ -168,7 +168,7 @@ class Agreement(Case):
         names = self.root.parent / f'{self.root.name}-names.txt'
         names.write_text('acme-internal\n', encoding='utf-8')
         self.addCleanup(names.unlink)
-        stated = {**MANIFEST, 'repository': {'visibility': 'public', 'observed': '2026-12-01', 'basis': 'the repository page'}}
+        stated = {**MANIFEST, 'repository': {'visibility': 'public', 'observed_at': '2026-12-01', 'basis': 'the repository page'}}
         self.put('docs/wiki/routes.json', json.dumps(stated))
         self.put(AGREEMENT, json.dumps({**GOOD, 'areas': [*GOOD['areas'], area('src/acme-internal')]}))
         with patch.dict(os.environ, {'PROJECT_WIKI_PRIVATE_NAMES': str(names)}):

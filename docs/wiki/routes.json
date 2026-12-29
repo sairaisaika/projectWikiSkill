@@ -4092,6 +4092,120 @@
       ]
     },
     {
+      "id": "structure-agreement",
+      "title": "Structure agreement",
+      "kind": "interface",
+      "aliases": [
+        "structure agreement",
+        "structure.py",
+        "结构约定",
+        "结构约定文件"
+      ],
+      "sources": [
+        {
+          "id": "read",
+          "role": "implementation",
+          "path": "project-wiki/scripts/structure.py",
+          "reason": "Reads the optional file, checks its shape and gives every path one writing",
+          "symbol": "read"
+        },
+        {
+          "id": "area-of",
+          "role": "implementation",
+          "path": "project-wiki/scripts/structure.py",
+          "reason": "The one place that says which area a path belongs to: the longest path that holds it",
+          "symbol": "area_of"
+        },
+        {
+          "id": "problems",
+          "role": "implementation",
+          "path": "project-wiki/scripts/structure.py",
+          "reason": "What is wrong or missing in an agreement that can be read",
+          "symbol": "problems"
+        },
+        {
+          "id": "section",
+          "role": "implementation",
+          "path": "project-wiki/scripts/structure.py",
+          "reason": "What check prints: the total, at most ten items and the rules nothing holds",
+          "symbol": "section"
+        },
+        {
+          "id": "check",
+          "role": "caller",
+          "path": "project-wiki/scripts/wiki.py",
+          "reason": "Called by check before the report is printed, so that hidden texts are replaced here too",
+          "symbol": "structure_agreement"
+        },
+        {
+          "id": "own",
+          "role": "consumer",
+          "path": ".project-wiki/structure.json",
+          "reason": "This repository's own agreement",
+          "needle": "\"id\": \"1\""
+        }
+      ],
+      "docs": [
+        "project-wiki/references/structure-agreement.md#write-it",
+        "project-wiki/references/structure-agreement.md#what-check-lists",
+        "project-wiki/references/structure-agreement.md#when-to-add-a-level",
+        "docs/wiki/plan-history/adoption-and-trials.md#结构约定的调研和实测"
+      ],
+      "tests": [
+        "tests/test_structure_agreement.py"
+      ],
+      "interface": {
+        "inputs": [
+          "Optional .project-wiki/structure.json: rules, areas, exceptions, kept_apart, limits"
+        ],
+        "outputs": [
+          "structure_agreement in the output of check: status, total, at most ten items, rules_nothing_holds"
+        ],
+        "errors": [
+          "A file that cannot be read or has another shape is one item, unreadable; the rest of check goes on"
+        ],
+        "compatibility": "Without the file every command answers as before.",
+        "failure_modes": {
+          "returned": [
+            "A listed item never changes ready or the exit code"
+          ],
+          "thrown": [
+            "None on purpose: section turns Unreadable into an item"
+          ],
+          "unsupported": [
+            "Whether a rule is right, whether a named test holds it, and new files, references or copies against the agreement (T-95, T-96, T-99)"
+          ]
+        }
+      },
+      "rules": [
+        {
+          "id": "agreement-is-a-notice",
+          "statement": "The structure agreement is reported by check and never changes its result.",
+          "source_ids": [
+            "section",
+            "check"
+          ],
+          "tests": [
+            "tests/test_structure_agreement.py"
+          ]
+        }
+      ],
+      "impact": [
+        "Read-only: nothing in the checkout is written."
+      ],
+      "checks": [
+        {
+          "command": "python -m unittest discover -s tests -p test_structure_agreement.py",
+          "scope": "The shape of the file and each kind of item, on small fixtures."
+        }
+      ],
+      "reviewed_at": "2026-12-29",
+      "boundary": "The agreement says what the project agreed to, bound to paths. check compares paths and dates; meaning is for the review of a change.",
+      "evidence": {
+        "implementation": "implemented"
+      }
+    },
+    {
       "id": "term-bindings",
       "title": "Glossary terms bound to their source locations (.project-wiki/terms.json, wiki.py terms)",
       "kind": "interface",

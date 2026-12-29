@@ -2939,6 +2939,15 @@ def unrouted_additions(root, manifest, base_root):
     return adoption['unrouted_additions'](SimpleNamespace(**globals()), root, base_root, manifest)
 
 
+def structure_agreement(root):
+    """check: what is wrong or missing in the structure agreement, or None when the project has none. A notice; it
+    never changes the result."""
+    if not (root / '.project-wiki/structure.json').exists():
+        return None
+    files = runpy.run_path(str(Path(__file__).with_name('adoption.py')))['project_files'](root)
+    return runpy.run_path(str(Path(__file__).with_name('structure.py')))['section'](root, files, visibility_today())
+
+
 def private_information(root, manifest, args):
     """check: private information in what the branch adds, listed by the visibility the manifest states for its
     repository, or None when neither the manifest nor the command line asks for it."""
@@ -3252,6 +3261,9 @@ def run_command(args, read=None):
         reviews = section_reviews(root, manifest) if args.command == 'check' and args.reviews else None
         authored = ({'authored_links': authored_link_report(root, args.authored_page)}
                     if args.command == 'check' and args.authored_page else {})
+        agreed = structure_agreement(root) if args.command == 'check' else None
+        if agreed is not None:  # goes wherever the links of the authored pages go: into a report with errors too
+            authored['structure_agreement'] = agreed
         private = private_information(root, manifest, args) if args.command == 'check' else None
         if not report['ready']:
             if reviews and reviews['rules']:

@@ -146,6 +146,7 @@ files on your own. Keep credentials and raw personal data out of the repository,
 host-private details such as machine paths out of anything public. Ignored does not mean untracked,
 private or disposable. A new wiki entry
 states its [canonical/private boundary](references/repository-hygiene.md#wiki-boundary-and-configuration-index).
+Before a new folder or level, read the project's [structure agreement](references/structure-agreement.md), if it has one.
 [The rules in full](references/working-rules.md#repository-hygiene-before-writes-and-commits)
 
 ## Maintain project storage and close out development
