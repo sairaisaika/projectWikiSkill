@@ -968,7 +968,9 @@ class TerminalCliTests(unittest.TestCase):
         """What eval answers on these records in a project whose manifest states this visibility, or none."""
         manifest = json.loads(json.dumps(self.manifest))
         manifest.pop('repository', None)
-        if visibility is not None:
+        if visibility == 'a block without one':
+            manifest['repository'] = {'allowed': []}
+        elif visibility is not None:
             manifest['repository'] = {'visibility': visibility, 'basis': 'repository metadata',
                                       'observed_at': (wiki.visibility_today() - timedelta(days=days_ago)).isoformat()}
         (self.root / 'docs/wiki/routes.json').write_text(json.dumps(manifest, ensure_ascii=False), encoding='utf-8')
@@ -983,10 +985,14 @@ class TerminalCliTests(unittest.TestCase):
                 self.assertEqual((code, result.get('error')), (0, None))
                 self.assertEqual(result['tiers']['witnessed']['data_class'], 'private')
                 self.assertEqual(result['tiers']['cold_discovery']['numerator'], 1)
+        code, result = self.eval_in('private', header(data_class='private', predicate_version='DO_NOT_ECHO'),
+                                    trial('DO_NOT_ECHO', 'DO_NOT_ECHO'))
+        self.assertEqual(code, 0)
+        self.assertNotIn('DO_NOT_ECHO', json.dumps(result))
 
     def test_private_records_are_refused_where_the_repository_is_not_stated_private(self):
         """S-51, S-63, S-652 and S-653."""
-        for visibility, days_ago in (('public', 1), ('internal', 1), ('private', 31), (None, 1)):
+        for visibility, days_ago in (('public', 1), ('internal', 1), ('private', 31), (None, 1), ('a block without one', 1)):
             with self.subTest(visibility=visibility, days_ago=days_ago):
                 code, result = self.eval_in(visibility, header(data_class='private'), trial('t1', KNOWN), days_ago=days_ago)
                 self.assertEqual((code, set(result), result['valid']), (1, {'valid', 'error'}, False))
@@ -996,7 +1002,12 @@ class TerminalCliTests(unittest.TestCase):
         """S-52 and S-654."""
         for name, records, reason in (
                 ('unexpected field', [header(data_class='private'), trial('t1', KNOWN, transcript='raw')], 'line 2: trial fields must be exactly'),
+                ('unexpected field of the header', [header(data_class='private', transcript='raw')], 'line 1: ledger fields must be exactly'),
+                ('second header', [header(data_class='private'), header(data_class='private')], 'line 2: ledger header must be'),
+                ('long line', [header(data_class='private'), trial('t1', 'x' * 4096)], 'line 2: record exceeds 4096'),
                 ('another class', [header(data_class='internal'), trial('t1', KNOWN)], 'line 1: data_class must be'),
+                ('a class in capitals', [header(data_class='Private'), trial('t1', KNOWN)], 'line 1: data_class must be'),
+                ('a class with a blank', [header(data_class=' private'), trial('t1', KNOWN)], 'line 1: data_class must be'),
                 ('a class that is no text', [header(data_class=['private']), trial('t1', KNOWN)], 'line 1: data_class must be')):
             with self.subTest(name):
                 code, result = self.eval_in('private', *records)
