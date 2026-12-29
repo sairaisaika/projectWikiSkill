@@ -92,6 +92,29 @@ class SkillEntry(unittest.TestCase):
         # needs_review is shown as this line, beside an owner
         self.assertEqual(sorted((states | {'RULE REVIEW REQUIRED'}) - told), [])
 
+    def test_the_entry_says_an_answer_without_a_manifest_looked_up_nothing(self):
+        entry = (SKILL / 'SKILL.md').read_text(encoding='utf-8')
+        row = next(line for line in entry.splitlines() if line.startswith('| `helper_manifest_missing` |'))
+        self.assertIn('Existing implementations were not looked up: unknown, not absent. Before writing your own, read the '
+                      "project's list of shared implementations, if any, then search the source by name", row)
+
+    def test_the_handoff_advice_is_marked_as_a_suggestion(self):
+        entry = plain((SKILL / 'SKILL.md').read_text(encoding='utf-8'))
+        rules = plain((SKILL / 'references/working-rules.md').read_text(encoding='utf-8'))
+        # no user or project rule asks for the advice, so what is held here is the label and what the commands do, not the advice
+        advice = entry.split('Hand the lookup on', 1)[-1].split('Read to the end of the owners', 1)[0]
+        for said in ('(a suggestion, not a required step)', '`query`, `context`, `find` and `locate` write no file.'):
+            with self.subTest(said=said):
+                self.assertIn(said, advice)
+        section = rules.split('Hand work to another agent', 1)[-1].split('Evolve the Wiki through each task', 1)[0]
+        for said in ('The advice in this section is a suggestion, not a required step.',
+                     '`wiki.py query`, `context`, `find` and `locate` write no file in the project or the skill',
+                     "With `--allow-native-execution`, `workflow.py prepare` runs the project's own router and writes the file "
+                     'named by `--output`. Without that option it refuses and does neither. When the file already holds the '
+                     'same request and is still current, it runs nothing and leaves the file as it is.'):
+            with self.subTest(said=said):
+                self.assertIn(said, section)
+
     def test_the_helper_accepts_every_command_the_entry_shows(self):
         parser, seen = helper('wiki').build_parser(), []
         for name in ('SKILL.md', 'references/helper-commands.md'):

@@ -128,6 +128,31 @@ does not prove that a rule has a writer, a consumer or a deployed implementation
 For a missing task route, use one targeted search and repair that route. Do not require
 full-site reading for routine task lookup, block unrelated work, or claim wiki prose outranks actual source.
 
+## Hand work to another agent
+
+The advice in this section is a suggestion, not a required step. The user's instructions
+and the project's own rules decide what a brief must hold. The rule to reuse or extend what
+the project already has is unchanged; only how a brief passes it on is a suggestion.
+
+It helps to do the lookup before you write the brief and to put its result there: the
+`REUSE` line or the shared implementation with its path, or what you searched without
+finding one. The worker can then call or extend that implementation. If you ask for a copy
+instead, consider writing why: a copy does not follow later changes to the original.
+
+When a worker reports "not looked up", consider running the lookup or reading the source
+before the next round, so that the next brief can hold the answer.
+In a project without a manifest `query` and `context` answer
+`existing_implementations: not_looked_up`: the lookup is still open, and that field
+[names the two places to check](helper-commands.md#when-the-answer-names-no-owner).
+
+Consider saying in the brief which commands write files, so that a read-only worker does
+not skip a lookup for want of knowing. `wiki.py query`, `context`, `find` and `locate` write no file
+in the project or the skill; Git, where they start it, gets read-only queries.
+With `--allow-native-execution`, `workflow.py prepare` runs the project's own router and
+writes the file named by `--output`. Without that option it refuses and does neither.
+When the file already holds the same request and is still current, it runs nothing and
+leaves the file as it is. Read what the router writes before you call it read-only.
+
 ## Evolve the Wiki through each task
 
 Begin from the native Wiki route and owning rules before making the implementation

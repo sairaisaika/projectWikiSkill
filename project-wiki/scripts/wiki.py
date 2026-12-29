@@ -3277,6 +3277,15 @@ def run_command(args, read=None):
         }
         if args.command in ('find', 'status', 'context'):
             result.update(determinable=False, reason='no_wiki', wiki='absent', find_gate='closed')
+        if args.command in ('query', 'context'):
+            result['existing_implementations'] = {
+                'status': 'not_looked_up',
+                'meaning': 'Without a manifest no reuse rule was read, and a project router may print no REUSE line '
+                           'either: whether the project already has an implementation is unknown, not absent.',
+                'check_before_writing': [
+                    "Read the project's own list of single-source or shared implementations, if it keeps one.",
+                    'Then search the source for the thing by name.'],
+            }
         if args.command == 'context':
             candidates = sphinx_doc_candidates(root)
             if candidates:
