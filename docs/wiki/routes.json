@@ -2289,7 +2289,59 @@
             "tests/test_package_integrity.py"
           ],
           "review": {
-            "section": "docs/wiki/architecture.md#packaging"
+            "section": "docs/wiki/architecture.md#packaging",
+            "baseline": {
+              "revision": "6ddfa75b70c493f704ce038fc88326ef9981da6b",
+              "statement_sha256": "943d2fc88cbdf785553f94d5875b698cb31b4ac8a337b6ae973583fb50a47d5f",
+              "targets": [
+                {
+                  "key": "section",
+                  "kind": "section",
+                  "path": "docs/wiki/architecture.md",
+                  "selector": "packaging",
+                  "sha256": "6eadb3c897473df3027fbd6788b48a7b83c921a592615e1cce142520bf7330ee",
+                  "line": 626,
+                  "git_path": "docs/wiki/architecture.md"
+                },
+                {
+                  "key": "source:build",
+                  "kind": "symbol",
+                  "path": "scripts/package_plugin.py",
+                  "selector": "build",
+                  "sha256": "b7c0cbffa298b5c9090172fc23c68edefd9bb91831066378e5985ee163970139",
+                  "line": 56,
+                  "git_path": "scripts/package_plugin.py"
+                },
+                {
+                  "key": "source:doctor",
+                  "kind": "symbol",
+                  "path": "scripts/plugin_doctor.py",
+                  "selector": "inspect",
+                  "sha256": "22cc08dcea18c48555a97207d2a6438f1d155caf456ea6b462b4fde71e401d76",
+                  "line": 244,
+                  "git_path": "scripts/plugin_doctor.py"
+                },
+                {
+                  "key": "test:tests/test_plugin_package.py",
+                  "kind": "file",
+                  "path": "tests/test_plugin_package.py",
+                  "selector": "",
+                  "sha256": "43c61c0b167041eeae57cbac9001863fa91c338a91ef1e954cd0a9f65e721d98",
+                  "line": 1,
+                  "git_path": "tests/test_plugin_package.py"
+                },
+                {
+                  "key": "test:tests/test_package_integrity.py",
+                  "kind": "file",
+                  "path": "tests/test_package_integrity.py",
+                  "selector": "",
+                  "sha256": "c8a57fd3352764af0a9b6b2ddea1d169f008311ded721b26aa49eb0bc93c04dc",
+                  "line": 1,
+                  "git_path": "tests/test_package_integrity.py"
+                }
+              ],
+              "repository_url": null
+            }
           }
         },
         {
@@ -2555,7 +2607,59 @@
             "tests/test_codex_inventory.py"
           ],
           "review": {
-            "section": "docs/wiki/architecture.md#doctor"
+            "section": "docs/wiki/architecture.md#doctor",
+            "baseline": {
+              "revision": "6ddfa75b70c493f704ce038fc88326ef9981da6b",
+              "statement_sha256": "494625954b906ec1a9f1865f83a681ba3655779109ce42a8ce24fcdfe37fad74",
+              "targets": [
+                {
+                  "key": "section",
+                  "kind": "section",
+                  "path": "docs/wiki/architecture.md",
+                  "selector": "doctor",
+                  "sha256": "9a0918c70f29a48c5cc631740575b18a362985da7ad49d674108b87a63ca8ebb",
+                  "line": 787,
+                  "git_path": "docs/wiki/architecture.md"
+                },
+                {
+                  "key": "source:inspect",
+                  "kind": "symbol",
+                  "path": "scripts/plugin_doctor.py",
+                  "selector": "inspect",
+                  "sha256": "22cc08dcea18c48555a97207d2a6438f1d155caf456ea6b462b4fde71e401d76",
+                  "line": 244,
+                  "git_path": "scripts/plugin_doctor.py"
+                },
+                {
+                  "key": "source:hooks",
+                  "kind": "symbol",
+                  "path": "scripts/plugin_doctor.py",
+                  "selector": "inspect_codex_hooks",
+                  "sha256": "27ed2d13eaeaaaa34466b445bc41c7a0462a95f56bc49aa391a495306b7ffb1f",
+                  "line": 98,
+                  "git_path": "scripts/plugin_doctor.py"
+                },
+                {
+                  "key": "test:tests/test_codex_hooks.py",
+                  "kind": "file",
+                  "path": "tests/test_codex_hooks.py",
+                  "selector": "",
+                  "sha256": "0a3d43b771a1cfbb4245fc982d458838a14e2447451bb0957932cf74257f555e",
+                  "line": 1,
+                  "git_path": "tests/test_codex_hooks.py"
+                },
+                {
+                  "key": "test:tests/test_codex_inventory.py",
+                  "kind": "file",
+                  "path": "tests/test_codex_inventory.py",
+                  "selector": "",
+                  "sha256": "a7d258d00b5b90d034e9d0b48c45010da2b907fc05220b6eaf5abfa732e3f8b6",
+                  "line": 1,
+                  "git_path": "tests/test_codex_inventory.py"
+                }
+              ],
+              "repository_url": null
+            }
           }
         },
         {
@@ -2602,7 +2706,50 @@
             "tests/test_release_sync.py"
           ],
           "review": {
-            "section": "docs/wiki/release-channel-plan.md#distribution-contract"
+            "section": "docs/wiki/release-channel-plan.md#distribution-contract",
+            "baseline": {
+              "revision": "6ddfa75b70c493f704ce038fc88326ef9981da6b",
+              "statement_sha256": "664c401328b5ee5748d5cd0ed053f8c2c21daa34d7724f8de46cab8c554af028",
+              "targets": [
+                {
+                  "key": "section",
+                  "kind": "section",
+                  "path": "docs/wiki/release-channel-plan.md",
+                  "selector": "distribution-contract",
+                  "sha256": "ccb9d05643dfd2019b33e0f5055abd269bb4a06b59cff3d1d6f2289c4669bc09",
+                  "line": 33,
+                  "git_path": "docs/wiki/release-channel-plan.md"
+                },
+                {
+                  "key": "source:sync-check",
+                  "kind": "symbol",
+                  "path": "scripts/pws_sync.py",
+                  "selector": "check",
+                  "sha256": "19d58df3ae86ea23568e0347aa665ee8cd712f1916ae8b4b34c606ff7fd3babb",
+                  "line": 122,
+                  "git_path": "scripts/pws_sync.py"
+                },
+                {
+                  "key": "source:inspect",
+                  "kind": "symbol",
+                  "path": "scripts/plugin_doctor.py",
+                  "selector": "inspect",
+                  "sha256": "22cc08dcea18c48555a97207d2a6438f1d155caf456ea6b462b4fde71e401d76",
+                  "line": 244,
+                  "git_path": "scripts/plugin_doctor.py"
+                },
+                {
+                  "key": "test:tests/test_release_sync.py",
+                  "kind": "file",
+                  "path": "tests/test_release_sync.py",
+                  "selector": "",
+                  "sha256": "ed0e0753e2dc96b54cb09cd1c8279947b949b4d5f1cad1e09caf9fd0bf1d268e",
+                  "line": 1,
+                  "git_path": "tests/test_release_sync.py"
+                }
+              ],
+              "repository_url": null
+            }
           }
         }
       ],
@@ -5740,7 +5887,95 @@
             "tests/test_private_information.py"
           ],
           "review": {
-            "section": "project-wiki/references/repository-hygiene.md#what-check-lists-by-the-stated-visibility"
+            "section": "project-wiki/references/repository-hygiene.md#what-check-lists-by-the-stated-visibility",
+            "baseline": {
+              "revision": "6ddfa75b70c493f704ce038fc88326ef9981da6b",
+              "statement_sha256": "962c40f4e0c7650da11dd558f5263f7ad2fbbbf76d0ff22db0f773e78b367a43",
+              "targets": [
+                {
+                  "key": "section",
+                  "kind": "section",
+                  "path": "project-wiki/references/repository-hygiene.md",
+                  "selector": "what-check-lists-by-the-stated-visibility",
+                  "sha256": "e3357d806b28dfa5e9e510993d32faed237db6bb565b9fff3ec4ff977b70880e",
+                  "line": 186,
+                  "git_path": "project-wiki/references/repository-hygiene.md"
+                },
+                {
+                  "key": "source:reading",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/private_information.py",
+                  "selector": "read",
+                  "sha256": "59449dc26142b91a50f4d2e56a5f3fe27af42f5186b4755c45969d24968de7f8",
+                  "line": 547,
+                  "git_path": "project-wiki/scripts/private_information.py"
+                },
+                {
+                  "key": "source:branch",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/private_information.py",
+                  "selector": "read_branch",
+                  "sha256": "584dfe028b71d1a25336469c9a0eaaeb464600bb0d4f8cebac67f643a6325e08",
+                  "line": 460,
+                  "git_path": "project-wiki/scripts/private_information.py"
+                },
+                {
+                  "key": "source:snapshot",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/private_information.py",
+                  "selector": "read_snapshot",
+                  "sha256": "15505eba526cca62046a7633315e757fdb2891b0613f2877b07c0253d5cd55b4",
+                  "line": 528,
+                  "git_path": "project-wiki/scripts/private_information.py"
+                },
+                {
+                  "key": "source:file-blobs",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/private_information.py",
+                  "selector": "file_blobs",
+                  "sha256": "3a3e27eda27f9fa5fd70d79daceb8ae8dce13381b0cf1687bc82eb8b8e7cd713",
+                  "line": 341,
+                  "git_path": "project-wiki/scripts/private_information.py"
+                },
+                {
+                  "key": "source:section",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/private_information.py",
+                  "selector": "section",
+                  "sha256": "01c3b83f2f3a057bbedb2b4242bdd2957e02e23553072f218afa829171ec9089",
+                  "line": 563,
+                  "git_path": "project-wiki/scripts/private_information.py"
+                },
+                {
+                  "key": "source:report",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/private_information.py",
+                  "selector": "scan",
+                  "sha256": "dae83a6e5c7d49a25206e838582a79f5a21ac69bb51c5d5d3ed20f20de56a11d",
+                  "line": 214,
+                  "git_path": "project-wiki/scripts/private_information.py"
+                },
+                {
+                  "key": "source:environment",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/pws/base.py",
+                  "selector": "git_environment",
+                  "sha256": "722251bd7888c72fc164b4163a6e235a37aa33c4771833fd7310e32860095533",
+                  "line": 89,
+                  "git_path": "project-wiki/scripts/pws/base.py"
+                },
+                {
+                  "key": "test:tests/test_private_information.py",
+                  "kind": "file",
+                  "path": "tests/test_private_information.py",
+                  "selector": "",
+                  "sha256": "bc43131ce78ddb2068704d9282ce795576b75a376b48413387593ee2cf299f08",
+                  "line": 1,
+                  "git_path": "tests/test_private_information.py"
+                }
+              ],
+              "repository_url": null
+            }
           }
         },
         {
