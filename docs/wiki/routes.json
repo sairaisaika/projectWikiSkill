@@ -4328,7 +4328,7 @@
           "review": {
             "section": "docs/wiki/engineering-entry.md#per-change-surface-convention",
             "baseline": {
-              "revision": "b6359b593a5ae5181de9805c0b13bb8617cbfea7",
+              "revision": "9d0eb5e413726f003db4f76c8348e53a45179638",
               "statement_sha256": "8a66ba6418848725d66b486b4643f5106b7bf865842612845029909d311070a6",
               "targets": [
                 {
@@ -4337,7 +4337,7 @@
                   "path": "docs/wiki/engineering-entry.md",
                   "selector": "per-change-surface-convention",
                   "sha256": "d352f011359d2e79dbd0852d17cc649b39fb3e2e41ce02b6033f783125e8fa85",
-                  "line": 267,
+                  "line": 277,
                   "git_path": "docs/wiki/engineering-entry.md"
                 },
                 {
@@ -4345,7 +4345,7 @@
                   "kind": "file",
                   "path": "project-wiki/SKILL.md",
                   "selector": "",
-                  "sha256": "e0c7acdd51cd3fa5a59848831a3b5a4216b1bf4d0e5bccd135e10367684c0b96",
+                  "sha256": "c7a4ca4d6f70fca82d60a11306ea182c2cb2c5bbad693984048e0b1401679871",
                   "line": 1,
                   "git_path": "project-wiki/SKILL.md"
                 },
@@ -4377,7 +4377,7 @@
           "review": {
             "section": "docs/wiki/engineering-entry.md#per-change-surface-convention",
             "baseline": {
-              "revision": "b6359b593a5ae5181de9805c0b13bb8617cbfea7",
+              "revision": "9d0eb5e413726f003db4f76c8348e53a45179638",
               "statement_sha256": "6c79faeaa14408b0999cca3f13f3976c222593b5bdea348c92fb882afc0642f4",
               "targets": [
                 {
@@ -4386,7 +4386,7 @@
                   "path": "docs/wiki/engineering-entry.md",
                   "selector": "per-change-surface-convention",
                   "sha256": "d352f011359d2e79dbd0852d17cc649b39fb3e2e41ce02b6033f783125e8fa85",
-                  "line": 267,
+                  "line": 277,
                   "git_path": "docs/wiki/engineering-entry.md"
                 },
                 {
@@ -4394,7 +4394,7 @@
                   "kind": "file",
                   "path": "project-wiki/SKILL.md",
                   "selector": "",
-                  "sha256": "e0c7acdd51cd3fa5a59848831a3b5a4216b1bf4d0e5bccd135e10367684c0b96",
+                  "sha256": "c7a4ca4d6f70fca82d60a11306ea182c2cb2c5bbad693984048e0b1401679871",
                   "line": 1,
                   "git_path": "project-wiki/SKILL.md"
                 },
@@ -4403,7 +4403,7 @@
                   "kind": "file",
                   "path": "project-wiki/references/working-rules.md",
                   "selector": "",
-                  "sha256": "5cd458f5631bf310565da17ec62d3295067ff4c7f0da26803579e9866666b0ab",
+                  "sha256": "0d5d930675d46426ddeddcc41bcf35b35417eab4504f8e7019abc10b88ca453b",
                   "line": 1,
                   "git_path": "project-wiki/references/working-rules.md"
                 },
@@ -4412,7 +4412,7 @@
                   "kind": "file",
                   "path": "project-wiki/references/helper-commands.md",
                   "selector": "",
-                  "sha256": "007cf80688531e0fc2f29f79fd86d09c3f50c4618e57c1823e7f1087cec6c575",
+                  "sha256": "ec15fa8d35669a68346dde19538e2ffdd19f95685c3edb804cc0a46c7be4ec03",
                   "line": 1,
                   "git_path": "project-wiki/references/helper-commands.md"
                 },
@@ -4421,7 +4421,7 @@
                   "kind": "file",
                   "path": "tests/test_skill_entry.py",
                   "selector": "",
-                  "sha256": "ae3a2dd2be33f53a4b2b725746e460b9bae8021e72371f2a0d08fa3e4b8375f6",
+                  "sha256": "2aa35b1a7761247fa60dc29d864fe1e4b98e754b96461ddd2edb62edbaae6362",
                   "line": 1,
                   "git_path": "tests/test_skill_entry.py"
                 }
