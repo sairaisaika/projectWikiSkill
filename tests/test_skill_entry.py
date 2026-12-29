@@ -11,7 +11,7 @@ SKILL = ROOT / 'project-wiki'
 LINES, BYTES = 500, 20000
 # The last revision with the long entry, and the one that shortened it. Later edits of a page are not this test's.
 LONG = '249e2cf453acf3620aa0ce937940925a0cfa4325'
-SHORT = '4398bd730f833629aa629f0da6f8e94b63956528'
+SHORT = '0853b8896892c9442ccc8c8efd64516683939dad'
 
 
 def helper(name):
