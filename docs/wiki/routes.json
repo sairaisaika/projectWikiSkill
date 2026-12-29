@@ -4328,7 +4328,7 @@
           "review": {
             "section": "docs/wiki/engineering-entry.md#per-change-surface-convention",
             "baseline": {
-              "revision": "9d0eb5e413726f003db4f76c8348e53a45179638",
+              "revision": "cdc6dfdfae76f2bdc80efbc80db9a0b335ce4d0d",
               "statement_sha256": "8a66ba6418848725d66b486b4643f5106b7bf865842612845029909d311070a6",
               "targets": [
                 {
@@ -4345,7 +4345,7 @@
                   "kind": "file",
                   "path": "project-wiki/SKILL.md",
                   "selector": "",
-                  "sha256": "c7a4ca4d6f70fca82d60a11306ea182c2cb2c5bbad693984048e0b1401679871",
+                  "sha256": "ac6479597e8306a6535622b5a052b930e18c0e77add9c770206589b01d66be7c",
                   "line": 1,
                   "git_path": "project-wiki/SKILL.md"
                 },
@@ -4377,7 +4377,7 @@
           "review": {
             "section": "docs/wiki/engineering-entry.md#per-change-surface-convention",
             "baseline": {
-              "revision": "9d0eb5e413726f003db4f76c8348e53a45179638",
+              "revision": "cdc6dfdfae76f2bdc80efbc80db9a0b335ce4d0d",
               "statement_sha256": "6c79faeaa14408b0999cca3f13f3976c222593b5bdea348c92fb882afc0642f4",
               "targets": [
                 {
@@ -4394,7 +4394,7 @@
                   "kind": "file",
                   "path": "project-wiki/SKILL.md",
                   "selector": "",
-                  "sha256": "c7a4ca4d6f70fca82d60a11306ea182c2cb2c5bbad693984048e0b1401679871",
+                  "sha256": "ac6479597e8306a6535622b5a052b930e18c0e77add9c770206589b01d66be7c",
                   "line": 1,
                   "git_path": "project-wiki/SKILL.md"
                 },
@@ -4403,7 +4403,7 @@
                   "kind": "file",
                   "path": "project-wiki/references/working-rules.md",
                   "selector": "",
-                  "sha256": "0d5d930675d46426ddeddcc41bcf35b35417eab4504f8e7019abc10b88ca453b",
+                  "sha256": "c0822ff828e20b17e68fbdf39fa6635450809cfe57c0bc0298a4355faabb526e",
                   "line": 1,
                   "git_path": "project-wiki/references/working-rules.md"
                 },
@@ -4421,7 +4421,7 @@
                   "kind": "file",
                   "path": "tests/test_skill_entry.py",
                   "selector": "",
-                  "sha256": "2aa35b1a7761247fa60dc29d864fe1e4b98e754b96461ddd2edb62edbaae6362",
+                  "sha256": "32f7fb4616c382ae5097a62c2074ad5196a9c88d8fdc557be04ec7912bbdafcb",
                   "line": 1,
                   "git_path": "tests/test_skill_entry.py"
                 }
