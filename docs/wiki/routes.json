@@ -4316,7 +4316,7 @@
           "review": {
             "section": "docs/wiki/engineering-entry.md#per-change-surface-convention",
             "baseline": {
-              "revision": "e20896031448a5a374a1c4e1fe412447e0389a40",
+              "revision": "091abc3ef2666b77cb0c17212245c2224a71ef0e",
               "statement_sha256": "8a66ba6418848725d66b486b4643f5106b7bf865842612845029909d311070a6",
               "targets": [
                 {
@@ -4333,7 +4333,7 @@
                   "kind": "file",
                   "path": "project-wiki/SKILL.md",
                   "selector": "",
-                  "sha256": "9dd56275be2fde0f95492bdf73eaad5faef489a3dede20aef5b5306c8d36efdd",
+                  "sha256": "3adb5fa8c5cf842f6adabc7666c916230f1dcff571d92135927b7c5744ffd450",
                   "line": 1,
                   "git_path": "project-wiki/SKILL.md"
                 },
@@ -4365,7 +4365,7 @@
           "review": {
             "section": "docs/wiki/engineering-entry.md#per-change-surface-convention",
             "baseline": {
-              "revision": "e20896031448a5a374a1c4e1fe412447e0389a40",
+              "revision": "091abc3ef2666b77cb0c17212245c2224a71ef0e",
               "statement_sha256": "6c79faeaa14408b0999cca3f13f3976c222593b5bdea348c92fb882afc0642f4",
               "targets": [
                 {
@@ -4382,7 +4382,7 @@
                   "kind": "file",
                   "path": "project-wiki/SKILL.md",
                   "selector": "",
-                  "sha256": "9dd56275be2fde0f95492bdf73eaad5faef489a3dede20aef5b5306c8d36efdd",
+                  "sha256": "3adb5fa8c5cf842f6adabc7666c916230f1dcff571d92135927b7c5744ffd450",
                   "line": 1,
                   "git_path": "project-wiki/SKILL.md"
                 },
@@ -4409,7 +4409,7 @@
                   "kind": "file",
                   "path": "tests/test_skill_entry.py",
                   "selector": "",
-                  "sha256": "a5725129065efc46625acb2da3ccee6059d5ba8f74f3fa25c094bac5c9f52197",
+                  "sha256": "a307f86a242be3e3ca11b1dc4c5fec909f89ebfab2a8251de18efebfff9a04e0",
                   "line": 1,
                   "git_path": "tests/test_skill_entry.py"
                 }
