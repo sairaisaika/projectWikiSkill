@@ -2979,15 +2979,15 @@
           "review": {
             "section": "docs/wiki/engineering-entry.md#maintenance",
             "baseline": {
-              "revision": "fdf890033c4599cc7a67ef0abe1f013fa6a08abe",
-              "statement_sha256": "1a6ea9d783f1e9e3b8188a8380ad89de9e115fea30e339cb839b76a232721b98",
+              "revision": "c2a2dac921d740e70a52a649c9c2392b8438e34b",
+              "statement_sha256": "f6c9b94067ea173c70da458c599d2b9fa639b6af42f985a6c3008ac692e4459c",
               "targets": [
                 {
                   "key": "section",
                   "kind": "section",
                   "path": "docs/wiki/engineering-entry.md",
                   "selector": "maintenance",
-                  "sha256": "77b951775161d6a0e542295ca7f2a328d8b35e52adb47bc3eac2859fc9e188e1",
+                  "sha256": "0e2f26929db6ad812ff8d27b7b1a65ebe53925c337e08b5c07ed219248715137",
                   "line": 51,
                   "git_path": "docs/wiki/engineering-entry.md"
                 },
@@ -3005,8 +3005,17 @@
                   "kind": "symbol",
                   "path": "scripts/delete_branches.py",
                   "selector": "read",
-                  "sha256": "82d67d5c0951db54c941aa65c88733bae22ce073249482e2c611261bb6cc554d",
+                  "sha256": "515049f284c3859cfde2def21b96e7b89f0d8a058fe7e5e5b3c57b24d8901596",
                   "line": 42,
+                  "git_path": "scripts/delete_branches.py"
+                },
+                {
+                  "key": "source:delete-one",
+                  "kind": "symbol",
+                  "path": "scripts/delete_branches.py",
+                  "selector": "delete",
+                  "sha256": "99eb2ae3fcb1e6457aa66fe3df31101caee6c96a4947ee9209d1e6a0e8df04b2",
+                  "line": 54,
                   "git_path": "scripts/delete_branches.py"
                 }
               ],
