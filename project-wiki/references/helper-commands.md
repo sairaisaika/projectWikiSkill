@@ -99,6 +99,13 @@ Those paths are unverified entry candidates. Follow the project's documented
 links to the guide, API reference, source and tests while keeping PWS ownership
 unresolved. Use the project's reviewed workflow if it provides one.
 
+`query` and `context` then also carry `existing_implementations` with the status
+`not_looked_up`. No reuse rule was read, so a missing `REUSE` line says nothing about
+the project: it is unknown whether the piece exists, not known to be absent. The
+project's own router may print no such line either. Before writing your own, read the
+project's list of single-source or shared implementations, if it keeps one, then search
+the source for the thing by name. The helper does not look for such a list and names none.
+
 ## Locate
 
 With native documentation, reuse the exact locations you have already read.
@@ -174,5 +181,6 @@ the repository or execute the application. One exception: for a `--file` path th
 does not exist, `context` lists file names, not contents, to find the same name,
 leaving out dependency, build and untracked dot-directories. Python supports qualified AST symbols;
 other languages use an exact unique declaration-line needle. Missing/ambiguous
-locations return warnings, not a guessed first match. Only `build` writes generated
+locations return warnings, not a guessed first match. `query`, `context`, `find` and
+`locate` write no file in the project or the skill. Only `build` writes generated
 indexes. Commands in route records are displayed, never executed by the helper.

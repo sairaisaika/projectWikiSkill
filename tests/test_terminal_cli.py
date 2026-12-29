@@ -853,6 +853,13 @@ class TerminalCliTests(unittest.TestCase):
                 if args[0] == 'context':
                     self.assertEqual((result['determinable'], result['wiki'], result['find_gate']), (False, 'absent', 'closed'))
 
+    def test_an_unrecognised_entry_does_not_silence_the_answer(self):
+        project = self.native_project()
+        (project / 'docs/wiki/INDEX.md').rename(project / 'docs/wiki/start-here.md')
+        code, result = self.call_json('query', 'convert feet to metres', root=project)
+        self.assertEqual((code, result['native_markers']), (2, []))
+        self.assertEqual(result['existing_implementations']['status'], 'not_looked_up')
+
     def test_an_answer_without_a_manifest_keeps_its_earlier_fields(self):
         code, result = self.call_json('query', 'convert feet to metres', root=self.native_project())
         result.pop('existing_implementations', None)
