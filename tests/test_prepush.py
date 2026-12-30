@@ -29,7 +29,16 @@ class PrepushTests(unittest.TestCase):
         self.assertEqual(names, ['build', 'check --reviews', 'base comparison', 'fixture check', 'fixture evaluate',
                                  'tests', 'fixture tests'])
         quick = [name for name, _ in prepush.steps(SimpleNamespace(no_tests=True, base='none', report=None))]
-        self.assertEqual(quick, names[:-2])
+        self.assertEqual(quick, [*names[:-2], 'plan tests'])  # S-896
+
+    def test_a_quick_run_says_which_tests_it_left_out(self):
+        # S-898
+        for options, said in ((['--no-tests'], 'No step failed, but the two test suites did not run here.'),
+                              ([], "Ready to push: every step of CI's check job passed here.")):
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output), unittest.mock.patch.object(prepush, 'steps', return_value=[('one', lambda: ('PASS', ''))]):
+                self.assertEqual(prepush.main(options), 0)
+            self.assertIn(said, output.getvalue().splitlines())
 
     def test_the_base_revision_of_head_itself_is_still_compared(self):
         # The working tree can hold edits that are not committed; equal commit IDs must not skip them.
@@ -155,6 +164,21 @@ class RetrospectiveReminderTests(unittest.TestCase):
                 unittest.mock.patch.object(prepush, 'steps', return_value=[('one', lambda: (status, ''))]):
             code = prepush.main(['--no-tests'])
         return output.getvalue().strip().splitlines()[-1], code
+
+    def test_a_pushed_branch_is_compared_with_its_last_push_too(self):
+        # S-897: CI compares a push with the commit it replaced
+        def bases(base=None):
+            with unittest.mock.patch.object(prepush, 'ROOT', self.root):
+                return [name for name, _ in prepush.steps(SimpleNamespace(no_tests=True, base=base or prepush.MAIN, report=None)) if 'comparison' in name]
+        self.git('checkout', '-q', '-b', 'topic')
+        self.assertEqual(bases(), ['base comparison'])
+        self.git('commit', '-q', '--allow-empty', '-m', 'pushed')
+        self.git('update-ref', 'refs/remotes/origin/topic', 'HEAD')
+        self.git('commit', '-q', '--allow-empty', '-m', 'not pushed yet')
+        self.assertEqual(bases(), ['base comparison', 'comparison with the last push'])
+        self.assertEqual(bases('HEAD'), ['base comparison'])
+        self.git('checkout', '-q', '--detach')
+        self.assertEqual(bases(), ['base comparison'])
 
     def test_two_merges_are_counted_and_nothing_is_due(self):
         # S-658
