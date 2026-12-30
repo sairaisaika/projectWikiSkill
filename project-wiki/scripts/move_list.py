@@ -88,7 +88,7 @@ class Moved:
         whole = {folder: new for folder, found in together.items() for new, count in found.items() if new is not None and count == held[folder]}
         self.deeper = {folder: new for folder, new in whole.items() if new.startswith(folder + '/')}  # the folder is still there, with one more inside
         self.folders = {folder: new for folder, new in whole.items() if new != folder and folder not in self.deeper}
-        self.gone = {folder for folder, found in together.items() if sum(found.values()) == held[folder] and folder not in left}
+        self.gone = set(together) - left
 
     def start(self, folder):
         """Where the packages start afterwards that started from a folder."""
@@ -110,7 +110,7 @@ def around(path):
 
 def leads(name, address):
     """Where a local address in a file leads; one that starts with a slash counts from the root."""
-    return posixpath.normpath(address.lstrip('/') or '.' if address.startswith('/') else posixpath.join(posixpath.dirname(name), address))
+    return posixpath.normpath(address.lstrip('/') if address.startswith('/') else posixpath.join(posixpath.dirname(name), address))
 
 
 def links(text):

@@ -72,7 +72,7 @@ class Forms(MoveLists):
                           link(f'    {FENCE}\n'), link(f'   {FENCE}\ny\n   {FENCE}\n'), link(f'{FENCE}\ny\n`````\n'), link(f'{FENCE}\ny\n{FENCE}  \n'),
                           link('a ` b\n\n', '\n\n` c\n'), link('a ` b\n  \n', '\n  \n` c\n'), link('a ``` ', ' `` b\n'))),
             *map(look, ('    [d]: docs/p.png\n', '<img mysrc="docs/p.png">\n', link('~~~\n', '\n~~~\n'), link('- y\n\n   ~~~\n   ', '\n   ~~~\n'), link(f'{FENCE}\n'), link(f'{FENCE}\n{FENCE}js\n', f'\n{FENCE}\n'),
-                        link('``', '``\n'), link('`a\n', '`\n'), link('``a ` ', ' ` c``\n'), link('<!-- '), '[x](//docs/p.png)\n')),
+                        link('``', '``\n'), link('`a\n', '`\n'), link('``a ` ', ' ` c``\n'), link('`a `` ', ' b `\n'), link('<!-- '), '[x](//docs/p.png)\n')),
             ({**P, 'a.md': '<img src="">\n'}, TO_IMG, [], []),
             ({'a.md': '[y](d)\n', 'd/x.md': '', 'e/y.md': ''}, {'d/x.md': 'f/x.md', 'e/y.md': 'd/y.md'}, ['a.md:1>d'], []),
             ({'docs/a.md': '[z](.)\n', 'docs/b.md': ''}, {'docs/a.md': 'x/y/a.md'}, ['docs/a.md:1>docs'], []),
@@ -109,6 +109,8 @@ class Forms(MoveLists):
             ({'w/sub/b.ts': '', 'v/sub/b.ts': '', 'w/a.yml': 'sub/b\n'}, {'w/sub/b.ts': 'w/b.ts'}, [], []),
             ({'a/pay.ts': '', 'a/pay/x.ts': '', 'c.txt': 'a/pay\n'}, {'a/pay.ts': 'b/pay.ts', 'a/pay/x.ts': 'b/pay/x.ts'}, [], ['c.txt:1>a/pay.ts']),
             ({'w/k/a.sh': 'cd ../\ncp x ./\n', 'w/b.txt': '', 'w/k/c.txt': ''}, {'w/k/a.sh': 'v/a.sh'}, [], []),
+            ({'x/a.txt': 'js/app.js\njs/app\n', 'x/js/app.js': '', 'js/app.js': ''}, {'x/a.txt': 'y/z/a.txt'}, [], []),  # there is one at the root
+            ({'x/a.txt': 'js/app.js\njs/app\n', 'x/js/app.js': ''}, {'x/a.txt': 'y/z/a.txt'}, [], ['x/a.txt:1>x/js/app.js', 'x/a.txt:2>x/js/app.js']),
             ({'src/index.py': '', 'z/a/src/index.py': '', 'a.txt': 'src.index\nz.a.src.index\n'}, {'src/index.py': 'n/index.py', 'z/a/src/index.py': 'n/a.py'}, [], ['a.txt:1>src/index.py', 'a.txt:2>z/a/src/index.py']),
             ({'q/a/core/x.txt': '', 'z/a/core/x.txt': '', 'a.txt': 'a/core\n'}, {'q/a/core': 'q/b'}, [], []),
             ({'a/core/x.txt': '', 'z/a/core/x.txt': '', 'a.txt': 'a/core\n'}, {'a/core': 'q/b'}, [], ['a.txt:1>a/core']),
@@ -153,6 +155,21 @@ class Forms(MoveLists):
         self.assertEqual((said['moves'][0]['mentions'], self.lines(said, 'to_look_at')), (1, [('tools/run.py', 1)]))
         two = {f'{one}/src/{name}.py': '' for one in 'pq' for name in ('pay', 'x')}
         self.assertEqual({one['references'] for one in self.moves({**two, 'm.py': 'import pay\n'}, {'p': 'x/p', 'q': 'x/q'})['moves']}, {0})
+
+    def test_the_starts_of_the_list(self):
+        two = {f'{one}/src/{name}.py': '' for one in 'pq' for name in ('pay', 'x')}
+        said = self.moves({**two, 'm.py': 'import pay\n'}, {'p': 'x/p', 'q': 'x/q'})
+        self.assertEqual([(one['from'], one['to'], one['imports']) for one in said['starts']], [('p/src', 'x/p/src', 1), ('q/src', 'x/q/src', 1)])
+        said = self.moves({'k/__init__.py': '', 'k/a.py': 'from . import b\nfrom .b import x\n', 'k/b.py': ''}, {'k': 'z/k'})
+        self.assertEqual(said['starts'], [])  # they count from the file
+
+    def test_what_stands_written_in_a_line(self):
+        for name, text, moves, files, written in (('c.py', '"xapp/[id]/page.tsx"', {'app/[id]': 'lib/[id]'}, {'app/[id]/page.tsx': ''}, '[id]/page.tsx'),
+                                                  ('w.yml', 'uses: ./app/pay.py@v1', PAY, {'app/pay.py': '', 'app/z.py': ''}, './app/pay.py@v1'),
+                                                  ('run.bat', 'type 文\\说明.md', {'文/说明.md': 'x/说明.md'}, {'文/说明.md': '', '文/b.md': ''}, '文\\说明.md')):
+            with self.subTest(text=text):
+                found = self.moves({**files, name: text + '\n'}, moves)['to_look_at']
+                self.assertEqual([(one['written'], one['leads_to']) for one in found], [(written, next(iter(files)))])
 
     def test_the_folders_of_the_list(self):
         said = self.moves({'d/s/a.x': '', 'd/t/b.x': '', 'n.md': '[a](d/s)\n'}, {'d': 'e'})
