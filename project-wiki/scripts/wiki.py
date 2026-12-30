@@ -2896,6 +2896,10 @@ def build_parser():
                        help='Draft reuse rules from the project\'s own statements that name the one implementation to use')
     adopt.add_argument('--accept', action='append', default=[], metavar='NAME',
                        help='With --single-sources: the candidate to record, by symbol name; repeatable')
+    moves = commands.add_parser('moves', help='List what a move of files touches before it is made; nothing is moved')
+    moves.add_argument('--root', type=Path, default=Path.cwd())
+    moves.add_argument('--plan', type=Path, required=True, help='JSON file with gain, moves of from and to, and old_addresses')
+    moves.add_argument('--target', metavar='REVISION', help='Branch the work goes to: name the local branches not merged into it that touch the files')
     return parser
 
 
@@ -2939,6 +2943,32 @@ def unrouted_additions(root, manifest, base_root):
     return adoption['unrouted_additions'](SimpleNamespace(**globals()), root, base_root, manifest)
 
 
+def files_looked_at(helper, tree, held, unlisted):
+    """Those a comparison looks at; without an answer of Git, all on the disk but what ties a work tree to its repository."""
+    if held is None:
+        return {name for name in helper['project_files'](tree, unlisted) if name.rpartition('/')[2] != '.git'}
+    return {name for name in held if not name.endswith('/') and helper['looked_at'](name)}
+
+
+def run_moves(root, args):
+    """moves: what a move of files touches. It reads the project and its Git repository and writes nothing."""
+    from functools import cache
+    helper, structure, reading, moving = (runpy.run_path(str(Path(__file__).with_name(name))) for name in (
+        'adoption.py', 'structure.py', 'area_references.py', 'move_list.py'))
+    tools, doubts, unlisted = SimpleNamespace(**globals()), [], []
+    held = helper['files_by_git'](tools, root, doubts, '--others', '--deleted', '--exclude-standard')
+    files = files_looked_at(helper, root, held, unlisted)
+    whole = {name for name in held if not name.endswith('/')} if held else files  # settings below .github name addresses too
+    reader = helper['TreeReader'](tools, root)
+    reader.read = cache(reader.read)
+    tree = reading['Tree'](files, reader, helper['source_text'], helper['script_code'])
+    said = moving['answer'](args.plan.read_bytes(), structure, structure['read'](root) or {'areas': []}, whole, tree, reading['SCRIPT'],
+                            lambda *query: history_git(root, *query), args.target)
+    note = ' '.join(filter(None, (helper['not_whole'](unlisted).strip(), *dict.fromkeys(doubts))))
+    emit({**said, **({'incomplete': note} if note else {})})
+    return 1 if said['problems'] else 0
+
+
 def structure_agreement(root, base_root=None):
     """check: what is wrong or missing in the structure agreement and, with a base tree, the added files and the new
     references between areas it does not allow for, or None when the project has none. A notice; it never changes the result."""
@@ -2964,10 +2994,7 @@ def structure_agreement(root, base_root=None):
         return sorted(name for name in folders if adoption()['looked_at'](name + '/') and (root / name).is_dir())
 
     def files(tree, held):
-        """Those a comparison looks at; without an answer of Git, all on the disk but what ties a work tree to its repository."""
-        if held is None:
-            return {name for name in adoption()['project_files'](tree, unlisted) if name.rpartition('/')[2] != '.git'}
-        return {name for name in held if not name.endswith('/') and adoption()['looked_at'](name)}
+        return files_looked_at(adoption(), tree, held, unlisted)
 
     def changes():
         base = base_root.resolve()
@@ -3191,6 +3218,8 @@ def run_command(args, read=None):
     if args.command == 'adopt':
         return run_adopt(root, args)
     try:
+        if args.command == 'moves':
+            return run_moves(root, args)
         if args.command == 'locate':
             if (args.revision is None) != (args.repository_url is None):
                 args.usage_error('--revision and --repository-url must be supplied together')

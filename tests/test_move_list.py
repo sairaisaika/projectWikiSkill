@@ -16,14 +16,18 @@ class Moves(TwoTrees):
     def moves(self, files, moves, target=None, **said):
         """What `moves` says of a project: `moves` is {old address: new address}."""
         self.tree('now', files)
+        if any(name.startswith('.github') for name in files):
+            self.git('init', '-q')  # without Git nobody knows which files below .github are the project's
         return self.asked(moves, target, **said)
 
-    def asked(self, moves, target=None, **said):
+    def asked(self, moves, target=None, wrong=False, **said):
         plan, output = self.root / 'plan.json', io.StringIO()
         plan.write_text(json.dumps({'gain': GAIN, 'moves': [{'from': old, 'to': new} for old, new in moves.items()], **said}))
         with contextlib.redirect_stdout(output):
             self.code = wiki.main(['moves', '--root', str(self.root / 'now'), '--plan', str(plan), *(['--target', target] if target else [])])
-        return json.loads(output.getvalue())
+        said = json.loads(output.getvalue())
+        self.assertEqual(said.get('error'), said['error'] if wrong else None)
+        return said
 
     def lines(self, said, part):
         return [(one['path'], one['line']) for one in said[part]]
@@ -97,16 +101,22 @@ class Moves(TwoTrees):
                 ('a.md', 'https://example.org/blob/main/core/pay.py#L3 and\n`core/pay.py`.\n', [1, 2]), ('b.ts', "import x from '@/net/pay'\n", [1]), ('c.txt', 'src/net/pay.js\n', [1]),
                 ('d.txt', 'core/payment.py score/pay.py core/pay.pyc my.core.pay core/pay.test.ts core.payment pay\n', []), ('core/README.md', 'run pay.py\n', [1]),
                 ('e.py', '# import core.pay\nname = "core.pay"\n', [1, 2]), ('web/package.json', '{"main": "./src/net/pay.ts"}\n', [1]), ('web/tsconfig.json', '{"a": "src/net/pay"}\n', [1]),
-                ('f.py', 'def (:\n    from core import pay\n    import core.pay\n', [3]), ('g.txt', b'\xe9 core/pay.py\n', [1]), ('h.bin', b'\0\0 core/pay.py\n', [])):
+                ('f.py', 'def (:\n    from core import pay\n    import core.pay\n', [3]), ('g.txt', b'\xe9 core/pay.py\n', [1]), ('h.bin', b'\0\0 core/pay.py\n', []),
+                ('i.py', 'A = ROOT / "core" / "pay.py"\nB = join(ROOT, \'core\', \'pay.py\')\nC = "core", "pays.py"\nD = (A, "core.pay", "the rest")\n', [1, 2, 4]), ('j.txt', 'net/pay.ts and\nsrc/net/pay\npay.ts\n', [1, 2])):
             with self.subTest(file=name):
                 said = self.moves({**files, name: text}, {'core/pay.py': 'core/in/pay.py', 'web/src/net/pay.ts': 'web/src/in/pay.ts'})
                 self.assertEqual((self.lines(said, 'to_look_at'), said['to_change']), ([(name, line) for line in lines], []))
         self.assertEqual(self.moves({**files, 'f.py': 'def (:\n'}, {'core/pay.py': 'core/in/pay.py'})['files_not_read'], 1)
 
+    def test_the_end_of_an_address_that_others_have_too(self):
+        files = {'a/net/pay.ts': '', 'b/net/pay.ts': '', 'c.txt': 'net/pay.ts\na/net/pay.ts\n'}
+        self.assertEqual(self.lines(self.moves(files, {'a/net/pay.ts': 'a/pay.ts'}), 'to_look_at'), [('c.txt', 2)])
+        self.assertEqual(len(self.moves(files, {'a/net/pay.ts': 'a/pay.ts', 'b/net/pay.ts': 'b/pay.ts'})['to_look_at']), 2)
+
     def test_a_folder_as_text(self):
         files = {'packages/core/a.py': '', 'packages/core/b/c.py': '', 'packages/other/d.py': '', 'top/e.py': ''}
         for text, listed in (('packages/core', 1), ('path: packages/core/', 1), ('packages/core/b/c.py', 1), ('packages/core2', 0), ('packages', 0), ('packages/other', 0),
-                             ('top', 0), ('on top of', 0), ('top/', 1), ('top/e.py', 1), ('a/top/e.py', 0)):
+                             ('top', 0), ('on top of', 0), ('top/', 1), ('top/e.py', 1), ('a/top/', 0), ('a/top/e.py', 1)):
             with self.subTest(text=text):
                 said = self.moves({**files, '.github/workflows/ci.yml': text + '\n'}, {'packages/core': 'libs/core', 'top': 'libs/top'})
                 self.assertEqual(len(said['to_look_at']), listed)
@@ -147,7 +157,7 @@ class Moves(TwoTrees):
         for title, moves, more, word in (('nothing there', {'a/y.py': 'b/y.py'}, {}, 'a/y.py'), ('out of the project', {'a/x.py': '../x.py'}, {}, 'project root'), ('to itself', {'a/x.py': 'a/x.py'}, {}, 'a/x.py'),
                                          ('nothing to move', {}, {}, 'moves'), ('a word it does not know', {'a/x.py': 'b/x.py'}, {'why': 'x'}, 'why'), ('a folder into itself', {'a': 'a/b'}, {}, None)):
             with self.subTest(case=title):
-                said = self.moves({'a/x.py': ''}, moves, **more)
+                said = self.moves({'a/x.py': ''}, moves, wrong=word is not None, **more)
                 self.assertEqual('moves' in said, word is None)
                 self.assertIn(word or 'a/b/x.py', json.dumps(said))
         (self.root / 'plan.json').write_text('{')
