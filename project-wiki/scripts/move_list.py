@@ -2,6 +2,7 @@
 local branches that touch the files. It only reads; whoever moves the files runs the project's own build and tests."""
 from bisect import bisect_right
 from collections import Counter, defaultdict
+import html
 import json
 import os
 import posixpath
@@ -12,11 +13,18 @@ from urllib.parse import unquote
 
 PAGES = ('.md', '.markdown', '.mdx')
 # Behind the text of a Markdown link: its address, perhaps a title, and the closing bracket. A backslash takes the meaning of the sign behind it.
-_GAP, _TITLE = r'[ \t]*(?:\n[ \t]*)?', r"""(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^()\\])*\))"""
-LINKED = re.compile(rf"""\({_GAP}(?:<((?:\\.|[^<>\\\n])+)>|((?!<)(?:\\\S|[^()\s\\]|\((?:\\\S|[^()\s\\])*\))+))(?:(?=\s){_GAP}{_TITLE})?{_GAP}\)""", re.S)
-DEFINITION = re.compile(rf"""\[(?:\\.|[^\[\]\\\n])+\]:[ \t]*(?:<([^<>\n]+)>|(?!<)(\S+))(?:[ \t]+{_TITLE})?\s*$""")
-BRACKET = re.compile(r'\\[^\w\s]|(!?\[)|(\])|(\n)[ \t]*(?:\n|(?:#{1,6}|[-+*]|\d{1,9}[.)])[ \t])')  # of a link, until the next paragraph or block
-ESCAPE = re.compile(r'\\([!-/:-@\[-`{-~])')
+_GAP, _TITLE = r'[ \t]*(?:\n[ \t>]*)?', r"""(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^()\\])*\))"""
+_PLAIN = r'\\\S|[^()\s\\]|\\(?=\s)'
+_INNER = rf'\((?:{_PLAIN})*\)'
+for _ in range(4):  # a pair of brackets in the address, in one another
+    _INNER = rf'\((?:{_PLAIN}|{_INNER})*\)'
+_ADDRESS = rf'(?:<((?:\\.|[^<>\\\n])+)>|((?!<)(?:{_PLAIN}|{_INNER})+))'
+LINKED = re.compile(rf'\({_GAP}{_ADDRESS}(?:(?=\s){_GAP}{_TITLE})?{_GAP}\)', re.S)
+DEFINITION = re.compile(rf'[ \t>]*\[(?=[^\]]*[^\]\s])(?:\\.|[^\[\]\\])+\]:{_GAP}{_ADDRESS}(?:(?=\s){_GAP}{_TITLE}[ \t]*(?:\n|\Z)|[ \t]*(?:\n|\Z))', re.S)
+# In a paragraph, what may open or close a link, and what holds brackets that mean nothing.
+SIGN = re.compile(r'\\[^\w\s]|(!?\[)|(\])|(?P<ticks>`+)(?:.*?[^`](?P=ticks)(?!`))?|<!--.*?-->|<(?:[A-Za-z][^\s<>:]*(?:\s+[^\s"\'<>/=`]+(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s"\'=<>`]+))?)*\s*/?|[A-Za-z][\w.+-]+:[^\s<>]*)>', re.S)
+REFERENCE = re.compile(r'&(?:#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z]\w*);')
+ESCAPE = re.compile(rf'\\([!-/:-@\[-`{{-~])|{REFERENCE.pattern}')
 TAG = re.compile(r'(?<!\\)<[A-Za-z][^<>]*>')
 ATTRIBUTE = re.compile(r"""([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?""")
 LEADING = ('src', 'href', 'poster', 'srcset', 'xlink:href')  # attributes that hold an address
@@ -131,69 +139,84 @@ def leads(name, address):
 
 
 def blocks(text):
-    """Of the lines of a Markdown page, (start, end, None) for each that is code because of its four spaces, and (start, end, address) for
-    the address of each definition such as `[name]: address`. Below a paragraph a line goes on with it and is neither; in a list a line
-    with four spaces may belong to an item, so there it is not taken for code."""
-    start, paragraph, in_list, until = 0, False, False, None  # `until` ends a block whose lines mean nothing here
+    """The parts of a Markdown page: (start, end, False) for each paragraph or heading, and (start, end, True) for each line that is code
+    because of its four spaces. Below a paragraph such a line goes on with it, and in a list it may belong to an item, so there it is not
+    taken for code."""
+    start, begun, quotes, in_list, until = 0, None, 0, False, None  # `until` ends a block whose lines mean nothing here
     for line in text.splitlines(keepends=True):
-        if until:
+        inside, lead, ended = until, len(line) - len(line.lstrip(' \t')) if in_list else 0, begun
+        end = start + len(line)
+        if inside:
             until = None if until.search(line) else until
         elif not line.strip():
-            paragraph = False
+            begun = None
         elif INDENTED.match(line) and not in_list:
-            if not paragraph:
-                yield start, start + len(line), None
+            if begun is None:
+                yield start, end, True
         else:
-            fence, comment, quote, rule = FENCE.match(line), COMMENT.match(line), QUOTE.match(line), RULE.match(line)
-            item, at = not rule and ITEM.match(line), CONTAINERS.match(line).end()
-            alone = rule or HEADING.match(line, at) or not line[at:].strip() or paragraph == 'open' and not in_list and UNDERLINE.match(line)
-            if line[0] not in ' \t' and (alone or fence or comment or not paragraph):
+            fence, comment, rule = FENCE.match(line), COMMENT.match(line), RULE.match(line, lead)
+            item, at = not rule and ITEM.match(line, lead), CONTAINERS.match(line, lead).end()
+            deeper = line.count('>', 0, at)
+            under = begun is not None and not item and deeper == quotes and UNDERLINE.match(line, lead if not deeper else at)
+            alone = rule or RULE.match(line, at) or HEADING.match(line, at)
+            if line[0] not in ' \t' and (alone or under or fence or comment or begun is None):
                 in_list = False
             if not in_list and (fence or comment and '-->' not in line):
                 until = re.compile(rf' {{0,3}}{fence[1]}{fence[1][0]}*[ \t]*$' if fence else '-->')
             in_list = in_list or bool(item)
-            begins = not paragraph or item or quote and paragraph != 'quoted'
-            defined = begins and not alone and DEFINITION.match(line, at)
-            if defined:
-                yield start + defined.start(defined.lastindex), start + defined.end(defined.lastindex), defined[defined.lastindex]
-            paragraph = False if alone or fence or comment or defined else 'quoted' if quote or paragraph == 'quoted' and not begins else 'open'
-        start += len(line)
+            if under or alone or fence or comment or not line[at:].strip():
+                begun = None
+                if HEADING.match(line, at):
+                    yield start + at, end, False
+            elif begun is None or item or deeper > quotes:
+                begun, quotes = start + at, deeper
+        if ended is not None and begun != ended:
+            yield ended, start, False
+        start = end
+    if begun is not None:
+        yield begun, start, False
 
 
-def linked(text, is_text):
-    """(start, end, address) of each `[text](address)` of a Markdown page. In the text of a link stands no other link, but a picture may."""
-    opened, inner, done = [], 0, 0  # the brackets still open; those below `inner` have a link in them already
-    for sign in BRACKET.finditer(text):
-        if sign.start() < done or is_text(sign.start()):
-            continue
+def linked(text, start, end):
+    """(start, end, address) of each `[name]: address` that begins this paragraph and of each `[text](address)` behind them. In the text of
+    a link stands no other link, but a picture may."""
+    while found := DEFINITION.match(text, start, end):
+        yield *found.span(found.lastindex), found[found.lastindex]
+        start = found.end()
+    opened, inner = [], 0  # the brackets still open; those below `inner` have a link in them already
+    while sign := SIGN.search(text, start, end):
+        start = sign.end()
         if sign[1]:
             opened.append(sign[1])
-        elif sign[3]:
-            opened, inner = [], 0
         elif sign[2] and opened:
-            picture, found = opened.pop() != '[', LINKED.match(text, sign.end())
+            picture, found = opened.pop() != '[', LINKED.match(text, start, end)
             if found and (picture or len(opened) >= inner):
-                yield found.start(found.lastindex), found.end(found.lastindex), found[found.lastindex]
-                done, inner = found.end(), inner if picture else len(opened)
+                yield *found.span(found.lastindex), found[found.lastindex]
+                start, inner = found.end(), inner if picture else len(opened)
             inner = min(inner, len(opened))
+
+
+def unescaped(said):
+    return ESCAPE.sub(lambda one: one[1] or html.unescape(one[0]), said)
 
 
 def links(text, indents=True):
     """(start, end, what is written) of each local link of a page, in Markdown or in HTML."""
     text = text.replace('\r\n', ' \n').replace('\r', '\n')  # every place stays where it is
-    no_link, lines = [part.span() for part in NO_LINK.finditer(text)], list(blocks(text))
-    code = [(start, end) for start, end, said in lines if said is None and indents]
+    no_link, parts = [part.span() for part in NO_LINK.finditer(text)], sorted(blocks(text))
+    code = [(start, end) for start, end, is_code in parts if is_code and indents]
 
     def is_text(at):
-        return any((before := bisect_right(parts, (at, len(text))) - 1) >= 0 and at < parts[before][1] for parts in (no_link, code))
-    found = [(start, end, ESCAPE.sub(r'\1', said)) for start, end, said in [*linked(text, is_text), *(line for line in lines if line[2])]]
+        return any((before := bisect_right(texts, (at, len(text))) - 1) >= 0 and at < texts[before][1] for texts in (no_link, code))
+    found = [(at, to, unescaped(said)) for start, end, is_code in parts if not (is_code and indents) for at, to, said in linked(text, start, end)]
     for tag in TAG.finditer(text):
         for one in ATTRIBUTE.finditer(tag[0]):
             kind, name = one.lastindex, one[1].lower()
             if kind == 1 or name not in LEADING:
                 continue
-            at = tag.start() + one.start(kind)
-            found += [(at + each.start(1), at + each.end(1), each[1]) for each in ONE_OF_SET.finditer(one[kind])] if name == 'srcset' else [(at, at + len(one[kind]), one[kind])]
+            at, said = tag.start() + one.start(kind), one[kind]
+            spans = [each.span(1) for each in ONE_OF_SET.finditer(said)] if name == 'srcset' else [(0, len(said))]
+            found += [(at + first, at + last, REFERENCE.sub(lambda sign: html.unescape(sign[0]), said[first:last])) for first, last in spans]
     for start, end, said in found:
         if not ELSEWHERE.match(said) and not is_text(start):
             yield start, end, said
