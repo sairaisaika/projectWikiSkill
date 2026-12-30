@@ -22,17 +22,22 @@ for _ in range(4):  # a pair of brackets in the address, in one another
 _ADDRESS = rf'(?:<((?:\\.|[^<>\\\n])+)>|((?!<)(?:{_PLAIN}|{_INNER})+))'
 LINKED = re.compile(rf'\({_GAP}{_ADDRESS}(?:(?=\s){_GAP}{_TITLE})?{_GAP}\)', re.S)
 DEFINITION = re.compile(rf'[ \t>]*\[(?=[^\]]*[^\]\s])(?:\\.|[^\[\]\\])+\]:{_GAP}{_ADDRESS}(?:(?=\s){_GAP}{_TITLE}[ \t]*(?:\n|\Z)|[ \t]*(?:\n|\Z))', re.S)
+# An HTML tag; in a component a value may also stand in braces.
+_BRACES = r'\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}'
+_TAG = rf"""<[A-Za-z][\w.:-]*(?:\s+(?:{_BRACES}|[A-Za-z_:@][\w.:@-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|{_BRACES}|[^\s"'=<>`{{][^\s"'=<>`]*))?))*\s*/?>"""
+_COMMENT = r'<!--[^\n]{0,1000}?(?:\n(?![ \t]*\n)[^\n]{0,1000}?){0,40}?-->'  # one that is never closed must not be searched for again and again
 # In a paragraph, what may open or close a link, and what holds brackets that mean nothing.
-SIGN = re.compile(r'\\[^\w\s]|(!?\[)|(\])|(?P<ticks>`+)(?:.*?[^`](?P=ticks)(?!`))?|<!--.*?-->|<(?:[A-Za-z][^\s<>:]*(?:\s+[^\s"\'<>/=`]+(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s"\'=<>`]+))?)*\s*/?|[A-Za-z][\w.+-]+:[^\s<>]*)>', re.S)
+SIGN = re.compile(rf'\\[^\w\s]|(!?\[)|(\])|(?P<ticks>`+)(?:.*?[^`](?P=ticks)(?!`))?|{_COMMENT}|{_TAG}|<[A-Za-z][\w.+-]+:[^\s<>]*>', re.S)
 REFERENCE = r'&(#[0-9]{1,7};|#[xX][0-9a-fA-F]{1,6};|[A-Za-z][A-Za-z0-9]*;)'
 ESCAPE = re.compile(rf'\\([!-/:-@\[-`{{-~])|{REFERENCE}')
 IN_HTML = re.compile(r'()&(#[0-9]+;?|#[xX][0-9a-fA-F]+;?|[A-Za-z][A-Za-z0-9]*(?:;|(?![A-Za-z0-9=])))')  # there the semicolon may be missing
-TAG = re.compile(r'(?<!\\)<[A-Za-z][^<>]*>')
 ATTRIBUTE = re.compile(r"""([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?""")
 LEADING = ('src', 'href', 'poster', 'srcset', 'xlink:href')  # attributes that hold an address
 ONE_OF_SET = re.compile(r'(?:^|,)\s*([^\s,]+)')
-# A link written there is text: a fenced block, code in a line, a comment.
-NO_LINK = re.compile(r'^ {0,3}(`{3,}(?=[^`\n]*$)|~{3,})[^\n]*\n.*?(?:^ {0,3}\1[`~]*[ \t]*$|\Z)|(?<![`\\])(`+)(?!`)(?:(?!\n[ \t]*(?:\n|(?:=+|-+)[ \t]*\n|(?:#{1,6}|[-+*>]|\d{1,9}[.)])[ \t])).)+?(?<!`)\2(?!`)|<!--.*?(?:-->|\Z)', re.M | re.S)
+# A page in one go: a fenced block, code in a line and a comment, where a link is text, and the tags outside them.
+_NEXT = r'\n[ \t]*(?:\n|(?:=+|-+)[ \t]*\n|(?:#{1,6}|[-+*>]|\d{1,9}[.)])[ \t])'  # there a paragraph ends
+PIECE = re.compile(rf'^ {{0,3}}(`{{3,}}(?=[^`\n]*$)|~{{3,}})[^\n]*\n.*?(?:^ {{0,3}}\1[`~]*[ \t]*$|\Z)|\\[^\w\s]|(?<!`)(`+)(?!`)(?:(?!{_NEXT}).)+?(?<!`)\2(?!`)'
+                   rf'|^ {{0,3}}<!--.*?(?:-->|\Z)|{_COMMENT}|(?P<tag>{_TAG})', re.M | re.S)
 INDENTED = re.compile(r'(?: {4}| {0,3}\t)[ \t]*\S')
 # What a line of a Markdown page begins, or what it is when nothing else stands on it.
 ITEM = re.compile(r' {0,3}(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)')
@@ -215,13 +220,14 @@ def unescaped(said, signs=ESCAPE):
 def links(text, indents=True):
     """(start, end, what is written) of each local link of a page, in Markdown or in HTML."""
     text = text.replace('\r\n', ' \n').replace('\r', '\n')  # every place stays where it is
-    no_link, parts = [part.span() for part in NO_LINK.finditer(text)], sorted(blocks(text))
+    pieces, parts = [piece for piece in PIECE.finditer(text) if piece[0][0] != '\\'], sorted(blocks(text))
+    no_link = [piece.span() for piece in pieces if not piece['tag']]
     code = [(start, end) for start, end, is_code in parts if is_code and indents]
 
     def is_text(at):
         return any((before := bisect_right(texts, (at, len(text))) - 1) >= 0 and at < texts[before][1] for texts in (no_link, code))
     found = [(at, to, unescaped(said)) for start, end, is_code in parts if not (is_code and indents) for at, to, said in linked(text, start, end)]
-    for tag in TAG.finditer(text):
+    for tag in (piece for piece in pieces if piece['tag'] and not re.search(r'\n[ \t]*\n', piece[0])):
         for one in ATTRIBUTE.finditer(tag[0]):
             kind, name = one.lastindex, one[1].lower()
             if kind == 1 or name not in LEADING:
