@@ -143,7 +143,7 @@ class References(unittest.TestCase):
                 self.assertEqual(self.counts(now, before, agreement(areas), {}), wanted)
         for name, said, total in (('setup.cfg', 'some_from = libs/py\n', 0), ('pyproject.toml', 'package-dir = {"x" = "libs/py"}\n', 1), ('setup.py', 'setup(package_dir={"": "x"}, url="libs/py")', 0),
                                   ('setup.py', "find_packages(where='x', exclude=['libs/py'])", 0), ('pyproject.toml', 'where = ["x"] # not libs/py\n', 0),
-                                  ('setup.cfg', 'where =\r\n    libs/py\r\n', 1), ('setup.py', 'find_packages(\n    "libs/py")', 1)):
+                                  ('setup.cfg', 'where =\r\n    x\r\n    libs/py\r\n', 1), ('setup.py', 'find_packages(\n    "libs/py")', 1)):
             with self.subTest(said=said):
                 self.assertEqual(self.counts({'web/a.py': 'import storage.rows\n'}, {'libs/py/storage/rows.py': '', name: said}, agreement(libs), {}), (total, 0, 0, 0))
 
