@@ -146,10 +146,11 @@ project root, every folder `src`, each folder that holds `pyproject.toml`, `setu
 under `where`, `pythonpath`, `package_dir` or `package-dir`, `dev-mode-dirs` and `from`, or in `find_packages()`.
 
 - As in Python, a package or a file goes before folders without `__init__.py`. Such folders count only when the name leads on to a
-  file in them, because an installed package may have the same name. What leads to the whole module goes before what leads to a part of its name.
+  file in them, because an installed package may have the same name. What leads to the whole module goes before what leads to a part of its name,
+  and nothing lies below a file. When no place has the whole module, a folder of that name around the file may be meant too.
 - Of the places left, the project folder nearest around the file wins. If none of them is around it, or a file beside the importing one,
-  in a folder that is no package, has the name too, all of them stay.
-- `unclear` counts lines that then lead to several areas of which one may not be used. They are not listed.
+  in a folder that is no package, has the name too, all of them stay. So does a folder without `__init__.py` in that nearest project.
+- `unclear` counts lines that then lead to several areas of which one may not be used. They are not listed. Several places in one area are listed as one.
 - A name of the standard library is never one of the project. A package whose folder has another name is not found.
 
 **Scripts are not parsed whole.** An address leads to the file it names, to one with a script ending or `.d.ts`, or to the `index` file of a

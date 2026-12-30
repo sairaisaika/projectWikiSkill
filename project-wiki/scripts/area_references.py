@@ -54,7 +54,7 @@ class Tree:
             if own in STARTS:  # the project says where its packages start, or where its tests look for them
                 said = [one for found in STARTS_FROM.findall(text(reader.read(name) or b'')) for part in found for one in SAID.findall(part)]
                 self.starts |= {folder, *({posixpath.normpath(posixpath.join(folder, one)) for one in said} & python)}
-        self.found, self.codes = {}, {}
+        self.found, self.codes, self.meant = {}, {}, {}
 
     @staticmethod
     def above(names):
@@ -65,8 +65,9 @@ class Tree:
                 folders.add(name)
         return folders
 
-    def find(self, start, names):
-        """(how many of the names lead somewhere from a folder down, whether a file or a package is reached, where)."""
+    def find(self, start, names, module=1):
+        """(how many of the names lead somewhere from a folder down, whether a file or a package is reached, where). A file
+        reached before the names of the `module` end is not meant, as nothing lies below a file."""
         path, count, sure = start, 0, False
         for name in names:
             below = posixpath.join(path, name)
@@ -74,33 +75,50 @@ class Tree:
             if below in self.packages:
                 sure = True
             elif file:
-                return count + 1, True, file
+                return (count + 1, True, file) if count + 1 >= module else (0, False, start)
             elif posixpath.dirname(below) not in self.inside.get(name, ()):
                 break
             path, count = below, count + 1
         return count, sure, path
 
-    def named(self, name, given, more=()):
+    def named(self, name, given, more=(), whole=0):
         """The places an absolute import may mean. `given` leads to a module and `more` is a name taken from it, which
-        need not be a file. As in Python a package or a file goes before folders without `__init__.py`, and of these
-        only what leads to a file or a package counts, as an installed package may have the same name."""
+        need not be a file; `whole` is how many of the names must lead somewhere."""
         if given[0] not in self.inside:
             return []
-        own = posixpath.dirname(name)
+        itself = name if posixpath.splitext(posixpath.basename(name))[0] in ('__init__', *given, *more) else None
+        key = posixpath.dirname(name), itself, tuple(given), tuple(more), whole
+        if key not in self.meant:  # the files of one folder often import the same
+            self.meant[key] = self.places(*key)
+        return self.meant[key]
+
+    def places(self, own, itself, given, more, whole):
+        """As in Python a package or a file goes before folders without `__init__.py`, and of these only what leads to a
+        file or a package counts, as an installed package may have the same name."""
         around = [own]
         while around[-1]:
             around.append(posixpath.dirname(around[-1]))
         beside = {start for start in around if start not in self.packages}
-        found = {start: hit for start in self.inside[given[0]] if start in self.starts or start in beside or start in (own, '')
-                 for hit in [self.find(start, [*given, *more])] if hit[1] and hit[2] != name}
-        found = {start: hit for start, hit in found.items() if hit[0] >= len(given)} or found
+        looked_in = [start for start in self.inside[given[0]] if start in self.starts or start in beside or start in (own, '')]
+        led = {start: self.find(start, [*given, *more], len(given)) for start in looked_in}
+        hits = {start: hit for start, hit in led.items() if hit[1] and hit[2] != itself and hit[0] >= whole}
+        found = {start: hit for start, hit in hits.items() if hit[0] >= len(given)}
+        if not found and any(hit[2] == itself and hit[0] >= len(given) for hit in led.values()):
+            return []
+        if hits and not found:  # the module is nowhere, so a folder of its name around the file may be meant as well
+            found = {**hits, **{start: hit for start, hit in led.items() if start in around and hit[0] and hit[2] != itself}}
+            return sorted({path for _, _, path in found.values()}) if found != hits else self.nearest(hits, given, own, around, beside)
+        return self.nearest(found, given, own, around, beside)
+
+    def nearest(self, found, given, own, around, beside):
+        """Of the places found by the folder looked in, those that go before the others."""
         first = {start: self.find(start, given[:1])[1] for start in found}
         firm, loose = ([start for start in found if first[start] is sure] for sure in (True, False))
 
-        def nearest(starts):  # the project around the file
+        def project(starts):  # the project around the file
             return [start for start in around if start in self.starts and start in starts][:1]
-        best = nearest(firm or loose)
-        best = best + [start for start in (firm or loose) if start == own and own in beside] if best else [*(firm or loose), *(nearest(loose) if firm else ())]
+        best = project(firm or loose)
+        best = best + [start for start in (firm or loose) if start == own and own in beside] if best else [*(firm or loose), *(project(loose) if firm else ())]
         return sorted({found[start][2] for start in best})
 
     def beside(self, name, up, given, more):
@@ -115,8 +133,9 @@ class Tree:
         if start not in self.packages and count < len(given or more):  # a package without `__init__.py` may lie in several folders
             while folder and folder not in self.starts:
                 folder = posixpath.dirname(folder)
-            inner = posixpath.relpath(start, folder or '.') if start != folder else '.'
-            if inner != '.' and not inner.startswith('..') and (places := self.named(name, [*inner.split('/'), *given], more)):
+            inner = posixpath.relpath(start or '.', folder or '.')
+            names = [*inner.split('/'), *given]
+            if inner != '.' and not inner.startswith('..') and (places := self.named(name, names, more, len(names) + (0 if given else len(more)))):
                 return places
         return [path] if path and (count or not given) else []
 
@@ -274,7 +293,7 @@ def answer(agreement, earlier, trees, code_suffixes, area_of, holds, agreed_on):
     for name in read:
         area = home(name)
         for line, written, paths, found in now.references(name) or ():
-            used = {other['number']: (other, path) for path in paths if (other := home(path))}
+            used = {other['number']: (other, path) for path in reversed(paths) if (other := home(path))}
             if all(may_use(area, other) for other, _ in used.values()):
                 continue
             real = now.real(name, found)
@@ -285,8 +304,13 @@ def answer(agreement, earlier, trees, code_suffixes, area_of, holds, agreed_on):
                 if (why := why_not(name, area, other)) is not None:
                     refused[name][line, written, path] = area, other, why
 
+    def place(tree, paths):
+        """The one place of the area a line leads to, None when it may lead to several areas."""
+        led = {area['number']: path for path in reversed(paths) if (area := (home if tree is now else home_before)(path))}
+        return next(iter(led.values())) if len(led) == 1 else paths[0] if len(paths) == 1 else None
+
     def written_in(tree, name):
-        return [(line, written, paths[0] if len(paths) == 1 else None) for line, written, paths, found in tree.references(name) or () if tree.real(name, found) is not False]
+        return [(line, written, place(tree, paths)) for line, written, paths, found in tree.references(name) or () if tree.real(name, found) is not False]
 
     def compared(name):
         """What of the references of a file is new beside the same file of the base, and what of the base's is gone."""

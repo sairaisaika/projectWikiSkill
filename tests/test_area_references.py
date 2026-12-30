@@ -42,9 +42,10 @@ class References(unittest.TestCase):
             target.write_bytes(content if isinstance(content, bytes) else content.encode())
 
     def said(self, now, before=None, agreed=None, start=FILES, earlier=None):
-        """What `check` says of the references; a file given as None is not in the branch and `earlier` is the agreement of the base."""
+        """What `check` says of the references; a file given as None is not there and `earlier` is the agreement of the base."""
         before = {**start, **(before or {})}
         now = {name: content for name, content in {**before, **now}.items() if content is not None}
+        before = {name: content for name, content in before.items() if content is not None}
         self.tree('before', {**before, **({'.project-wiki/structure.json': json.dumps(earlier)} if earlier else {})})
         self.tree('now', {**now, '.project-wiki/structure.json': json.dumps(agreed or agreement())})
         run, output = wiki.runpy.run_path, io.StringIO()
@@ -81,6 +82,14 @@ class References(unittest.TestCase):
         self.assertEqual((said['total'], said['already_there'], said['items'][0]['examples']), (1, 1, [{'path': 'web/a.py', 'line': 2}]))
         said = self.said({'web/a.py': 'import billing.core\nimport billing.core\n'}, old)
         self.assertEqual((said['total'], said['already_there']), (1, 1))
+
+    def test_a_name_of_the_library_with_a_package_of_that_name(self):
+        self.cases(((text, {'web/a.py': text}, {'json/__init__.py': '', 'json/x.py': ''}, (0, 0, 0, 0)) for text in ('import json\n', 'from json import x\n')),
+                   areas={'web': MAY, 'lib': {}, 'json': {}})
+
+    def test_one_line_that_is_not_clear_counts_once(self):
+        two = {f'libs/{one}/{name}': '' for one in 'ab' for name in ('pyproject.toml', 'shop/__init__.py', 'shop/x.py', 'shop/y.py')}
+        self.cases((('two names', {'web/a.py': 'from shop import x, y\n'}, two, (0, 0, 1, 0)),), areas={'web': MAY, 'lib': {}, 'libs/a': {}, 'libs/b': {}})
 
     def test_an_exception_a_person_agreed_to(self):
         """S-693 to S-696."""
@@ -233,6 +242,7 @@ class References(unittest.TestCase):
         self.cases((('its folder is not the package', {'web/db.py': text}, None, (0, 0, 0, 0)),
                     ('its folder has the name', {'web/db.py': 'from alembic import env\n'}, None, (1, 0, 0, 0)),
                     ('the package itself', {'web/db.py': text}, {'alembic/__init__.py': ''}, (1, 0, 0, 0)),
+                    ('a file is no package', {'web/db.py': 'from alembic.config import x\nimport alembic.config\n'}, {'alembic/env.py': None, 'alembic.py': '', 'tests/pyproject.toml': '', 'tests/alembic.py': ''}, (0, 0, 0, 0)),
                     ('a folder of tests', {'web/db.py': 'from redis import Redis\n'},
                      {'tests/redis/test_x.py': '', 'pyproject.toml': 'testpaths = ["tests"]'}, (0, 0, 0, 0))),
                    {'web/db.py': '', 'alembic/env.py': ''}, areas)
@@ -244,6 +254,20 @@ class References(unittest.TestCase):
         self.cases((('its own', {'services/api/app/main.py': 'from app import db\n'}, {'services/worker/app/db.py': ''}, (0, 0, 0, 0)),
                     ('only the other has the module', {'services/api/app/main.py': 'from app.db import x\n'}, {'services/worker/app/db.py': ''}, (1, 0, 0, 0)),
                     ('neither is around the file', {'tools/a.py': 'from app import main\n'}, None, (0, 0, 1, 0))), start, areas)
+        # The module is made by a build, and the folder of its own project is no package: only the first name fits the other one.
+        plain = {'services/api/pyproject.toml': '', 'services/api/app/main.py': '', 'services/worker/pyproject.toml': '', 'services/worker/app/__init__.py': ''}
+        self.cases((('named from its project', {'services/api/app/main.py': 'from app.made import x\n'}, None, (0, 0, 1, 0)),
+                    ('named from the file', {'services/api/app/main.py': 'from .made import x\n'}, None, (0, 0, 0, 0)),
+                    ('the other one has it', {'services/api/app/main.py': 'from .made import x\n'}, {'services/worker/app/made.py': ''}, (1, 0, 0, 0))), plain, areas)
+
+    def test_two_places_in_one_area(self):
+        """S-820."""
+        start = {'web/a.py': '', **{f'libs/{one}/{name}': '' for one in ('one', 'two') for name in ('pyproject.toml', 'app/__init__.py', 'app/x.py')}}
+        areas, text = {'web': {'may_use': {'rule': '2', 'areas': []}}, 'libs': {}}, 'import app.x\n'
+        self.cases((('new', {'web/a.py': text}, None, (1, 0, 0, 0)), ('in a new file', {'web/b.py': text}, None, (1, 0, 0, 0)),
+                    ('there before', {'web/a.py': text + 'x = 1\n'}, {'web/a.py': text}, (0, 1, 0, 0)), ('moved', {'web/a.py': None, 'web/b.py': text}, {'web/a.py': text}, (0, 1, 0, 0)),
+                    ('the second one is new', {'web/a.py': text + 'x = 1\n', 'libs/two/app/x.py': ''}, {'web/a.py': text, 'libs/two/app/x.py': None}, (0, 1, 0, 0))), start, areas)
+        self.cases((('one lies in no area', {'web/a.py': text}, None, (1, 0, 0, 0)),), start, {'web': areas['web'], 'libs/one': {}})
 
     def test_a_name_that_may_be_the_file_beside_or_a_package(self):
         """S-813."""
@@ -255,6 +279,7 @@ class References(unittest.TestCase):
                      {'web/__init__.py': '', 'web/billing.py': '', 'billing/__init__.py': '', 'setup.py': ''}, (1, 0, 0, 0)),
                     ('the file itself is not meant', {'web/billing.py': 'from billing import charge\n'}, {'web/billing.py': '', 'libs/billing/__init__.py': '', 'setup.cfg': 'where = libs'},
                      (0, 0, 0, 0)),
+                    ('the file by its whole name', {'web/src/shop/tax.py': 'import shop.tax\n'}, {'billing/src/shop/__init__.py': ''}, (0, 0, 0, 0)),
                     ('below and above', text, {'web/src/billing/__init__.py': '', 'billing/__init__.py': ''}, (0, 0, 1, 0)),
                     ('all of them may be used', {'web/a.py': 'import text\n'}, {'web/text.py': '', 'lib/text.py': '', 'setup.cfg': 'where = lib'}, (0, 0, 0, 0))))
         self.assertEqual(self.counts({'tools/run.py': 'from common import x\n'}, agreed=agreement(own), start={
@@ -267,13 +292,16 @@ class References(unittest.TestCase):
                     ('a project folder that is a package', text, {'svc/__init__.py': '', 'svc/pyproject.toml': '', 'svc/billing/core.py': ''}, (1, 0, 0, 0)),
                     ('an empty project file', text, {'svc/setup.py': '', 'svc/billing/core.py': ''}, (1, 0, 0, 0)),
                     ('nothing says so', text, {'svc/billing/core.py': ''}, (0, 0, 0, 0)),
+                    ('only stubs', {'src/web/a.py': 'import billing\n'}, {'src/billing/__init__.pyi': ''}, (1, 0, 0, 0)),
+                    ('the root, though it is a package', text, {'__init__.py': '', 'svc/x.py': '', 'billing/core.py': '', 'src/__init__.py': None}, (0, 0, 0, 0)),
                     ('stubs', text, {'src/billing/core.pyi': ''}, (1, 0, 0, 0)),
                     ('a stub reads', {'src/web/b.pyi': 'import billing.core\n'}, {'src/billing/core.py': ''}, (1, 0, 0, 0)),
                     ('a window program reads', {'src/web/b.pyw': 'import billing.core\n'}, {'src/billing/core.py': ''}, (1, 0, 0, 0)),
                     ('a package before a file', {'src/web/a.py': 'import billing\n'}, {'src/billing/__init__.py': '', 'src/billing.py': ''}, (1, 0, 0, 0)),
                     ('a file before a mere folder', {'src/web/a.py': 'import billing\n'}, {'src/billing/x.py': '', 'src/billing.py': ''}, (0, 0, 0, 0))), start, areas)
         for name, said in (('pyproject.toml', 'pythonpath = "apps/api libs/py"'), ('pytest.ini', 'pythonpath = "libs/py"'),
-                           ('setup.py', 'setup(description="Billing\'s core", package_dir={"": "libs/py"})'), ('setup.py', 'find_packages("libs/py")'),
+                           ('setup.py', 'setup(description="Billing\'s core", package_dir={"": "libs/py"})'), ('setup.py', 'find_packages("libs/py")'), ('setup.py', 'find_namespace_packages("libs/py")'),
+                           ('setup.cfg', 'where: libs/py'), ('pyproject.toml', 'dev-mode-dirs = ["libs/py"]'),
                            ('setup.cfg', 'package_dir =\n    = libs/py\n'), ('setup.cfg', 'where = x,libs/py'),
                            ('pyproject.toml', '[tool.setuptools.package-dir]\n"" = "libs/py"'), ('pyproject.toml', 'packages = [{include = "x", from = "libs/py"}]')):
             with self.subTest(said=said):
@@ -286,6 +314,12 @@ class References(unittest.TestCase):
         self.cases(((text, {'app/web/a.py': text + '\n'}, None, (listed, 0, 0, 0)) for text, listed in (
             ('from ..billing._fast import f', 1), ('from app.billing._fast import f', 1), ('from ..billing import pay', 1),
             ('from ..nothing import f', 0), ('from .....billing import f', 0), ('from . import f', 0), ('from .. import *', 0))), start, areas)
+        # A project folder between the file and the root, and the rest of the file is read too.
+        self.cases((('up to the root', {'web/a.py': 'from ..billing._fast import f\nimport billing.core\n'}, {'web/pyproject.toml': ''}, (1, 0, 0, 0)),
+                    ('nothing there', {'web/a.py': 'from ..nothing import f\nimport billing.core\n'}, {'web/pyproject.toml': ''}, (1, 0, 0, 0)),
+                    ('more dots than folders', {'web/a.py': 'from .....billing import core\n'}, None, (0, 0, 0, 0)),
+                    ('it leads nowhere', {'web/x/a.py': 'from ..nothing import f\n'}, None, (0, 0, 0, 0))), areas={'web/x': MAY, 'web': MAY, 'lib': {}, 'billing': {}})
+        self.assertEqual(self.said({'web/a.py': 'from ..billing._fast import f\nimport billing.core\n', 'web/pyproject.toml': ''})['items'][0]['references'], 2)
         parts = {'libs/a/pyproject.toml': '', 'libs/a/acme/x.py': '', 'libs/b/pyproject.toml': '', 'libs/b/acme/y.py': ''}
         self.cases(((text, {'libs/a/acme/x.py': text + '\n'}, None, (1, 0, 0, 0)) for text in (
             'from .y import z', 'from . import y', 'from acme.y import z', 'from acme import y')), parts, {'libs/a': {'may_use': {'rule': '2', 'areas': []}}, 'libs/b': {}})
@@ -325,8 +359,11 @@ class References(unittest.TestCase):
                      {'web/b.py': text, **tax}, (1, 1, 0, 0)),
                     ('into another area', {'billing/core.py': None, 'admin/core.py': '', 'web/a.py': 'import admin.core\n'}, {'web/a.py': text}, (1, 0, 0, 0)),
                     ('two names on an old line', {'web/b.py': ''}, {'web/a.py': 'from billing import core, tax\n', **tax}, (0, 1, 0, 0)),
+                    ('taken out in one area, written in another', {'web/b.py': 'x = 1\n', 'admin/b.py': text}, {'web/b.py': text}, (1, 0, 0, 0)),
+                    ('what was a folder is a package', {'admin/util.py': '', 'web/b.py': 'import admin.util\n'}, {'admin/__init__.py': '', 'web/b.py': 'import admin\n'}, (1, 0, 0, 0)),
+                    ('a stub beside it', {'web/a.py': None, 'web/b.py': text, 'billing/core.pyi': ''}, {'web/a.py': text}, (0, 1, 0, 0)),
                     ('a comment before', {'web/a.ts': "import '../billing/core'\n"}, {'web/a.ts': "// import '../billing/core'\n"}, (1, 0, 0, 0))),
-                   areas={'web': MAY, 'lib': {}, 'billing': {}, 'admin': {}, 'later': {}})
+                   areas={'web': MAY, 'lib': {}, 'billing': {}, 'admin': MAY, 'later': {}})
 
     def test_a_script_address_is_one_file_however_it_is_written(self):
         """S-817 and S-818."""
@@ -380,6 +417,8 @@ class References(unittest.TestCase):
             with self.subTest(exceptions=exceptions):
                 said = self.said(text, start=start, agreed=agreement(areas, exceptions=exceptions))
                 self.assertEqual((said['total'], {key: value for item in said['items'] for key, value in item.items() if key.startswith('exception')}), (wanted, named))
+        quiet = {'a': rule('lib'), 'a/b': {}, 'a/b/c': {}, 'lib': {}, 'libs': {}}  # two areas say nothing, the third one out does
+        self.assertEqual(self.counts(text, start=start, agreed=agreement(quiet)), (1, 0, 0, 0))
         said = self.said({'web/x/a.py': ''}, agreed=agreement({'web': MAY, 'web/x': {}, 'lib': {}}))
         self.assertEqual(said['areas_without_rule'], 1)
 
@@ -430,6 +469,16 @@ class References(unittest.TestCase):
         tree.find = lambda *given: looked.append(given) or find(*given)
         self.assertTrue(all(tree.references(name) is not None for name in files if name.endswith('.py')))
         self.assertEqual(looked, [])
+        self.assertIsNone(reading['Tree']({'web/b.py'}, Reader, bytes.decode, None).references('web/b.py'))  # Git knows it and it is not on the disk
+        # Every package has a folder `tests` and its own files import from it: a place is looked at once for each name.
+        files.clear()
+        files.update({f'libs/p{one}/{name}': data for one in range(30) for name, data in (
+            ('pyproject.toml', b''), ('tests/__init__.py', b''), ('tests/helpers.py', b''), *((f'tests/test_{two}.py', b'from tests.helpers import a\n' * 5) for two in range(10)))})
+        tree = reading['Tree'](set(files), Reader, bytes.decode, None)
+        find = tree.find
+        tree.find = lambda *given: looked.append(given) or find(*given)
+        self.assertEqual({len(tree.references(name)) for name in files if '/test_' in name}, {5})
+        self.assertLessEqual(len(looked), 30 * 30 * 2)
 
 
 if __name__ == '__main__':
