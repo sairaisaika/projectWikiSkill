@@ -4284,7 +4284,10 @@
             "tests/test_structure_agreement.py",
             "tests/test_area_references.py",
             "tests/test_function_copies.py"
-          ]
+          ],
+          "review": {
+            "section": "project-wiki/references/structure-agreement.md#what-check-lists"
+          }
         },
         {
           "id": "a-move-is-listed-not-made",
