@@ -53,7 +53,7 @@ class Tree:
             folder, own = posixpath.split(name)
             if own in STARTS:  # the project says where its packages start, or where its tests look for them
                 said = [one for found in STARTS_FROM.findall(text(reader.read(name) or b'')) for part in found for one in SAID.findall(part)]
-                self.starts |= {folder, *({posixpath.normpath(posixpath.join(folder, one)) for one in said} & python)}
+                self.starts |= {folder, *(posixpath.normpath(posixpath.join(folder, one)) for one in said)}
         self.found, self.codes, self.meant = {}, {}, {}
 
     @staticmethod
@@ -86,7 +86,7 @@ class Tree:
         need not be a file; `whole` is how many of the names must lead somewhere."""
         if given[0] not in self.inside:
             return []
-        itself = name if posixpath.splitext(posixpath.basename(name))[0] in ('__init__', *given, *more) else None
+        itself = name if posixpath.splitext(posixpath.basename(name))[0] in (*given, *more) else None
         key = posixpath.dirname(name), itself, tuple(given), tuple(more), whole
         if key not in self.meant:  # the files of one folder often import the same
             self.meant[key] = self.places(*key)
@@ -135,9 +135,9 @@ class Tree:
                 folder = posixpath.dirname(folder)
             inner = posixpath.relpath(start or '.', folder or '.')
             names = [*inner.split('/'), *given]
-            if inner != '.' and not inner.startswith('..') and (places := self.named(name, names, more, len(names) + (0 if given else len(more)))):
+            if inner != '.' and (places := self.named(name, names, more, len(names) + (0 if given else len(more)))):
                 return places
-        return [path] if path and (count or not given) else []
+        return [path] if count or not given else []
 
     def imports(self, name, text):
         """(line, what is written, the places it may mean, None) of each import of a Python file."""
@@ -236,13 +236,12 @@ def settle(fresh, had, key):
     by_key, kept = defaultdict(list), []
     for item in had:
         by_key[key(item)].append(item)
-    unkeyed = by_key.pop(None, [])
     for item in fresh:
         if (said := key(item)) is not None and by_key.get(said):
             by_key[said].pop(0)
         else:
             kept.append(item)
-    return kept, unkeyed + [item for items in by_key.values() for item in items]
+    return kept, [item for items in by_key.values() for item in items]
 
 
 def answer(agreement, earlier, trees, code_suffixes, area_of, holds, agreed_on):
@@ -307,7 +306,7 @@ def answer(agreement, earlier, trees, code_suffixes, area_of, holds, agreed_on):
     def place(tree, paths):
         """The one place of the area a line leads to, None when it may lead to several areas."""
         led = {area['number']: path for path in reversed(paths) if (area := (home if tree is now else home_before)(path))}
-        return next(iter(led.values())) if len(led) == 1 else paths[0] if len(paths) == 1 else None
+        return next(iter(led.values())) if len(led) == 1 else None
 
     def written_in(tree, name):
         return [(line, written, place(tree, paths)) for line, written, paths, found in tree.references(name) or () if tree.real(name, found) is not False]
@@ -346,7 +345,7 @@ def answer(agreement, earlier, trees, code_suffixes, area_of, holds, agreed_on):
         fresh, gone = settle(fresh, gone, lambda item: (led(item)[0], led(item)[2]))
         fresh, _ = settle(fresh, gone, lambda item: led(item)[:2] if not (base if len(item) == 4 else now).has(led(item)[2]) else None)
     items, new = {}, {item[:2] for item in fresh}
-    for name, line, written, path in sorted(fresh, key=lambda item: item[:2]):
+    for name, line, written, path in fresh:
         area, other, why = refused[name][line, written, path]
         item, places = items.setdefault((area['number'], other['number'], repr(why)), ({
             'kind': 'reference_not_agreed', 'rule': ruling(area)['may_use']['rule'], 'area': area['name'], 'area_number': area['number'],

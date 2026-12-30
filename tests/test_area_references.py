@@ -1,5 +1,6 @@
 """R-31, T-96: `check` lists the references a branch newly writes that the structure agreement does not allow
-between areas (S-689 to S-698, S-733 and S-799 to S-819 in docs/wiki/sdd-roadmap.md)."""
+between areas (S-689 to S-698, S-733 and S-799 to S-823 in docs/wiki/sdd-roadmap.md)."""
+import ast
 import contextlib
 from datetime import date
 import importlib.util
@@ -48,7 +49,7 @@ class References(unittest.TestCase):
         before = {**start, **(before or {})}
         now = {name: content for name, content in {**before, **now}.items() if content is not None}
         before = {name: content for name, content in before.items() if content is not None}
-        self.tree('before', {**before, **({'.project-wiki/structure.json': json.dumps(earlier)} if earlier else {})})
+        self.tree('before', {**before, **({'.project-wiki/structure.json': earlier if isinstance(earlier, str) else json.dumps(earlier)} if earlier else {})})
         self.tree('now', {**now, '.project-wiki/structure.json': json.dumps(agreed or agreement())})
         run, output = wiki.runpy.run_path, io.StringIO()
 
@@ -91,7 +92,60 @@ class References(unittest.TestCase):
 
     def test_one_line_that_is_not_clear_counts_once(self):
         two = {f'libs/{one}/{name}': '' for one in 'ab' for name in ('pyproject.toml', 'shop/__init__.py', 'shop/x.py', 'shop/y.py')}
-        self.cases((('two names', {'web/a.py': 'from shop import x, y\n'}, two, (0, 0, 1, 0)),), areas={'web': MAY, 'lib': {}, 'libs/a': {}, 'libs/b': {}})
+        self.cases((('two names', {'web/a.py': 'from shop import x, y\n'}, two, (0, 0, 1, 0)),
+                    ('an unclear one that went away accounts for nothing', {'web/b.py': '', 'web/a.py': 'import libs.b.shop.x\n'}, {**two, 'web/b.py': 'import shop.x\n'}, (1, 0, 0, 0)),
+                    ('two lines', {'web/a.py': 'import shop.x\nimport shop.y\n'}, two, (0, 0, 2, 0))), areas={'web': MAY, 'lib': {}, 'libs/a': {}, 'libs/b': {}})
+
+    def test_what_was_there_before_in_uncommon_changes(self):
+        text, files = 'import billing.core\n', {'web/a.py': '', 'lib/t.py': '', 'billing/core.py': '', 'admin/x.py': ''}
+        web, plain = {'may_use': {'rule': '2', 'areas': []}}, {'web': MAY, 'lib': {}, 'billing': {}, 'admin': {}}
+        apis = {'web/a.py': 'import billing.api.old\n', 'billing/api/old.py': '', 'billing/api/keep.py': ''}
+        parts = {f'billing/{one}__init__.py': '' for one in ('', 'one/', 'two/')}
+        two = {f'libs/{one}/src/common.py': '' for one in ('one', 'two')}
+        for name, now, before, areas, earlier, wanted in (
+                ('another module of the package', {'web/a.py': 'from billing import tax\n'}, {**files, 'billing/tax.py': '', 'web/a.py': 'from billing import core\n'}, plain, None, (1, 0, 0, 0)),
+                ('without its dots', {'web/deep/a.py': 'from billing import core\n'},
+                 {**files, 'web/__init__.py': '', 'web/deep/__init__.py': '', 'web/billing/core.py': '', 'web/deep/a.py': 'from ..billing import core\n'}, plain, None, (1, 0, 0, 0)),
+                ('indented, in a file that does not parse', {'web/a.py': text}, {**files, 'web/a.py': 'if x:\n    import billing.core\nprint "x"\n'}, plain, None, (0, 1, 0, 0)),
+                ('its package is gone, the other was there', {'billing/one/__init__.py': None, 'web/a.py': 'import billing.two\n'}, {**parts, 'web/a.py': 'import billing.one\n'}, plain, None, (1, 0, 0, 0)),
+                ('one of two places is gone', {'web/a.py': 'import common\n', 'libs/two/src/common.py': None}, {**two, 'web/a.py': 'from common import x\n'}, {'web': web, 'libs': {}}, None, (0, 1, 0, 0)),
+                ('an area made inside another', {'web/a.py': 'import billing.api.new\n', 'billing/api/old.py': None, 'billing/api/new.py': ''}, apis,
+                 {'web': web, 'billing': {}, 'billing/api': {}}, agreement({'web': web, 'billing': {}}), (0, 1, 0, 0)),
+                ('one to a file in no area went away', {'web/a.py': text}, {**files, 'tool.py': '', 'web/a.py': 'import tool\n'}, plain, None, (1, 0, 0, 0)),
+                ('its file went to another area', {'web/a.py': None, 'admin/a.py': text, 'web/c.py': 'import billing.tax\n'}, {**files, 'billing/tax.py': '', 'web/a.py': text},
+                 {'web': web, 'admin': web, 'billing': {}}, None, (2, 0, 0, 0)),
+                ('an agreement of the base that nobody can read', {'web/a.py': text}, files, plain, '{', (1, 0, 0, 0)),
+                ('no text at all', {'web/a.ts': b'G' + b'x' * 20 + b'\0' * 50}, files, plain, None, (0, 0, 0, 1))):
+            with self.subTest(name=name):
+                self.assertEqual(self.counts(now, before, agreement(areas), {}, earlier), wanted)
+
+    def test_places_of_a_name_in_uncommon_trees(self):
+        text, web = 'import billing.core\n', {'may_use': {'rule': '2', 'areas': []}}
+        near = {'proj/web/a.py': '', 'proj/pyproject.toml': '', 'proj/billing/core.py': '', 'libs/src/billing/__init__.py': '', 'libs/src/billing/core.py': ''}
+        around = {'proj/web': web, 'proj/billing': {}, 'libs': {}, 'tools': {}}
+        back, backs = {'back/web/a.py': '', 'back/pyproject.toml': '', 'back/billing/core.py': '', 'billing/core.py': ''}, {'back/web': web, 'back/billing': {}, 'billing': {}}
+        app, apps = {'app/__init__.py': '', 'app/web/__init__.py': '', 'app/web/a.py': ''}, {'app': {}, 'app/web': web}
+        libs = {'web': web, 'billing': {}, 'libs': {}, 'assets': {}}
+        for name, now, before, areas, wanted in (
+                ('a package before a folder', {'web/a.py': text}, {'billing/core.py': '', **{one: '' for one in near if one.startswith('libs')}}, libs, (1, 0, 0, 0)),
+                ('the nearest project', {'back/web/a.py': text}, back, backs, (1, 0, 0, 0)), ('the nearest of two', {'back/web/a.py': text}, {**back, 'pyproject.toml': ''}, backs, (1, 0, 0, 0)),
+                ('a folder of the own project', {'proj/web/a.py': text}, near, around, (0, 0, 1, 0)),
+                ('a folder further off', {'proj/web/a.py': text}, {**near, 'tools/src/billing/core.py': ''}, {**around, 'proj/web': {'may_use': {'rule': '2', 'areas': ['libs', 'proj/billing']}}}, (0, 0, 0, 0)),
+                ('the root is a package', {'web/a.py': text}, {'__init__.py': '', 'web/__init__.py': '', 'billing/core.py': ''}, libs, (1, 0, 0, 0)),
+                ('defined in the package around', {'app/web/a.py': 'from .. import f\n'}, app, apps, (1, 0, 0, 0)), ('nothing there', {'app/web/a.py': 'from ..nothing import f\n'}, app, apps, (0, 0, 0, 0)),
+                ('no Python there', {'web/a.py': 'from ..assets import x\n'}, {'assets/x.md': ''}, libs, (0, 0, 0, 0)), ('the root', {'web/a.py': 'from .. import f\n'}, {}, libs, (0, 0, 0, 0)),
+                ('its own package', {'web/a.py': 'from . import gen\n'}, {'web/__init__.py': '', 'libs/src/web/__init__.py': '', 'libs/src/web/gen.py': ''}, libs, (0, 0, 0, 0)),
+                ('everything of its folder', {'web/a.py': 'from . import *\n'}, {'libs/src/web/__init__.py': ''}, libs, (0, 0, 0, 0)),
+                ('its own module', {'libs/a/acme/x.py': 'from .y import z\n'}, {'libs/a/pyproject.toml': '', 'libs/a/acme/y.py': '', 'libs/b/pyproject.toml': '', 'libs/b/acme/y/z.py': ''},
+                 {'libs/a': web, 'libs/b': {}}, (0, 0, 0, 0)),
+                ('a window program', {'web/a.py': text}, {'billing/core.pyw': ''}, libs, (1, 0, 0, 0))):
+            with self.subTest(name=name):
+                self.assertEqual(self.counts(now, before, agreement(areas), {}), wanted)
+        for name, said, total in (('setup.cfg', 'some_from = libs/py\n', 0), ('pyproject.toml', 'package-dir = {"x" = "libs/py"}\n', 1), ('setup.py', 'setup(package_dir={"": "x"}, url="libs/py")', 0),
+                                  ('setup.py', "find_packages(where='x', exclude=['libs/py'])", 0), ('pyproject.toml', 'where = ["x"] # not libs/py\n', 0),
+                                  ('setup.cfg', 'where =\r\n    libs/py\r\n', 1), ('setup.py', 'find_packages(\n    "libs/py")', 1)):
+            with self.subTest(said=said):
+                self.assertEqual(self.counts({'web/a.py': 'import storage.rows\n'}, {'libs/py/storage/rows.py': '', name: said}, agreement(libs), {}), (total, 0, 0, 0))
 
     def test_an_exception_a_person_agreed_to(self):
         """S-693 to S-696."""
@@ -260,7 +314,16 @@ class References(unittest.TestCase):
         plain = {'services/api/pyproject.toml': '', 'services/api/app/main.py': '', 'services/worker/pyproject.toml': '', 'services/worker/app/__init__.py': ''}
         self.cases((('named from its project', {'services/api/app/main.py': 'from app.made import x\n'}, None, (0, 0, 1, 0)),
                     ('named from the file', {'services/api/app/main.py': 'from .made import x\n'}, None, (0, 0, 0, 0)),
-                    ('the other one has it', {'services/api/app/main.py': 'from .made import x\n'}, {'services/worker/app/made.py': ''}, (1, 0, 0, 0))), plain, areas)
+                    ('taken from the folder', {'services/api/app/main.py': 'from . import made\n'}, None, (0, 0, 0, 0)),
+                    ('the other one has it', {'services/api/app/main.py': 'from .made import x\n'}, {'services/worker/app/made.py': ''}, (1, 0, 0, 0)),
+                    ('both are packages', {'services/api/app/main.py': 'from app.made import x\n'}, {'services/api/app/__init__.py': ''}, (0, 0, 0, 0)),
+                    ('none is a package', {'services/api/app/main.py': 'import app.db\n'},
+                     {'services/worker/app/__init__.py': None, 'services/api/app/db.py': '', 'services/worker/app/db.py': ''}, (0, 0, 0, 0)),
+                    ('only the other is a package', {'services/api/app/main.py': 'import app.db\n'}, {'services/api/app/db.py': '', 'services/worker/app/db.py': ''}, (0, 0, 1, 0))), plain, areas)
+        shop = {'web/a.py': 'from shop.made import x\n'}
+        self.cases((('a file has nothing below it', shop, {'web/shop.py': '', 'billing/src/shop/__init__.py': ''}, (1, 0, 0, 0)),
+                    ('a folder that is not around the file', shop, {'lib/src/shop/z.py': '', 'billing/src/shop/__init__.py': ''}, (1, 0, 0, 0)),
+                    ('the file itself, taken from its folder', {'web/shop/x.py': 'from shop import x\n'}, {'web/shop/x.py': '', 'billing/src/shop/x.py': ''}, (1, 0, 0, 0))))
 
     def test_two_places_in_one_area(self):
         """S-820."""
@@ -332,7 +395,7 @@ class References(unittest.TestCase):
         self.cases((('repaired', {'web/a.py': text + 'print("x")\n'}, {'web/a.py': text + 'print "x"\n'}, (0, 1, 0, 0)),
                     ('repaired, and one more', {'web/a.py': text + 'import admin.x\n'}, {'web/a.py': text + 'print "x"\n'}, (1, 1, 0, 0)),
                     ('broken, and one elsewhere', {'web/a.py': text + 'def (:\n', 'web/b.py': text}, {'web/a.py': text}, (1, 0, 0, 1)),
-                    ('too deep', {'web/a.py': 'x = a' + '.b' * 20000}, None, (0, 0, 0, 1)),
+                    ('too much for the parser', {'web/a.py': 'x = ' + '-' * 200000 + '1\n'}, None, (0, 0, 0, 1)),
                     ('a script in UTF-16', {'web/a.ts': "import '../billing/core'".encode('utf-16')}, None, (0, 0, 0, 1)),
                     ('a notebook', {'web/a.ipynb': '{}', 'web/b.pyx': ''}, None, (0, 0, 0, 2))))
 
@@ -346,6 +409,12 @@ class References(unittest.TestCase):
             now = {'billing/core.py': None, 'ledger/core.py': '', 'web/a.py': 'import ledger.core\n'} if number else {'web/a.py': None, 'site/a.py': text}
             with self.subTest(path=path):
                 self.assertEqual(self.counts(now, {'web/a.py': text}, after, earlier=agreed), (0, 1, 0, 0))
+
+        two = {f'billing/{one}/{name}': '' for one in ('one', 'two') for name in ('pyproject.toml', 'app/__init__.py', 'app/x.py')}
+        after = json.loads(json.dumps(agreed))
+        after['areas'][2]['path'] = 'ledger'
+        now = {'web/a.py': None, 'web/b.py': 'import app.x\n', **dict.fromkeys(two), **{name.replace('billing', 'ledger'): '' for name in two}}
+        self.assertEqual(self.counts(now, {'web/a.py': 'import app.x\n', **two}, after, earlier=agreed), (0, 1, 0, 0))
 
     def test_what_counts_as_new(self):
         text, tax = 'import billing.core\n', {'billing/tax.py': ''}
@@ -378,6 +447,16 @@ class References(unittest.TestCase):
                     self.assertEqual(self.counts({'web/a.ts': None, 'web/b.ts': text(second)}, {'web/a.ts': text(first)}, start=start), (0, 1, 0, 0))
                     self.assertEqual(self.counts({'web/a.ts': '', 'web/b.ts': text(second), 'billing/old.ts': None}, {'web/a.ts': text('/old')}, start=start), (1, 0, 0, 0))
         self.assertEqual(self.counts({'web/a.ts': "import '../billing/'\n"}, {'billing.ts': ''}, start=start), (1, 0, 0, 0))
+        web = {'may_use': {'rule': '2', 'areas': []}}
+        for name, now, before, areas, wanted in (
+                ('the index of the folder around', {'web/x/a.ts': "import '..'\n"}, {'web/index.ts': ''}, {'web': {}, 'web/x': web}, (1, 0, 0, 0)),
+                ('and not a file beside that folder', {'web/x/a.ts': "import '..'\n"}, {'web/index.ts': '', 'web.ts': ''}, {'web': {}, 'web/x': web}, (1, 0, 0, 0)),
+                ('the root', {'web/a.ts': "import '..'\n"}, {'index.ts': ''}, {'web': web, 'billing': {}}, (0, 0, 0, 0)),
+                ('outside', {'web/a.ts': "import '../../billing/core'\n"}, {'billing/core.ts': ''}, {'web': web, 'billing': {}}, (0, 0, 0, 0)),
+                ('two question marks', {'web/a.ts': "import '../billing/core?a?b'\n"}, {'billing/core.ts': '', 'web/a.ts': "import '../billing/core'\n"}, {'web': web, 'billing': {}}, (0, 1, 0, 0)),
+                ('without an ending', {'web/a.ts': "import '../billing/core'\n", 'billing/core': ''}, {'billing/core.ts': '', 'web/a.ts': "import '../billing/core.ts'\n"}, {'web': web, 'billing': {}}, (1, 0, 0, 0))):
+            with self.subTest(name=name):
+                self.assertEqual(self.counts(now, before, agreement(areas), {}), wanted)
         self.assertEqual(self.counts({'web/a.ts': "import '../billing/index'\n"}, {'web/a.ts': "import '../billing'\n", 'billing/index.d.ts': ''}), (0, 1, 0, 0))
         for suffix, instead in (('.js', '.tsx'), ('.jsx', '.tsx'), ('.mjs', '.mts'), ('.cjs', '.cts')):
             with self.subTest(suffix=suffix):
@@ -391,7 +470,7 @@ class References(unittest.TestCase):
                   "x = [...require('../billing/core')]", 'throw Error("Nothing to import ".concat(n));var c=require("../billing/core")',
                   "import { a, // don't\n b as c } from '../billing/core'", 'import { "a-b" as c } from \'../billing/core\'', "import type { T } from '../billing/core'",
                   "export * as x from '../billing/core'", "import x = require('../billing/core')", 'const r = /"/, z = require(\'../billing/core\')',
-                  "const n = i++ / 2, z = require('../billing/core')", "import { $a } from '../billing/core'", "import a from /* one **/ /* two */ '../billing/core'")
+                  "const n = i++ / 2, z = require('../billing/core')", "import { $a } from '../billing/core'", "import $ from '../billing/core'", "import(/* a\n b */ '../billing/core')", "import a from /* one **/ /* two */ '../billing/core'")
         passed = ("<p>Take it from '../billing/core' please</p>", "loader.require('../billing/core')", "$require('../billing/core')", "from('../billing/core')",
                   'import(`../billing/${a}`)', "x.from '../billing/core'", "amodule.require('../billing/core')", "reimport '../billing/core'",
                   "this.#import('../billing/core')", "import(/* why */ url)\nconst names = [/* the main one */ '../billing/core']",
@@ -453,7 +532,8 @@ class References(unittest.TestCase):
         said = self.said({'web/a.py': ''.join(f'import {name}.x\n' for name in many), **{f'{name}/x.py': '' for name in many}},
                          agreed=agreement({'web': MAY, 'lib': {}, **{name: {} for name in many}}))
         self.assertEqual((said['total'], len(said['items'])), (11, 10))
-        self.assertEqual(self.said({'.git': 'gitdir: nowhere\n'})['status'], 'incomplete')
+        said = self.said({'.git': 'gitdir: nowhere\n'})
+        self.assertEqual((said['status'], 'note' in said), ('incomplete', False))
         shutil.rmtree(self.root / 'before')
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
@@ -488,6 +568,9 @@ class References(unittest.TestCase):
         self.assertTrue(all(tree.references(name) is not None for name in files if name.endswith('.py')))
         self.assertEqual(looked, [])
         self.assertIsNone(reading['Tree']({'web/b.py'}, Reader, bytes.decode, None).references('web/b.py'))  # Git knows it and it is not on the disk
+        for error in (RecursionError, MemoryError):  # which code is too deep differs by version and system
+            with patch.object(ast, 'parse', side_effect=error):
+                self.assertIsNone(reading['Tree'](set(files), Reader, bytes.decode, None).references('libs/p0/src/p0/m0.py'))
         # Every package has a folder `tests` and its own files import from it: a place is looked at once for each name.
         files.clear()
         files.update({f'libs/p{one}/{name}': data for one in range(30) for name, data in (
