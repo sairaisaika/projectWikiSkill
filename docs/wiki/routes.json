@@ -4100,7 +4100,9 @@
         "structure agreement",
         "structure.py",
         "结构约定",
-        "结构约定文件"
+        "结构约定文件",
+        "area_references.py",
+        "跨分区引用"
       ],
       "sources": [
         {
@@ -4137,6 +4139,20 @@
           "path": "project-wiki/scripts/structure.py",
           "reason": "Added files that lie in no area or in no form of theirs, one item for a new folder",
           "symbol": "additions"
+        },
+        {
+          "id": "references",
+          "role": "implementation",
+          "path": "project-wiki/scripts/area_references.py",
+          "reason": "Which new references between areas the agreement does not allow",
+          "symbol": "answer"
+        },
+        {
+          "id": "import-names",
+          "role": "implementation",
+          "path": "project-wiki/scripts/area_references.py",
+          "reason": "The one place that says which file of a tree an import names",
+          "symbol": "Tree"
         },
         {
           "id": "section",
@@ -4178,11 +4194,13 @@
         "project-wiki/references/structure-agreement.md#write-it",
         "project-wiki/references/structure-agreement.md#what-check-lists",
         "project-wiki/references/structure-agreement.md#files-a-change-adds",
+        "project-wiki/references/structure-agreement.md#references-a-change-writes",
         "project-wiki/references/structure-agreement.md#when-to-add-a-level",
         "docs/wiki/plan-history/adoption-and-trials.md#结构约定的调研和实测"
       ],
       "tests": [
         "tests/test_structure_agreement.py",
+        "tests/test_area_references.py",
         "tests/test_additions_replay.py"
       ],
       "interface": {
@@ -4192,7 +4210,8 @@
         ],
         "outputs": [
           "structure_agreement in the output of check: status, total, at most ten items, rules_nothing_holds",
-          "additions, with a base tree: status, its own total, at most ten items"
+          "additions, with a base tree: status, its own total, at most ten items",
+          "references, with a base tree: status, its own total, at most ten items, already_there, files_not_checked, unclear, areas_without_rule"
         ],
         "errors": [
           "A file that cannot be read or has another shape is one item, unreadable; the rest of check goes on"
@@ -4206,21 +4225,24 @@
             "None on purpose: section turns Unreadable into an item"
           ],
           "unsupported": [
-            "Whether a rule is right, whether a named test holds it, and references or copies against the agreement (T-96, T-99)"
+            "Whether a rule is right, whether a named test holds it, and copies against the agreement (T-99)",
+            "References made at run time, bundler aliases, package names in scripts and languages other than Python, JavaScript and TypeScript"
           ]
         }
       },
       "rules": [
         {
           "id": "agreement-is-a-notice",
-          "statement": "The structure agreement, and with a base tree the added files it does not allow for, are reported by check and never change its result. Where Git holds the files of a tree its list says which they are, and where it is used and gives no whole answer the status of the comparison is incomplete.",
+          "statement": "The structure agreement, and with a base tree the added files and the new references between areas it does not allow, are reported by check and never change its result. Where Git holds the files of a tree its list says which they are, and where it is used and gives no whole answer the status of the comparison is incomplete.",
           "source_ids": [
             "section",
             "check",
-            "additions"
+            "additions",
+            "references"
           ],
           "tests": [
-            "tests/test_structure_agreement.py"
+            "tests/test_structure_agreement.py",
+            "tests/test_area_references.py"
           ]
         }
       ],
@@ -4231,6 +4253,10 @@
         {
           "command": "python -m unittest discover -s tests -p test_structure_agreement.py",
           "scope": "The shape of the file and each kind of item, on small fixtures."
+        },
+        {
+          "command": "python -m unittest discover -s tests -p test_area_references.py",
+          "scope": "Imports of small trees, held against a base tree."
         },
         {
           "command": "python -m unittest discover -s tests -p test_additions_replay.py",

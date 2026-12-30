@@ -91,14 +91,15 @@ class StageTwo(unittest.TestCase):
     AGREEMENT = {'rules': [{'id': '1', 'statement': 'web uses only lib.', 'basis': ['docs/rules.md'], 'held_by': []}],
                  'areas': [{'name': name, 'path': name, 'holds': name, 'new': ['*.py'],
                             **({'may_use': {'rule': '1', 'areas': ['lib']}} if name == 'web' else {})}
-                           for name in ('web', 'lib', 'billing')] + [{'name': 'docs', 'path': 'docs', 'holds': 'pages', 'new': ['**']}]}
+                           for name in ('web', 'lib', 'billing')] + [{'name': name, 'path': name, 'holds': name, 'new': ['**']}
+                                                                    for name in ('docs', 'src', 'tests')]}
     EXCEPTION = {'rule': '1', 'path': 'web/pay.py', 'may_use': 'billing', 'reason': 'Moves with the next release.', 'agreed': '2026-12-01'}
 
     def totals(self):
         """What `check` lists of the agreement as the branch adds a file, a reference and the exception for it."""
         with tempfile.TemporaryDirectory() as before, tempfile.TemporaryDirectory() as now:
-            for root in (Path(before), Path(now)):
-                self.project(root, PLAN + OPEN + SECOND)
+            base, root = (self.project(Path(folder), PLAN + OPEN + SECOND) for folder in (before, now))
+            for root in (base, root):
                 for name in ('web/a.py', 'lib/text.py', 'billing/core.py', 'docs/rules.md'):
                     (root / name).parent.mkdir(exist_ok=True)
                     (root / name).write_text('', encoding='utf-8')
@@ -107,12 +108,11 @@ class StageTwo(unittest.TestCase):
             totals = []
             for name, content in (('web/pay.py', 'import lib.text\n'), ('web/pay.py', 'import lib.text\nimport billing.core\n'),
                                   ('.project-wiki/structure.json', json.dumps({**self.AGREEMENT, 'exceptions': [self.EXCEPTION]}))):
-                (Path(now) / name).write_text(content, encoding='utf-8')
-                said = self.call('check', '--root', now, '--base-root', before)[1]['structure_agreement']
+                (root / name).write_text(content, encoding='utf-8')
+                said = self.call('check', '--root', str(root), '--base-root', str(base))[1]['structure_agreement']
                 totals.append((said['total'], said['additions']['total'], said['references']['total']))
         return totals
 
-    @unittest.expectedFailure  # until T-96, which lists the references the agreement does not allow
     def test_rules_hold_as_a_project_grows(self):
         """S-725: a file where the agreement wants it, a reference it does not allow, and an exception a person agreed to."""
         self.assertEqual(self.totals(), [(0, 0, 0), (0, 0, 1), (0, 0, 0)])
