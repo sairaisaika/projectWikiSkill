@@ -2,7 +2,6 @@
 purpose and of which it changed only one (S-705 to S-716 in docs/wiki/sdd-roadmap.md)."""
 import contextlib
 import io
-import json
 import unittest
 from unittest.mock import patch
 
