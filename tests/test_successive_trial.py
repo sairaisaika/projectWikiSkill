@@ -275,7 +275,7 @@ class Running(unittest.TestCase):
         """S-906 and S-907: the Python the trial gives to a session, and a colon in a pattern."""
         beside = self.out.parent.as_posix()
         for command, valid in ((f'{beside}/env/h/Scripts/python -m pytest tests', True), (f'"{beside}/env/h/Scripts/python.exe" x.py', True), (f'. {beside}/env/h/bin/activate; {beside}/env/h/bin/python3.12 x.py', True),
-                               (r'grep -n "columns:\|  total: \|class A:\|x:\|" a.py', True), (r"python -c 'x(\"memory:\\\")'", True), (r'grep -nE "type:\s*|kind:\w+|a:\s" a.py', True), (r"python -c 'f:\n  g()'", True),
+                               (r'grep -n "columns:\|  total: \|class A:\|x:\|" a.py', True), (r"python -c 'x(\"memory:\\\")'", True), (r'grep -nE "type:\s*|kind:\w+|a:\s" a.py', True), (r"python -c 'f:\n  g()'", True), (r'grep -n "total:/day" a.py', True), ("sed -n '/a/p;/b/,/c/p' a.py", True), ('cat /z/other/a.py', False),
                                ('cat z:/other/a.py', False), (r'type "Z:\other\a.py"', False), (r'type Z:\new\a.py', False), ('grep -fz:/other/a.txt a.py', False), ('grep -rfz:/other/a.txt .', False), (r"printf 'a\nz:/other/a.py' | xargs cat", False), ('x --file=z:/other/a.py', False),
                                (f'{beside}/env/h/Scripts/python {beside}/answers.json', False), (f'cat "{beside}/env/h/Scripts/python"/../../../../answers.json', False), (f'cat {beside}/environment/a.py', False), (f'cat {beside}/env.py', False),
                                ('grep -rn a z:/other/scripts/python', False), (f'cat {beside}/out/h-2/code/scripts/python', False), (f'cat {beside}/python', False)):
@@ -331,10 +331,11 @@ class Running(unittest.TestCase):
             json.dump({'type': 'assistant', 'message': {'content': [], 'usage': {'output_tokens': 1}}}, stdout)
             _thread.interrupt_main()
             return None if stop.wait(20) else 0
-        trial = load()
+        trial, began = load(), time.monotonic()
         with patch.object(trial, 'in_time', interrupted), contextlib.redirect_stdout(io.StringIO()), self.assertRaises(KeyboardInterrupt):
             trial.run(self.base, self.out, 'h', self.requests, [{'step': 1}], 'small', 1, 1, 1)
         self.assertEqual((len(self.seen), [(row['finished'], row['tries']) for row in trial.collect(self.out, 'h', self.requests, 1)]), (1, [(False, 1)]))
+        self.assertLess(time.monotonic() - began, 15)  # the running session was told
         command, sign = self.leaves_running('time.sleep(60)')
         stop, began = threading.Event(), time.monotonic()
         threading.Timer(2, stop.set).start()
@@ -352,11 +353,12 @@ class Running(unittest.TestCase):
 
     def test_without_the_program_nothing_is_a_try(self):
         """S-917"""
-        trial = load()
+        trial, asked = load(), []
         for _ in range(4):
-            with patch.object(trial, 'worker', lambda *said: ['no-such-program-here']), self.assertRaisesRegex(SystemExit, 'no-such-program-here'), contextlib.redirect_stdout(io.StringIO()):
-                trial.run(self.base, self.out, 'h', self.requests, [{'step': 1}], 'small', 1, 1, 1)
+            with patch.object(trial, 'worker', lambda *said: asked.append(said) or ['no-such-program-here']), self.assertRaisesRegex(SystemExit, 'no-such-program-here'), contextlib.redirect_stdout(io.StringIO()):
+                trial.run(self.base, self.out, 'h', self.requests, [{'step': 1}], 'small', 2, 1, 1)
         self.assertEqual(trial.collect(self.out, 'h', self.requests, 1), [])
+        self.assertEqual((len(asked), (self.out / 'h-2').exists()), (4, False))  # the second pass was not begun
 
     def test_a_lock_that_a_stopped_session_left(self):
         def session(command, folder):
