@@ -305,7 +305,7 @@ class References(unittest.TestCase):
                    {'web/db.py': '', 'alembic/env.py': ''}, areas)
 
     def test_two_services_with_a_package_of_one_name(self):
-        """S-812."""
+        """S-812, S-821 and S-829."""
         start = {f'services/{one}/{name}': '' for one in ('api', 'worker') for name in ('pyproject.toml', 'app/__init__.py', 'app/main.py')}
         areas = {'services/api': {'may_use': {'rule': '2', 'areas': []}}, 'services/worker': {}, 'tools': {'may_use': {'rule': '2', 'areas': []}}}
         self.cases((('its own', {'services/api/app/main.py': 'from app import db\n'}, {'services/worker/app/db.py': ''}, (0, 0, 0, 0)),
