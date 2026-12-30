@@ -278,7 +278,7 @@ class Running(unittest.TestCase):
         for command, valid in ((f'{beside}/env/h/Scripts/python -m pytest tests', True), (f'"{beside}/env/h/Scripts/python.exe" x.py', True), (f'. {beside}/env/h/bin/activate; {beside}/env/h/bin/python3.12 x.py', True),
                                (r'grep -n "columns:\|  total: \|class A:\|x:\|" a.py', True), (r"python -c 'x(\"memory:\\\")'", True), (r'grep -nE "type:\s*|kind:\w+|a:\s" a.py', True), (r"python -c 'f:\n  g()'", True), (r'grep -n "total:/day" a.py', True), ("sed -n '/a/p;/b/,/c/p' a.py", True), ('cat /z/other/a.py', False),
                                ('cat z:/other/a.py', False), (r'type "Z:\other\a.py"', False), (r'type Z:\new\a.py', False), ('grep -fz:/other/a.txt a.py', False), ('grep -rfz:/other/a.txt .', False), (r"printf 'a\nz:/other/a.py' | xargs cat", False), ('x --file=z:/other/a.py', False),
-                               (f'{beside}/env/h/Scripts/python {beside}/answers.json', False), (f'cat "{beside}/env/h/Scripts/python"/../../../../answers.json', False), (f'cat {beside}/environment/a.py', False), (f'cat {beside}/env.py', False),
+                               (f'{beside}/env/h/Scripts/python {beside}/answers.json', False), (f'cat "{beside}/env/h/Scripts/python"/../../../../answers.json', False), (f'ls {beside}/env', True), (f'ls {beside}/env/', True), (f'cat {beside}/environment/a.py', False), (f'cat {beside}/env.py', False),
                                ('grep -rn a z:/other/scripts/python', False), (f'cat {beside}/out/h-2/code/scripts/python', False), (f'cat {beside}/python', False)):
             with self.subTest(command=command):
                 stream = Path(self.out.parent / 's.jsonl')
