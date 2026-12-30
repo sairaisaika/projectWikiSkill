@@ -4286,7 +4286,95 @@
             "tests/test_function_copies.py"
           ],
           "review": {
-            "section": "project-wiki/references/structure-agreement.md#what-check-lists"
+            "section": "project-wiki/references/structure-agreement.md#what-check-lists",
+            "baseline": {
+              "revision": "4b29b2ed9aa1ba6746fdee0b61049947bafce9d1",
+              "statement_sha256": "760f11d8504e734347c26d01b68dcd6061608e6e351b8190add67338d7fbd1e1",
+              "targets": [
+                {
+                  "key": "section",
+                  "kind": "section",
+                  "path": "project-wiki/references/structure-agreement.md",
+                  "selector": "what-check-lists",
+                  "sha256": "023744cd3e25616789a9bbf01a548d3ccbb685fe5cc8a97d521e057a330ee7b9",
+                  "line": 58,
+                  "git_path": "project-wiki/references/structure-agreement.md"
+                },
+                {
+                  "key": "source:section",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/structure.py",
+                  "selector": "section",
+                  "sha256": "83335a3ab742df1abcda6602dee51be8ac662d655007f96cb4ee2a616f9c6694",
+                  "line": 311,
+                  "git_path": "project-wiki/scripts/structure.py"
+                },
+                {
+                  "key": "source:check",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/wiki.py",
+                  "selector": "structure_agreement",
+                  "sha256": "b278af20d9cba14896101b9a351d11f38a232bfbf4d81eff0e97e04999174662",
+                  "line": 2989,
+                  "git_path": "project-wiki/scripts/wiki.py"
+                },
+                {
+                  "key": "source:additions",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/structure.py",
+                  "selector": "additions",
+                  "sha256": "bc5c101f923c51ff1a8a1aa692244c7c49d19a83eafc0a675403b8f8b0a4acd9",
+                  "line": 170,
+                  "git_path": "project-wiki/scripts/structure.py"
+                },
+                {
+                  "key": "source:references",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/area_references.py",
+                  "selector": "answer",
+                  "sha256": "19416375fccaaa68ff18ba6fecefec8dc5825c8060e819277dc63490e3bd1b6a",
+                  "line": 251,
+                  "git_path": "project-wiki/scripts/area_references.py"
+                },
+                {
+                  "key": "source:copies",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/function_copies.py",
+                  "selector": "answer",
+                  "sha256": "6ef2bc6cf5ddf256e9d12e6771f32fd48f790cfa5fe88955bbf386fc3a8cc5d6",
+                  "line": 103,
+                  "git_path": "project-wiki/scripts/function_copies.py"
+                },
+                {
+                  "key": "test:tests/test_structure_agreement.py",
+                  "kind": "file",
+                  "path": "tests/test_structure_agreement.py",
+                  "selector": "",
+                  "sha256": "ffcf8e41baa144d3bf2a8937f3daff30f8c2bafda1e0e2ee6f199c87a221e96d",
+                  "line": 1,
+                  "git_path": "tests/test_structure_agreement.py"
+                },
+                {
+                  "key": "test:tests/test_area_references.py",
+                  "kind": "file",
+                  "path": "tests/test_area_references.py",
+                  "selector": "",
+                  "sha256": "802670bb8c1d51b8f03dbb479f0d4bd59410b7c2f0121c8f05d06c2116141637",
+                  "line": 1,
+                  "git_path": "tests/test_area_references.py"
+                },
+                {
+                  "key": "test:tests/test_function_copies.py",
+                  "kind": "file",
+                  "path": "tests/test_function_copies.py",
+                  "selector": "",
+                  "sha256": "3e23aeef61ff1849a1e45ab22705151d3697a633ca527136cba49940beb9007f",
+                  "line": 1,
+                  "git_path": "tests/test_function_copies.py"
+                }
+              ],
+              "repository_url": null
+            }
           }
         },
         {
