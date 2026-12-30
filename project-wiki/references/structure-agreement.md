@@ -176,7 +176,8 @@ return do not. One other number or one more space in a text makes it another fun
 
 - two in the same folder;
 - a function that only moved. When one moved and another was added, the one in a file of the old name counts as moved;
-- copies that were there before and were changed alike;
+- copies that were there before and were changed alike under the same name, in place or in a file that only changed its folder. When two such
+  groups are made the same, the smaller one is listed;
 - a function that stood word for word in a file whose base could not be parsed.
 
 Call the one that is there. When the places are separate on purpose, write them in `kept_apart` with the reason: a new place
@@ -188,7 +189,7 @@ least of three statements. One more function of the name is no change, nor is a 
 is compared, and only a path that is a file counts. Nothing is said about a path with a file of that function that cannot be parsed.
 
 `files_not_compared` counts the added and changed files in other languages `check` knows as code, Python that cannot be parsed, and files with a
-new function too deeply nested to read, all as they are now. A copy under another name or with a small difference is not found.
+new function that is too deeply nested to read and whose name another folder has too, all as they are now. A copy under another name or with a small difference is not found.
 
 ## When to add a level
 

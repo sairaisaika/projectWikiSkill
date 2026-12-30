@@ -2,6 +2,8 @@
 purpose and of which it changed only one (S-705 to S-716 in docs/wiki/sdd-roadmap.md)."""
 import contextlib
 import io
+import sys
+import time
 import unittest
 from unittest.mock import patch
 
@@ -19,6 +21,14 @@ BODY = '''    """Net."""
 NET = 'def net(lines, scale=1):\n' + BODY
 SAME = NET.replace('# what is paid', '# other words')
 APART = {'name': 'net', 'paths': ['a/x.py', 'b/x.py'], 'reason': 'The law asks for two ways.'}
+
+
+def valued(number):
+    return NET.replace('total = 0', f'total = {number}')
+
+
+def deeper(text):
+    return ''.join('    ' + line for line in text.splitlines(True))
 
 
 def agreement(*apart):
@@ -76,6 +86,40 @@ class Copies(TwoTrees):
         said = self.said({'a/x.py': other, 'b/x.py': other, 'c/x.py': other}, old)['items']
         self.assertEqual([(item['places'], item['new'], item['examples'][0]['path']) for item in said], [(3, 1, 'c/x.py')])
 
+    def new_places(self, now, before=None, apart=()):
+        """[(places, the new ones)] of every item."""
+        return [(item['places'], [place['path'] for place in item['examples'] if place.get('new')]) for item in self.said(now, before, apart)['items']]
+
+    def test_a_function_that_went_accounts_for_one_new_place_only(self):
+        """S-843 and S-844."""
+        old, pair = {'b/x.py': SAME}, {'c/y.py': valued(7), 'd/y.py': valued(7)}
+        for name, now, before, wanted in (
+                ('two changed alike and another pair written', {'a/x.py': valued(2), 'b/x.py': valued(2), **pair}, old, [(2, ['c/y.py', 'd/y.py'])]),
+                ('two moved and another pair written', {'a/x.py': None, 'b/x.py': None, 'e/x.py': NET, 'f/x.py': NET, **pair}, old, [(2, ['c/y.py', 'd/y.py'])]),
+                ('two moved and changed alike, and another pair written', {'a/x.py': None, 'b/x.py': None, 'e/x.py': valued(2), 'f/x.py': valued(2), **pair}, old, [(2, ['c/y.py', 'd/y.py'])]),
+                ('two changed each in its own way and a pair written', {'a/x.py': valued(2), 'b/x.py': valued(3), **pair}, old, [(2, ['c/y.py', 'd/y.py'])]),
+                ('a file with two of them moved, and a pair written', {'a/x.py': None, 'e/x.py': NET + '\n\nclass A:\n' + deeper(NET), **pair}, {'a/x.py': NET + '\n\nclass A:\n' + deeper(NET)}, [(2, ['c/y.py', 'd/y.py'])]),
+                ('two groups made the same', dict.fromkeys(('a/x.py', 'b/x.py', 'c/x.py', 'd/x.py', 'e/x.py'), valued(2)), {**old, **dict.fromkeys(('c/x.py', 'd/x.py', 'e/x.py'), valued(3))}, [(5, ['a/x.py', 'b/x.py'])]),
+                ('the new one sorts first', {'0/x.py': valued(2), 'a/x.py': valued(2), 'b/x.py': valued(2)}, old, [(3, ['0/x.py'])]),
+                ('changed and copied at once', {'a/x.py': valued(2), 'b/x.py': valued(2)}, {}, [(2, ['a/x.py', 'b/x.py'])]),
+                ('two moved and a third written', {'a/x.py': None, 'b/x.py': None, 'c/x.py': NET, 'd/x.py': NET, 'e/x.py': NET}, old, [(3, ['e/x.py'])]),
+                ('two of a file moved with it', {'a/x.py': None, 'c/x.py': NET + '\n\nclass A:\n' + deeper(NET)}, {'a/x.py': NET + '\n\nclass A:\n' + deeper(NET), **old}, []),
+                ('another comment in the old one', {'a/x.py': SAME, 'b/x.py': NET}, {}, [(2, ['b/x.py'])]),
+                ('and another function of its name in both', {'a/x.py': SAME + '\n\nclass A:\n' + deeper(valued(2)), 'b/x.py': NET + '\n\nclass A:\n' + deeper(valued(2))}, old, [(2, ['a/x.py', 'b/x.py'])]),
+                ('in two groups', {'c/x.py': valued(1), 'd/x.py': NET.replace('lines', 'rows')}, {'b/x.py': NET.replace('lines', 'rows'), 'a/x.py': valued(1)}, [(2, ['c/x.py']), (2, ['d/x.py'])])):
+            with self.subTest(case=name):
+                self.assertEqual(self.new_places(now, before), wanted)
+
+        (item,) = self.said({'a/x.py': valued(2), 'b/x.py': valued(2), 'c/x.py': None, 'e/x.py': valued(2)}, {**old, 'c/x.py': valued(2)})['items']
+        self.assertEqual((item['places'], item['new']), (3, 2))  # made like a third that moved; which of the three moved is not known
+
+    def test_an_agreed_pair_does_not_hide_a_third_place(self):
+        run = {'c/q.py': valued(5), 'd/q.py': valued(5)}
+        for apart in ((), (APART,)):
+            with self.subTest(apart=len(apart)):
+                self.assertEqual(self.new_places({'a/x.py': valued(2), 'b/x.py': valued(2), 'c/q.py': valued(6), 'd/q.py': valued(6), '0/new.py': valued(2)}, {'b/x.py': SAME, **run}, apart),
+                                 [(3, ['0/new.py'])])
+
     def test_which_place_is_new_when_others_only_moved(self):
         for name, now, before, apart, wanted in (
                 ('its folder got another name', {'a/x.py': None, 'price/x.py': NET, 'bill/tax.py': NET}, {}, (), ['bill/tax.py']),
@@ -92,23 +136,33 @@ class Copies(TwoTrees):
         elsewhere = close.format('C') + '\n\npool = None\n\n\ndef shutdown():\n    pass\n'
         self.cases(('another of its name in the file', {'d/r.py': more}, {'d/r.py': close.format('A'), 'e/p.py': elsewhere}, 0),
                    ('its file can be parsed again', {'b/x.py': SAME + 'x = 1\n'}, {'b/x.py': SAME + 'print "x"\n'}, 0),
-                   ('the old one is in a file that cannot be parsed now', {'a/x.py': 'def (:\n', 'b/x.py': NET}, {'c/x.py': NET}, 1))
+                   ('the old one is in a file that cannot be parsed now', {'a/x.py': 'def (:\n', 'b/x.py': NET}, {'c/x.py': NET}, 1),
+                   ('another file with one cannot be parsed', {'b/x.py': NET}, {'d/old.py': NET + 'print "x"\n'}, 1),
+                   ('written into a file that can be parsed again', {'b/x.py': 'print("x")\n' + NET}, {'b/x.py': 'print "x"\n'}, 1),
+                   ('it stood there with other line ends', {'b/x.py': (SAME + 'x = 1\n').replace('\n', '\r\n').encode()}, {'b/x.py': (SAME + 'print "x"\n').replace('\n', '\r\n').encode()}, 0))
 
     def test_a_copy_is_found_however_it_came(self):
         inside = ('if a:\n    pass\nelse:\n{}', 'try:\n    import a\nexcept ImportError:\n{}', 'try:\n    pass\nfinally:\n{}', 'match a:\n  case 1:\n{}', 'with a:\n  for b in c:\n{}')
-        deeper = ''.join('    ' + line for line in NET.splitlines(True))
         self.cases(('its end went', {'b/x.py': NET}, {'b/x.py': NET + '    log(total)\n'}, 1), ('the end of a line went', {'b/x.py': NET}, {'b/x.py': NET.replace('return total', 'return total + 1')}, 1),
                    ('no longer async', {'b/x.py': NET}, {'b/x.py': 'async ' + NET}, 1), ('both async', {'b/x.py': 'async ' + NET}, {'a/x.py': 'async ' + NET}, 1),
-                   *((text, {'b/x.py': text.format(deeper)}, {}, 1) for text in inside), ('in a stub', {'b/x.pyi': NET}, {}, 1), ('in a window program', {'b/x.pyw': NET}, {}, 1),
+                   *((text, {'b/x.py': text.format(deeper(NET))}, {}, 1) for text in (*inside, 'def outer():\n{}')), ('in a stub', {'b/x.pyi': NET}, {}, 1), ('in a window program', {'b/x.pyw': NET}, {}, 1),
                    ('tabs', {'b/x.py': 'class A:\n' + ''.join('\t' + line.replace('    ', '\t') for line in NET.splitlines(True))}, {}, 1),
-                   ('a comment at the edge', {'b/x.py': 'class A:\n' + deeper.replace('    # what is paid', '# what')}, {}, 1), ('a form feed', {'b/x.py': 'q = 1\n\f' + NET}, {}, 1), ('a line that goes on to an empty one', {'b/x.py': NET.rstrip('\n') + ' \\\n\n\ny = 1\n'}, {}, 1),
+                   ('a comment at the edge', {'b/x.py': 'class A:\n' + deeper(NET).replace('    # what is paid', '# what')}, {}, 1), ('a form feed', {'b/x.py': 'q = 1\n\f' + NET}, {}, 1), ('a line that goes on to an empty one', {'b/x.py': NET.rstrip('\n') + ' \\\n\n\ny = 1\n'}, {}, 1),
                    ('or to a comment', {'b/x.py': NET.rstrip('\n') + ' \\\n# next\ny = 1\n'}, {}, 1),
                    ('a separator in a text above', {'b/x.py': 'q = "\u2028"\n' + NET}, {}, 1), ('old line ends', {'b/x.py': NET.replace('\n', '\r').encode()}, {}, 1),
                    ('a byte order mark', {'b/x.py': b'\xef\xbb\xbf' + NET.encode()}, {}, 1), ('a comment nobody can decode', {'b/x.py': NET.encode() + b'# \xe9\n'}, {}, 1),
                    ('two spaces', {'b/x.py': NET.replace('def net', 'def  net')}, {}, 1), ('a name with other letters', {'b/x.py': NET.replace('net(', 'gro\u0308\u00dfe(')}, {'a/x.py': NET.replace('net(', 'gr\u00f6\u00dfe(')}, 1))
         latin = '# coding: latin-1\ndef net(x):\n    a = 1\n    b = "{}"\n    return a, b, x\n'
         self.cases(('declared as Latin-1, other letters', {'b/x.py': latin.format('\u00e9').encode('latin-1')}, {'a/x.py': latin.format('\u00fc').encode('latin-1')}, 0),
-                   ('declared as Latin-1, the same', {'b/x.py': latin.format('\u00e9').encode('latin-1')}, {'a/x.py': latin.format('\u00e9').partition('\n')[2]}, 1))
+                   ('declared as Latin-1, the same', {'b/x.py': latin.format('\u00e9').encode('latin-1')}, {'a/x.py': latin.format('\u00e9').partition('\n')[2]}, 1),
+                   ('declared below the first line', {'b/x.py': ('#!/usr/bin/env python3\n' + latin.format('\u00e9')).encode('latin-1')}, {'a/x.py': latin.format('\u00e9').partition('\n')[2]}, 1),
+                   ('declared as UTF-8', {'b/x.py': latin.replace('latin-1', 'utf-8').format('\u00e9')}, {'a/x.py': latin.format('\u00e9').partition('\n')[2]}, 1),
+                   ('declared as UTF-8 and is not', {'b/x.py': b'# coding: utf-8\n# \xe9\n' + NET.encode()}, {}, 1))
+        for codec in ('utf8mb4', 'hex', 'undefined', 'utf-8'):  # S-846: one such file anywhere is no reason to give no answer
+            self.cases((f'another file declares {codec}', {'b/x.py': NET}, {'d/old.py': f'# coding: {codec}\n# '.encode() + b'\xe9\n'}, 1))
+        self.cases(('Windows line ends', {'b/x.py': ('import os\n\n\n' + NET).replace('\n', '\r\n').encode()}, {}, 1), ('lines above, old line ends', {'b/x.py': ('import os\n\n' + NET).replace('\n', '\r').encode()}, {}, 1),
+                   ('Python warns about the file', {'b/x.py': 'P = "\\d"\n' + NET}, {}, 1), ('its description is empty', {'b/x.py': NET.replace('"""Net."""', '""""""')}, {}, 1),
+                   *((('a type of its own', {'b/x.py': NET.replace('net(', 'net[T](')}, {'a/x.py': NET.replace('net(', 'net[T](')}, 1),) if sys.version_info >= (3, 12) else ()))
 
     def test_two_of_one_name_in_a_file(self):
         first, second = NET.replace('total = 0', 'total = 5'), NET.replace('total = 0', 'total = 6')
@@ -116,6 +170,13 @@ class Copies(TwoTrees):
         self.assertEqual([(item['places'], item['examples'][0]['line']) for item in said['items']], [(2, 1), (2, 12)])
         said = self.said({'b/x.py': NET + '\n\n' + NET})
         self.assertEqual([(item['places'], item['new']) for item in said['items']], [(3, 2)])
+        said = self.said({'b/x.py': NET}, {'a/x.py': NET + '\n\n' + NET.replace('def net', 'def gross')})
+        self.assertEqual([item['places'] for item in said['items']], [2])
+
+    def test_the_order_of_what_is_shown(self):
+        said = self.said({'d/x.py': NET, 'c/x.py': 'x = 1\n' + valued(5) + '\n\n' + NET}, {'b/x.py': SAME, 'e/x.py': valued(5)})
+        self.assertEqual([(item['places'], [(place['path'], place['line']) for place in item['examples']]) for item in said['items']],
+                         [(2, [('c/x.py', 2), ('e/x.py', 1)]), (4, [('c/x.py', 13), ('d/x.py', 1), ('a/x.py', 1)])])
 
     def test_the_same_folder_is_no_other_place(self):
         """S-710."""
@@ -160,8 +221,21 @@ class Copies(TwoTrees):
         script = {'name': 'net', 'paths': ['a/x.ts', 'b/x.ts'], 'reason': 'x', 'together': True}
         self.cases(('another language goes by the file', {'a/x.ts': '1'}, {'a/x.ts': '', 'b/x.ts': ''}, 1, script), ('both files', {'a/x.ts': '1', 'b/x.ts': '1'}, {'a/x.ts': '', 'b/x.ts': ''}, 0, script))
 
+    def test_more_than_two_places_that_belong_together(self):
+        other, places = valued(2), ['a/x.py', 'b/x.py', 'c/x.py']
+        entries = [{**APART, 'name': 'gross'}, {**APART, 'paths': places, 'together': True}]
+        for now, changed in (({'a/x.py': other}, places[:1]), ({'a/x.py': other, 'b/x.py': other}, places[:2]), ({'c/x.py': other}, places[2:]), ({'a/x.py': NET}, places[:1])):
+            with self.subTest(changed=changed):
+                old = {'b/x.py': SAME, 'c/x.py': SAME, **({'a/x.py': NET + '\n\nclass A:\n' + deeper(NET)} if now == {'a/x.py': NET} else {})}
+                self.assertEqual([(item['number'], item['changed'], item['not_changed']) for item in self.said(now, old, entries)['items'] if item['kind'] == 'changed_alone'],
+                                 [(2, changed, [place for place in places if place not in changed])])
+        folders, gross = {**APART, 'paths': ['a', 'b'], 'together': True}, NET.replace('def net', 'def gross')
+        self.cases(('another function of the file changed', {'a/x.py': NET + '\n\n' + gross.replace('total = 0', 'total = 1')}, {'a/x.py': NET + '\n\n' + gross, 'b/x.py': SAME}, 0, folders),
+                   ('beside a file that cannot be parsed', {'a/x.py': other}, {'a/old.py': 'print "x"\n', 'b/x.py': SAME}, 1, folders))
+
     def test_what_is_not_compared_is_counted(self):
         """S-716."""
+        self.assertEqual(self.said({'b/s.go': None}, {'b/s.go': 'package s\n'})['files_not_compared'], 0)
         said = self.said({f'b/{n}.go': 'package b\n' for n in range(3)}, {'b/old.go': ''})
         self.assertEqual((said['total'], said['files_not_compared']), (0, 3))
         self.assertIn('3', said['note'])
@@ -169,6 +243,8 @@ class Copies(TwoTrees):
 
     def test_a_function_that_is_too_deep_to_compare(self):
         deep = 'def pick(x):\n    if x == 0:\n        return 0\n' + ''.join(f'    elif x == {n}:\n        return {n}\n' for n in range(1, 900))
+        self.assertEqual(self.said({'a/x.py': NET}, {'a/x.py': deep + '\n\n' + NET, 'b/x.py': deep, 'c/x.py': deep})['files_not_compared'], 0)
+        self.assertEqual(self.said({'b/x.py': NET.replace('scale=1', '')}, {'d/x.py': deep.replace('pick(x)', 'net(x, lines, line, total)') + '    total = line.net\n    raise ValueError\n'})['total'], 0)
         said = self.said({'b/x.py': deep + '\n\n' + NET}, {'a/y.py': deep})
         self.assertEqual(([item['name'] for item in said['items']], said['files_not_compared']), (['net'], 1))
         self.assertEqual(self.said({'a/y.py': deep + 'x = 1\n'}, {'a/y.py': deep, 'b/y.py': deep}, [{**APART, 'name': 'pick', 'paths': ['a/y.py', 'b/y.py'], 'together': True}])['total'], 0)
@@ -190,10 +266,9 @@ class Copies(TwoTrees):
                 codes.append(wiki.main(['check', '--root', str(self.root / 'now'), '--base-root', str(self.root / base)]))
         self.assertEqual(codes[0], codes[1])
 
-    def test_only_files_that_may_hold_a_copy_are_read(self):
-        """One added function in a project of 3,000 files: those without its name are not parsed."""
+    def in_memory(self, now, before):
+        """(the answer, how often something was parsed, the seconds) for trees that are not on the disk."""
         reading = wiki.runpy.run_path(str(ROOT / 'project-wiki/scripts/function_copies.py'))
-        files = {**{f'p{n % 50}/m{n}.py': f'def f{n}():\n    pass\n' for n in range(3000)}, 'a/x.py': NET}
         parsed, parse = [], reading['functions'].__globals__['ast'].parse
 
         class Reader:
@@ -201,14 +276,36 @@ class Copies(TwoTrees):
                 self.held = held
 
             def read(self, name):
-                return self.held[name].encode()
+                return self.held[name] if self.held[name] is None else self.held[name].encode()
 
             def size(self, name):
-                return len(self.held[name])
+                return len(self.held[name] or '')
         with patch.object(reading['functions'].__globals__['ast'], 'parse', lambda *given, **more: parsed.append(1) or parse(*given, **more)):
-            now = {**files, 'b/x.py': NET}
-            said = reading['answer'](agreement(), (set(now), Reader(now)), (set(files), Reader(files)), {'.go'}, lambda folder, path: path.startswith(folder), lambda data: data.decode())
-        self.assertEqual((len(said['items']), len(parsed)), (1, 3))  # two files, and the function by itself
+            started = time.monotonic()
+            said = reading['answer'](agreement(), (set(now), Reader(now)), (set(before), Reader(before)), {'.go'}, lambda folder, path: path.startswith(folder), lambda data: data.decode())
+            return said, len(parsed), time.monotonic() - started
+
+    def test_only_files_that_may_hold_a_copy_are_read(self):
+        """One added function in a project of 3,000 files: those without its name are not parsed, nor those with other words."""
+        files = {**{f'p{n % 50}/m{n}.py': f'def f{n}():\n    pass\n' for n in range(3000)}, 'a/x.py': NET}
+        said, parsed, _ = self.in_memory({**files, 'b/x.py': NET}, files)
+        self.assertEqual((len(said['items']), parsed), (1, 3))  # two files, and the function by itself
+        files = {f'p{n % 50}/m{n}.py': NET.replace('lines', f'rows{n:04}') for n in range(3000)}
+        said, parsed, _ = self.in_memory({**files, **{f'q/n{n}.py': files[f'p{n % 50}/m{n}.py'] for n in range(30)}}, files)
+        self.assertEqual((len(said['items']), parsed), (30, 90))
+
+    def test_a_renamed_folder_of_many_files(self):
+        """S-845: names such as run stand in every file."""
+        files = {f'pkg/p{n % 60}/m{n}.py': ''.join(f'class {name}:\n    def __init__(self, x):\n        self.a = x\n        self.b = {n}\n        self.c = 1\n\n    def run(self):\n        a = self.a\n        b = {n}\n        return a + b\n\n'
+                                                   for name in 'ABC') for n in range(1500)}
+        said, _, seconds = self.in_memory({'new/' + name.partition('/')[2]: content for name, content in files.items()}, files)
+        self.assertEqual(said['items'], [])
+        self.assertLess(seconds, 8)
+
+    def test_a_file_nobody_can_read(self):
+        """A symbolic link is in the list of files, and nothing is read through it."""
+        files = {'a/x.py': NET, 'a/link.py': None}
+        self.assertEqual(len(self.in_memory({**files, 'b/x.py': NET}, files)[0]['items']), 1)
 
 
 if __name__ == '__main__':

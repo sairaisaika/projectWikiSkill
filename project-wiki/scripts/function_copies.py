@@ -16,7 +16,6 @@ LINE_END = re.compile(r'\r\n|\r|\n')
 HOLDS_STATEMENTS = ('body', 'orelse', 'finalbody', 'handlers', 'cases')
 DEFINES = re.compile(r'\bdef\s+([^\s(\[\\]+)')
 LEAST = 3  # statements in the body; shorter ones are alike by chance
-LOOKED_FOR = 20  # so many functions of one name are looked for by their words; with more, reading every file is quicker
 EXAMPLES = 3
 ASK = ('Call the one that is there, or write in kept_apart of .project-wiki/structure.json why the places are separate. After changed_alone, look '
        'whether the others need the change too.')
@@ -29,12 +28,10 @@ def suffix_of(name):
 
 def decoded(data, source_text):
     """The text of a Python file by the encoding it declares, if it declares one that fits."""
-    if b'coding' in data[:400]:
-        try:
-            return data.decode(tokenize.detect_encoding(io.BytesIO(data).readline)[0])
-        except (SyntaxError, LookupError, UnicodeDecodeError):
-            pass
-    return source_text(data)
+    try:
+        return data.decode(tokenize.detect_encoding(io.BytesIO(data).readline)[0])
+    except (SyntaxError, LookupError, UnicodeError):
+        return source_text(data)
 
 
 def parsed(content):
@@ -72,7 +69,7 @@ def said(text):
     text = text[re.match(r'[ \t\f]*', text)[0].rfind('\f') + 1:] + '\n\n'  # after a form feed the indentation counts anew; a last line may end in a backslash
     try:
         node = parsed('if 1:\n' + text).body[0].body[0] if text[0].isspace() else parsed(text).body[0]
-        body = node.body[1:] if ast.get_docstring(node, clean=False) is not None else node.body
+        body = node.body[1:] if ast.get_docstring(node) is not None else node.body
         says = '\n'.join((type(node).__name__, ast.dump(node.args), *map(ast.dump, body)))
     except (SyntaxError, RecursionError, MemoryError):
         return None
@@ -83,13 +80,13 @@ def said(text):
         left += statements(one)
     words = {word for part in (node.args, *body) for one in ast.walk(part) for word in (getattr(one, kind, None) for kind in ('id', 'attr', 'arg'))
              if isinstance(word, str) and word.isascii()}
-    return hashlib.sha256(says.encode('utf-8', 'surrogatepass')).digest(), count, words
+    return hashlib.sha256(says.encode()).digest(), count, words
 
 
 def accounted(places, files):
     """The places left when each of the files that lost one accounts for one: for that in the same file, else in a file of the
-    same name, else for the first."""
-    left, files = list(places), list(files)
+    same name, else for the first. Those that did are taken out of `files`."""
+    left = list(places)
     for same in (lambda one, other: one == other, lambda one, other: posixpath.basename(one) == posixpath.basename(other), lambda one, other: True):
         for file in list(files):
             hit = next((place for place in left if same(place[0], file)), None)
@@ -107,7 +104,7 @@ def answer(agreement, now, base, code_suffixes, holds, source_text):
     def content(name, old=False):
         """The text of a Python file, '' of one that is not there."""
         if (name, old) not in texts:
-            there = name in (before if old else present) and suffix_of(name) in PYTHON
+            there = suffix_of(name) in PYTHON and name in (before if old else present)
             texts[name, old] = decoded((base_reader if old else reader).read(name) or b'', source_text) if there else ''
         return texts[name, old]
 
@@ -121,12 +118,11 @@ def answer(agreement, now, base, code_suffixes, holds, source_text):
 
     touched = {name for name in present | before if suffix_of(name) in code_suffixes | PYTHON and alters(name)}
     not_compared = {name for name in touched & present if suffix_of(name) not in PYTHON or read(name) is None}
-    in_python = sorted(name for name in touched if suffix_of(name) in PYTHON and not (name in present and read(name) is None))
+    in_python = sorted(name for name in touched if suffix_of(name) in PYTHON and read(name) is not None)
     defined = defaultdict(list)  # the files in which a function of a name seems to be defined
     for name in sorted(present) if any(name in present for name in in_python) else ():
-        if suffix_of(name) in PYTHON:
-            for function in set(DEFINES.findall(content(name))):
-                defined[function if function.isascii() else unicodedata.normalize('NFKC', function)].append(name)
+        for function in set(DEFINES.findall(content(name))):
+            defined[unicodedata.normalize('NFKC', function)].append(name)
 
     def written(name):
         """[(function, line, text)] a file has and its base has not, and what the base's had and it has not."""
@@ -142,15 +138,19 @@ def answer(agreement, now, base, code_suffixes, holds, source_text):
                 new.append((function, line, text))
         return new, [(function, 0, text) for function, text in left.elements()]
 
-    def compared(name, found):
-        """[(function, what it says), line] of those long enough to be compared."""
+    @lru_cache(None)
+    def in_two_folders(function):
+        return len({posixpath.dirname(file) for file in defined[function]}) > 1
+
+    def compared(name, found, unread):
+        """[(function, what it says), line] of those long enough to be compared; the file joins `unread` for one that is too deep."""
         kept = []
         for function, line, text in found:
-            if len({posixpath.dirname(file) for file in defined[function]}) < 2:
+            if not in_two_folders(function):
                 continue
             says = said(text)
             if says is None:
-                not_compared.update({name} & present)
+                unread.add(name)
             elif says[1] >= LEAST:
                 kept.append(((function, says[0]), line))
                 spoken[function, says[0]] = says[2]
@@ -158,7 +158,8 @@ def answer(agreement, now, base, code_suffixes, holds, source_text):
 
     spoken, fresh, gone = {}, defaultdict(list), defaultdict(list)
     for name in in_python:
-        new, lost = (compared(name, found) for found in written(name))
+        added, went = written(name)
+        new, lost = compared(name, added, not_compared), compared(name, went, set())
         left = Counter(key for key, _ in lost)
         for key, line in new:
             if left[key]:
@@ -173,18 +174,25 @@ def answer(agreement, now, base, code_suffixes, holds, source_text):
         """{what it says: [(file, line)]} of the functions of one name, of files that may hold one of the new ones."""
         wanted, found = [spoken[key] for key in fresh if key[0] == function], defaultdict(list)
         for name in defined[function]:
-            if (name, False) in known or len(wanted) > LOOKED_FOR or any(all(word in content(name) for word in words) for words in wanted):
+            if (name, False) in known or any(all(word in content(name) for word in words) for words in wanted):
                 for other, line, text in read(name) or []:
                     if other == function and (says := said(text)):
                         found[says[0]].append((name, line))
         return found
 
-    items = []
-    for key, new in fresh.items():
-        function, new = key[0], accounted(new, gone[key])  # those only moved
-        held = places(function)[key[1]] if new else []
-        if len(held) == len(fresh[key]):  # it stood nowhere: copies that were there may have been changed alike
-            new = accounted(new, max((files for other, files in gone.items() if other[0] == function and other != key and len(files) > 1), key=len, default=[]))
+    items, stood = [], {key for key in fresh if gone[key]}
+    added = {key: accounted(new, gone[key]) for key, new in fresh.items()}  # those left did not only move
+    for key, new in added.items():
+        function, held = key[0], places(key[0])[key[1]] if new else []
+        if key not in stood and len(held) == len(new):  # it stood nowhere: copies that were there may have been changed alike
+            here, named = ({at(file) for file, _ in new} for at in (str, posixpath.basename))
+            alike = [(lost, [file for file in lost if file in here or file not in present and posixpath.basename(file) in named])
+                     for other, lost in gone.items() if other[0] == function]
+            lost, files = max(alike, key=lambda one: len(one[1]), default=([], []))
+            if len(files) > 1:
+                for file in files:
+                    lost.remove(file)
+                new = accounted(new, files)
         new = [place for place in new if any(posixpath.dirname(other) != posixpath.dirname(place[0]) for other, _ in held)
                and not any(apart['name'] == function and any(holds(path, place[0]) for path in apart['paths']) for apart in agreement['kept_apart'])]
         if new:
@@ -201,7 +209,7 @@ def answer(agreement, now, base, code_suffixes, holds, source_text):
             return Counter([by.read(path)])
         found = Counter()
         for name in files:
-            if suffix_of(name) in PYTHON and holds(path, name) and function in content(name, old):
+            if holds(path, name) and function in content(name, old):
                 says = [said(text) for other, _, text in read(name, old) or [] if other == function]
                 if read(name, old) is None or None in says:
                     return None
