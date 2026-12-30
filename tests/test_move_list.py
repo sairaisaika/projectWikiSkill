@@ -248,6 +248,7 @@ class Moves(TwoTrees):
                 ('a folder of scripts', {'w/a.ts': "import './p'\n", 'w/p/index.ts': "import './q'\n", 'w/p/q.ts': ''}, {'w/p': 'w/r'}, [('w/a.ts', 1)]),
                 ('pages', {'docs/a.md': '[a](../app/core.py#x "t") ![b](p.png)\n\n[c]: <../app/core.py>\n[d](https://example.org/app/core.py) [e](#x) [f](/app/core.py)\n', 'docs/p.png': b'\0'},
                  {'app/core.py': 'app/in/core.py', 'docs/p.png': 'docs/in/p.png'}, [('docs/a.md', 1), ('docs/a.md', 1), ('docs/a.md', 3), ('docs/a.md', 4)]),
+                ('a folder goes one deeper', {'docs/a.md': '[a](./)\n[a](.)\n[a](../README.md)\n', 'README.md': '[a](docs/)\n[a](docs/a.md)\n'}, {'docs': 'docs/v1'}, [('README.md', 2), ('docs/a.md', 3)]),
                 ('a page that moves', {'docs/a.md': '[a](b.md) [b](c%20d.md)\n', 'docs/b.md': '', 'docs/c d.md': ''}, {'docs/a.md': 'docs/in/a.md', 'docs/b.md': 'docs/in/b.md'}, [('docs/a.md', 1)])):
             with self.subTest(case=title):
                 self.assertEqual(self.lines(self.moves({**package, **files}, moves), 'to_change'), lines)

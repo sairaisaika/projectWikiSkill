@@ -79,7 +79,9 @@ class Moved:
                 if new:
                     rest = name[len(folder):]
                     together[folder][new[:-len(rest)] if new.endswith(rest) else None] += 1
-        self.folders = {folder: new for folder, found in together.items() for new, count in found.items() if new is not None and count == held[folder] and not (new + '/').startswith(folder + '/')}
+        whole = {folder: new for folder, found in together.items() for new, count in found.items() if new is not None and count == held[folder]}
+        self.deeper = {folder: new for folder, new in whole.items() if new.startswith(folder + '/')}  # the folder is still there, with one more inside
+        self.folders = {folder: new for folder, new in whole.items() if new != folder and folder not in self.deeper}
         self.gone = {folder for folder, found in together.items() if sum(found.values()) == held[folder] and folder not in left}
 
     def new(self, path):
@@ -375,7 +377,7 @@ def answer(raw, structure, agreement, files, tree, after, script, git, target):
                 if path in moves or path in moved.gone:
                     leading[path] += (name, line, path) not in counted
                     counted.add((name, line, path))
-                if there != moved.new(path) or not after.has(there):
+                if there not in (moved.new(path), moved.deeper.get(path)) or not after.has(there):
                     change.setdefault((name, line, path), said)
         if name not in tree.python and ending not in script:
             continue
