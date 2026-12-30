@@ -844,13 +844,13 @@
 | S-800 | R-31 | 假如`web` 里 3 个文件都引用 `billing/core.py`，约定不允许而基线里已有，分支把它改名为 `billing/ledger.py`，3 处跟着改，当带基线运行 `check`，那么新的列出 0 条，已有的报 3 处 |
 | S-801 | R-31 | 假如`web/a.py` 第 1 行在基线里已经引用 `billing/core.py`，约定不允许，分支在第 2 行新写了对 `billing/tax.py` 的引用，当带基线运行 `check`，那么列出 1 条，写明第 2 行，已有的报 1 处 |
 | S-802 | R-31 | 假如`web/a.ts` 新写了 4 处对 `../billing/core` 的引用，分别用 `import`、`export`、`import()` 和 `require()`，注释里、字符串里和对 `react` 的引用各有 1 处，当带基线运行 `check`，那么列出 1 条，写明 4 处 |
-| S-803 | R-31 | 假如`web/a.py` 新写了 `import json` 和 `import requests`，项目里另有 1 个文件夹叫 `json`，是不许用的分区，当带基线运行 `check`，那么列出 0 条，因为标准库的名字不当作项目里的 |
-| S-804 | R-31 | 假如`apps/web/a.py` 新写了 `import billing.core`，它在 `libs/billing/src/billing/core.py`，约定不允许，当带基线运行 `check`，那么列出 1 条；`billing` 在 2 个分区的 `src` 下都有时列出 0 条，报出 1 处说不清是哪个 |
+| S-803 | R-31 | 假如`web/a.py` 新写了 `import json` 和 `import requests`，项目里另有 1 个文件夹叫 `json`，是不许用的分区，当带基线运行 `check`，那么列出 0 条，因为标准库的名字不算项目里的 |
+| S-804 | R-31 | 假如`apps/web/a.py` 新写了 1 处 `import billing.core`，它在 `libs/billing/src/billing/core.py`，约定不允许，当带基线运行 `check`，那么列出 1 条；`billing` 在 2 个分区的 `src` 下都有时列出 0 条，报出 1 处说不清是哪个 |
 | S-805 | R-31 | 假如写明了可以用谁的分区里有 1 个 Python 文件语法不对，另 1 个文件新写了不允许的引用，当带基线运行 `check`，那么列出 1 条，并报出 1 个文件读不出来，不说它通过 |
 | S-806 | R-31 | 假如`web/a.py` 用 1 行 `from billing import core, tax` 引用了 2 个不许用的文件，当带基线运行 `check`，那么列出 1 条，写明 1 处 |
 | S-807 | R-31 | 假如分区 `web` 只可以用 `lib`，`web/admin` 是它里面没写可以用谁的分区，分支新写了 `web` 对 `web/admin` 和 `web/admin` 对 `web` 的引用各 1 处，当带基线运行 `check`，那么引用这一项列出 0 条；`web/admin` 自己写明只可以用 `lib` 时列出 1 条 |
 | S-808 | R-31 | 假如 `pyproject.toml` 写着包从 `apps/api` 和 `libs/py` 这 2 个文件夹找起，`apps/api/server/a.py` 新写了 `from storage.rows import read`，它在 `libs/py/storage/rows.py`，约定不允许，当带基线运行 `check`，那么列出 1 条；没有这样写明时不猜，列出 0 条 |
-| S-809 | R-31 | 假如 `plugins/agents/watch/feed.py` 新写了 `from agents.supervisor import run`，它外面的文件夹 `plugins/agents` 只是同名，真正的包在 `apps/agents/agents/supervisor.py`，约定不允许，当带基线运行 `check`，那么列出 1 条，写的是 `apps/agents` |
+| S-809 | R-31 | 假如 `plugins/agents/watch/feed.py` 新写了 1 处 `from agents.supervisor import run`，它外面的文件夹 `plugins/agents` 只是同名，真正的包在 `apps/agents/agents/supervisor.py`，约定不允许，当带基线运行 `check`，那么列出 1 条，写的是 `apps/agents` |
 | S-810 | R-31 | 假如 `web` 里 2 个文件在基线里就有不允许的 `import billing.core`，分支删了 `billing/core.py`，1 个文件一字没改，另 1 个只在后面加了 1 行 `import lib.text`，当带基线运行 `check`，那么新的列出 0 条，已有的报 2 处 |
 
 ### 验收标准
