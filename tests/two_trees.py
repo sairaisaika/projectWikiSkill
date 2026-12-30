@@ -32,9 +32,10 @@ class TwoTrees(unittest.TestCase):
             target.write_bytes(content if isinstance(content, bytes) else content.encode())
 
     def section(self, now, before, agreed, earlier=None):
-        """What `check` says of the agreement; a file given as None is not in the branch and `earlier` is the agreement of the base."""
+        """What `check` says of the agreement; a file given as None is not there and `earlier` is the agreement of the base."""
         now = {name: content for name, content in {**before, **now}.items() if content is not None}
-        self.tree('before', {**before, **({'.project-wiki/structure.json': json.dumps(earlier)} if earlier else {})})
+        before = {name: content for name, content in before.items() if content is not None}
+        self.tree('before', {**before, **({'.project-wiki/structure.json': earlier if isinstance(earlier, str) else json.dumps(earlier)} if earlier else {})})
         self.tree('now', {**now, '.project-wiki/structure.json': json.dumps(agreed)})
         run, output = wiki.runpy.run_path, io.StringIO()
 

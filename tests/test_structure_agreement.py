@@ -320,6 +320,8 @@ class Agreement(Case):
             found = self.one('exception_over', exceptions=[{**AN_EXCEPTION, 'until': day}])
             self.assertEqual((found['number'], found['until']), (1, day))
         self.assertEqual(self.listed(exceptions=[{**AN_EXCEPTION, 'until': str(earliest)}]), [])
+        both = self.listed(exceptions=[{**AN_EXCEPTION, 'agreed': '', 'until': '2026-12-02'}])
+        self.assertEqual([(item['kind'], item.get('until')) for item in both], [('exception_not_agreed', None), ('exception_over', '2026-12-02')])
 
     def test_a_name_the_agreement_does_not_hold(self):
         """S-729: a mistyped area or rule is listed wherever one entry names another."""

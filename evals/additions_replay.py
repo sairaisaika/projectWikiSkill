@@ -4,13 +4,14 @@
   additions_replay.py --repository DIR --until REVISION --commits N --agreement DIR
 
 Goes over the last N first-parent commits up to REVISION, each held against its first parent, with the code `check`
-uses. DIR holds the agreement as a project does, in `.project-wiki/structure.json`. Nothing is checked out and nothing in the repository is written. The answer is JSON: the listed items with their
-commit, and `moved_later`, the added files that were not listed and that a later commit of HEAD's first-parent history
-moved to another folder (Git's rename detection, half of the lines alike; two files that
-change places in one commit are not seen). A file is followed when it is renamed in its
-folder; one that is deleted and made again is another file. Bytes are compared as Git stores them, so `check` can
-answer otherwise where a checkout changes line ends or writes links as files. Whether an item should have been listed is
-for a reader; whether the agreement stays the same over so many commits is the choice of whoever runs this."""
+uses. DIR holds the agreement as a project does, in `.project-wiki/structure.json`. Nothing is checked out and nothing in
+the repository is written. The answer is JSON: the listed items with their commit, and `moved_later`, the added files
+that were not listed and that a later commit of HEAD's first-parent history moved to another folder. What counts as moved
+is what Git calls a rename at its own limit, contents 50% alike; two files that change places in one commit are not seen.
+A file is followed when it is renamed in its folder; one that is deleted and made again is another file. Bytes are
+compared as Git stores them, so `check` can answer otherwise where a checkout changes line ends or writes links as files.
+Whether an item should have been listed is for a reader; whether the agreement stays the same over so many commits is the
+choice of whoever runs this."""
 import argparse
 import json
 from pathlib import Path

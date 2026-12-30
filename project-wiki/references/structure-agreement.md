@@ -138,23 +138,26 @@ that the base did not have. An area whose folder has another name now, in the ag
 **What is read.** The imports of Python (`.py`, `.pyi`, `.pyw`), wherever they stand in a file, and in JavaScript and TypeScript the addresses that
 start with `.` in `import`, `export … from`, `import()` and `require()`. `files_not_checked` counts files that have not passed: those that
 cannot be read, Python that cannot be parsed, and files whose ending says another language `check` knows as code, such as Go or
-Vue. Files with any other ending are not counted. Not read are names made at run time, aliases of a bundler such as `@/x`,
+Vue. Files with any other ending are not counted. Not read are names made at run time (an address
+that starts with a fixed text is read as far as that text), aliases of a bundler such as `@/x`,
 package names in scripts, and `require.resolve()`.
 
 **Which file a Python name means.** The places looked in are the file's own folder, the folders around it that are no package, the
-project root, every folder `src`, each folder that holds `pyproject.toml`, `setup.py`, `setup.cfg` or `pytest.ini`, and the folders those files name
+project root, and the project folders: every folder `src`, each folder that holds `pyproject.toml`, `setup.py`, `setup.cfg` or `pytest.ini`, and the folders those files name
 under `where`, `pythonpath`, `package_dir` or `package-dir`, `dev-mode-dirs` and `from`, or in `find_packages()`.
 
 - As in Python, a package or a file goes before folders without `__init__.py`. Such folders count only when the name leads on to a
-  file in them, because an installed package may have the same name. What leads to the whole module goes before what leads to a part of its name.
+  file in them, because an installed package may have the same name. What leads to the whole module goes before what leads to a part of its name,
+  and nothing lies below a file. When no place has the whole module, a folder of that name around the file may be meant too.
 - Of the places left, the project folder nearest around the file wins. If none of them is around it, or a file beside the importing one,
-  in a folder that is no package, has the name too, all of them stay.
-- `unclear` counts lines that then lead to several areas of which one may not be used. They are not listed.
+  in a folder that is no package, has the name too, all of them stay. So does a folder without `__init__.py` in that nearest project.
+- `unclear` counts lines that then lead to several areas of which one may not be used. They are not listed. Several places in one area are listed as one.
 - A name of the standard library is never one of the project. A package whose folder has another name is not found.
 
 **Scripts are not parsed whole.** An address leads to the file it names, to one with a script ending or `.d.ts`, or to the `index` file of a
 folder; what follows a `?` is left out. Comments and texts are told from code, but the text between the tags of JSX is
-read as code: an import written out there can be listed. An `import()` or `require()` that such text seems to hide is counted under `unclear`.
+read as code: an import written out there can be listed. A backtick or `/*` in it, or in a regular expression, can make a later comment or text count as code.
+In a file that holds `</` an `import()` or `require()` in a comment or a text can count as `unclear`. An `import()` or `require()` that such text seems to hide is counted under `unclear`.
 In a minified line a regular expression with a quote in it can hide what follows.
 
 A reference to a file that lies in no area is not listed. `areas_without_rule` counts the areas for which nothing is agreed.
