@@ -286,6 +286,30 @@ class Running(unittest.TestCase):
                     {'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'name': 'Bash', 'input': {'command': command}}], 'usage': {'output_tokens': 1}}}, self.ended())))
                 self.assertEqual(load().read_session(stream, self.out / 'h-1/code')['valid'], valid)
 
+    def test_a_short_place_counts_when_something_is_there(self):
+        """S-925"""
+        stream, trial = self.out.parent / 's.jsonl', load()
+        for command, valid in (('cat /z/a', False), (r"cat 'Z:\a'", False), (r"cat 'Z:\x\a'", False), ('ls /z/', False), (r"ls 'Z:\'", False), ("sed -n '/a/p' a.py", True), (r'grep "z:\s\|z:\|" a.py', True), (r'grep -E "z:\w+" a.py', True)):
+            with self.subTest(command=command), patch.object(trial.os.path, 'lexists', lambda place: str(place).lower() in ('z:/', 'z:/a', 'z:/x/a')):
+                stream.write_text('\n'.join(json.dumps(event) for event in (
+                    {'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'name': 'Bash', 'input': {'command': command}}], 'usage': {'output_tokens': 1}}}, self.ended())))
+                self.assertEqual(trial.read_session(stream, self.out / 'h-1/code')['valid'], valid)
+
+    def test_a_trial_that_was_killed_does_not_count_the_session_it_had_running(self):
+        """S-926"""
+        class Killed(BaseException):
+            pass
+
+        def killed(command, folder, stdout, seconds, stop):
+            json.dump(self.work(command, folder), stdout)
+            raise Killed
+        trial = load()
+        with patch.object(trial, 'in_time', killed), contextlib.redirect_stdout(io.StringIO()), self.assertRaises(Killed):
+            trial.run(self.base, self.out, 'h', self.requests, [{'step': 1}], 'small', 1, 1, 1)
+        self.assertEqual(self.go(self.work, passes=1)[0], 0)
+        self.assertEqual((self.out / 'h-1/code/a.py').read_text().split('\n'), ['0', 'Do 1.', 'Do 2.', 'Do 3.', ''])
+        self.assertEqual([row['tries'] for row in load().collect(self.out, 'h', self.requests, 1)], [2, 1, 1])
+
     def leaves_running(self, behind):
         """A command that starts a program whose own parent ends at once, and the file to which that program adds a sign each moment, for two minutes."""
         sign = self.out.parent / 'sign'
