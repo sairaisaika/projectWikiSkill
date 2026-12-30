@@ -2,28 +2,20 @@
 between areas (S-689 to S-698, S-733 and S-799 to S-830 in docs/wiki/sdd-roadmap.md)."""
 import ast
 import contextlib
-from datetime import date
-import importlib.util
 import io
 import json
-from pathlib import Path
 import shutil
 import subprocess
 import sys
-import tempfile
 import time
 import unittest
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location('references_wiki', ROOT / 'project-wiki/scripts/wiki.py')
-wiki = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(wiki)
+from two_trees import ROOT, TwoTrees, wiki
 
 FILES = {'web/a.py': '', 'lib/text.py': '', 'billing/core.py': '', 'admin/x.py': '', 'docs/rules.md': '# Rules\n'}
 MAY = {'may_use': {'rule': '2', 'areas': ['lib']}}
 EXCEPTION = {'rule': '2', 'path': 'web/old', 'may_use': 'billing', 'reason': 'Moves later.', 'agreed': '2026-12-01'}
-TODAY = date(2026, 12, 29)
 
 
 def agreement(areas=None, **more):
@@ -32,36 +24,10 @@ def agreement(areas=None, **more):
             'areas': [{'name': path, 'path': path, 'holds': 'x', **said} for path, said in areas.items()], **more}
 
 
-class References(unittest.TestCase):
-    def setUp(self):
-        temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name).resolve()
-
-    def tree(self, name, files):
-        shutil.rmtree(self.root / name, ignore_errors=True)
-        for path, content in {**files, 'docs/wiki/routes.json': json.dumps({'schema_version': 2, 'project': 'demo', 'routes': []})}.items():
-            target = self.root / name / path
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(content if isinstance(content, bytes) else content.encode())
-
+class References(TwoTrees):
     def said(self, now, before=None, agreed=None, start=FILES, earlier=None):
-        """What `check` says of the references; a file given as None is not there and `earlier` is the agreement of the base."""
-        before = {**start, **(before or {})}
-        now = {name: content for name, content in {**before, **now}.items() if content is not None}
-        before = {name: content for name, content in before.items() if content is not None}
-        self.tree('before', {**before, **({'.project-wiki/structure.json': earlier if isinstance(earlier, str) else json.dumps(earlier)} if earlier else {})})
-        self.tree('now', {**now, '.project-wiki/structure.json': json.dumps(agreed or agreement())})
-        run, output = wiki.runpy.run_path, io.StringIO()
-
-        def with_the_day(path, *args, **kwargs):
-            found = run(path, *args, **kwargs)
-            if str(path).endswith('structure.py'):
-                found['section'].__globals__['days_in_use'] = lambda: (TODAY, TODAY)
-            return found
-        with patch.object(wiki.runpy, 'run_path', with_the_day), contextlib.redirect_stdout(output):
-            wiki.main(['check', '--root', str(self.root / 'now'), '--base-root', str(self.root / 'before')])
-        return json.loads(output.getvalue())['structure_agreement']['references']
+        """What `check` says of the references."""
+        return self.section(now, {**start, **(before or {})}, agreed or agreement(), earlier)['references']
 
     def test_a_new_reference_across_areas_is_listed(self):
         """S-689 and S-691."""

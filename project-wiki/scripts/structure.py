@@ -311,7 +311,7 @@ def earlier(root):
 def section(root, top_level, changes=None, days=None):
     """What `check` says of the agreement, or None when the project has none. `top_level` gives the top-level folders
     and `changes`, which is there with a base tree, the added files, those of the base tree, what is to be said of
-    the comparison itself and what tells the references; both are asked only when there is an agreement."""
+    the comparison itself and what tells the references and the copies; both are asked only when there is an agreement."""
     try:
         agreement = read(root)
     except Unreadable as error:
@@ -321,16 +321,18 @@ def section(root, top_level, changes=None, days=None):
     days = days or days_in_use()
     found, compared = list(problems(agreement, top_level(), finder(root), days)), {}
     if changes is not None:
-        added, before, compared, references = changes()
-        crossed = compared
+        added, before, compared, references, copies = changes()
+        crossed = twice = compared
         if before is not None:
             fresh = list(additions(agreement['areas'], added, before))
             compared = {**compared, 'total': len(fresh), 'items': fresh[:LISTED]}
             said = references(agreement, earlier, area_of, holds, lambda made: next(standing(made, days), None))
             crossed = {'status': crossed['status'], 'total': len(said['items']), **said, 'items': said['items'][:LISTED]}
+            said = copies(agreement, holds)
+            twice = {'status': twice['status'], 'total': len(said['items']), **said, 'items': said['items'][:LISTED]}
             new = {item['folder'] for item in fresh} - {name.partition('/')[0] for name in before if '/' in name}
             # a top-level folder the branch brought is listed there
             found = [item for item in found if item['kind'] != 'folder_without_area' or item['path'] not in new]
-        compared = {'additions': compared, 'references': crossed}
+        compared = {'additions': compared, 'references': crossed, 'copies': twice}
     return {'status': 'read', 'total': len(found), 'items': found[:LISTED],
             'rules_nothing_holds': sum(rule.get('held_by') == [] for rule in agreement['rules']), **compared, 'note': NOTE}

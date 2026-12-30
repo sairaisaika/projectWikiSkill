@@ -78,7 +78,7 @@ place of the folder in the sorted list of those looked at. When a path or a name
 [stated visibility](repository-hygiene.md#what-check-lists-by-the-stated-visibility) asks for it, the number still finds it.
 
 `check` does not judge whether a rule is right, whether a named test really holds it, or whether `may_use` says
-what the page says. Those are for the review of the change. It also does not yet compare copies with the agreement.
+what the page says. Those are for the review of the change.
 
 ### Files a change adds
 
@@ -162,6 +162,34 @@ In a minified line a regular expression with a quote in it can hide what follows
 
 A reference to a file that lies in no area is not listed. `areas_without_rule` counts the areas for which nothing is agreed.
 `status` is that of the comparison of files above.
+
+### Functions written a second time
+
+With a base tree the section also gains `copies`, with its own `total` and at most ten `items`; it changes no result. `ask` says what to do,
+and `status` is that of the comparison of files above.
+
+`same_function_elsewhere`: the change wrote a Python function that another folder has too. Name, parameters and body are the same, and the
+body has at least three statements, those inside others included. A method goes by its bare name, whatever its class. The types and
+defaults of the parameters count, and so do type parameters; comments, layout, the function's own decorators and description and what it is said to
+return do not. One other number or one more space in a text makes it another function. The item gives the number of
+`places` in the whole project, how many of them are `new`, and three `examples`, the new ones first. Not listed are:
+
+- two in the same folder;
+- a function that only moved. When one moved and another was added, the one in a file of the old name counts as moved;
+- copies that were there before and were changed alike under the same name, in place or in a file that only changed its folder. When two such
+  groups are made the same, the smaller one is listed. What they said before accounts for no other place then;
+- a function that stood word for word in a file whose base could not be parsed.
+
+Call the one that is there. When the places are separate on purpose, write them in `kept_apart` with the reason: a new place
+that an entry of the function's name holds, itself or by a folder, is not listed.
+
+`changed_alone`: an entry of `kept_apart` says `"together": true`, and the change altered or removed the function in some of its `paths` and
+not in the others. `changed` and `not_changed` name them, `number` the entry. The same things count as above, but not the
+least of three statements. One more function of the name is no change, nor is a place that was not there before. In another language than Python the whole file
+is compared, and only a path that is a file counts. Nothing is said about a path with a file of that function that cannot be parsed.
+
+`files_not_compared` counts the added and changed files in other languages `check` knows as code, Python that cannot be parsed, and files with a
+new function that is too deeply nested to read, all as they are now. A copy under another name or with a small difference is not found.
 
 ## When to add a level
 
