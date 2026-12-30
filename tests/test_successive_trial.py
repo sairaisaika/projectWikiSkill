@@ -33,16 +33,14 @@ def judged(errors):
 class Verdicts(unittest.TestCase):
     def report(self, first, second=None, settled=None, **more):
         sessions = [{**{key: row[key] for key in ('history', 'pass', 'step')}, 'finished': True, 'behaviour': True, 'tokens': 10, 'searches': 1, 'tries': 1} for row in judged({})]
-        plan = {(row['history'], row['pass'], row['step']) for row in sessions}
-        return load().report(judged(first), judged(first if second is None else second), settled or [], more.pop('sessions', sessions), **{'changed': [], 'plan': plan, **more})
+        return load().report(judged(first), judged(first if second is None else second), settled or [], more.pop('sessions', sessions), **{'changed': [], **more})
 
     def test_a_trial_that_was_not_finished_gives_no_verdict(self):
         """Neither with a session missing nor with one that failed three times."""
         rows = [{**{key: row[key] for key in ('history', 'pass', 'step')}, 'finished': True, 'behaviour': True, 'tokens': 1, 'searches': 1, 'tries': 1} for row in judged({})]
-        for title, sessions, readers in (('missing', rows[:-1], judged({})[:-1]), ('failed', [*rows[:-1], {**rows[-1], 'finished': False, 'tries': 3}], judged({})), ('never run', [{**row, 'behaviour': None} if row is rows[3] else row for row in rows], judged({}))):
+        for title, sessions, readers in (('missing', rows[:-1], judged({})[:-1]), ('a whole history missing', rows[:16], judged({})[:16]), ('failed', [*rows[:-1], {**rows[-1], 'finished': False, 'tries': 3}], judged({})), ('never run', [{**row, 'behaviour': None} if row is rows[3] else row for row in rows], judged({}))):
             with self.subTest(case=title):
-                plan = {(row['history'], row['pass'], row['step']) for row in rows}
-                said = load().report(readers, readers, [], sessions, changed=[], plan=plan)
+                said = load().report(readers, readers, [], sessions, changed=[])
                 self.assertEqual((said['verdict'], 'sessions_that_count' in said), (None, False))
                 self.assertIn('h, pass 1, change 4' if title == 'never run' else 'o, pass 2, change 7', said['words'])
 
@@ -104,8 +102,7 @@ class Verdicts(unittest.TestCase):
         full = judged({})
         for wrong in (full[:-1], full + full[:1], [{**full[0], 'errors': [error('odd')]}, *full[1:]]):
             with self.subTest(rows=len(wrong)), self.assertRaises(ValueError):
-                load().report(wrong, full, [], [{**row, 'finished': True, 'behaviour': True, 'tokens': 1, 'searches': 0, 'tries': 1} for row in full], changed=[],
-                              plan={(row['history'], row['pass'], row['step']) for row in full})
+                load().report(wrong, full, [], [{**row, 'finished': True, 'behaviour': True, 'tokens': 1, 'searches': 0, 'tries': 1} for row in full], changed=[])
 
     def test_cost_and_behaviour_stand_beside_the_errors(self):
         sessions = [{**{key: row[key] for key in ('history', 'pass', 'step')}, 'behaviour': at > 1, 'tokens': 100, 'searches': at % 2, 'tries': 1 + (at == 0)} for at, row in enumerate(judged({}))]
@@ -127,6 +124,9 @@ class Verdicts(unittest.TestCase):
             fixed = [word for history in 'ho' for word in ('--fixed', str(folder), history, str(folder / f'{history}.requests'), str(folder / 'answers'))]
             with self.assertRaisesRegex(SystemExit, 'h, pass 1, change 3.*tokens.*twice'):
                 trial.main(['report', *(str(folder / name) for name in ('first', 'second', 'settled', 'cost', 'right', 'twice')), *fixed])
+            for given_up in (fixed[:5], fixed[:5] * 2):
+                with self.subTest(fixed=given_up), self.assertRaisesRegex(SystemExit, 'both histories'):
+                    trial.main(['report', *(str(folder / name) for name in ('first', 'second', 'settled', 'cost', 'right')), *given_up])
             for after, says in ((None, 'go on'), ([{'step': 1, 'places': []}], None)):
                 if after:
                     (folder / 'answers').write_text(json.dumps(after))
@@ -226,6 +226,17 @@ class Running(unittest.TestCase):
         self.assertEqual((self.seen_seed, [path.name for path in (self.out / 'h-1/code/cache').iterdir()]), (['rows', 'rows'], ['2']))
 
     seen_seed = []
+
+    def test_what_git_ignores_is_there_for_the_next_session(self):
+        (self.base / 'h/.gitignore').write_text('cache/\n')
+
+        def session(command, folder):
+            made = folder / 'cache/result'
+            made.parent.mkdir(exist_ok=True)
+            made.write_text((made.read_text() if made.exists() else '') + command[2])
+            return self.ended(is_error=len(self.seen) == 2)
+        self.go(session, passes=1)
+        self.assertEqual((self.out / 'h-1/code/cache/result').read_text(), 'Do 1.Do 2.Do 3.')
 
     def test_a_run_that_was_cut_off_goes_on_where_it_was(self):
         """After a session that ended well its work is kept; after any other nothing of it is."""
