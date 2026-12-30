@@ -3,7 +3,9 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
+import re
 import signal
 import subprocess
 import sys
@@ -385,6 +387,15 @@ class Running(unittest.TestCase):
                 trial.run(self.base, self.out, 'h', self.requests, [{'step': 1}], 'small', 2, 1, 1)
         self.assertEqual(trial.collect(self.out, 'h', self.requests, 1), [])
         self.assertEqual((len(asked), (self.out / 'h-2').exists()), (4, False))  # the second pass was not begun
+
+    def test_no_git_goes_on_in_the_background(self):
+        """It would hold locks of its own, and work on the code while a session does."""
+        trace = self.out.parent / 'trace'
+        with patch.dict(os.environ, {'GIT_TRACE': trace.as_posix()}):
+            self.go(self.work, passes=1)
+        said = trace.read_text(encoding='utf-8', errors='replace')
+        self.assertIn('commit', said)
+        self.assertEqual([line for line in said.splitlines() if re.search(r'run_command:.*(maintenance|\bgc\b)', line)], [])
 
     def test_a_lock_that_a_stopped_session_left(self):
         def session(command, folder):
