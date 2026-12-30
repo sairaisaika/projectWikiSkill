@@ -1,5 +1,5 @@
 """R-31, T-96: `check` lists the references a branch newly writes that the structure agreement does not allow
-between areas (S-689 to S-698, S-733 and S-799 to S-823 in docs/wiki/sdd-roadmap.md)."""
+between areas (S-689 to S-698, S-733 and S-799 to S-830 in docs/wiki/sdd-roadmap.md)."""
 import ast
 import contextlib
 import io
@@ -7,6 +7,7 @@ import json
 import shutil
 import subprocess
 import sys
+import time
 import unittest
 from unittest.mock import patch
 
@@ -109,7 +110,7 @@ class References(TwoTrees):
                 self.assertEqual(self.counts(now, before, agreement(areas), {}), wanted)
         for name, said, total in (('setup.cfg', 'some_from = libs/py\n', 0), ('pyproject.toml', 'package-dir = {"x" = "libs/py"}\n', 1), ('setup.py', 'setup(package_dir={"": "x"}, url="libs/py")', 0),
                                   ('setup.py', "find_packages(where='x', exclude=['libs/py'])", 0), ('pyproject.toml', 'where = ["x"] # not libs/py\n', 0),
-                                  ('setup.cfg', 'where =\r\n    libs/py\r\n', 1), ('setup.py', 'find_packages(\n    "libs/py")', 1)):
+                                  ('setup.cfg', 'where =\r\n    x\r\n    libs/py\r\n', 1), ('setup.py', 'find_packages(\n    "libs/py")', 1)):
             with self.subTest(said=said):
                 self.assertEqual(self.counts({'web/a.py': 'import storage.rows\n'}, {'libs/py/storage/rows.py': '', name: said}, agreement(libs), {}), (total, 0, 0, 0))
 
@@ -143,7 +144,7 @@ class References(TwoTrees):
         self.assertEqual((said['total'], said['areas_without_rule']), (0, 2))
 
     def test_areas_inside_areas(self):
-        """S-733 and S-807."""
+        """S-733, S-807 and S-826."""
         start = {'apps/web/a.py': '', 'packages/lib/text.py': '', 'other/x.py': ''}
         areas = {'apps': {'may_use': {'rule': '2', 'areas': ['packages']}}, 'apps/web': {}, 'packages': {}, 'packages/lib': {}, 'other': {}}
         self.assertEqual(self.said({'apps/web/a.py': 'import packages.lib.text\n'}, start=start, agreed=agreement(areas))['total'], 0)
@@ -155,7 +156,7 @@ class References(TwoTrees):
         self.assertEqual([(item['area'], item['uses']) for item in said['items']], [('web/admin', 'web')])
 
     def test_what_only_moves_is_not_new(self):
-        """S-799 and S-800."""
+        """S-799, S-800 and S-824."""
         text = 'import billing.core\n'
         said = self.said({'web/a.py': None, 'web/new/a.py': text}, {'web/a.py': text})
         self.assertEqual((said['total'], said['already_there']), (0, 1))
@@ -194,7 +195,7 @@ class References(TwoTrees):
         self.assertEqual((said['total'], said['unclear']), (0, 0))
 
     def test_a_package_below_a_source_folder(self):
-        """S-804."""
+        """S-804 and S-825."""
         start = {'apps/web/a.py': '', 'libs/billing/src/billing/core.py': ''}
         areas = {'apps/web': {'may_use': {'rule': '2', 'areas': []}}, 'libs/billing': {}, 'libs/old': {}}
         text = {'apps/web/a.py': 'import billing.core\n'}
@@ -204,7 +205,7 @@ class References(TwoTrees):
         self.assertEqual((said['total'], said['unclear']), (0, 1))
 
     def test_the_folders_a_project_says_its_packages_start_from(self):
-        """S-808."""
+        """S-808 and S-827."""
         start = {'apps/api/server/a.py': '', 'apps/api/server/__init__.py': '', 'libs/py/storage/rows.py': '', 'libs/py/storage/__init__.py': ''}
         areas = {'apps/api': {'may_use': {'rule': '2', 'areas': []}}, 'libs/py/storage': {}}
         text = {'apps/api/server/a.py': 'from storage.rows import read\nfrom server import b\n'}
@@ -270,7 +271,7 @@ class References(TwoTrees):
                    {'web/db.py': '', 'alembic/env.py': ''}, areas)
 
     def test_two_services_with_a_package_of_one_name(self):
-        """S-812."""
+        """S-812, S-821 and S-829."""
         start = {f'services/{one}/{name}': '' for one in ('api', 'worker') for name in ('pyproject.toml', 'app/__init__.py', 'app/main.py')}
         areas = {'services/api': {'may_use': {'rule': '2', 'areas': []}}, 'services/worker': {}, 'tools': {'may_use': {'rule': '2', 'areas': []}}}
         self.cases((('its own', {'services/api/app/main.py': 'from app import db\n'}, {'services/worker/app/db.py': ''}, (0, 0, 0, 0)),
@@ -298,7 +299,7 @@ class References(TwoTrees):
         self.cases((('new', {'web/a.py': text}, None, (1, 0, 0, 0)), ('in a new file', {'web/b.py': text}, None, (1, 0, 0, 0)),
                     ('there before', {'web/a.py': text + 'x = 1\n'}, {'web/a.py': text}, (0, 1, 0, 0)), ('moved', {'web/a.py': None, 'web/b.py': text}, {'web/a.py': text}, (0, 1, 0, 0)),
                     ('the second one is new', {'web/a.py': text + 'x = 1\n', 'libs/two/app/x.py': ''}, {'web/a.py': text, 'libs/two/app/x.py': None}, (0, 1, 0, 0))), start, areas)
-        self.cases((('one lies in no area', {'web/a.py': text}, None, (1, 0, 0, 0)),), start, {'web': areas['web'], 'libs/one': {}})
+        self.cases((('one lies in no area', {'web/a.py': text}, None, (0, 0, 1, 0)),), start, {'web': areas['web'], 'libs/one': {}})
 
     def test_a_name_that_may_be_the_file_beside_or_a_package(self):
         """S-813."""
@@ -315,6 +316,17 @@ class References(TwoTrees):
                     ('all of them may be used', {'web/a.py': 'import text\n'}, {'web/text.py': '', 'lib/text.py': '', 'setup.cfg': 'where = lib'}, (0, 0, 0, 0))))
         self.assertEqual(self.counts({'tools/run.py': 'from common import x\n'}, agreed=agreement(own), start={
             'tools/__init__.py': '', 'tools/common.py': '', 'tools/run.py': '', 'libs/py/pyproject.toml': '', 'libs/py/common.py': ''}), (0, 0, 1, 0))
+
+    def test_a_place_that_may_be_meant_and_lies_in_no_area(self):
+        """S-830. Which of the two is used depends on where the program starts, as with two areas."""
+        areas, start = agreement({'web': {'may_use': {'rule': '2', 'areas': []}}, 'billing': {}}), {'foo.py': '', 'billing/src/foo.py': '', 'web/a.py': ''}
+        text, allowed = {'web/a.py': 'import foo\n'}, agreement({'web': {'may_use': {'rule': '2', 'areas': ['billing']}}, 'billing': {}})
+        for name, now, before, agreed, wanted in (
+                ('new', text, start, areas, (0, 0, 1, 0)), ('allowed', text, start, allowed, (0, 0, 0, 0)), ('no other place', {**text, 'foo.py': None}, start, areas, (1, 0, 0, 0)),
+                ('it went away', {'foo.py': None}, {**start, **text}, areas, (0, 1, 0, 0)),
+                ('sure now', {'web/a.py': 'from foo import x\n', 'foo.py': None}, {**start, **text}, areas, (1, 0, 0, 0))):
+            with self.subTest(name=name):
+                self.assertEqual(self.counts(now, before, agreed, {}), wanted)
 
     def test_where_packages_start(self):
         areas = {'src/web': {'may_use': {'rule': '2', 'areas': []}}, 'src/billing': {}, 'svc': {}, 'lib': {}}
@@ -356,7 +368,7 @@ class References(TwoTrees):
             'from .y import z', 'from . import y', 'from acme.y import z', 'from acme import y')), parts, {'libs/a': {'may_use': {'rule': '2', 'areas': []}}, 'libs/b': {}})
 
     def test_a_file_that_cannot_be_parsed(self):
-        """S-814."""
+        """S-814 and S-828."""
         text = 'import billing.core\n'
         self.cases((('repaired', {'web/a.py': text + 'print("x")\n'}, {'web/a.py': text + 'print "x"\n'}, (0, 1, 0, 0)),
                     ('repaired, and one more', {'web/a.py': text + 'import admin.x\n'}, {'web/a.py': text + 'print "x"\n'}, (1, 1, 0, 0)),
@@ -519,12 +531,12 @@ class References(TwoTrees):
         self.assertEqual((said[0][:2], said[0][2], said[1][2]), (said[1][:2], 1, 0))
 
     def test_many_packages_do_not_make_it_slow(self):
-        """S-819, with the functions called directly: every import of an outside package asked in 300 packages."""
+        """S-819 and S-822, with the functions called directly. Looks are counted beside the time, as they are the same on every machine."""
         reading = wiki.runpy.run_path(str(ROOT / 'project-wiki/scripts/area_references.py'))
         lines = ''.join(f'from ext{number} import a, b, c\n' for number in range(20)).encode()
         files = {f'libs/p{one}/{name}': data for one in range(300) for name, data in (
             ('pyproject.toml', b''), (f'src/p{one}/__init__.py', b''), *((f'src/p{one}/m{two}.py', lines) for two in range(10)))}
-        looked = []
+        looked, begun = [], time.monotonic()
 
         class Reader:
             read = staticmethod(files.get)
@@ -533,12 +545,14 @@ class References(TwoTrees):
         tree.find = lambda *given: looked.append(given) or find(*given)
         self.assertTrue(all(tree.references(name) is not None for name in files if name.endswith('.py')))
         self.assertEqual(looked, [])
+        self.assertLess(time.monotonic() - begun, 60)
         self.assertIsNone(reading['Tree']({'web/b.py'}, Reader, bytes.decode, None).references('web/b.py'))  # Git knows it and it is not on the disk
         for error in (RecursionError, MemoryError):  # which code is too deep differs by version and system
             with patch.object(ast, 'parse', side_effect=error):
                 self.assertIsNone(reading['Tree'](set(files), Reader, bytes.decode, None).references('libs/p0/src/p0/m0.py'))
         # Every package has a folder `tests` and its own files import from it: a place is looked at once for each name.
         files.clear()
+        begun = time.monotonic()
         files.update({f'libs/p{one}/{name}': data for one in range(30) for name, data in (
             ('pyproject.toml', b''), ('tests/__init__.py', b''), ('tests/helpers.py', b''), *((f'tests/test_{two}.py', b'from tests.helpers import a\n' * 5) for two in range(10)))})
         tree = reading['Tree'](set(files), Reader, bytes.decode, None)
@@ -546,6 +560,7 @@ class References(TwoTrees):
         tree.find = lambda *given: looked.append(given) or find(*given)
         self.assertEqual({len(tree.references(name)) for name in files if '/test_' in name}, {5})
         self.assertLessEqual(len(looked), 30 * 30 * 2)
+        self.assertLess(time.monotonic() - begun, 10)
 
 
 if __name__ == '__main__':
