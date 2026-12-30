@@ -73,6 +73,9 @@ class Copies(TwoTrees):
         self.cases(('both were there', {'c/z.py': 'x = 1\n'}, {'b/x.py': SAME}, 0), ('a line above changed', {'b/x.py': 'import os\n' + SAME}, {'b/x.py': SAME}, 0),
                    ('moved to another folder', {'a/x.py': None, 'b/x.py': NET}, {}, 0), ('one of two moved', {'b/x.py': None, 'c/x.py': SAME}, {'b/x.py': SAME}, 0),
                    ('moved and written again', {'a/x.py': None, 'b/x.py': NET, 'c/x.py': NET}, {}, 1), ('taken out and written elsewhere', {'a/x.py': 'x = 1\n', 'b/x.py': NET}, {}, 0),
+                   ('two changed alike and the old one written elsewhere', {'a/x.py': valued(1), 'b/x.py': valued(1), 'c/x.py': NET}, {'b/x.py': SAME}, 0),
+                   ('and written twice', {'a/x.py': valued(1), 'b/x.py': valued(1), 'c/x.py': NET, 'd/x.py': NET}, {'b/x.py': SAME}, 1),
+                   ('two gone, one moved and a changed one written twice', {'a/x.py': None, 'b/x.py': None, 'c/x.py': NET, 'd/x.py': valued(1), 'e/x.py': valued(1)}, {'b/x.py': SAME}, 1),
                    ('changed until it is the same', {'b/x.py': SAME}, {'b/x.py': NET.replace('total = 0', 'total = 1')}, 1),
                    ('a second one in a file that has it', {'b/x.py': SAME + '\n\n' + SAME}, {'b/x.py': SAME}, 1))
         self.assertEqual(self.said({'a/x.py': None, 'b/x.py': NET, 'c/x.py': NET})['items'][0]['places'], 2)
@@ -233,6 +236,21 @@ class Copies(TwoTrees):
         self.cases(('another function of the file changed', {'a/x.py': NET + '\n\n' + gross.replace('total = 0', 'total = 1')}, {'a/x.py': NET + '\n\n' + gross, 'b/x.py': SAME}, 0, folders),
                    ('beside a file that cannot be parsed', {'a/x.py': other}, {'a/old.py': 'print "x"\n', 'b/x.py': SAME}, 1, folders))
 
+    def test_a_changed_place_that_cannot_be_parsed_now(self):
+        """S-841: whether it still has the function is not known."""
+        for paths in (['a/x.py', 'b/x.py'], ['a', 'b']):
+            said = self.said({'a/x.py': 'def (:\n'}, {'b/x.py': SAME}, [{**APART, 'paths': paths, 'together': True}])
+            self.assertEqual((said['total'], said['files_not_compared']), (0, 1))
+
+    def test_a_name_that_is_not_written_as_python_reads_it(self):
+        """The word filter must not lose a function whose header goes on in the next line, or whose names Python normalizes."""
+        kelvin = NET.replace('total', '\u212a')
+        self.cases(('the header goes on', {'b/x.py': NET}, {'a/x.py': NET.replace('def net', 'def \\\n  net')}, 1), ('and in the new one', {'b/x.py': NET.replace('def net', 'def\\\r\n\\\r\n net')}, {}, 1),
+                   ('a letter with two signs', {'b/x.py': kelvin}, {'a/x.py': kelvin}, 1), ('in one of them only', {'b/x.py': NET.replace('total', 'K')}, {'a/x.py': kelvin}, 1),
+                   ('in its name', {'b/x.py': NET.replace('net(', 'K(')}, {'a/x.py': NET.replace('net(', '\u212a(')}, 1))
+        self.assertEqual(self.said({'a/x.py': kelvin.replace('net(', '\u212a(').replace('= 0', '= 1')}, {'a/x.py': kelvin.replace('net(', '\u212a('), 'b/x.py': NET.replace('net(', 'K(')},
+                                   [{**APART, 'name': 'K', 'together': True}])['total'], 1)
+
     def test_what_is_not_compared_is_counted(self):
         """S-716."""
         self.assertEqual(self.said({'b/s.go': None}, {'b/s.go': 'package s\n'})['files_not_compared'], 0)
@@ -245,6 +263,8 @@ class Copies(TwoTrees):
         deep = 'def pick(x):\n    if x == 0:\n        return 0\n' + ''.join(f'    elif x == {n}:\n        return {n}\n' for n in range(1, 900))
         self.assertEqual(self.said({'a/x.py': NET}, {'a/x.py': deep + '\n\n' + NET, 'b/x.py': deep, 'c/x.py': deep})['files_not_compared'], 0)
         self.assertEqual(self.said({'b/x.py': NET.replace('scale=1', '')}, {'d/x.py': deep.replace('pick(x)', 'net(x, lines, line, total)') + '    total = line.net\n    raise ValueError\n'})['total'], 0)
+        self.assertEqual(self.said({'b/x.py': deep})['files_not_compared'], 1)  # S-836: nobody else has the name
+        self.assertEqual(self.said({'b/x.py': deep, 'c/x.py': None}, {'c/x.py': deep})['files_not_compared'], 0)
         said = self.said({'b/x.py': deep + '\n\n' + NET}, {'a/y.py': deep})
         self.assertEqual(([item['name'] for item in said['items']], said['files_not_compared']), (['net'], 1))
         self.assertEqual(self.said({'a/y.py': deep + 'x = 1\n'}, {'a/y.py': deep, 'b/y.py': deep}, [{**APART, 'name': 'pick', 'paths': ['a/y.py', 'b/y.py'], 'together': True}])['total'], 0)
@@ -293,6 +313,21 @@ class Copies(TwoTrees):
         files = {f'p{n % 50}/m{n}.py': NET.replace('lines', f'rows{n:04}') for n in range(3000)}
         said, parsed, _ = self.in_memory({**files, **{f'q/n{n}.py': files[f'p{n % 50}/m{n}.py'] for n in range(30)}}, files)
         self.assertEqual((len(said['items']), parsed), (30, 90))
+
+    def test_one_new_function_in_a_project_of_many_files(self):
+        """S-842: no other file has its name."""
+        files = {f'p{n % 50}/m{n}.py': NET.replace('net(', f'net_{n}(') + '\n\n' + NET.replace('net(', 'gross(') for n in range(3000)}
+        said, _, seconds = self.in_memory({**files, 'b/x.py': NET}, files)
+        self.assertEqual((said['items'], said['files_not_compared']), ([], 0))
+        self.assertLess(seconds, 10)
+
+    def test_many_functions_in_one_file(self):
+        def file(value):
+            return '\n\n'.join(NET.replace('net(', f'net_{n}(').replace('= 0', f'= {value}') for n in range(4000))
+        self.assertEqual(len(self.in_memory({'a/x.py': file(1), 'b/x.py': file(1)}, {})[0]['items']), 4000)
+        said, _, seconds = self.in_memory({'a/x.py': file(1), 'b/x.py': file(1)}, {'a/x.py': file(2), 'b/x.py': file(2)})
+        self.assertEqual(said['items'], [])
+        self.assertLess(seconds, 8)
 
     def test_a_renamed_folder_of_many_files(self):
         """S-845: names such as run stand in every file."""
