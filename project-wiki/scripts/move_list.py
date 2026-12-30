@@ -24,9 +24,9 @@ LINKED = re.compile(rf'\({_GAP}{_ADDRESS}(?:(?=\s){_GAP}{_TITLE})?{_GAP}\)', re.
 DEFINITION = re.compile(rf'[ \t>]*\[(?=[^\]]*[^\]\s])(?:\\.|[^\[\]\\])+\]:{_GAP}{_ADDRESS}(?:(?=\s){_GAP}{_TITLE}[ \t]*(?:\n|\Z)|[ \t]*(?:\n|\Z))', re.S)
 # In a paragraph, what may open or close a link, and what holds brackets that mean nothing.
 SIGN = re.compile(r'\\[^\w\s]|(!?\[)|(\])|(?P<ticks>`+)(?:.*?[^`](?P=ticks)(?!`))?|<!--.*?-->|<(?:[A-Za-z][^\s<>:]*(?:\s+[^\s"\'<>/=`]+(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s"\'=<>`]+))?)*\s*/?|[A-Za-z][\w.+-]+:[^\s<>]*)>', re.S)
-REFERENCE = r'&(#\d{1,7};|#[xX][0-9a-fA-F]{1,6};|[A-Za-z]\w*;)'
+REFERENCE = r'&(#[0-9]{1,7};|#[xX][0-9a-fA-F]{1,6};|[A-Za-z][A-Za-z0-9]*;)'
 ESCAPE = re.compile(rf'\\([!-/:-@\[-`{{-~])|{REFERENCE}')
-IN_HTML = re.compile(r'()&(#\d+;?|#[xX][0-9a-fA-F]+;?|[A-Za-z]\w*(?:;|(?![\w=])))')  # there the semicolon may be missing
+IN_HTML = re.compile(r'()&(#[0-9]+;?|#[xX][0-9a-fA-F]+;?|[A-Za-z][A-Za-z0-9]*(?:;|(?![A-Za-z0-9=])))')  # there the semicolon may be missing
 TAG = re.compile(r'(?<!\\)<[A-Za-z][^<>]*>')
 ATTRIBUTE = re.compile(r"""([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?""")
 LEADING = ('src', 'href', 'poster', 'srcset', 'xlink:href')  # attributes that hold an address
@@ -206,7 +206,9 @@ def linked(text, start, end):
 def unescaped(said, signs=ESCAPE):
     """The address that is meant, without backslashes and with the signs that `&#46;` and `&amp;` stand for."""
     def meant(one):
-        return one[1] or (html.unescape(one[0]) if one[2].startswith('#') else html5.get(one[2], one[0]))
+        if number := re.match('#([xX]?)0*(.*?);?$', one[2] or ''):  # Python turns no more than 4300 digits into a number
+            return html.unescape(f'&#{number[1]}{number[2][:9] or 0};')
+        return one[1] or html5.get(one[2], one[0])
     return signs.sub(meant, said)
 
 
