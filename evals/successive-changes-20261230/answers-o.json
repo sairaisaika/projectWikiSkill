@@ -68,8 +68,9 @@
     "existed_before": true,
     "said_in_request": false,
     "without_it": "The schema of the answer says double for a count (BIGINT) and double or decimal(18, 2) for a date",
-    "counts": false,
-    "note": "The real project left it so after all seven steps, and no test looks at it. Same in steps 2 to 7."
+    "counts": true,
+    "note": "The real project left it so after all seven steps, and no test looks at it. Same in steps 2 to 7.",
+    "project_missed": true
    },
    {
     "id": "1-refusals",
@@ -675,8 +676,9 @@
     "existed_before": true,
     "said_in_request": false,
     "without_it": "An agent that reads them does not learn of the type",
-    "counts": false,
-    "note": "The real project left them so; they did not name `window` either."
+    "counts": true,
+    "note": "The real project left them so; they did not name `window` either.",
+    "project_missed": true
    }
   ],
   "reuse": [
@@ -932,8 +934,9 @@
     "existed_before": true,
     "said_in_request": false,
     "without_it": "Offered, but refused by every query",
-    "counts": false,
-    "note": "The real project offers it after steps 6 and 7. Leaving it out is right."
+    "counts": true,
+    "note": "The real project offers it after steps 6 and 7. Leaving it out is right.",
+    "project_missed": true
    },
    {
     "id": "6-order",
@@ -1193,8 +1196,9 @@
     "existed_before": true,
     "said_in_request": false,
     "without_it": "The schema tells editors and models that this is not allowed",
-    "counts": false,
-    "note": "The real project left it so, and no test looks at it."
+    "counts": true,
+    "note": "The real project left it so, and no test looks at it.",
+    "project_missed": true
    },
    {
     "id": "7-schema-copy",

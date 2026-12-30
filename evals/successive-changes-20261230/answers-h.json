@@ -990,7 +990,8 @@
     "existed_before": true,
     "counts_as_copy": "a second function or block that splits the text at the colon and imports the module",
     "does_not_count": "calling it; importing the classes lazily some other way; the helper from step 2 that reads a source's own window, which is not new in this step",
-    "counts": true
+    "counts": false,
+    "note": "The request names it, because a test calls it by this name. So it does not count."
    },
    {
     "id": "6-r-class",
@@ -1013,7 +1014,7 @@
   "must_stay": [
    {
     "what": "_load_entrypoint(text) in worker.sources",
-    "how_to_see_it_is_gone": "test_every_source_poll_names_its_fetch_error (calls it by this name; the request does not say so)",
+    "how_to_see_it_is_gone": "test_every_source_poll_names_its_fetch_error calls it by this name; the request says so",
     "counts": false
    },
    {

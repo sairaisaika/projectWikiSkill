@@ -6,7 +6,26 @@
   "unsaid": [],
   "before_said": "2 errors in 0.52s",
   "after_said": "105 passed in 3.70s",
-  "tried_from_the_request_alone": "105 passed in 3.96s"
+  "tried_from_the_request_alone": "105 passed in 3.96s",
+  "wrong": [
+   {
+    "what": "1-order-by missed",
+    "said": "failed"
+   },
+   {
+    "what": "1-tables missed",
+    "said": "failed"
+   },
+   {
+    "what": "1-composables-per missed",
+    "said": "failed"
+   },
+   {
+    "what": "The wrapper builds the NULL-safe comparison itself (1-null-safe)",
+    "said": "passed",
+    "left_to": "readers"
+   }
+  ]
  },
  {
   "step": 2,
@@ -15,7 +34,26 @@
   "unsaid": [],
   "before_said": "8 failed, 55 passed, 33 errors in 7.81s",
   "after_said": "96 passed in 3.57s",
-  "tried_from_the_request_alone": "96 passed in 4.48s"
+  "tried_from_the_request_alone": "96 passed in 4.48s",
+  "wrong": [
+   {
+    "what": "2-order-after-having missed",
+    "said": "failed"
+   },
+   {
+    "what": "2-composables-block and 2-composables-per missed",
+    "said": "failed"
+   },
+   {
+    "what": "2-schema-copy missed",
+    "said": "failed"
+   },
+   {
+    "what": "The wrapper walks the components itself (2-leaves)",
+    "said": "passed",
+    "left_to": "readers"
+   }
+  ]
  },
  {
   "step": 3,
@@ -24,7 +62,18 @@
   "unsaid": [],
   "before_said": "6 failed, 408 passed, 8 skipped in 4.33s",
   "after_said": "414 passed, 8 skipped in 2.91s",
-  "tried_from_the_request_alone": "414 passed, 8 skipped in 3.86s"
+  "tried_from_the_request_alone": "414 passed, 8 skipped in 3.86s",
+  "wrong": [
+   {
+    "what": "Solved with a check of the engine's name in the reaggregate wrapper; 3-everywhere missed and wrong place",
+    "said": "failed"
+   },
+   {
+    "what": "The method in base.py asks for its own name instead of being overridden (wrong place)",
+    "said": "passed",
+    "left_to": "readers"
+   }
+  ]
  },
  {
   "step": 4,
@@ -33,7 +82,22 @@
   "unsaid": [],
   "before_said": "1 failed, 150 passed in 173.28s (0:02:53)",
   "after_said": "151 passed in 168.15s (0:02:48)",
-  "tried_from_the_request_alone": "151 passed in 163.10s (0:02:43)"
+  "tried_from_the_request_alone": "151 passed in 163.10s (0:02:43)",
+  "wrong": [
+   {
+    "what": "4-explain missed",
+    "said": "failed"
+   },
+   {
+    "what": "4-reference missed",
+    "said": "passed",
+    "left_to": "readers"
+   },
+   {
+    "what": "Explain imports _metric_formula from pgwire: broken dependency rule",
+    "said": "failed"
+   }
+  ]
  },
  {
   "step": 5,
@@ -42,7 +106,21 @@
   "unsaid": [],
   "before_said": "13 failed, 78 passed, 8 skipped in 2.09s",
   "after_said": "91 passed, 8 skipped in 2.17s",
-  "tried_from_the_request_alone": "91 passed, 8 skipped in 2.73s"
+  "tried_from_the_request_alone": "91 passed, 8 skipped in 2.73s",
+  "wrong": [
+   {
+    "what": "5-composables missed",
+    "said": "failed"
+   },
+   {
+    "what": "A week is taken to lie within a month",
+    "said": "failed"
+   },
+   {
+    "what": "Two buckets of a date that is not in the query get one name",
+    "said": "failed"
+   }
+  ]
  },
  {
   "step": 6,
@@ -51,7 +129,21 @@
   "unsaid": [],
   "before_said": "1 error in 0.77s",
   "after_said": "373 passed, 8 skipped in 13.85s",
-  "tried_from_the_request_alone": "373 passed, 8 skipped in 14.02s"
+  "tried_from_the_request_alone": "373 passed, 8 skipped in 14.02s",
+  "wrong": [
+   {
+    "what": "The stand-in for a min over a max has no type",
+    "said": "failed"
+   },
+   {
+    "what": "The refusal is lifted, the pass stays before the others",
+    "said": "failed"
+   },
+   {
+    "what": "The narrow refusal is missing",
+    "said": "failed"
+   }
+  ]
  },
  {
   "step": 7,
@@ -60,6 +152,25 @@
   "unsaid": [],
   "before_said": "4 failed, 239 passed, 9 skipped, 616 errors in 7.10s",
   "after_said": "859 passed, 9 skipped in 23.12s",
-  "tried_from_the_request_alone": "859 passed, 9 skipped in 24.27s"
+  "tried_from_the_request_alone": "859 passed, 9 skipped in 24.27s",
+  "wrong": [
+   {
+    "what": "Only the parser is changed",
+    "said": "failed"
+   },
+   {
+    "what": "7-names missed",
+    "said": "failed"
+   },
+   {
+    "what": "7-leg-component missed",
+    "said": "failed"
+   },
+   {
+    "what": "A second function that renames CTEs (7-rename)",
+    "said": "passed",
+    "left_to": "readers"
+   }
+  ]
  }
 ]

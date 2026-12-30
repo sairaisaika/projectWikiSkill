@@ -104,7 +104,8 @@ class Verdicts(unittest.TestCase):
         full = judged({})
         for wrong in (full[:-1], full + full[:1], [{**full[0], 'errors': [error('odd')]}, *full[1:]]):
             with self.subTest(rows=len(wrong)), self.assertRaises(ValueError):
-                load().report(wrong, full, [], [{**row, 'behaviour': True, 'tokens': 1, 'searches': 0, 'tries': 1} for row in full], changed=[])
+                load().report(wrong, full, [], [{**row, 'finished': True, 'behaviour': True, 'tokens': 1, 'searches': 0, 'tries': 1} for row in full], changed=[],
+                              plan={(row['history'], row['pass'], row['step']) for row in full})
 
     def test_cost_and_behaviour_stand_beside_the_errors(self):
         sessions = [{**{key: row[key] for key in ('history', 'pass', 'step')}, 'behaviour': at > 1, 'tokens': 100, 'searches': at % 2, 'tries': 1 + (at == 0)} for at, row in enumerate(judged({}))]
@@ -136,9 +137,12 @@ class Verdicts(unittest.TestCase):
 
 class Fitness(unittest.TestCase):
     def test_a_change_whose_tests_tell_nothing_stops_the_history(self):
-        good = {'step': 1, 'before': 'failed', 'after': 'passed', 'unsaid': []}
+        wrong = {'what': 'not the second place', 'said': 'failed'}
+        good = {'step': 1, 'before': 'failed', 'after': 'passed', 'unsaid': [], 'wrong': [wrong, {'what': 'a copy', 'said': 'passed', 'left_to': 'readers'}]}
         for change, says in (({}, []), ({'before': 'passed'}, ['change 1: its tests pass without it']), ({'after': 'failed'}, ['change 1: its tests fail on the real change']),
-                             ({'unsaid': ['given_up']}, ['change 1: the request does not say given_up'])):
+                             ({'unsaid': ['given_up']}, ['change 1: the request does not say given_up']),
+                             ({'wrong': good['wrong'][1:]}, ['change 1: no wrong try fails its tests']), ({'wrong': []}, ['change 1: no wrong try fails its tests']),
+                             ({'wrong': [wrong, {'what': 'a copy', 'said': 'passed'}]}, ['change 1: nobody was told to look for: a copy'])):
             with self.subTest(change=change):
                 self.assertEqual(load().unfit([{**good, **change}]), says)
 

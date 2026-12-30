@@ -7,18 +7,21 @@
   successive_trial.py behaviour OUT CHAIN HISTORY PYTHON --history NAME [--passes N] [--beside FOLDER]
   successive_trial.py report FIRST SECOND SETTLED SESSIONS [SESSIONS ...] --fixed OUT NAME REQUESTS ANSWERS [--fixed ...]
 
-`fit` stops a history before any session. CHAIN is a JSON list of {"step", "before", "after", "unsaid"}: what the tests of a
-real change say without it and with it, as `outcome` reads pytest's last line, and the names they use that the request lacks.
+`fit` stops a history before any session. CHAIN is a JSON list of {"step", "before", "after", "unsaid", "wrong"}: what the tests of a
+real change say without it and with it, as `outcome` reads pytest's last line, the names they use that the request lacks, and what
+they say of changes made wrong on purpose, {"what", "said", "left_to"}: at least one must fail, and "left_to" tells who can see one that passes.
 
 `run` copies BASE/NAME to OUT/NAME-PASS/code, a Git repository with one commit, and starts one headless Claude Code session for
 each request in order. Each is a new session on the code the one before left, and its work becomes one commit. The later history
-is not in that folder, and nothing of it may lie beside OUT. A session that named a place outside its code does not count,
-other than installed packages and the folder for temporary files; `..` in a shell command is not looked at. A session that failed leaves nothing in the code and is tried again, twice at most; the third failure
-stops the pass. When the host refuses a session before its first request, `run` stops, and that is no try. Started again, it goes
-on where it stopped. REQUESTS and ANSWERS are JSON lists with a "step" in every entry; the first session fixes both.
+is not in that folder, and nothing of it may lie beside OUT. A session that named a place outside its code does not count, other
+than installed packages and the folder for temporary files; `..` in a shell command is not looked at. A session that failed leaves
+nothing in the code and is tried again, twice at most; the third failure stops the pass. When the host refuses a session before its
+first request, `run` stops, and that is no try. Started again, it goes on where it stopped: what a session that ended well left is
+kept, and what any other left is not. REQUESTS and ANSWERS are JSON lists with a "step" in every entry; the first session fixes both.
 It needs the `claude` command, signed in, and spends usage on that account.
 
-`collect` gives what every session cost: {"history", "pass", "step", "tokens", "searches", "tries"}. Failed tries are in it.
+`collect` gives what every session cost: {"history", "pass", "step", "finished", "tokens", "searches", "tries"}. Failed tries are
+in it, and "finished" is false when none of them ended well.
 `behaviour` adds "behaviour": it lays the tests of the real change over a copy of what the session left and runs them with
 PYTHON; true when some pass and none fails. CHAIN has {"step", "state", "tests", "laid"}, state being a commit of HISTORY that holds
 the files, and "laid" what else the tests need from it, such as their snapshots; without it only the tests are laid. The files of
@@ -26,8 +29,10 @@ FOLDER, such as a database that Git ignores, are copied in too. Set PYTHONPATH t
 
 `report` takes what two readers say of every session, {"history", "pass", "step", "errors": [{"kind", "what", "new", "counts"}]},
 and what a third says of those on which they differ. Kinds are copy, missed, misplaced and removed; "counts" tells whether
-PWS has something against it, by the answers. SESSIONS are what `collect` and `behaviour` printed. The verdict follows 连着改代码的实测怎么做 in
-docs/wiki/plan-history/adoption-and-trials.md: it is about the size of the error count, never about PWS."""
+PWS has something against it, by the answers, and "what" is the id of the answer's entry when it has one. SESSIONS are what
+`collect` and `behaviour` printed; two files must not tell the same of one session. There is no verdict until every request of every
+--fixed history was finished in both passes. The verdict follows 连着改代码的实测怎么做 in docs/wiki/plan-history/adoption-and-trials.md:
+it is about the size of the error count, never about PWS."""
 import argparse
 import concurrent.futures
 import hashlib
@@ -65,10 +70,16 @@ def outcome(lines):
 
 
 def unfit(changes):
-    return [f"change {change['step']}: {why}" for change in changes for wrong, why in (
-        (change['before'] != 'failed', 'its tests pass without it' if change['before'] == 'passed' else 'its tests do not run without it'),
-        (change['after'] != 'passed', 'its tests fail on the real change' if change['after'] == 'failed' else 'its tests do not run on the real change'),
-        (change['unsaid'], 'the request does not say ' + ', '.join(change['unsaid']))) if wrong]
+    said = []
+    for change in changes:
+        unseen = [one['what'] for one in change['wrong'] if one['said'] != 'failed' and not one.get('left_to')]
+        said += [f"change {change['step']}: {why}" for wrong, why in (
+            (change['before'] != 'failed', 'its tests pass without it' if change['before'] == 'passed' else 'its tests do not run without it'),
+            (change['after'] != 'passed', 'its tests fail on the real change' if change['after'] == 'failed' else 'its tests do not run on the real change'),
+            (change['unsaid'], 'the request does not say ' + ', '.join(change['unsaid'])),
+            (all(one['said'] != 'failed' for one in change['wrong']), 'no wrong try fails its tests'),
+            (unseen, 'nobody was told to look for: ' + ', '.join(unseen))) if wrong]
+    return said
 
 
 def worker(folder, task, model):
@@ -82,6 +93,7 @@ def read_session(path, folder):
     """What one stored session cost, and whether it counts. Every token counts once, as in the folder trial."""
     root, temporary = whole(str(folder), '.').lower(), whole(tempfile.gettempdir(), '.').lower()
     trial = '/'.join(root.split('/')[:-3])
+    below_trial = re.compile(re.escape(trial) + r'''/[^\s"'`|;&<>()]*''', re.I)
     first, last, inside, worked, searches = None, {}, True, False, 0
     for line in Path(path).read_text(encoding='utf-8', errors='replace').splitlines():
         try:
@@ -100,7 +112,7 @@ def read_session(path, folder):
             given, name = block['input'], block['name']
             words = given.get('command') or ''
             searches += name in ('Grep', 'Glob') or name == 'Bash' and bool(re.search(r'(?:^|[|;&]\s*)(?:grep|rg|find|git grep)\b', words))
-            for said in PATHS.findall(words) if name == 'Bash' else [given.get('file_path') or given.get('path') or '.']:
+            for said in PATHS.findall(words) + below_trial.findall(words) if name == 'Bash' else [given.get('file_path') or given.get('path') or '.']:
                 said = re.sub(r'\A/([A-Za-z])/', r'\1:/', said)
                 place = whole(root, said).lower()
                 inside = inside and (under(root, place + '/') or bool(HARMLESS.search(place)) or under(temporary, place) and not under(trial, place))
@@ -138,6 +150,12 @@ def tried(folder, step):
     return [said for said in found if not said['refused']]
 
 
+def back(code):
+    """The code as the last session that counts left it."""
+    git(code, 'reset', '-q', '--hard')
+    git(code, 'clean', '-ffdxq')
+
+
 def run(base, out, history, requests, answers, model, passes, jobs):
     out.mkdir(parents=True, exist_ok=True)
     fixed = out / f'{history}.fixed.json'
@@ -153,11 +171,14 @@ def run(base, out, history, requests, answers, model, passes, jobs):
         if not (code / '.git').is_dir():
             shutil.copytree(base / history, code, ignore=lambda at, names: ['.git'] if Path(at) == base / history else [])
             git(code, 'init', '-q')
-            git(code, 'add', '-A')
+            git(code, 'add', '-A', '-f')  # with what Git ignores, such as a database: a failed session may spoil that too
             git(code, 'commit', '-q', '-m', 'Start')
         done = len(git(code, 'log', '--format=%h').split()) - 1
         for request in requests[done:]:
-            while not stop.is_set():
+            ended = tried(folder, request['step'])
+            if not (ended and ended[-1]['valid']):  # or the run was cut off after the session and before its commit
+                back(code)
+            while not (ended and ended[-1]['valid']) and not stop.is_set():
                 stored, before = len(entry_style_trial.transcripts(folder, 'code', {'id': str(request['step'])})), len(tried(folder, request['step']))
                 if before >= TRIES:
                     print(f"{history}, pass {number}, change {request['step']}: failed {before} times, the pass ends here", flush=True)
@@ -171,8 +192,7 @@ def run(base, out, history, requests, answers, model, passes, jobs):
                     stop.set()
                 elif tries[-1]['valid']:
                     break
-                git(code, 'reset', '-q', '--hard')
-                git(code, 'clean', '-fdq')
+                back(code)
             if stop.is_set():
                 return False
             git(code, 'add', '-A')
@@ -190,7 +210,7 @@ def collect(out, history, requests, passes):
     for number in range(1, passes + 1):
         for request in requests:
             if tries := tried(out / f'{history}-{number}', request['step']):
-                rows.append({'history': history, 'pass': number, 'step': request['step'], 'tokens': sum(one['tokens'] for one in tries),
+                rows.append({'history': history, 'pass': number, 'step': request['step'], 'finished': tries[-1]['valid'], 'tokens': sum(one['tokens'] for one in tries),
                              'searches': tries[-1]['searches'], 'tries': len(tries)})
     return rows
 
@@ -233,8 +253,11 @@ def by_session(rows, wanted=None):
     return found
 
 
-def report(first, second, settled, sessions, *, changed):
+def report(first, second, settled, sessions, *, changed, plan, project_missed=()):
+    """`plan` holds every session there has to be, `project_missed` the (history, id) of places the real change left out as well."""
     wanted = {session(row) for row in sessions}
+    if undone := plan ^ {session(row) for row in sessions if row.get('finished') and row.get('behaviour') is not None}:
+        return {'verdict': None, 'words': '还没有跑完，不给结论：' + '；'.join(map(named, sorted(undone))) + '。'}
     one, two, third = by_session(first, wanted), by_session(second, wanted), by_session(settled)
     differ = {key for key in one if one[key] != two[key]}
     if too_many := set(third) - differ:
@@ -256,8 +279,9 @@ def report(first, second, settled, sessions, *, changed):
         raise ValueError('a third reader has to settle ' + '; '.join(map(named, sorted(open_ones))))
     final = {key: third.get(key, one[key]) for key in one}
     counting = sum(any(error[2] and error[3] for error in errors) for errors in final.values())
+    known = sum(any(error[2] and error[3] and (key[0], error[1]) not in project_missed for error in errors) for key, errors in final.items())
     verdict = 'stop' if counting <= STOP else 'go on' if counting >= GO_ON else 'not enough'
-    return {**told, 'verdict': verdict, 'words': WORDS[verdict], 'sessions_that_count': counting,
+    return {**told, 'verdict': verdict, 'words': WORDS[verdict], 'sessions_that_count': counting, 'sessions_that_count_without_what_the_project_missed': known,
             'sessions_with_new_errors': sum(map(any_new, final.values())),
             'new_errors': {kind: sum(error[0] == kind and error[2] for errors in final.values() for error in errors) for kind in KINDS},
             'carried_along': sum(not error[2] for errors in final.values() for error in errors)}
@@ -296,11 +320,19 @@ def main(arguments=None):
     elif args.command == 'behaviour':
         said = behaviour(args.out.resolve(), args.history, load(args.chain), args.repository, args.python, args.passes, args.beside)
     else:
-        other = [change for out, name, requests, answers in args.fixed for change in changed(Path(out), name, load(requests), load(answers))]
-        sessions = {}
-        for row in (row for path in args.sessions for row in load(path)):
-            sessions.setdefault(session(row), {}).update(row)
-        said = report(load(args.first), load(args.second), load(args.settled), list(sessions.values()), changed=other)
+        other, plan, missed, sessions, told_by = [], set(), set(), {}, {}
+        for out, name, requests, answers in args.fixed:
+            other += changed(Path(out), name, load(requests), load(answers))
+            plan |= {(name, number, request['step']) for number in (1, 2) for request in load(requests)}
+            missed |= {(name, place['id']) for step in load(answers) for place in step.get('places', ()) if place.get('project_missed')}
+        for path in args.sessions:
+            for row in load(path):
+                for field in set(row) - {'history', 'pass', 'step'}:
+                    if (session(row), field) in told_by:
+                        raise SystemExit(f'{named(session(row))}: {field} is told by {told_by[session(row), field]} and by {path}')
+                    told_by[session(row), field] = path
+                sessions.setdefault(session(row), {}).update(row)
+        said = report(load(args.first), load(args.second), load(args.settled), list(sessions.values()), changed=other, plan=plan, project_missed=missed)
     print(json.dumps(said, ensure_ascii=False, indent=1))
 
 
