@@ -58,8 +58,8 @@ calls the same script. Two of its steps ask for a rule to be read again:
 | A source cited by a rule or declared diagram that has no review receipt | the base comparison, `wiki.py check --root . --base-root <base tree>` | Compare the rule with the source and its tests, then revise it in the same pull request or record a receipt |
 | The section, a cited source, a test or the statement of a rule that has a receipt | `wiki.py check --root . --reviews` | Compare, revise the rule if it is wrong, then record a new receipt; a revised statement alone is not enough |
 
-The script compares against `origin/main` (CI passes the pull request's base revision, or for a push the commit it
-replaced); the list is in the job summary. To record a receipt, add
+The script compares against `origin/main` and, when the branch was pushed before, against that last push too (CI passes
+the pull request's base revision, or for a push the commit it replaced); the list is in the job summary. To record a receipt, add
 `"review": {"section": "<one of the route's docs with an anchor>"}` to the rule (or `"review": {}` to a diagram)
 if it has none, commit, run
 `python project-wiki/scripts/wiki.py review --root . ROUTE RULE --revision <that commit>`,
