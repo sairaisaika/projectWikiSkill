@@ -74,6 +74,7 @@ class Forms(MoveLists):
             *map(look, ('    [d]: docs/p.png\n', '<img mysrc="docs/p.png">\n', link('~~~\n', '\n~~~\n'), link('- y\n\n   ~~~\n   ', '\n   ~~~\n'), link(f'{FENCE}\n'), link(f'{FENCE}\n{FENCE}js\n', f'\n{FENCE}\n'),
                         link('``', '``\n'), link('`a\n', '`\n'), link('``a ` ', ' ` c``\n'), link('`a `` ', ' b `\n'), link('<!-- '), '[x](//docs/p.png)\n')),
             ({**P, 'a.md': '<img src="">\n'}, TO_IMG, [], []),
+            ({**P, 'a.md': '<img src="docs/p.png" srcset="docs/q.png 1x"> [![a](docs/p.png)](docs/q.png)\n'}, {name: 'i/' + name for name in P}, ['a.md:1>docs/p.png', 'a.md:1>docs/q.png'], []),
             ({'a.md': '[y](d)\n', 'd/x.md': '', 'e/y.md': ''}, {'d/x.md': 'f/x.md', 'e/y.md': 'd/y.md'}, ['a.md:1>d'], []),
             ({'docs/a.md': '[z](.)\n', 'docs/b.md': ''}, {'docs/a.md': 'x/y/a.md'}, ['docs/a.md:1>docs'], []),
             ({'docs/c d.md': '', 'docs/a.md': '[x](c%20d.md)\n[x](c%20d.md?q)\n'}, {'docs': 'guide'}, [], []),
@@ -162,6 +163,8 @@ class Forms(MoveLists):
         self.assertEqual([(one['from'], one['to'], one['imports']) for one in said['starts']], [('p/src', 'x/p/src', 1), ('q/src', 'x/q/src', 1)])
         said = self.moves({'k/__init__.py': '', 'k/a.py': 'from . import b\nfrom .b import x\n', 'k/b.py': ''}, {'k': 'z/k'})
         self.assertEqual(said['starts'], [])  # they count from the file
+        said = self.moves({'s/setup.py': '', 's/k/__init__.py': '', 's/k/a.py': '', 's/tests/t.py': 'import k.a\n'}, {'s': 'v'})
+        self.assertEqual(said['starts'], [])  # the file that says where packages start moves too
 
     def test_what_stands_written_in_a_line(self):
         for name, text, moves, files, written in (('c.py', '"xapp/[id]/page.tsx"', {'app/[id]': 'lib/[id]'}, {'app/[id]/page.tsx': ''}, '[id]/page.tsx'),
