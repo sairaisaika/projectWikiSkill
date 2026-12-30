@@ -81,9 +81,10 @@ class Forms(MoveLists):
             *map(change, ('<img src=docs/p.png>\n', '<img alt=a src=docs/p.png />\n', '<use xlink:href="docs/p.png"/>\n', '- [k]: docs/p.png\n', '> 1. [k]: docs/p.png\n', link(f'{FENCE} x`y\n'), link('- a ` b\n- ', '\n- c ` d\n'), link('a ` b\n# c ` d\n'))),
             *map(look, ('<img data-src="docs/p.png">\n', '<img alt="src=\'docs/p.png\'">\n', '<img alt="a src=docs/p.png">\n', '<img x.src="docs/p.png">\n')),
             *map(change, (r'\\[x](docs/p.png)' + '\n', r'[a\]b](docs/p.png)' + '\n', '[a [b] c](docs/p.png)\n', '![a](docs/p.png)\n', '[x](docs/p.png "t")\n', "[x](docs/p.png\n't')\n", '[x](<docs/p.png> (t))\n', '[a\nb](docs/p.png)\n', '> [a\n> b](docs/p.png)\n',
-                          r'[x](docs\/p.png)' + '\n', '[k]: docs/p.png "t"\n', 'a\n\n[k]: docs/p.png\n', '[j]: b\n[k]: docs/p.png\n', '# a\n[k]: docs/p.png\n', '1. a\n\n    [k]: docs/p.png\n', r'\`[x](docs/p.png)\`' + '\n')),
+                          '[k]: docs/p.png "t"\n', 'a\n\n[k]: docs/p.png\n', '[j]: b\n[k]: docs/p.png\n', '# a\n[k]: docs/p.png\n', '1. a\n\n    [k]: docs/p.png\n', r'\`[x](docs/p.png)\`' + '\n')),
             *map(look, (r'\[x](docs/p.png)' + '\n', '[x](docs/p.png\n', r'[x\](docs/p.png)' + '\n', 'x](docs/p.png)\n', '[x](docs/p.png y)\n', '[x](docs/p.png "t)\n', '[x\n\ny](docs/p.png)\n', '[x\n- y](docs/p.png)\n', '[a [b](c) d](docs/p.png)\n', r'\<img src="docs/p.png">' + '\n',
                         'a\n[k]: docs/p.png\n', '[k]: docs/p.png b\n')),
+            ({**P, 'a.md': r'[x](docs\/p.png)' + '\n'}, TO_IMG, ['a.md:1'], []),
             # Windows line ends.
             *(({**P, 'a.md': text.replace('\n', '\r\n')}, *said) for text, *said in ((f'{FENCE}\na\n{FENCE}\n[x](docs/p.png)\n', TO_IMG, ['a.md:4'], []), ('a ` b\n\n[x](docs/p.png)\n\nc ` d\n', TO_IMG, ['a.md:3'], []), ('---\n    [x](docs/p.png)\n', TO_IMG, [], ['a.md:2']),
                                                                               ('[k]: docs/p.png\n[x](docs/p.png)\n', TO_IMG, ['a.md:1', 'a.md:2'], []), ('[a\n\nb](docs/p.png)\n', TO_IMG, [], ['a.md:3']))),
