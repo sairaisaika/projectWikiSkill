@@ -1,9 +1,14 @@
 """R-32, T-100: the ways to write an import, a link or an address that `moves` tells apart. Each line below was missing when
 somebody who had not written the command changed copies of it and no check noticed."""
 import json
+from pathlib import Path
+import sys
 import unittest
 
 from two_trees import MoveLists
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'project-wiki/scripts'))
+import move_list  # noqa: E402
 
 FENCE, P = '`' * 3, {'docs/p.png': 'x', 'docs/q.png': 'x'}
 TO_IMG = {'docs/p.png': 'img/p.png'}
@@ -65,6 +70,12 @@ class Forms(MoveLists):
             ({'w/a.vue': "import './b'\n", 'w/b.ts': '', 'w/b.css': ''}, {'w/b.css': 'w/in/b.css'}, [], ['w/a.vue:1>w/b.css']),
             ({'w/a.vue': "import './b'\n", 'w/b.ts': '', 'w/b.css': ''}, {'w/b.ts': 'w/in/b.ts'}, [], []),
         )
+
+    def test_an_address_is_given_as_it_is_written(self):
+        """S-928; Windows has no file of that name."""
+        for text, address in (('<img src="docs/<!--p.png">\n', 'docs/<!--p.png'), ('[x](docs/<!--p.png)\n', 'docs/<!--p.png'), ('[x](docs/<!--p.png) <!-- a -->\n', 'docs/<!--p.png'), ("a <!-- b <img src='<!--.png'>\n", '<!--.png')):
+            with self.subTest(text=text):
+                self.assertEqual([(text[start:end], said) for start, end, said in move_list.links(text)], [(address, address)])
 
     def test_links_of_a_page(self):
         change, look = lambda text: ({**P, 'a.md': text}, TO_IMG, ['a.md:' + str(1 + text[:text.index('docs/p.png')].count('\n'))], []), \
