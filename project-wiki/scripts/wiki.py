@@ -2957,12 +2957,22 @@ def run_moves(root, args):
         'adoption.py', 'structure.py', 'area_references.py', 'move_list.py'))
     tools, doubts, unlisted = SimpleNamespace(**globals()), [], []
     held = helper['files_by_git'](tools, root, doubts, '--others', '--deleted', '--exclude-standard')
-    files = files_looked_at(helper, root, held, unlisted)
-    whole = {name for name in held if not name.endswith('/')} if held else files  # settings below .github name addresses too
+    if held is None:
+        doubts.append('Without Git, folders such as .github and build were not looked at.')
+    # Settings below .github name addresses too, and a tracked folder may be named build.
+    files = files_looked_at(helper, root, None, unlisted) if held is None else {name for name in held if not name.endswith('/')}
     reader = helper['TreeReader'](tools, root)
     reader.read = cache(reader.read)
-    tree = reading['Tree'](files, reader, helper['source_text'], helper['script_code'])
-    said = moving['answer'](args.plan.read_bytes(), structure, structure['read'](root) or {'areas': []}, whole, tree, reading['SCRIPT'],
+
+    def tree(files, reader):
+        return reading['Tree'](files, reader, helper['source_text'], helper['script_code'])
+
+    def after(moves, names, starts):
+        old = {new: name for name, new in moves.items()}
+        found = tree(names, SimpleNamespace(read=lambda name: reader.read(old.get(name, name))))
+        found.starts |= starts  # the setting that names one is on the list itself
+        return found
+    said = moving['answer'](args.plan.read_bytes(), structure, structure['read'](root) or {'areas': []}, files, tree(files, reader), after, reading['SCRIPT'],
                             lambda *query: history_git(root, *query), args.target)
     note = ' '.join(filter(None, (helper['not_whole'](unlisted).strip(), *dict.fromkeys(doubts))))
     emit({**said, **({'incomplete': note} if note else {})})

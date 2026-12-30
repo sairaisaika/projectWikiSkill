@@ -56,7 +56,8 @@ class Moves(TwoTrees):
     def test_what_is_not_looked_for_is_always_said(self):
         said = self.moves({'app/a.py': 'x = 1\n'}, {'app/a.py': 'app/in/a.py'})
         self.assertEqual([(one['references'], one['mentions']) for one in said['moves']], [(0, 0)])
-        self.assertEqual(said['not_checked'], ['addresses put together while the program runs', 'users outside this repository', 'branches that are only on a remote'])
+        self.assertEqual(said['not_checked'], ['addresses put together while the program runs', 'one name alone, such as a folder in a setting, a command or what an alias leaves of an address',
+                                               'users outside this repository', 'branches that are only on a remote'])
         self.assertNotIn('unused', json.dumps(said))
 
     def test_branches_that_touch_the_files(self):
@@ -77,6 +78,17 @@ class Moves(TwoTrees):
             with self.subTest(target=target):
                 said = self.asked({'a': 'c'}, target=target)['branches']
                 self.assertEqual((said['status'], 'unmerged' in said), ('not_checked', False))
+        self.git('checkout', '-qb', 'adds', 'main')
+        (self.root / 'now/a/new.py').write_text('')
+        self.git('add', 'a/new.py')
+        self.git('commit', '-qm', 'x')
+        self.git('checkout', '-q', 'main')
+        self.assertIn({'branch': 'adds', 'files': ['a/new.py']}, self.asked({'a': 'c'}, target='main')['branches']['unmerged'])
+        plan, output = self.root / 'plan.json', io.StringIO()  # S-874: a project that is a folder of the repository
+        plan.write_text(json.dumps({'gain': GAIN, 'moves': [{'from': 'x.py', 'to': 'in/x.py'}]}))
+        with contextlib.redirect_stdout(output):
+            wiki.main(['moves', '--root', str(self.root / 'now/a'), '--plan', str(plan), '--target', 'main'])
+        self.assertEqual(json.loads(output.getvalue())['branches']['unmerged'], [{'branch': 'one', 'files': ['x.py']}])
         self.assertEqual(self.moves({'a/x.py': 'x = 1\n'}, {'a': 'c'}, target='main')['branches']['status'], 'not_checked')
 
     def test_without_what_it_gains_there_is_no_list(self):
@@ -99,14 +111,91 @@ class Moves(TwoTrees):
                 ('conf/app.yaml', 'a: 1\nrun: core/pay.py\n', [2]), ('conf/app.toml', 'run = "core.pay:main"\n', [1]), ('a.txt', 'see core.pay.charge\n', [1]),
                 ('.github/workflows/ci.yml', 'x\ny: ./core/pay.py --fast\n', [2]), ('a.ps1', 'py core\\pay.py\n', [1]), ('a.json', '{"a": "core\\\\pay.py"}\n', [1]),
                 ('a.md', 'https://example.org/blob/main/core/pay.py#L3 and\n`core/pay.py`.\n', [1, 2]), ('b.ts', "import x from '@/net/pay'\n", [1]), ('c.txt', 'src/net/pay.js\n', [1]),
-                ('d.txt', 'core/payment.py score/pay.py core/pay.pyc my.core.pay core/pay.test.ts core.payment pay\n', []), ('core/README.md', 'run pay.py\n', [1]),
+                ('d.txt', 'core/payment.py score/pay.py core/pay.pyc core/pay.test.ts x_core/pay.py score.pay core.payment pay\n', []), ('core/README.md', 'run pay.py\n', [1]),
                 ('e.py', '# import core.pay\nname = "core.pay"\n', [1, 2]), ('web/package.json', '{"main": "./src/net/pay.ts"}\n', [1]), ('web/tsconfig.json', '{"a": "src/net/pay"}\n', [1]),
-                ('f.py', 'def (:\n    from core import pay\n    import core.pay\n', [3]), ('g.txt', b'\xe9 core/pay.py\n', [1]), ('h.bin', b'\0\0 core/pay.py\n', []),
+                ('f.py', 'def (:\n    from core import pay\n    import core.pay\n', [2, 3]), ('g.txt', b'\xe9 core/pay.py\n', [1]), ('h.bin', b'\0\0 core/pay.py\n', []),
                 ('i.py', 'A = ROOT / "core" / "pay.py"\nB = join(ROOT, \'core\', \'pay.py\')\nC = "core", "pays.py"\nD = (A, "core.pay", "the rest")\n', [1, 2, 4]), ('j.txt', 'net/pay.ts and\nsrc/net/pay\npay.ts\n', [1, 2])):
             with self.subTest(file=name):
                 said = self.moves({**files, name: text}, {'core/pay.py': 'core/in/pay.py', 'web/src/net/pay.ts': 'web/src/in/pay.ts'})
                 self.assertEqual((self.lines(said, 'to_look_at'), said['to_change']), ([(name, line) for line in lines], []))
         self.assertEqual(self.moves({**files, 'f.py': 'def (:\n'}, {'core/pay.py': 'core/in/pay.py'})['files_not_read'], 1)
+
+    def listed(self, *cases):
+        """Each case: its name, the files, the moves, the lines to change and those to look at."""
+        for name, files, moves, change, look in cases:
+            with self.subTest(case=name):
+                said = self.moves(files, moves)
+                self.assertEqual((self.lines(said, 'to_change'), self.lines(said, 'to_look_at')), (change, look))
+
+    def test_an_import_that_still_leads_there(self):
+        """S-862 and S-863: what counts is where it leads once the files lie there."""
+        project = {'svc/pyproject.toml': '[tool.setuptools.packages.find]\nwhere = ["src"]\n', 'svc/src/app/__init__.py': '', 'svc/src/app/pay.py': 'x = 1\n', 'svc/tests/test_a.py': 'from app.pay import x\nimport app.pay\n'}
+        self.listed(
+            ('its folder of source moves with it', project, {'svc': 'services/svc'}, [], []),
+            ('and only the source', project, {'svc/src': 'svc/lib'}, [], []),
+            ('scripts of one folder', {'tools/a.py': 'import b\n', 'tools/b.py': ''}, {'tools': 'dev/tools'}, [], []),
+            ('one of them leaves', {'tools/a.py': 'import b\n', 'tools/b.py': ''}, {'tools/a.py': 'tools/in/a.py'}, [], [('tools/a.py', 1)]),
+            ('and its neighbour cannot be found', {'tools/a.py': 'import b\n', 'tools/b.py': ''}, {'tools/a.py': 'other/a.py'}, [('tools/a.py', 1)], []),
+            ('one of them at the top leaves', {'a.py': 'import b\n', 'b.py': ''}, {'a.py': 'in/a.py'}, [], [('a.py', 1)]),
+            ('a file becomes a package', {'app/__init__.py': '', 'app/pay.py': '', 'm.py': 'from app.pay import x\nfrom app import pay\n'}, {'app/pay.py': 'app/pay/__init__.py'}, [], []),
+            ('a script becomes a folder', {'w/a.ts': "import './b'\n", 'w/b.ts': ''}, {'w/b.ts': 'w/b/index.ts'}, [], []),
+            ('or another kind of script', {'w/a.ts': "import './b'\n", 'w/b.js': ''}, {'w/b.js': 'w/b.ts'}, [], []),
+            ('a made file in the folder that moves', {'w/a.ts': "import './.next/types'\nimport './gen/client'\n"}, {'w': 'apps/w'}, [], []),
+            ('a relative one that keeps its way', {'app/__init__.py': '', 'app/a.py': 'from .b import x\n', 'app/b.py': ''}, {'app': 'lib/app'}, [], []))
+
+    def test_every_place_where_an_import_stands(self):
+        """S-864 and S-865."""
+        package = {'app/__init__.py': '', 'app/pay.py': 'x = 1\n', 'app/build/__init__.py': '', 'app/build/a.py': 'from ..pay import x\nfrom app.pay import x\n', '.github/scripts/a.py': 'from app import pay\n', 'a.txt': '\n'}
+        self.listed(('below a folder named build, and one with a dot', package, {'app/pay.py': 'app/in/pay.py'}, [('.github/scripts/a.py', 1), ('app/build/a.py', 1), ('app/build/a.py', 2)], []),
+                    ('a name Python has too', {'queue.py': '', 'n.py': 'import os\nimport queue\n', 'tools/token.py': '', 'tools/run.py': 'from token import x\n', 'other/run.py': 'import token\n'},
+                     {'queue.py': 'lib/queue.py', 'tools/token.py': 'tools/in/token.py'}, [], [('n.py', 2), ('tools/run.py', 1)]))
+
+    def test_a_line_that_says_more_than_its_link(self):
+        """S-866."""
+        self.listed(('a link that stays and an address', {'docs/a.md': 'Read [it](b.md), then run docs/run.sh.\n[docs/b.md](b.md)\n', 'docs/b.md': '', 'docs/run.sh': ''}, {'docs': 'guide'}, [], [('docs/a.md', 1), ('docs/a.md', 2)]),
+                    ('a link that changes and an address', {'a.md': '| [pay](app/pay.py) | app/cli.py |\n', 'app/pay.py': '', 'app/cli.py': ''}, {'app/pay.py': 'lib/pay.py', 'app/cli.py': 'lib/cli.py'}, [('a.md', 1)], [('a.md', 1)]),
+                    ('an import and a text', {'app/pay/__init__.py': '', 'app/pay/a.py': '', 'app/pay/b.py': 'from .a import x; P = "app/pay/a.py"\n'}, {'app/pay': 'app/in'}, [], [('app/pay/b.py', 1)]),
+                    ('an import and a comment', {'w/a.ts': "import './b' // see w/b.ts\n", 'w/b.ts': ''}, {'w': 'v'}, [], [('w/a.ts', 1)]))
+
+    def test_how_a_text_may_write_an_address(self):
+        """S-867 to S-869."""
+        files = {'app/pay.py': '', 'app/__init__.py': '', 'app/s p/a+b (1).csv': '', 'app/[id]/page.tsx': '', 'Dockerfile': '', 'w/b.ts': '', 'w/old/x.json': '', 'w/old/y.json': ''}
+        moves = {'app/pay.py': 'lib/pay.py', 'app/s p/a+b (1).csv': 'lib/a.csv', 'app/[id]/page.tsx': 'lib/[id]/page.tsx', 'Dockerfile': 'deploy/Dockerfile', 'w/b.ts': 'w/in/b.ts', 'w/old': 'w/new'}
+        for name, text, lines in (
+                ('d.md', '见app/pay.py。\n运行app/pay.py即可\n入口是app.pay\n放在w/old目录\n', [1, 2, 3, 4]), ('e.json', json.dumps({'a': '字' * 9000 + '见app/pay.py，'}) + '\n', [1]),
+                ('f.txt', 'app/s p/a+b (1).csv\napp/s%20p/a%2Bb%20%281%29.csv\napp/[id]/page.tsx\n', [1, 2, 3]), ('g.ps1', '\ufeffpy app/pay.py\n'.encode('utf-16-le'), [1]),
+                ('h.py', 'A = Path("app") / "pay.py"\nB = os.path.join(ROOT,\n    "app",\n    "pay.py")\nC = Path("app").joinpath("pay.py")\nD = (ROOT / "app") / "pay.py"\nE = ROOT / "app" / f"pay.py"\n', [1, 3, 5, 6, 7]),
+                ('i.yml', 'file: ./Dockerfile\nx: a/Dockerfile\ny: "$ROOT/Dockerfile"\nz: Dockerfile\n', [1, 3]), ('j.sh', 'X="$D/w/old${P:+:$P}"\ncd w/old$X\ncp $(PWD)/w/old:/out\n', [1, 2, 3]),
+                ('w/a.test.ts', "jest.mock('./b')\nvi.mock('./b', x)\n// copied from ./b\n// not ./bc or ./b/c\n", [1, 2, 3]), ('w/A.vue', "import { x } from './b'\n", [1]),
+                ('k.md', 'as in `app/pay.charge` and z.app.pay.a()\n```\nfrom app import pay\n```\n', [1, 3]), ('l.ipynb', '"from app import pay, x\\n"\n', [1])):
+            with self.subTest(file=name):
+                said = self.moves({**files, name: text}, moves)
+                self.assertEqual((self.lines(said, 'to_look_at'), said['to_change']), ([(name, line) for line in lines], []))
+
+    def test_a_folder_inside_one_that_moves(self):
+        self.listed(('by its end', {'tests/fix/apple/a.json': '', 'tests/unit/t.py': 'D = HERE / "fix" / "apple"\nF = "fix/apple"\n', 'Makefile': 'x:\n\tdocker -v $(PWD)/fix/apple:/out\n'}, {'tests/fix': 'tests/data'}, [], [('Makefile', 2), ('tests/unit/t.py', 1), ('tests/unit/t.py', 2)]),
+                    ('at the top', {'c/schema/a.json': '', 'a.sh': 'cp a "$ROOT/c/schema"\ncp a "${ROOT}/c"\ncp a https://x.org/c/\n'}, {'c': 'p/c'}, [], [('a.sh', 1), ('a.sh', 2)]))
+
+    def test_a_folder_that_is_split(self):
+        """S-870."""
+        files = {'p/core/a.py': '', 'p/core/b.py': '', 'README.md': '[core](p/core/)\n[p](p)\n', 'c.yml': 'dir: p/core\n- p/core/**\n- p/\n'}
+        self.listed(('all of it goes', files, {'p/core/a.py': 'p/one/a.py', 'p/core/b.py': 'p/two/b.py'}, [('README.md', 1)], [('c.yml', 1), ('c.yml', 2)]),
+                    ('one file stays', files, {'p/core/a.py': 'p/one/a.py'}, [], []), ('only the first file of a package goes', {'app/__init__.py': '', 'app/a.py': '', 'a.md': '[app](app/)\n'}, {'app/__init__.py': 'lib/__init__.py'}, [], []))
+
+    def test_links_that_are_text_and_links_of_a_page_in_html(self):
+        """S-871 and S-872."""
+        page = '[a](app/pay.py)\n\n```\n[a](app/pay.py)\n```\n`[a](app/pay.py)` <!--\n[a](app/pay.py) -->\n[a](app/pay.py)\n'
+        self.listed(('in code or in a comment', {'app/pay.py': '', 'a.md': page}, {'app/pay.py': 'lib/pay.py'}, [('a.md', 1), ('a.md', 8)], [('a.md', 4), ('a.md', 6), ('a.md', 7)]),
+                    ('of a page that moves', {'docs/a.md': '<img width="3" src="p.png">\n<a href=\'b.md#x\'>b</a>\n<a href="https://x.org/b.md">c</a>\n', 'docs/p.png': '', 'docs/b.md': ''}, {'docs/a.md': 'docs/in/a.md'}, [('docs/a.md', 1), ('docs/a.md', 2)], []))
+
+    def test_what_a_moved_file_counts_from_its_own_place(self):
+        """S-873."""
+        self.listed(('Python and scripts', {'t/a.py': 'import os\nR = Path(__file__).parents[1]\n', 't/b.ts': 'const d = __dirname\nconst u = import.meta.url\n', 't/c.ts': "vi.mock('../w/theme')\n", 'w/theme.ts': '', 'd.py': '__file__\n'},
+                     {'t': 'x/t'}, [], [('t/a.py', 2), ('t/b.ts', 1), ('t/b.ts', 2), ('t/c.ts', 1)]))
+
+    def test_an_address_of_a_file_that_stays(self):
+        files = {'app/pay.py': '', 'old/app/pay.py': '', 'old/app/core.py': '', 'a.md': 'run app/pay.py\nand app/core.py\n', 'a.toml': 'r = "app.pay:main"\n'}
+        self.listed(('a longer one ends the same', files, {'old/app': 'third/app'}, [], [('a.md', 2)]))
 
     def test_the_end_of_an_address_that_others_have_too(self):
         files = {'a/net/pay.ts': '', 'b/net/pay.ts': '', 'c.txt': 'net/pay.ts\na/net/pay.ts\n'}
@@ -148,7 +237,8 @@ class Moves(TwoTrees):
     def test_new_addresses_that_clash(self):
         files = {'a/x.py': '', 'b/x.py': '', 'c/x.py': ''}
         for title, moves, problems in (('two to one', {'a/x.py': 'd/x.py', 'b/x.py': 'd/x.py'}, ['d/x.py']), ('on one that stays', {'a/x.py': 'c/x.py'}, ['c/x.py']),
-                                       ('on one that goes', {'a/x.py': 'c/x.py', 'c/x.py': 'd/x.py'}, []), ('two change places', {'a/x.py': 'b/x.py', 'b/x.py': 'a/x.py'}, [])):
+                                       ('on one that goes', {'a/x.py': 'c/x.py', 'c/x.py': 'd/x.py'}, []), ('two change places', {'a/x.py': 'b/x.py', 'b/x.py': 'a/x.py'}, []),
+                                       ('a folder is there', {'a/x.py': 'c'}, ['c']), ('below a file', {'a/x.py': 'c/x.py/x.py'}, ['c/x.py/x.py']), ('below a file that goes', {'a/x.py': 'c/x.py/x.py', 'c/x.py': 'd/x.py'}, [])):
             with self.subTest(case=title):
                 said = self.moves(files, moves)
                 self.assertEqual([one['path'] for one in said['problems'] if one['kind'] == 'address_taken'], problems)

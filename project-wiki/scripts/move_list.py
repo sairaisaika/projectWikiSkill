@@ -1,26 +1,43 @@
 """The list before files are moved: old and new addresses, the lines that must change, those a person must look at, and the
 local branches that touch the files. It only reads; whoever moves the files runs the project's own build and tests."""
-from collections import Counter
+from bisect import bisect_right
+from collections import Counter, defaultdict
 import json
 import posixpath
 import re
 import subprocess
+import sys
 from urllib.parse import unquote
 
 PAGES = ('.md', '.markdown', '.mdx')
-LINK = re.compile(r'''\]\(\s*(?:<([^<>\n]+)>|((?:[^()<>\s]|\([^()<>\s]*\))+))|^ {0,3}\[[^\]\n]+\]:[ \t]*(?:<([^<>\n]+)>|(\S+))''', re.M)
+LINK = re.compile(r"""\]\(\s*(?:<([^<>\n]+)>|((?:[^()<>\s]|\([^()<>\s]*\))+))|^ {0,3}\[[^\]\n]+\]:[ \t]*(?:<([^<>\n]+)>|(\S+))""", re.M)
+TAG = re.compile(r'<[A-Za-z][^<>]*>')
+ATTRIBUTE = re.compile(r"""\b(?:src|href|poster)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
+# A link written there is text: a fenced block, code in a line, a comment.
+NO_LINK = re.compile(r'^ {0,3}(`{3,}|~{3,})[^\n]*\n.*?(?:^ {0,3}\1[`~]*[ \t]*$|\Z)|(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\n).)+?(?<!`)\2(?!`)|<!--.*?(?:-->|\Z)', re.M | re.S)
 ELSEWHERE = re.compile(r'[A-Za-z][A-Za-z0-9+.-]*:|//|#')
-WORD = re.compile(r'[\w@$./\\-]+')
-ASSEMBLED = re.compile(r'''["']\s*[/,]\s*["']''')  # a path given name by name
+PLAIN = r'A-Za-z0-9_@\-'
+WORD = re.compile(rf'(?<![{PLAIN}./\\])[{PLAIN}]*[./\\][{PLAIN}./\\]*')  # a word with a dot or a slash in it
+ODD = re.compile(rf'[^{PLAIN}./]')  # a name with such a sign is looked for as it stands, as it may be cut into several words
+ESCAPED = re.compile(r'\\(?:u[0-9a-fA-F]{4}|[nrt"])')  # what a string may hold directly before or behind an address
+# A path given name by name: "app" / "x.py", "app", "x.py", Path("app") / "x.py" and Path("app").joinpath("x.py").
+ASSEMBLED = re.compile(r"""["']\s*\)?\s*(?:[/,]|\.joinpath\()\s*[bfruBFRU]{0,2}["']""")
+TAKEN_FROM = re.compile(r'\bfrom[ \t]+([\w.]+)[ \t]+import[ \t]+\(?([\w \t,]+)')
+OWN_PLACE = re.compile(r'\b__file__\b|\b__dirname\b|\bimport\.meta\.(?:url|dirname|filename)\b|\bBASH_SOURCE\b|\bdirname[ \t]+(?:--[ \t]+)?"?\$\{?0')
+LINE_END = re.compile(r'\r\n|\r|\n')
 LARGEST = 2 * 1024 * 1024
-NOT_CHECKED = ['addresses put together while the program runs', 'users outside this repository', 'branches that are only on a remote']
+NOT_CHECKED = ['addresses put together while the program runs', 'one name alone, such as a folder in a setting, a command or what an alias leaves of an address',
+               'users outside this repository', 'branches that are only on a remote']
 NOTE = ('Nothing was moved. to_change are the lines that lead to a file by an import or a link that no longer holds; to_look_at only name an address. '
         'Afterwards run the build and the tests of the project. The format is in references/structure-agreement.md.')
 
 
 def planned(raw, structure):
     """The plan as it was written, with every path in one writing."""
-    found = json.loads(raw.decode('utf-8-sig'), object_pairs_hook=structure['once'])
+    try:
+        found = json.loads(raw.decode('utf-8-sig'), object_pairs_hook=structure['once'])
+    except RecursionError:
+        raise ValueError('The plan is nested too deeply') from None
     if not isinstance(found, dict) or not isinstance(found.get('moves'), list) or not found['moves']:
         raise ValueError('The plan must be an object with moves, a list of {"from", "to"}, and gain')
     if unknown := set(found) - {'moves', 'gain', 'old_addresses'}:
@@ -48,41 +65,49 @@ def spread(moves, files, holds):
 
 
 class Moved:
-    """Where each file and folder of the project will be."""
+    """Where each file and folder of the project will be. `folders` are those that move as they are, `gone` all of which nothing is left."""
 
     def __init__(self, files, moves):
-        self.moves, held, together = moves, Counter(), {}
+        self.moves, held, together = moves, Counter(), defaultdict(Counter)
+        self.files = {moves.get(name, name) for name in files}
+        left = {folder for name in self.files for folder in around(name)}
         for name in files:
-            new, folder = moves.get(name), name
-            while folder := posixpath.dirname(folder):
+            new = moves.get(name)
+            for folder in around(name):
                 held[folder] += 1
-                rest = name[len(folder):]
-                if new and new.endswith(rest):
-                    together.setdefault(folder, Counter())[new[:-len(rest)]] += 1
-        self.folders = {folder: new for folder, found in together.items() for new, count in found.items() if count == held[folder] and new != folder}
+                if new:
+                    rest = name[len(folder):]
+                    together[folder][new[:-len(rest)] if new.endswith(rest) else None] += 1
+        self.folders = {folder: new for folder, found in together.items() for new, count in found.items() if new is not None and count == held[folder] and new != folder}
+        self.gone = {folder for folder, found in together.items() if sum(found.values()) == held[folder] and (folder not in left or folder in self.folders)}
 
     def new(self, path):
-        """The new address of a file or of a folder all of which moves; None when it stays."""
-        if path in self.moves or path in self.folders:
-            return self.moves.get(path) or self.folders[path]
-        starts = [self.moves[start] for one in ('__init__.py', '__init__.pyi') if (start := posixpath.join(path, one)) in self.moves]
-        return posixpath.dirname(starts[0]) if starts else None  # a package is where its first file is
-
-    def parts(self, name, path):
-        """Whether the way from a file to a path is another one afterwards."""
-        def way(source, target):
-            return posixpath.relpath(target or '.', posixpath.dirname(source) or '.')
-        return way(name, path) != way(self.new(name) or name, self.new(path) or path)
+        """The address afterwards of a file, of a folder, or of what a build puts into a folder that moves."""
+        if path in self.moves:
+            return self.moves[path]
+        whole = next((folder for folder in (path, *around(path)) if folder in self.folders), None)
+        return path if whole is None else self.folders[whole] + path[len(whole):]
 
 
-def links(name, text):
-    """(line, what is written, the path it leads to) of each local link of a page."""
-    for found in LINK.finditer(text):
-        said = next(filter(None, found.groups()))
-        if not ELSEWHERE.match(said):
-            path = unquote(re.split('[?#]', said)[0])
-            path = posixpath.normpath(path.lstrip('/') if path.startswith('/') else posixpath.join(posixpath.dirname(name), path))
-            yield text.count('\n', 0, found.start()) + 1, said, path
+def around(path):
+    """The folders around a path, the inner ones first, without the root."""
+    while path := posixpath.dirname(path):
+        yield path
+
+
+def leads(name, address):
+    """Where a local address in a file leads; one that starts with a slash counts from the root."""
+    return posixpath.normpath(address.lstrip('/') or '.' if address.startswith('/') else posixpath.join(posixpath.dirname(name), address))
+
+
+def links(text):
+    """(start, end, what is written) of each local link of a page, in Markdown or in HTML."""
+    no_link = [part.span() for part in NO_LINK.finditer(text)]
+    inside = [(tag.start() + found.start(kind), found[kind]) for tag in TAG.finditer(text) for found in ATTRIBUTE.finditer(tag[0]) for kind in (1, 2) if found[kind]]
+    for start, said in [*((found.start(found.lastindex), found[found.lastindex]) for found in LINK.finditer(text)), *inside]:
+        before = bisect_right(no_link, (start, len(text))) - 1
+        if not ELSEWHERE.match(said) and not (before >= 0 and start < no_link[before][1]):
+            yield start, start + len(said), said
 
 
 def tails(path):
@@ -91,51 +116,121 @@ def tails(path):
     return ['/'.join(names[start:]) for start in range(max(1, len(names) - 1))]
 
 
-def spoken(moved, files, folders, script):
-    """{an address as a text may write it: the file or folder it means}. The end of an address counts when nothing that
-    stays has the same; one name alone is no address, but with its ending, or as a folder with something behind it."""
-    said, staying = {}, {tail for path in (*files, *folders) if not moved.new(path) for tail in tails(path)[1:]}
-    for path in (*moved.moves, *(folder for folder in moved.folders if posixpath.dirname(folder) not in moved.folders)):
-        ending = posixpath.splitext(path)[1] if path in moved.moves else ''
-        for tail in tails(path):
-            short = tail[:len(tail) - len(ending)]
-            if tail != path and tail in staying:
-                continue
-            forms = [tail if ending else tail + '/']
-            if '/' in tail:
-                forms = [tail, short, *(short + one for one in ('.js', '.jsx', '.mjs', '.cjs') if ending in script)]
+class Spoken:
+    """The old addresses as a text may write them. The end of an address counts when nothing that stays has the same; one
+    name alone is no address, but with its ending, as a folder with something behind it, or behind `./` and a variable."""
+
+    def __init__(self, moved, files, folders, script):
+        self.moved, self.files, self.folders = moved, files, folders
+        self.said, self.dotted, self.alone, self.top, odd = {}, {}, {}, {}, {}
+        self.bare = {posixpath.splitext(path)[0]: path for path in sorted(files, reverse=True)}
+        self.endings = {posixpath.splitext(path)[1] for path in files}
+        old = [*moved.moves, *sorted(moved.gone)]
+        staying = {tail for path in {*files, *folders}.difference(old) for tail in tails(path)}
+        for path in old:
+            ending = posixpath.splitext(path)[1] if path in moved.moves else ''
+            if '/' not in path:
+                (self.alone if path in moved.moves else self.top)[path] = path
+            for tail in tails(path):
+                if '/' not in tail or tail != path and tail in staying:
+                    continue
+                short = tail[:len(tail) - len(ending)]
+                for form in (tail, short, *(short + one for one in ('.js', '.jsx', '.mjs', '.cjs') if ending in script)):
+                    (odd if ODD.search(form) else self.said).setdefault(form, path)
                 if ending in ('.py', '.pyi', '.pyw', ''):
-                    forms.append(short.removesuffix('/__init__').replace('/', '.') if short.count('/') > 1 else short.replace('/', '.'))
-            for form in forms:
-                said.setdefault(form, path)
-    return said
+                    module = short.removesuffix('/__init__') if short.count('/') > 1 else short
+                    self.dotted.setdefault(module.replace('/', '.'), path)
+        self.deepest = max((form.count('/') + 1 for form in self.said), default=0), max((form.count('.') + 1 for form in self.dotted), default=0)
+        self.first = {form.partition('/')[0] for form in self.said}, {form.partition('.')[0] for form in self.dotted}
+        self.odd, self.odd_names = odd, sorted({max(ODD.split(form), key=len) for form in odd})
+        self.one_of_odd = re.compile(rf'(?<![{PLAIN}])(?:{"|".join(map(re.escape, sorted(odd, key=len, reverse=True)))})(?![{PLAIN}]|\.[A-Za-z0-9])') if odd else None
 
+    def known(self, names, dotted=False):
+        """The old addresses in a row of names, from left to right."""
+        said, deepest, first = (self.dotted, self.deepest[1], self.first[1]) if dotted else (self.said, self.deepest[0], self.first[0])
+        start, sign = 0, '.' if dotted else '/'
+        while start < len(names):
+            hit = names[start] in first and next(((end, said[form]) for end in range(min(len(names), start + deepest), start, -1) if (form := sign.join(names[start:end])) in said), None)
+            if hit:
+                yield hit[1]
+            start = hit[0] if hit else start + 1
 
-def named(line, name, said, moved, names):
-    """(what is written, the file or folder it means) of each word of a line that is an old address."""
-    as_one = ASSEMBLED.sub('/', line)
-    for found in (*WORD.finditer(line), *(WORD.finditer(as_one) if as_one != line else ())):
-        word = re.sub(r'[/\\]+', '/', found[0]).rstrip('.')
-        parts = word.split('/')
-        if names.isdisjoint(parts if len(parts) > 1 else [word, *word.split('.')]):
-            continue
-        if len(parts) == 1:
-            dotted = word.split('.')
-            hit = said.get(word) or next((said[one] for end in range(len(dotted), 1, -1) if (one := '.'.join(dotted[:end])) in said), None)
+    def meant(self, name, word, before):
+        """The old addresses in one word of a file; `before` is the sign in front of it."""
+        word = re.sub(r'[/\\]+', '/', word).rstrip('.')
+        names = [part for part in word.split('/') if part not in ('', '.', '..')]
+        if not names:
+            return []
+        if before == '$' and '/' in word:  # a variable, and behind it an address from the root or from anywhere
+            names = names[1:]
+        counted = word.startswith('./') or bool(before) and before in '$})' and '/' in word
+        if '/' not in word:
+            found = list(self.known(word.split('.'), True)) or ([self.alone[word]] if '.' in word and word in self.alone else [])
         else:
-            inside = [part for part in parts if part not in ('', '.', '..')]
-            hit = next((said[one] for start in range(len(inside)) for end in range(len(inside), start, -1) if (one := '/'.join(inside[start:end])) in said), None)
-            if not hit and inside and parts[0] and parts[-1] != inside[0]:
-                hit = said.get(inside[0] + '/')
-        if not hit and ('/' in word or posixpath.splitext(word)[1]):
-            near = posixpath.normpath(posixpath.join(posixpath.dirname(name), word))  # as counted from the folder of the file
-            hit = near if moved.new(near) and moved.parts(name, near) else None
-        if hit:
-            yield found[0], hit
+            found = list(self.known(names))
+            stem, _, rest = names[-1].partition('.') if names else ('', '', '')
+            if not found and len(names) > 1 and rest and not rest.startswith('py') and '.' + rest.rpartition('.')[2] not in self.endings:
+                found = [path for path in self.known([*names[:-1], stem]) if path.endswith('.py')]  # a name of the module stands behind it
+            if not found and names and (counted or word[0] != '/' and (len(names) > 1 or word.endswith('/'))) and names[0] in self.top:
+                found = [names[0]]
+            if not found and counted and len(names) == 1 and names[0] in self.alone:
+                found = [names[0]]
+        return found or self.near(name, word)
+
+    def near(self, name, word):
+        """What the word leads to when it is counted from the folder of the file, if it does not lead there afterwards."""
+        path, relative = leads(name, word), word.startswith(('./', '../'))
+        there = path if path in self.files or path in self.folders else self.bare.get(path) if relative else None
+        if there is None or word.startswith('/'):
+            return []
+        new, now = self.moved.new(there), leads(self.moved.new(name), word)
+        still = now in (new, posixpath.splitext(new)[0]) and there not in self.moved.gone or now == new
+        return [] if still or new == there and not relative else [there]
+
+    def places(self, name, text):
+        """(where, what is written, the file or folder it means) of each old address in a text."""
+        for found in WORD.finditer(text):
+            before = text[found.start() - 1:found.start()]
+            for word in (found[0], *(ESCAPED.split(found[0]) if '\\' in found[0] else ())):
+                for path in self.meant(name, word, before):
+                    yield found.start(), word, path
+        for found in TAKEN_FROM.finditer(text):
+            for taken in found[2].split(','):
+                if taken.strip():
+                    for path in self.known([*found[1].split('.'), taken.split()[0]], True):
+                        yield found.start(), found[0].strip(), path
+        joins = [found.span() for found in ASSEMBLED.finditer(text)]
+        if joins:
+            as_one, removed, starts, end = [], [0], [0], 0  # where each piece of the new text starts, and how much is missing before it
+            for start, behind in joins:
+                as_one.append(text[end:start] + '/')
+                starts.append(starts[-1] + start - end + 1)
+                removed.append(behind - starts[-1])
+                end = behind
+            as_one = ''.join(as_one) + text[end:]
+
+            def place(where):
+                return where + removed[bisect_right(starts, where) - 1]
+            for found in WORD.finditer(as_one):
+                if bisect_right(starts, found.start()) != bisect_right(starts, found.end()):
+                    yield from ((place(found.start()), found[0], path) for path in self.known(re.split(r'[/\\]+', found[0])))
+            yield from ((place(where), word, path) for where, word, path in self.odd_ones(as_one))
+        yield from self.odd_ones(text)
+        if '%' in text and self.odd:
+            at = 0
+            for line in text.splitlines(True):
+                if '%' in line:
+                    yield from ((at, word, path) for _, word, path in self.odd_ones(unquote(line)))
+                at += len(line)
+
+    def odd_ones(self, text):
+        if self.odd and any(part in text for part in self.odd_names):
+            for found in self.one_of_odd.finditer(text):
+                yield found.start(), found[0], self.odd[found[0]]
 
 
-def branches(git, target, moves):
-    """The local branches not merged into the target that change a file of the list."""
+def branches(git, target, moved):
+    """The local branches not merged into the target that change a file of the list, or add one to a folder that goes."""
     if not target:
         return {'status': 'not_checked', 'why': 'no target branch was given; name it with --target'}
     try:
@@ -147,11 +242,11 @@ def branches(git, target, moves):
             return {'status': 'not_checked', 'why': 'Git did not list the branches'}
         unmerged, unread = [], []
         for name in names.splitlines():
-            code, said = git('diff', '--name-only', '--no-renames', '--no-ext-diff', '-z', f'{commit.strip()}...{name}')
+            code, said = git('diff', '--name-only', '--relative', '--no-renames', '--no-ext-diff', '-z', f'{commit.strip()}...{name}')
             short = name.removeprefix('refs/heads/')
             if code:
                 unread.append(short)
-            elif files := sorted(set(said.split('\0')) & set(moves)):
+            elif files := sorted(path for path in filter(None, said.split('\0')) if path in moved.moves or not moved.gone.isdisjoint(around(path))):
                 unmerged.append({'branch': short, 'files': files})
     except (OSError, subprocess.SubprocessError):
         return {'status': 'not_checked', 'why': 'Git gave no answer'}
@@ -159,80 +254,135 @@ def branches(git, target, moves):
             'note': 'Only the branches of this repository on this computer were looked at.'}
 
 
-def answer(raw, structure, agreement, files, tree, script, git, target):
-    """What `moves` says. `files` are all files of the project, `tree` reads those `check` looks at."""
+def answer(raw, structure, agreement, files, tree, after, script, git, target):
+    """What `moves` says. `tree` holds all files of the project, and `after` gives the same with the files at their new
+    addresses, so that it can be asked where each import leads then."""
     plan, gain, old_addresses = planned(raw, structure)
     moves = spread(plan, files, structure['holds'])
     if not gain:
         return {'problems': [{'kind': 'gain_missing'}], 'note': 'No list without gain: what can be held to once the files lie apart, such as '
                 'who may use them, how they are built or run, how long they live or who keeps them.'}
     moved, problems = Moved(files, moves), []
-    taken = Counter(moves.values())
-    problems += [{'kind': 'address_taken', 'path': new} for new in sorted(taken) if taken[new] > 1 or new in files and new not in moves]
+    after = after(moves, moved.files, {moved.new(start) for start in tree.starts})
+    taken = Counter(new.casefold() for new in (moves.get(name, name) for name in files))  # some disks know no difference of case
+    problems += [{'kind': 'address_taken', 'path': new} for new in sorted(set(moves.values()))
+                 if taken[new.casefold()] > 1 or new in after.folders or any(folder in moved.files for folder in around(new))]
     if not old_addresses:
         for name in moves:
             area = structure['area_of'](agreement['areas'], name)
             if area and area.get('public'):
                 problems.append({'kind': 'old_address_not_said', 'path': name, 'area': area['name']})
-    change, look, understood, counted, unread = [], [], set(), set(), 0
+    change, look, unread, texts = {}, {}, 0, {}
     leading, mentions = Counter(), Counter()
-    first = {posixpath.dirname(name): name for name in moves if posixpath.basename(name) in ('__init__.py', '__init__.pyi')}
 
-    def lead(name, line, written, path, relative, sure):
-        """Put one line where it belongs."""
-        new = moved.new(path)
-        if not new and not (relative and moved.new(name)):
-            return
-        understood.add((name, line))
-        if (name, line, path) in counted:  # one line may take several names from one file
-            return
-        counted.add((name, line, path))
-        if new and sure:
-            leading[first.get(path, path)] += 1
-        if moved.parts(name, path) if relative else new:
-            (change if sure else look).append({'path': name, 'line': line, 'written': written, 'leads_to': path})
-            if not sure:
-                mentions[path] += 1
+    def file_of(where, path):
+        """A package is where its first file is."""
+        return next((first for one in ('__init__.py', '__init__.pyi') if (first := posixpath.join(path, one)) in where.files), path) if path in where.packages else path
 
-    texts = {}
+    def afterwards(name, written, at):
+        """Where an import leads when it stands in the file at its new address."""
+        name = moved.new(name)
+        if at is not None:
+            return [path for path in (after.address(posixpath.dirname(name), said) for said in (written, written.partition('?')[0])) if path][-1:]
+        module, taken = (written, '*') if isinstance(written, str) else written
+        given, more = [part for part in module.split('.') if part], [] if taken == '*' else [taken]
+        up = len(module) - len(module.lstrip('.'))
+        return after.beside(name, up, given, more) if up else after.named(name, given, more)
+
+    def beside(where, name, first):
+        """Whether a file finds a module only because it lies in the same folder, as a program that is run by its path does."""
+        folder = posixpath.dirname(name)
+        return folder in where.inside.get(first, ()) and folder not in where.packages
+
+    def imported(name, line, written, paths, at):
+        """Put one import where it belongs, and say whether it is one that leads into the project."""
+        relative = at is not None or isinstance(written, tuple) and written[0].startswith('.')
+        first = '' if relative else (written if isinstance(written, str) else written[0]).partition('.')[0]
+        said = written if isinstance(written, str) else f'from {written[0]} import {written[1]}'
+        if not paths:
+            if first in sys.stdlib_module_names and beside(tree, name, first):  # Python's own, or the file beside it
+                own = posixpath.dirname(name)
+                names = [*(written if isinstance(written, str) else written[0]).split('.'), *(() if isinstance(written, str) else (written[1],))]
+                path = file_of(tree, tree.find(own, names)[2])
+                if moved.new(path) != file_of(after, after.find(posixpath.dirname(moved.new(name)), names)[2]):
+                    look.setdefault((name, line, path), said)
+                    mentions[path] += 1
+            return False
+        meant = [file_of(tree, path) for path in paths]
+        touched = name in moves or any(moved.new(path) != path for path in meant)
+        if touched and tree.real(name, at) is not True:
+            return False  # the text of the line is looked at like any other
+        led = {file_of(after, path) for path in afterwards(name, written, at)}
+        wanted = {moved.new(path) for path in meant}
+        for path, shown in zip(meant, paths):
+            if moved.new(path) != path and len(paths) == 1:
+                leading[path] += (name, line, path) not in counted
+                counted.add((name, line, path))
+            if wanted != led and (touched or tree.real(name, at) is True):
+                if len(paths) == 1 and not wanted & led:
+                    change.setdefault((name, line, shown), said)
+                else:
+                    look.setdefault((name, line, shown), said)
+                    mentions[path] += moved.new(path) != path
+            elif first and name in moves and beside(tree, name, first) and posixpath.dirname(name) not in tree.starts and not beside(after, moved.new(name), first):
+                look.setdefault((name, line, shown), said)
+        return True
+
+    counted, blank = set(), defaultdict(list)
     for name in sorted(files):
         size = tree.reader.size(name)
         data = tree.reader.read(name) if size is not None and size <= LARGEST else None
         if data is None:
             unread += 1
+        elif data[:2] in (b'\xff\xfe', b'\xfe\xff'):
+            texts[name] = data.decode('utf-16', errors='replace')
         elif b'\0' not in data[:1000]:
             texts[name] = tree.text(data)
-    for name in sorted(texts):
-        ending = posixpath.splitext(name)[1].lower()
+    for name, text in texts.items():
+        ending, ends = posixpath.splitext(name)[1].lower(), [0]
+        if ending in PAGES or name in tree.python or ending in script:
+            ends += [end.end() for end in LINE_END.finditer(text)]
         if ending in PAGES:
-            for line, written, path in links(name, texts[name]):
-                if tree.has(path):
-                    lead(name, line, written, path, not written.startswith('/'), True)
+            for start, end, said in links(text):
+                path = leads(name, unquote(re.split('[?#]', said)[0]))
+                if not tree.has(path):
+                    continue
+                blank[name].append((start, end))
+                there, line = leads(moved.new(name), unquote(re.split('[?#]', said)[0])), bisect_right(ends, start)
+                if path in moves or path in moved.gone:
+                    leading[path] += (name, line, path) not in counted
+                    counted.add((name, line, path))
+                if there != moved.new(path) or not after.has(there):
+                    change.setdefault((name, line, path), said)
         if name not in tree.python and ending not in script:
             continue
         found = tree.references(name)
         unread += found is None
         for line, written, paths, at in found or ():
-            relative = at is not None or isinstance(written, tuple) and written[0].startswith('.')
-            if any(moved.new(path) for path in paths) or relative and moved.new(name):
-                sure = len(paths) == 1 and tree.real(name, at) is True
-                said = written if isinstance(written, str) else f'from {written[0]} import {written[1]}'
-                for path in paths:
-                    lead(name, line, said, path, relative, sure)
-    said = spoken(moved, files, tree.above(files) - {''}, script)
-    names = {posixpath.basename(path) for path in (*moves, *moved.folders)}  # a word with none of these names is no address
-    names |= {address.rstrip('/').rpartition('/')[2] if '/' in address else address.rpartition('.')[2] for address in said}
-    for name, content in texts.items():
-        for number, line in enumerate(re.split(r'\r\n|\r|\n', content), 1):
-            if (name, number) not in understood:
-                hits = {path: word for word, path in named(line, name, said, moved, names)}
-                look += [{'path': name, 'line': number, 'written': word, 'leads_to': path} for path, word in hits.items()]
-                mentions.update(list(hits))
-    look.sort(key=lambda one: (one['path'], one['line']))
-    change.sort(key=lambda one: (one['path'], one['line']))
+            if imported(name, line, written, paths, at):
+                if at is not None:
+                    blank[name].append(at.span(5))
+                else:
+                    module = re.escape(written if isinstance(written, str) else written[0])
+                    if spot := re.compile(rf'\b(?:from|import)\b[^\r\n]*?(?<![\w.])({module})(?![\w.])').search(text, ends[line - 1]):
+                        blank[name].append(spot.span(1))
+    spoken = Spoken(moved, files, tree.folders - {''}, script)
+    for name, text in texts.items():
+        for start, end in blank[name]:  # what was understood is no text; the rest of the line is
+            text = text[:start] + ' ' * (end - start) + text[end:]
+        ends = None
+        apart = name in moves and posixpath.dirname(name) != posixpath.dirname(moves[name])
+        for start, word, path in [*spoken.places(name, text), *((own.start(), own[0], name) for own in OWN_PLACE.finditer(text) if apart)]:
+            ends = ends or [0, *(end.end() for end in LINE_END.finditer(text))]
+            line = bisect_right(ends, start)
+            if (name, line, path) not in look:
+                look[name, line, path] = word
+                mentions[path] += path != name
+    shown = {folder: moved.folders.get(folder) or plan.get(folder) for folder in sorted(moved.gone)
+             if leading[folder] or mentions[folder] or posixpath.dirname(folder) not in moved.gone}
     return {'gain': gain, **({'old_addresses': old_addresses} if old_addresses else {}), 'problems': problems,
             'moves': [{'from': old, 'to': new, 'references': leading[old], 'mentions': mentions[old]} for old, new in moves.items()],
-            'folders': [{'from': old, 'to': new, 'references': leading[old], 'mentions': mentions[old]} for old, new in sorted(moved.folders.items())
-                        if leading[old] or mentions[old]],
-            'to_change': change, 'to_look_at': look, 'files_not_read': unread, 'branches': branches(git, target, moves),
-            'not_checked': NOT_CHECKED, 'note': NOTE}
+            'folders': [{'from': old, 'to': new, 'references': leading[old], 'mentions': mentions[old]} for old, new in shown.items()],
+            **{key: [{'path': name, 'line': line, 'written': written, 'leads_to': path} for (name, line, path), written in sorted(some.items())]
+               for key, some in (('to_change', change), ('to_look_at', look))},
+            'files_not_read': unread, 'branches': branches(git, target, moved), 'not_checked': NOT_CHECKED, 'note': NOTE}
