@@ -3,6 +3,7 @@ local branches that touch the files. It only reads; whoever moves the files runs
 from bisect import bisect_right
 from collections import Counter, defaultdict
 import html
+from html.entities import html5
 import json
 import os
 import posixpath
@@ -23,17 +24,20 @@ LINKED = re.compile(rf'\({_GAP}{_ADDRESS}(?:(?=\s){_GAP}{_TITLE})?{_GAP}\)', re.
 DEFINITION = re.compile(rf'[ \t>]*\[(?=[^\]]*[^\]\s])(?:\\.|[^\[\]\\])+\]:{_GAP}{_ADDRESS}(?:(?=\s){_GAP}{_TITLE}[ \t]*(?:\n|\Z)|[ \t]*(?:\n|\Z))', re.S)
 # In a paragraph, what may open or close a link, and what holds brackets that mean nothing.
 SIGN = re.compile(r'\\[^\w\s]|(!?\[)|(\])|(?P<ticks>`+)(?:.*?[^`](?P=ticks)(?!`))?|<!--.*?-->|<(?:[A-Za-z][^\s<>:]*(?:\s+[^\s"\'<>/=`]+(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s"\'=<>`]+))?)*\s*/?|[A-Za-z][\w.+-]+:[^\s<>]*)>', re.S)
-REFERENCE = re.compile(r'&(?:#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z]\w*);')
-ESCAPE = re.compile(rf'\\([!-/:-@\[-`{{-~])|{REFERENCE.pattern}')
+REFERENCE = r'&(#\d{1,7};|#[xX][0-9a-fA-F]{1,6};|[A-Za-z]\w*;)'
+ESCAPE = re.compile(rf'\\([!-/:-@\[-`{{-~])|{REFERENCE}')
+IN_HTML = re.compile(r'()&(#\d+;?|#[xX][0-9a-fA-F]+;?|[A-Za-z]\w*(?:;|(?![\w=])))')  # there the semicolon may be missing
 TAG = re.compile(r'(?<!\\)<[A-Za-z][^<>]*>')
 ATTRIBUTE = re.compile(r"""([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?""")
 LEADING = ('src', 'href', 'poster', 'srcset', 'xlink:href')  # attributes that hold an address
 ONE_OF_SET = re.compile(r'(?:^|,)\s*([^\s,]+)')
 # A link written there is text: a fenced block, code in a line, a comment.
-NO_LINK = re.compile(r'^ {0,3}(`{3,}(?=[^`\n]*$)|~{3,})[^\n]*\n.*?(?:^ {0,3}\1[`~]*[ \t]*$|\Z)|(?<![`\\])(`+)(?!`)(?:(?!\n[ \t]*(?:\n|(?:#{1,6}|[-+*>]|\d{1,9}[.)])[ \t])).)+?(?<!`)\2(?!`)|<!--.*?(?:-->|\Z)', re.M | re.S)
+NO_LINK = re.compile(r'^ {0,3}(`{3,}(?=[^`\n]*$)|~{3,})[^\n]*\n.*?(?:^ {0,3}\1[`~]*[ \t]*$|\Z)|(?<![`\\])(`+)(?!`)(?:(?!\n[ \t]*(?:\n|(?:=+|-+)[ \t]*\n|(?:#{1,6}|[-+*>]|\d{1,9}[.)])[ \t])).)+?(?<!`)\2(?!`)|<!--.*?(?:-->|\Z)', re.M | re.S)
 INDENTED = re.compile(r'(?: {4}| {0,3}\t)[ \t]*\S')
 # What a line of a Markdown page begins, or what it is when nothing else stands on it.
 ITEM = re.compile(r' {0,3}(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)')
+# Of those, one with text and no other number than 1 may stand directly below a paragraph.
+INTERRUPTS = re.compile(r'[ \t>]*(?:[-+*]|0{0,8}1[.)])[ \t]+\S')
 QUOTE = re.compile(r' {0,3}>')
 CONTAINERS = re.compile(r'(?: {0,3}(?:>|(?:[-+*]|\d{1,9}[.)])(?=[ \t\n])))*[ \t]*')
 HEADING = re.compile(r' {0,3}#{1,6}(?:[ \t]|$)')
@@ -142,7 +146,7 @@ def blocks(text):
     """The parts of a Markdown page: (start, end, False) for each paragraph or heading, and (start, end, True) for each line that is code
     because of its four spaces. Below a paragraph such a line goes on with it, and in a list it may belong to an item, so there it is not
     taken for code."""
-    start, begun, quotes, in_list, until = 0, None, 0, False, None  # `until` ends a block whose lines mean nothing here
+    start, begun, quotes, in_list, item_text, until = 0, None, 0, False, 0, None  # `until` ends a block whose lines mean nothing here
     for line in text.splitlines(keepends=True):
         inside, lead, ended = until, len(line) - len(line.lstrip(' \t')) if in_list else 0, begun
         end = start + len(line)
@@ -157,13 +161,16 @@ def blocks(text):
             fence, comment, rule = FENCE.match(line), COMMENT.match(line), RULE.match(line, lead)
             item, at = not rule and ITEM.match(line, lead), CONTAINERS.match(line, lead).end()
             deeper = line.count('>', 0, at)
+            if begun is not None and deeper == quotes and not (in_list and lead < item_text) and not INTERRUPTS.match(line, lead):
+                item, at = None, len(line) - len(line.lstrip(' \t>'))  # it goes on with the paragraph
             under = begun is not None and not item and deeper == quotes and UNDERLINE.match(line, lead if not deeper else at)
             alone = rule or RULE.match(line, at) or HEADING.match(line, at)
             if line[0] not in ' \t' and (alone or under or fence or comment or begun is None):
                 in_list = False
             if not in_list and (fence or comment and '-->' not in line):
                 until = re.compile(rf' {{0,3}}{fence[1]}{fence[1][0]}*[ \t]*$' if fence else '-->')
-            in_list = in_list or bool(item)
+            if item:
+                in_list, item_text = True, item.end()
             if under or alone or fence or comment or not line[at:].strip():
                 begun = None
                 if HEADING.match(line, at):
@@ -196,8 +203,11 @@ def linked(text, start, end):
             inner = min(inner, len(opened))
 
 
-def unescaped(said):
-    return ESCAPE.sub(lambda one: one[1] or html.unescape(one[0]), said)
+def unescaped(said, signs=ESCAPE):
+    """The address that is meant, without backslashes and with the signs that `&#46;` and `&amp;` stand for."""
+    def meant(one):
+        return one[1] or (html.unescape(one[0]) if one[2].startswith('#') else html5.get(one[2], one[0]))
+    return signs.sub(meant, said)
 
 
 def links(text, indents=True):
@@ -216,7 +226,7 @@ def links(text, indents=True):
                 continue
             at, said = tag.start() + one.start(kind), one[kind]
             spans = [each.span(1) for each in ONE_OF_SET.finditer(said)] if name == 'srcset' else [(0, len(said))]
-            found += [(at + first, at + last, REFERENCE.sub(lambda sign: html.unescape(sign[0]), said[first:last])) for first, last in spans]
+            found += [(at + first, at + last, unescaped(said[first:last], IN_HTML)) for first, last in spans]
     for start, end, said in found:
         if not ELSEWHERE.match(said) and not is_text(start):
             yield start, end, said
