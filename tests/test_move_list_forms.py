@@ -68,9 +68,14 @@ class Forms(MoveLists):
             lambda text: ({**P, 'a.md': text}, TO_IMG, [], ['a.md:' + str(1 + text[:text.index('docs/p.png')].count('\n'))])
         self.check(
             *map(change, ('[x]( docs/p.png )\n', '   [c]: docs/p.png\n', '[e]:\tdocs/p.png\n', '<IMG src="docs/p.png">\n', '<img\n  src="docs/p.png"\n>\n', '<video poster="docs/p.png">\n',
-                          '<img src = "docs/p.png">\n', '<img srcset="docs/q.png 1x,docs/p.png 2x">\n', '<img srcset="docs/p.png, docs/q.png 2x">\n',
+                          '<img src = "docs/p.png">\n', '<img srcset="docs/q.png 1x,docs/p.png 2x">\n', '<img srcset="docs/p.png, docs/q.png 2x">\n', '<img SRC="docs/p.png">\n', '<img SrcSet="docs/p.png 2x">\n',
                           link(f'    {FENCE}\n'), link(f'   {FENCE}\ny\n   {FENCE}\n'), link(f'{FENCE}\ny\n`````\n'), link(f'{FENCE}\ny\n{FENCE}  \n'),
                           link('a ` b\n\n', '\n\n` c\n'), link('a ` b\n  \n', '\n  \n` c\n'), link('a ``` ', ' `` b\n'))),
+            # Four spaces make code of a line, but not in a paragraph or in an item of a list.
+            *map(change, (link('a\n    '), link('- a\n\n    '), link('12. a\n\n    b\n\n    '), link('- a\n\n  b\n\n    '), link('\n   '), link('\n   \n   '), link('- a\nb\n\n    '), link('    a\nb\n    '))),
+            *map(look, (link('    '), link('\t'), link('  \t'), link('a\n\n    '), link('a\n \t \n    '), link('a\n\n    b\n    '), link('a\n\n    b\n\n      '), link('- a\n\nb\n\n    '), link('# a\n    '),
+                        link('- a\n# b\n    '), link('-a\n\n    '), '    <img src="docs/p.png">\n')),
+            ({**P, 'a.mdx': link('    ')}, TO_IMG, ['a.mdx:1'], []),  # that kind of page has no such code
             *map(look, ('    [d]: docs/p.png\n', '<img mysrc="docs/p.png">\n', link('~~~\n', '\n~~~\n'), link('- y\n\n   ~~~\n   ', '\n   ~~~\n'), link(f'{FENCE}\n'), link(f'{FENCE}\n{FENCE}js\n', f'\n{FENCE}\n'),
                         link('``', '``\n'), link('`a\n', '`\n'), link('``a ` ', ' ` c``\n'), link('`a `` ', ' b `\n'), link('<!-- '), '[x](//docs/p.png)\n')),
             ({**P, 'a.md': '<img src="">\n'}, TO_IMG, [], []),

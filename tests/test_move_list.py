@@ -290,6 +290,13 @@ class Moves(MoveLists):
         self.assertEqual(self.asked({'a/x.py': 'local.py'})['problems'], [{'kind': 'address_taken', 'path': 'local.py'}])
         self.assertEqual(self.asked({'a/x.py': 'a/X.py'})['problems'], [])
 
+    def test_a_file_that_git_leaves_out_is_in_the_way(self):
+        self.tree('now', {'.gitignore': 'blocked\nkept/\n', 'blocked': '', 'kept/own.txt': '', 'a/x.py': ''})
+        self.git('init', '-q')
+        for new, problems in (('blocked/x.py', ['blocked/x.py']), ('blocked/deep/x.py', ['blocked/deep/x.py']), ('kept/x.py', []), ('kept/deep/x.py', [])):
+            with self.subTest(new=new):
+                self.assertEqual([(one['kind'], one['path']) for one in self.asked({'a/x.py': new})['problems']], [('address_taken', path) for path in problems])
+
     def test_a_folder_that_packages_start_from(self):
         """S-880 and S-881: every import holds, but the setting must name the new folder."""
         package = {'app/__init__.py': '', 'app/pay.py': 'x = 1\n'}
@@ -308,6 +315,13 @@ class Moves(MoveLists):
                                     ('it names the new one already', {**inside, **users, 'pytest.ini': '[pytest]\npythonpath = src lib\n'}, {'src/app': 'lib/app'})):
             with self.subTest(case=title):
                 self.assertEqual(self.moves(files, moves)['starts'], [])
+
+    def test_a_start_whose_name_begins_with_a_dot(self):
+        self.tree('now', {'.lib/app/__init__.py': '', '.lib/app/a.py': '', 't.py': 'import app.a\n', 'pytest.ini': '[pytest]\npythonpath = .lib\n'})
+        self.git('init', '-q')
+        said = self.asked({'.lib': 'vendor'})
+        self.assertEqual((said['starts'], self.lines(said, 'to_look_at'), said['to_change']),
+                         ([{'from': '.lib', 'to': 'vendor', 'imports': 1, 'named_in': ['pytest.ini']}], [('pytest.ini', 2)], []))
 
     def test_a_file_goes_before_its_folder(self):
         for order in (1, -1):

@@ -351,6 +351,12 @@ class References(TwoTrees):
                 self.assertEqual(self.counts({'web/a.py': 'import storage.rows\n'}, {'libs/py/storage/rows.py': '', name: said},
                                              agreement({'web': MAY, 'libs/py': {}, 'lib': {}})), (1, 0, 0, 0))
 
+    def test_a_start_whose_name_begins_with_a_dot(self):
+        for folder, name, said in (('.lib', 'pytest.ini', 'pythonpath = .lib'), ('.lib', 'pytest.ini', 'pythonpath = ./.lib'), ('conf/.lib', 'conf/pytest.ini', 'pythonpath = .lib'), ('lib', 'conf/pytest.ini', 'pythonpath = ../lib')):
+            with self.subTest(folder=folder, said=said):
+                self.assertEqual(self.counts({'web/a.py': 'import storage.rows\n'}, {folder + '/storage/rows.py': '', name: said},
+                                             agreement({'web': {'may_use': {'rule': '2', 'areas': []}}, folder: {}})), (1, 0, 0, 0))
+
     def test_relative_names_that_are_not_all_there(self):
         start = {'app/__init__.py': '', 'app/web/__init__.py': '', 'app/web/a.py': '', 'app/billing/__init__.py': ''}
         areas = {'app/web': {'may_use': {'rule': '2', 'areas': []}}, 'app/billing': {}}
