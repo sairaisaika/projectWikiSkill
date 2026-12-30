@@ -167,10 +167,11 @@ def read_session(path, folder):
             given, name = block['input'], block['name']
             words = re.sub(r'''["'](?=/\.\.)''', '', given.get('command') or '')  # "a/b"/../c is one path
             searches += name in ('Grep', 'Glob') or name == 'Bash' and bool(re.search(r'(?:^|[|;&]\s*)(?:grep|rg|find|git grep)\b', words))
+            maybe = [said for said in PATHS.findall(words) if not SURE.match(said)] if name == 'Bash' else []
             for said in PATHS.findall(words) + below_trial.findall(words) if name == 'Bash' else [given.get('file_path') or given.get('path') or '.']:
                 written, said = said, re.sub(r'\A/([A-Za-z])/', r'\1:/', said)
                 place = whole(root, said).lower()
-                if name == 'Bash' and not SURE.match(written) and not os.path.lexists(place + '/' * place.endswith(':')):
+                if written in maybe and not os.path.lexists(place + '/' * place.endswith(':')):
                     continue
                 inside = inside and (under(root, place + '/') or bool(HARMLESS.search(place)) or under(trial + '/env', place) or under(temporary, place) and not under(trial, place))
     usage = last.get('usage') or {}
