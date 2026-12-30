@@ -4288,7 +4288,7 @@
           "review": {
             "section": "project-wiki/references/structure-agreement.md#what-check-lists",
             "baseline": {
-              "revision": "4b29b2ed9aa1ba6746fdee0b61049947bafce9d1",
+              "revision": "34ece8751f30f75755c5e86657d60c5863c9f850",
               "statement_sha256": "760f11d8504e734347c26d01b68dcd6061608e6e351b8190add67338d7fbd1e1",
               "targets": [
                 {
@@ -4359,7 +4359,7 @@
                   "kind": "file",
                   "path": "tests/test_area_references.py",
                   "selector": "",
-                  "sha256": "802670bb8c1d51b8f03dbb479f0d4bd59410b7c2f0121c8f05d06c2116141637",
+                  "sha256": "e64ee29e022e157c2d1f4c962cd4ab2a5e5572d78eb252b6319e093e0ed2189b",
                   "line": 1,
                   "git_path": "tests/test_area_references.py"
                 },
