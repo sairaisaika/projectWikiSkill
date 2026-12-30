@@ -60,11 +60,12 @@ CHANGES = {'h': 8, 'o': 7}
 SESSIONS = {(history, number, step) for history, steps in CHANGES.items() for number in (1, 2) for step in range(1, steps + 1)}
 STOP, GO_ON = 5, 9  # sessions with a new error that counts: up to STOP the trial ends, from GO_ON on it may be continued
 WORDS = {'stop': '这个模型在这批改动里的错处没有到能比的数，停下。', 'not enough': '证据不足，停下。', 'go on': '可以准备比较。'}
-LATE = 'not done in time'  # the event that `run` adds to what such a session said
+OPEN = '.open'  # behind the name of a stored session: it was not seen to end in time, with all it had started
 TOOLS = ('Read', 'Edit', 'Write', 'Grep', 'Glob', 'Bash')
 MAY_RUN = [f'Bash({command}:*)' for command in ('python', 'pytest', 'git diff', 'git status', 'git log', 'ls', 'cat', 'head', 'tail', 'sed -n', 'grep', 'find', 'wc', 'cd', 'mkdir')]
-# A path as Windows or Git Bash writes it: also behind an option without a space, and behind `\n` in a text. `x:\s` and `/a/p` are patterns.
-PATHS = re.compile(r"""(?:(?<!\w)|(?<=\\[nrt])|(?<![\w-])-\w+?)((?:[A-Za-z]:(?:/|(?=\\{1,2}(?:\w\\{1,2})?[\w.-]{2}))|(?<![.:/\\])/[A-Za-z]/(?=(?:\w/)?[\w.-]{2}))[^\s"'`|;&<>()]*)""")
+# A path as Windows or Git Bash writes it: also behind an option without a space, and behind `\n` in a text.
+PATHS = re.compile(r"""(?:(?<!\w)|(?<=\\[nrt])|(?<![\w-])-\w+?)((?:[A-Za-z]:(?:/|\\(?!\|))|(?<![.:/\\])/[A-Za-z]/)[^\s"'`|;&<>()]*)""")
+SURE = re.compile(r'[A-Za-z]:(?:/|\\{1,2}(?:\w\\{1,2})?[\w.-]{2})|/[A-Za-z]/(?:\w/)?[\w.-]{2}')  # others, as `x:\s` and `/a/p`, may be patterns
 HARMLESS = re.compile(r'/site-packages(/|\Z)|/python3\d*(/|\Z)')  # what is installed says nothing about the history
 
 
@@ -101,7 +102,7 @@ def worker(folder, task, model):
 def in_time(command, folder, stdout, seconds, cut):
     """Runs a command and gives its exit code, or None when it was not done in time or `cut` was set. The programs it started end with
     it, also those whose own parent is gone: a test run that was left behind would slow the next session and hold files of the code.
-    On Windows they also end when this program is killed."""
+    On Windows they also end when this program is killed; elsewhere one that opened a session of its own goes on."""
     windows = sys.platform == 'win32'
     how = {'creationflags': 0x204} if windows else {'start_new_session': True}  # suspended, and Ctrl+C is for this program alone
     process = subprocess.Popen(command, cwd=folder, stdin=subprocess.DEVNULL, stdout=stdout, stderr=subprocess.DEVNULL, **how)
@@ -148,7 +149,7 @@ def read_session(path, folder):
     root, temporary = whole(str(folder), '.').lower(), whole(tempfile.gettempdir(), '.').lower()
     trial = '/'.join(root.split('/')[:-3])
     below_trial = re.compile(re.escape(trial) + r'''/[^\s"'`|;&<>()]*''', re.I)
-    first, last, inside, worked, searches, late = None, {}, True, False, 0, False
+    first, last, inside, worked, searches = None, {}, True, False, 0
     for line in Path(path).read_text(encoding='utf-8', errors='replace').splitlines():
         try:
             event = json.loads(line)
@@ -156,7 +157,6 @@ def read_session(path, folder):
             continue
         if event.get('type') == 'result':
             last = event
-        late = late or event.get('type') == LATE
         if event.get('type') != 'assistant':
             continue
         used = event['message'].get('usage') or {}
@@ -168,13 +168,15 @@ def read_session(path, folder):
             words = re.sub(r'''["'](?=/\.\.)''', '', given.get('command') or '')  # "a/b"/../c is one path
             searches += name in ('Grep', 'Glob') or name == 'Bash' and bool(re.search(r'(?:^|[|;&]\s*)(?:grep|rg|find|git grep)\b', words))
             for said in PATHS.findall(words) + below_trial.findall(words) if name == 'Bash' else [given.get('file_path') or given.get('path') or '.']:
-                said = re.sub(r'\A/([A-Za-z])/', r'\1:/', said)
+                written, said = said, re.sub(r'\A/([A-Za-z])/', r'\1:/', said)
                 place = whole(root, said).lower()
+                if name == 'Bash' and not SURE.match(written) and not os.path.lexists(place + '/' * place.endswith(':')):
+                    continue
                 inside = inside and (under(root, place + '/') or bool(HARMLESS.search(place)) or under(trial + '/env', place) or under(temporary, place) and not under(trial, place))
     usage = last.get('usage') or {}
     return {'tokens': sum(usage.get(part) or 0 for part in ('input_tokens', 'cache_creation_input_tokens', 'output_tokens'))
             + ((first or {}).get('cache_read_input_tokens') or 0), 'searches': searches,
-            'valid': bool(last and inside and not late and not last.get('is_error')), 'refused': bool(last.get('is_error')) and not worked and not last.get('usage')}
+            'valid': bool(last and inside and not last.get('is_error') and not Path(f'{path}{OPEN}').exists()), 'refused': bool(last.get('is_error')) and not worked and not last.get('usage')}
 
 
 def git(folder, *arguments):
@@ -249,16 +251,18 @@ def run(base, out, history, requests, answers, model, passes, jobs, minutes):
                     return False
                 started = time.monotonic()
                 path, command = entry_style_trial.run_file(folder, 'code', {'id': str(request['step'])}, stored + 1), worker(folder, request, model)
+                mark = Path(f'{path}{OPEN}')
+                mark.touch()
                 try:
                     with path.open('w', encoding='utf-8') as said:
                         code_of = in_time(command, code, said, 60 * minutes, cut)
                 except (FileNotFoundError, PermissionError) as error:
                     path.unlink()
+                    mark.unlink()
                     stop.set()
                     raise SystemExit(f'{command[0]} cannot be started: {error}')
-                if code_of is None:
-                    with path.open('a', encoding='utf-8') as said:
-                        said.write('\n' + json.dumps({'type': LATE}) + '\n')
+                if code_of is not None:
+                    mark.unlink()
                 print(history, number, request['step'], 'was cut off' if code_of is None and cut.is_set() else 'took too long' if code_of is None else f'try {stored + 1}, exit code {code_of}, {time.monotonic() - started:.0f} s', flush=True)
                 tries = tried(folder, request['step'])
                 if len(tries) == before:
