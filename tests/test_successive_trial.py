@@ -4,6 +4,7 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import signal
 import subprocess
 import sys
 import tempfile
@@ -332,6 +333,7 @@ class Running(unittest.TestCase):
             _thread.interrupt_main()
             return None if stop.wait(20) else 0
         trial, began = load(), time.monotonic()
+        self.addCleanup(signal.signal, signal.SIGINT, signal.signal(signal.SIGINT, signal.default_int_handler))  # a test run in the background may ignore it
         with patch.object(trial, 'in_time', interrupted), contextlib.redirect_stdout(io.StringIO()), self.assertRaises(KeyboardInterrupt):
             trial.run(self.base, self.out, 'h', self.requests, [{'step': 1}], 'small', 1, 1, 1)
         self.assertEqual((len(self.seen), [(row['finished'], row['tries']) for row in trial.collect(self.out, 'h', self.requests, 1)]), (1, [(False, 1)]))
