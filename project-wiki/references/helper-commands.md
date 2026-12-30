@@ -140,6 +140,7 @@ PYTHON <skill>/scripts/wiki.py check --root <project>
 PYTHON <skill>/scripts/wiki.py evaluate --root <project> --tasks <tasks.json>
 PYTHON <skill>/scripts/wiki.py find --root <project> "external source"
 PYTHON <skill>/scripts/wiki.py status --root <project>
+PYTHON <skill>/scripts/wiki.py moves --root <project> --plan <moves.json> [--target <branch>]
 PYTHON <skill>/scripts/wiki.py eval --root <project> --tasks <tasks.json> [--ledger <vetted.jsonl>]
 ```
 

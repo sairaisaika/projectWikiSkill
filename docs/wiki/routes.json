@@ -4104,7 +4104,11 @@
         "area_references.py",
         "跨分区引用",
         "function_copies.py",
-        "同名同体函数"
+        "同名同体函数",
+        "move_list.py",
+        "wiki.py moves",
+        "move files",
+        "搬动清单"
       ],
       "sources": [
         {
@@ -4164,6 +4168,20 @@
           "symbol": "answer"
         },
         {
+          "id": "moves",
+          "role": "implementation",
+          "path": "project-wiki/scripts/move_list.py",
+          "reason": "What a move of files touches: new addresses, lines to change, lines to look at, local branches",
+          "symbol": "answer"
+        },
+        {
+          "id": "moves-command",
+          "role": "caller",
+          "path": "project-wiki/scripts/wiki.py",
+          "reason": "The command moves: gives the list the files, the agreement and Git's answers",
+          "symbol": "run_moves"
+        },
+        {
           "id": "section",
           "role": "implementation",
           "path": "project-wiki/scripts/structure.py",
@@ -4206,27 +4224,32 @@
         "project-wiki/references/structure-agreement.md#references-a-change-writes",
         "project-wiki/references/structure-agreement.md#functions-written-a-second-time",
         "project-wiki/references/structure-agreement.md#when-to-add-a-level",
+        "project-wiki/references/structure-agreement.md#list-what-a-move-touches",
         "docs/wiki/plan-history/adoption-and-trials.md#结构约定的调研和实测"
       ],
       "tests": [
         "tests/test_structure_agreement.py",
         "tests/test_area_references.py",
         "tests/test_function_copies.py",
+        "tests/test_move_list.py",
         "tests/test_additions_replay.py"
       ],
       "interface": {
         "inputs": [
           "Optional .project-wiki/structure.json: rules, areas, exceptions, kept_apart, limits",
-          "check --base-root DIR: the tree the added files are found against"
+          "check --base-root DIR: the tree the added files are found against",
+          "moves --plan FILE [--target REVISION]: a JSON object with gain, moves of from and to, and old_addresses"
         ],
         "outputs": [
           "structure_agreement in the output of check: status, total, at most ten items, rules_nothing_holds",
           "additions, with a base tree: status, its own total, at most ten items",
           "references, with a base tree: status, its own total, at most ten items, already_there, files_not_checked, unclear, areas_without_rule",
-          "copies, with a base tree: status, its own total, at most ten items, files_not_compared"
+          "copies, with a base tree: status, its own total, at most ten items, files_not_compared",
+          "moves: problems, moves, folders, to_change, to_look_at, files_not_read, branches, not_checked; every list whole"
         ],
         "errors": [
-          "A file that cannot be read or has another shape is one item, unreadable; the rest of check goes on"
+          "A file that cannot be read or has another shape is one item, unreadable; the rest of check goes on",
+          "moves answers valid false and an error for a plan of another shape or an old address that is not there; exit code 1 there and where problems are listed"
         ],
         "compatibility": "Without the file every command answers as before.",
         "failure_modes": {
@@ -4239,6 +4262,7 @@
           "unsupported": [
             "Whether a rule is right and whether a named test holds it",
             "Copies under another name, with a small difference or in languages other than Python",
+            "In moves: addresses put together at run time, users outside the repository, branches only on a remote, one name alone in a text",
             "References made at run time, bundler aliases, package names in scripts and languages other than Python, JavaScript and TypeScript"
           ]
         }
@@ -4259,6 +4283,17 @@
             "tests/test_area_references.py",
             "tests/test_function_copies.py"
           ]
+        },
+        {
+          "id": "a-move-is-listed-not-made",
+          "statement": "moves writes and moves nothing. It gives no list without a gain, cuts no list, names in every list what it did not look for, and keeps a line that only names an old address apart from an import or a link that must change.",
+          "source_ids": [
+            "moves",
+            "moves-command"
+          ],
+          "tests": [
+            "tests/test_move_list.py"
+          ]
         }
       ],
       "impact": [
@@ -4276,6 +4311,10 @@
         {
           "command": "python -m unittest discover -s tests -p test_function_copies.py",
           "scope": "Functions of small trees, held against a base tree."
+        },
+        {
+          "command": "python -m unittest discover -s tests -p test_move_list.py",
+          "scope": "The list for moves in small projects, and in one of 3,000 files."
         },
         {
           "command": "python -m unittest discover -s tests -p test_additions_replay.py",
