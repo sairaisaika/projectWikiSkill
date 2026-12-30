@@ -1378,7 +1378,7 @@ flowchart TB
 | 记录页 | 内容 |
 |---|---|
 | [调研和最初的规格](plan-history/research-and-early-spec.md) | 外部做法对照、最初的 SDD-01 到 SDD-07、第一个切片和交付顺序 |
-| [复核、图和三步回顾](plan-history/reviews-and-retrospectives.md) | 阶段收尾规则、旧的里程碑图、规则和图的复核信号、回执、十三次三步回顾 |
+| [复核、图和三步回顾](plan-history/reviews-and-retrospectives.md) | 阶段收尾规则、旧的里程碑图、规则和图的复核信号、回执、十四次三步回顾 |
 | [M1 到 M4 的里程碑记录](plan-history/milestones-m1-m4.md) | 观察台、宿主安装与更新、规则复核和上下文的试验 |
 | [原生文档的生命周期](plan-history/native-documentation-lifecycle.md) | 外部原生文档的接入与回退 |
 | [发布与宿主验证](plan-history/release-and-hosts.md) | 预览、渠道、三台宿主的安装、更新和回退验证 |

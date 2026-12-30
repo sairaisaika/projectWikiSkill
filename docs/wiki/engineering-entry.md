@@ -127,6 +127,14 @@ review rounds each time it was written by reading the format's rules. Before the
 For a script that deletes or pushes, have someone who did not write it run it in temporary repositories before the first
 review, and first ask whether Git or the host already has a command for it.
 
+Tests that pass here can fail on a Python or system you do not have: CI runs 3.10 and 3.13 on three systems. A run is
+often red only because a macOS job got no runner, so do not go by its colour. Once the Ubuntu and Windows jobs of a
+push are done, and before you push again or send it for review, list the jobs in which a step failed:
+
+```sh
+gh run view RUN --json jobs -q '.jobs[] | select(any(.steps[]; .conclusion == "failure")) | .name'
+```
+
 Read criterion D-3 of [the plan](sdd-roadmap.md#验收标准) yourself before each review: list every place where the change
 or its plan departs from an accepted requirement or acceptance, and send it only when the owner has answered each one.
 #128 was sent three times with such a place still open, and D-3 failed each time.
