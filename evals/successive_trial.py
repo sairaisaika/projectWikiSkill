@@ -173,7 +173,7 @@ def read_session(path, folder):
                 place = whole(root, said).lower()
                 if written in maybe and not os.path.lexists(place + '/' * place.endswith(':')):
                     continue
-                inside = inside and (under(root, place + '/') or bool(HARMLESS.search(place)) or under(trial + '/env', place) or under(temporary, place) and not under(trial, place))
+                inside = inside and (under(root, place + '/') or bool(HARMLESS.search(place)) or under(trial + '/env', place + '/') or under(temporary, place) and not under(trial, place))
     usage = last.get('usage') or {}
     return {'tokens': sum(usage.get(part) or 0 for part in ('input_tokens', 'cache_creation_input_tokens', 'output_tokens'))
             + ((first or {}).get('cache_read_input_tokens') or 0), 'searches': searches,
