@@ -97,6 +97,8 @@ class Forms(MoveLists):
             *(({**P, 'a.md': f'<img src="{said}">\n'}, TO_IMG, ['a.md:1'], []) for said in ('docs/p&#46png', 'docs/p&#x2E&#112;ng', 'docs&#47p.png', f'docs/p&#{"0" * 5000}46png', f'docs/p&#x{"0" * 5000}2E;png')),
             *map(change, ('<img title=">" src="docs/p.png">\n', "<img title='<b>' src=docs/p.png />\n", '<img alt="`" src="docs/p.png"> `a`\n', '<img alt="<!--" src="docs/p.png">\n', r'\\\\<img src="docs/p.png">' + '\n', 'a <!-- b <img src="docs/p.png">\n', '<Img style={{width: 1}} src="docs/p.png" />\n')),
             *map(look, ('<img src="docs/p.png\n', '<img title="a src=docs/p.png>\n', 'a <!-- <img src="docs/p.png"> -->\n', '`<img title=">" src="docs/p.png">`\n')),
+            *map(look, (f'a <!-- {"x" * 5000} <img src="docs/p.png"> -->\n', f'a <!-- {"x" * 5000} [x](docs/p.png) -->\n', 'a <!--\n' + 'x\n' * 100 + '[x](docs/p.png) -->\n')),
+            *map(change, ('a <!-- [x](docs/p.png)\n\n-->\n', 'a --> <!-- [x](docs/p.png)\n', 'a <!-- <img src="docs/p.png">\n- b -->\n')),
             ({**P, 'a.mdx': '<Img on={() => { a() }} src="docs/p.png" />\n'}, TO_IMG, ['a.mdx:1'], []),
             *(({'docs/a\u00a9_f.png': '', 'a.md': text}, {'docs/a\u00a9_f.png': 'img/a.png'}, ['a.md:1'], []) for text in ('<img src="docs/a&copy_f.png">\n', '<img src="docs/a&copy;_f.png">\n', '[x](docs/a&copy;_f.png)\n')),
             ({'docs/a&copy=b.md': '', 'a.md': '<a href="docs/a&copy=b.md">x</a>\n\n[x](docs/a&copy=b.md)\n'}, {'docs/a&copy=b.md': 'img/a.md'}, ['a.md:1', 'a.md:3'], []),
