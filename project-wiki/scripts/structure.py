@@ -236,6 +236,16 @@ def days_in_use():
     return (now - timedelta(hours=12)).date(), (now + timedelta(hours=14)).date()
 
 
+def standing(made, days):
+    """What is wrong with the dates of an exception, each by the name `check` lists it under; with none it counts."""
+    earliest, latest = days
+    agreed, until = day(made.get('agreed')), day(made.get('until'))
+    if agreed is None or agreed > latest:
+        yield 'exception_not_agreed'
+    if 'until' in made and (until is None or until < earliest):
+        yield 'exception_over'
+
+
 def problems(agreement, folders, find, days):
     """What is wrong or missing in an agreement that can be read, given the top-level folders of the project."""
     rules, areas = agreement['rules'], agreement['areas']
@@ -274,7 +284,6 @@ def problems(agreement, folders, find, days):
         use = area.get('may_use', {'rule': None, 'areas': []})
         for name in [*({use['rule']} - known - {None}), *(name for name in use['areas'] if name not in names)]:
             yield {'kind': 'name_unknown', 'part': 'areas', 'number': area['number'], 'name': name}
-    earliest, latest = days
     for made in agreement['exceptions']:
         named = {'number': made['number'], 'rule': made['rule'], 'path': made['path']}
         if made['rule'] not in known:
@@ -283,36 +292,47 @@ def problems(agreement, folders, find, days):
             yield {'kind': 'name_unknown', 'part': 'exceptions', 'number': made['number'], 'name': made['may_use']}
         if not find(made['path']):
             yield {'kind': 'path_missing', 'part': 'exceptions', **named}
-        agreed, until = day(made.get('agreed')), day(made.get('until'))
-        if agreed is None or agreed > latest:
-            yield {'kind': 'exception_not_agreed', **named}
-        if 'until' in made and (until is None or until < earliest):
-            yield {'kind': 'exception_over', **named, 'until': made['until']}
+        for kind in standing(made, days):
+            yield {'kind': kind, **named, **({'until': made['until']} if kind == 'exception_over' else {})}
     for apart in agreement['kept_apart']:
         for path in apart['paths']:
             if not find(path):
                 yield {'kind': 'path_missing', 'part': 'kept_apart', 'number': apart['number'], 'path': path}
 
 
+def earlier(root):
+    """The areas of the agreement of a base tree; none when it has no agreement that can be read."""
+    try:
+        return (read(root) or {'areas': []})['areas']
+    except Unreadable:
+        return []
+
+
 def section(root, top_level, changes=None, days=None):
     """What `check` says of the agreement, or None when the project has none. `top_level` gives the top-level folders
-    and `changes`, which is there with a base tree, the added files, those of the base tree and what is to be said of
-    the comparison itself; both are asked only when there is an agreement."""
+    and `changes`, which is there with a base tree, the added files, those of the base tree, what is to be said of
+    the comparison itself and what tells the references and the copies; both are asked only when there is an agreement."""
     try:
         agreement = read(root)
     except Unreadable as error:
         return {'status': 'unreadable', 'total': 1, 'items': [{'kind': 'unreadable', **error.where, 'error': str(error)}], 'note': NOTE}
     if agreement is None:
         return None
-    found, compared = list(problems(agreement, top_level(), finder(root), days or days_in_use())), {}
+    days = days or days_in_use()
+    found, compared = list(problems(agreement, top_level(), finder(root), days)), {}
     if changes is not None:
-        added, before, compared = changes()
+        added, before, compared, references, copies = changes()
+        crossed = twice = compared
         if before is not None:
             fresh = list(additions(agreement['areas'], added, before))
             compared = {**compared, 'total': len(fresh), 'items': fresh[:LISTED]}
+            said = references(agreement, earlier, area_of, holds, lambda made: next(standing(made, days), None))
+            crossed = {'status': crossed['status'], 'total': len(said['items']), **said, 'items': said['items'][:LISTED]}
+            said = copies(agreement, holds)
+            twice = {'status': twice['status'], 'total': len(said['items']), **said, 'items': said['items'][:LISTED]}
             new = {item['folder'] for item in fresh} - {name.partition('/')[0] for name in before if '/' in name}
             # a top-level folder the branch brought is listed there
             found = [item for item in found if item['kind'] != 'folder_without_area' or item['path'] not in new]
-        compared = {'additions': compared}
+        compared = {'additions': compared, 'references': crossed, 'copies': twice}
     return {'status': 'read', 'total': len(found), 'items': found[:LISTED],
             'rules_nothing_holds': sum(rule.get('held_by') == [] for rule in agreement['rules']), **compared, 'note': NOTE}

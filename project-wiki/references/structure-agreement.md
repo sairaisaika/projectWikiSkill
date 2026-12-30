@@ -78,7 +78,7 @@ place of the folder in the sorted list of those looked at. When a path or a name
 [stated visibility](repository-hygiene.md#what-check-lists-by-the-stated-visibility) asks for it, the number still finds it.
 
 `check` does not judge whether a rule is right, whether a named test really holds it, or whether `may_use` says
-what the page says. Those are for the review of the change. It also does not yet compare references or copies with the agreement.
+what the page says. Those are for the review of the change.
 
 ### Files a change adds
 
@@ -115,6 +115,81 @@ them and say why in the change's description. The item goes away once the base h
   `unlisted_directories` when folders of either tree could not be listed; `no_base_tree` when the folder given is not there.
 - `area_number` is the place of the area in the file, and `number` that of the item's first file among all added files by path, without those that
   only moved. They are for a path or a name that is kept back.
+
+### References a change writes
+
+With a base tree the section also gains `references`: what files of an area with a `may_use` newly write that refers to an
+area they may not use. An area follows its own `may_use`, or that of the nearest area around it that has one. The list has its
+own `total` and at most ten `items`, and changes no result.
+
+One item, `reference_not_agreed`, stands for all new references from one area to another. It gives the `rule`, the `area` and
+the area it `uses`, both with their number in the file, the number of `references` counted as lines, and three `examples` with
+`path` and `line`. References that an exception would allow, if it counted, are an item of their own: `exception_over` or
+`exception_not_agreed` gives the numbers of such exceptions.
+
+Change the reference; or, with the owner, add an exception with a reason and the day, or the area to `may_use`.
+
+**What is new.** A line the base has in the same file is not new: a reference written the same, wherever it leads now, or one to
+the same place. If the base's file cannot be parsed, its lines are compared as text. One that went away from another file of the
+same area accounts for one to the same place. Then one to a place that is gone accounts for one to a place in the same used area
+that the base did not have. An area whose folder has another name now, in the agreement too, is still the same area by its name.
+`already_there` counts the lines that are not allowed and not new.
+
+**What is read.** The imports of Python (`.py`, `.pyi`, `.pyw`), wherever they stand in a file, and in JavaScript and TypeScript the addresses that
+start with `.` in `import`, `export … from`, `import()` and `require()`. `files_not_checked` counts files that have not passed: those that
+cannot be read, Python that cannot be parsed, and files whose ending says another language `check` knows as code, such as Go or
+Vue. Files with any other ending are not counted. Not read are names made at run time (an address
+that starts with a fixed text is read as far as that text), aliases of a bundler such as `@/x`,
+package names in scripts, and `require.resolve()`.
+
+**Which file a Python name means.** The places looked in are the file's own folder, the folders around it that are no package, the
+project root, and the project folders: every folder `src`, each folder that holds `pyproject.toml`, `setup.py`, `setup.cfg` or `pytest.ini`, and the folders those files name
+under `where`, `pythonpath`, `package_dir` or `package-dir`, `dev-mode-dirs` and `from`, or in `find_packages()`.
+
+- As in Python, a package or a file goes before folders without `__init__.py`. Such folders count only when the name leads on to a
+  file in them, because an installed package may have the same name. What leads to the whole module goes before what leads to a part of its name,
+  and nothing lies below a file. When no place has the whole module, a folder of that name around the file may be meant too.
+- Of the places left, the project folder nearest around the file wins. If none of them is around it, or a file beside the importing one,
+  in a folder that is no package, has the name too, all of them stay. So does a folder without `__init__.py` in that nearest project.
+- `unclear` counts lines that then may lead to an area that may not be used, or else to another area or a file in no area. They are not listed. Several places in one area are listed as one.
+- A name of the standard library is never one of the project. A package whose folder has another name is not found.
+
+**Scripts are not parsed whole.** An address leads to the file it names, to one with a script ending or `.d.ts`, or to the `index` file of a
+folder; what follows a `?` is left out. Comments and texts are told from code, but the text between the tags of JSX is
+read as code: an import written out there can be listed. A backtick or `/*` in it, or in a regular expression, can make a later comment or text count as code.
+In a file that holds `</` an `import()` or `require()` in a comment or a text can count as `unclear`. An `import()` or `require()` that such text seems to hide is counted under `unclear`.
+In a minified line a regular expression with a quote in it can hide what follows.
+
+A reference to a file that lies in no area is not listed. `areas_without_rule` counts the areas for which nothing is agreed.
+`status` is that of the comparison of files above.
+
+### Functions written a second time
+
+With a base tree the section also gains `copies`, with its own `total` and at most ten `items`; it changes no result. `ask` says what to do,
+and `status` is that of the comparison of files above.
+
+`same_function_elsewhere`: the change wrote a Python function that another folder has too. Name, parameters and body are the same, and the
+body has at least three statements, those inside others included. A method goes by its bare name, whatever its class. The types and
+defaults of the parameters count, and so do type parameters; comments, layout, the function's own decorators and description and what it is said to
+return do not. One other number or one more space in a text makes it another function. The item gives the number of
+`places` in the whole project, how many of them are `new`, and three `examples`, the new ones first. Not listed are:
+
+- two in the same folder;
+- a function that only moved. When one moved and another was added, the one in a file of the old name counts as moved;
+- copies that were there before and were changed alike under the same name, in place or in a file that only changed its folder. When two such
+  groups are made the same, the smaller one is listed. What they said before accounts for no other place then;
+- a function that stood word for word in a file whose base could not be parsed.
+
+Call the one that is there. When the places are separate on purpose, write them in `kept_apart` with the reason: a new place
+that an entry of the function's name holds, itself or by a folder, is not listed.
+
+`changed_alone`: an entry of `kept_apart` says `"together": true`, and the change altered or removed the function in some of its `paths` and
+not in the others. `changed` and `not_changed` name them, `number` the entry. The same things count as above, but not the
+least of three statements. One more function of the name is no change, nor is a place that was not there before. In another language than Python the whole file
+is compared, and only a path that is a file counts. Nothing is said about a path with a file of that function that cannot be parsed.
+
+`files_not_compared` counts the added and changed files in other languages `check` knows as code, Python that cannot be parsed, and files with a
+new function that is too deeply nested to read, all as they are now. A copy under another name or with a small difference is not found.
 
 ## When to add a level
 
