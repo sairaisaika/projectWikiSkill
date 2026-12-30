@@ -1,3 +1,4 @@
+import _thread
 import contextlib
 import importlib.util
 import io
@@ -6,6 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from unittest.mock import patch
@@ -166,12 +168,12 @@ class Running(unittest.TestCase):
 
     def go(self, session, model='small', passes=2, minutes=1):
         """`session` gives the last event of a session, or None when it was not done in time."""
-        def in_time(command, folder, stdout, seconds):
+        def in_time(command, folder, stdout, seconds, stop):
             self.seen.append((command, Path(folder)))
             self.limits.append(seconds)
             last = session(command, Path(folder))
             json.dump(last or {'type': 'assistant', 'message': {'content': [], 'usage': {'output_tokens': 1}}}, stdout)
-            return 0 if last else None
+            return None if not last or last.get('late') else 0
         trial = load()
         with patch.object(trial, 'in_time', in_time), contextlib.redirect_stdout(io.StringIO()) as said:
             code = trial.run(self.base, self.out, 'h', self.requests, [{'step': 1}], model, passes, 1, minutes)
@@ -272,35 +274,109 @@ class Running(unittest.TestCase):
     def test_what_is_no_look_outside(self):
         """S-906 and S-907: the Python the trial gives to a session, and a colon in a pattern."""
         beside = self.out.parent.as_posix()
-        for command, valid in ((f'{beside}/env/h/Scripts/python -m pytest tests', True), (f'"{beside}/env/h/Scripts/python.exe" x.py', True), (f'{beside}/env/h/bin/python3.12 x.py', True), (f'{beside}/env/h/bin/pytest -q', True),
-                               (r'grep -n "columns:\|  total: \|class " a.py', True), (r"python -c 'x(\"memory:\\\")'", True), ('cat z:/other/a.py', False), (r'type "Z:\other\a.py"', False),
-                               (f'{beside}/env/h/Scripts/python {beside}/answers.json', False), (f'cat {beside}/env/h/Scripts/notes.txt', False), (f'cat {beside}/python', False)):
+        for command, valid in ((f'{beside}/env/h/Scripts/python -m pytest tests', True), (f'"{beside}/env/h/Scripts/python.exe" x.py', True), (f'. {beside}/env/h/bin/activate; {beside}/env/h/bin/python3.12 x.py', True),
+                               (r'grep -n "columns:\|  total: \|class A:\|x:\|" a.py', True), (r"python -c 'x(\"memory:\\\")'", True), (r'grep -nE "type:\s*|kind:\w+|a:\s" a.py', True), (r"python -c 'f:\n  g()'", True),
+                               ('cat z:/other/a.py', False), (r'type "Z:\other\a.py"', False), (r'type Z:\new\a.py', False), ('grep -fz:/other/a.txt a.py', False), ('grep -rfz:/other/a.txt .', False), (r"printf 'a\nz:/other/a.py' | xargs cat", False), ('x --file=z:/other/a.py', False),
+                               (f'{beside}/env/h/Scripts/python {beside}/answers.json', False), (f'cat "{beside}/env/h/Scripts/python"/../../../../answers.json', False), (f'cat {beside}/environment/a.py', False), (f'cat {beside}/env.py', False),
+                               ('grep -rn a z:/other/scripts/python', False), (f'cat {beside}/out/h-2/code/scripts/python', False), (f'cat {beside}/python', False)):
             with self.subTest(command=command):
                 stream = Path(self.out.parent / 's.jsonl')
                 stream.write_text('\n'.join(json.dumps(event) for event in (
                     {'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'name': 'Bash', 'input': {'command': command}}], 'usage': {'output_tokens': 1}}}, self.ended())))
                 self.assertEqual(load().read_session(stream, self.out / 'h-1/code')['valid'], valid)
 
+    def leaves_running(self, behind):
+        """A command that starts a program whose own parent ends at once, and the file to which that program adds a sign each moment, for two minutes."""
+        sign = self.out.parent / 'sign'
+        sign.write_text('')
+        last = f'import time\nfor n in range(2400):\n    open({str(sign)!r}, "a").write("x"); time.sleep(.05)'
+        middle = f'import subprocess, sys; subprocess.Popen([sys.executable, "-c", {last!r}])'
+        return [sys.executable, '-c', f'import subprocess, sys, time; subprocess.run([sys.executable, "-c", {middle!r}]); {behind}'], sign
+
+    def is_still(self, sign):
+        there = sign.stat().st_size
+        self.assertTrue(there)  # it did run
+        time.sleep(.5)
+        self.assertEqual(sign.stat().st_size, there)
+
     def test_what_a_session_started_ends_with_it(self):
         """S-908: also a program whose own parent is gone."""
-        sign, trial = self.out.parent / 'sign', load()
-        last = f'import time\nfor n in range(400):\n    open({str(sign)!r}, "w").write(str(n)); time.sleep(.05)'
-        middle = f'import subprocess, sys; subprocess.Popen([sys.executable, "-c", {last!r}])'
-        for behind, late in (('time.sleep(60)', True), ('time.sleep(1)', False)):
-            with self.subTest(late=late):
-                sign.write_text('')
-                first = [sys.executable, '-c', f'import subprocess, sys, time; subprocess.run([sys.executable, "-c", {middle!r}]); {behind}']
+        for behind, answer in (('time.sleep(60)', None), ('time.sleep(1); print(9, flush=True); print(8, file=sys.stderr); sys.exit(sys.stdin.read() != "" or 3)', 3)):
+            with self.subTest(answer=answer):
+                command, sign = self.leaves_running(behind)
+                began = time.monotonic()
                 with (self.out.parent / 'said').open('w') as said:
-                    self.assertEqual(trial.in_time(first, self.out.parent, said, 3), None if late else 0)
-                there = sign.read_text()
-                self.assertTrue(there)  # it did run
-                time.sleep(.5)
-                self.assertEqual(sign.read_text(), there)
+                    self.assertEqual(load().in_time(command, self.out.parent, said, 4, threading.Event()), answer)
+                self.assertLess(time.monotonic() - began, 20)
+                self.is_still(sign)
+        self.assertEqual((self.out.parent / 'said').read_text().split(), ['9'])
+
+    @unittest.skipUnless(sys.platform == 'win32', 'elsewhere nothing ties a program to one that was killed')
+    def test_a_session_ends_when_the_trial_is_killed(self):
+        """S-914"""
+        command, sign = self.leaves_running('time.sleep(60)')
+        trial = subprocess.Popen([sys.executable, '-c', f'import sys, threading; sys.path.insert(0, {str(ROOT / "evals")!r}); import successive_trial as t; t.in_time({command!r}, ".", None, 60, threading.Event())'])
+        ends = time.monotonic() + 20
+        while not sign.stat().st_size and time.monotonic() < ends:
+            time.sleep(.05)
+        trial.kill()
+        trial.wait()
+        time.sleep(.5)
+        self.is_still(sign)
+
+    def test_an_interrupt_stops_the_session_and_starts_no_other(self):
+        """S-915"""
+        def interrupted(command, folder, stdout, seconds, stop):
+            self.seen.append(command)
+            json.dump({'type': 'assistant', 'message': {'content': [], 'usage': {'output_tokens': 1}}}, stdout)
+            _thread.interrupt_main()
+            return None if stop.wait(20) else 0
+        trial = load()
+        with patch.object(trial, 'in_time', interrupted), contextlib.redirect_stdout(io.StringIO()), self.assertRaises(KeyboardInterrupt):
+            trial.run(self.base, self.out, 'h', self.requests, [{'step': 1}], 'small', 1, 1, 1)
+        self.assertEqual((len(self.seen), [(row['finished'], row['tries']) for row in trial.collect(self.out, 'h', self.requests, 1)]), (1, [(False, 1)]))
+        command, sign = self.leaves_running('time.sleep(60)')
+        stop, began = threading.Event(), time.monotonic()
+        threading.Timer(2, stop.set).start()
+        self.assertIsNone(trial.in_time(command, self.out.parent, None, 60, stop))
+        self.assertLess(time.monotonic() - began, 20)
+        self.is_still(sign)
+
+    def test_a_result_that_comes_from_a_session_not_done_in_time(self):
+        """S-916"""
+        code, said = self.go(lambda command, folder: {**self.work(command, folder), 'late': len(self.seen) == 1}, passes=1)
+        self.assertEqual((code, len(self.seen)), (0, 4))
+        self.assertIn('h 1 1 took too long', said)
+        self.assertEqual((self.out / 'h-1/code/a.py').read_text().split('\n'), ['0', 'Do 1.', 'Do 2.', 'Do 3.', ''])
+        self.assertEqual([row['tries'] for row in load().collect(self.out, 'h', self.requests, 1)], [2, 1, 1])
+
+    def test_without_the_program_nothing_is_a_try(self):
+        """S-917"""
+        trial = load()
+        for _ in range(4):
+            with patch.object(trial, 'worker', lambda *said: ['no-such-program-here']), self.assertRaisesRegex(SystemExit, 'no-such-program-here'), contextlib.redirect_stdout(io.StringIO()):
+                trial.run(self.base, self.out, 'h', self.requests, [{'step': 1}], 'small', 1, 1, 1)
+        self.assertEqual(trial.collect(self.out, 'h', self.requests, 1), [])
+
+    def test_a_lock_that_a_stopped_session_left(self):
+        def session(command, folder):
+            (folder / '.git/index.lock').write_text('')
+            return self.work(command, folder) if len(self.seen) != 2 else None
+        self.assertEqual(self.go(session, passes=1)[0], 0)
+        (self.out / 'h-1/code/.git/index.lock').write_text('')
+        self.assertEqual(self.go(session, passes=1)[0], 0)
 
     def test_how_long_a_session_may_take_is_said_at_the_start(self):
         """S-909"""
         self.go(self.work, passes=1, minutes=45)
         self.assertEqual(self.limits, [2700] * 3)
+        trial = load()
+        asked = ['run', str(self.base), str(self.out), 'q', 'a', '--history', 'h', '--model', 'small', '--jobs', '1']
+        with patch.object(trial, 'run') as run, patch.object(Path, 'read_text', lambda *said, **more: '[]'):
+            trial.main([*asked, '--minutes', '45'])
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                trial.main(asked)
+        self.assertEqual([call.args[-1] for call in run.call_args_list], [45])
 
     def test_a_session_that_is_not_done_in_time_is_a_failed_try(self):
         code, said = self.go(lambda command, folder: self.work(command, folder) and None if len(self.seen) == 2 else self.work(command, folder), passes=1)
