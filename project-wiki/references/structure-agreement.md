@@ -212,26 +212,32 @@ Write the move that is asked for in a JSON file and ask for the list before you 
 PYTHON <skill>/scripts/wiki.py moves --root <project> --plan <moves.json> --target main
 ```
 
-`from` and `to` are a file or a folder, from the project root. What is said of a file goes before what is said of its folder. The
-command writes and moves nothing, and every list it gives is whole.
+`from` and `to` are a file or a folder, from the project root; `to` is the whole new address, the name included. What is said of a file goes
+before what is said of its folder. The command writes and moves nothing, and every list it gives is whole. Without Git it leaves out
+folders that start with a dot and those of dependencies and builds, and `incomplete` says so.
 
 `gain` says what can be held to once the files lie apart; one of the five reasons above. Without it there is no list, only the item
 `gain_missing`. Whether the reason is good is for a person. The other `problems`, which end the command with exit code 1 beside the list:
 
-- `address_taken`: two files get one address, or a file that stays has it;
+- `address_taken`: two files get one address, or a file or folder that stays has it, also when only the case differs, or a file lies in the way;
 - `old_address_not_said`: a file lies in an area the agreement calls `public`, and `old_addresses` does not say how the old address stays usable.
 
 The list has these parts:
 
 - `moves`: each file with its old and new address, and in how many places it is referred to and mentioned; 0 means none was found, not that nobody uses it.
-  `folders` gives the same for a folder that moves whole;
-- `to_change`: the lines whose import or link no longer leads to the file, also those in the moved files themselves. Read are Python imports, relative addresses in
-  JavaScript and TypeScript, and local links of Markdown pages. A relative address between two files that move together stays and is not listed;
-- `to_look_at`: other lines with an old address, for a person: settings, comments, commands, texts, web addresses, a path given name by name such as `"app" / "parser.py"`,
-  and imports that may lead to more than one file. The end of an address counts when no file that stays has the same end;
-- `branches`: the local branches not merged into `--target` that change one of the files. Without a target this part is `not_checked`;
-- `not_checked`: addresses put together while the program runs, users outside this repository, and branches that are only on a remote;
-- `files_not_read`: files over 2 MB, files that cannot be read, and Python whose imports cannot be parsed. Only its text is looked through.
+  `folders` gives the same for each folder of which nothing is left, if something names it or no folder around it goes too; `to` is empty when its files part;
+- `to_change`: the lines whose import or link no longer leads to the file once the files lie at their new addresses, also those in the moved files themselves. Read are
+  Python imports, relative addresses in JavaScript and TypeScript, and local links of Markdown pages, in HTML too. An import that still leads there, such as one between two
+  files that move together, is not listed. When a folder moves that packages start from, the setting that names it is in `to_look_at`, not every import;
+- `to_look_at`: for a person,
+  - other lines with an old address: settings, comments, commands, texts, web addresses, a path given name by name such as `"app" / "parser.py"`, and links in a block of code.
+    The end of an address counts when no file that stays has the same end;
+  - imports that may lead to more than one file, or that hold only when the file is run by its path, as they lead to one beside it;
+  - in the moved files, relative addresses such as `../x.json` that no longer hold, and `__file__`, `__dirname`, `import.meta.url` and their like: what is counted from there may be off;
+- `branches`: the local branches not merged into `--target` that change one of the files or add one to a folder that goes; `not_compared` names those without common history. Without
+  a target this part is `not_checked`;
+- `not_checked`: addresses put together while the program runs and one name alone, users outside this repository, and branches that are only on a remote;
+- `files_not_read`: files over 2 MB, files that cannot be read, and Python whose imports cannot be parsed. Only its text is looked through. Files that hold no text, such as pictures, are not counted.
 
-One name alone is no address: a folder in a drawn tree or the bare name of a module in a text is not listed. After the move, run the
-project's own build and tests, and ask for the old addresses with a text search.
+One name alone is no address: a folder in a drawn tree, the bare name of a module in a text, a setting such as `testpaths = ["tests"]`, or what an alias like `@/utils` leaves is
+not listed. After the move, run the project's own build and tests, and ask for the old addresses with a text search.

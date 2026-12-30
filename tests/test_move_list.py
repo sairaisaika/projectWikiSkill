@@ -1,5 +1,5 @@
 """R-32, T-100: `moves` lists, before files are moved, the old and new addresses, the lines to change, those a person must
-look at and the branches that touch the files (S-717 to S-724 and S-850 to S-861 in docs/wiki/sdd-roadmap.md)."""
+look at and the branches that touch the files (S-717 to S-724 and S-850 to S-878 in docs/wiki/sdd-roadmap.md)."""
 import contextlib
 import io
 import json
@@ -24,7 +24,7 @@ class Moves(TwoTrees):
         plan, output = self.root / 'plan.json', io.StringIO()
         plan.write_text(json.dumps({'gain': GAIN, 'moves': [{'from': old, 'to': new} for old, new in moves.items()], **said}))
         with contextlib.redirect_stdout(output):
-            self.code = wiki.main(['moves', '--root', str(self.root / 'now'), '--plan', str(plan), *(['--target', target] if target else [])])
+            self.code = wiki.main(['moves', '--root', str(self.root / 'now'), '--plan', str(plan), *([f'--target={target}'] if target else [])])
         said = json.loads(output.getvalue())
         self.assertEqual(said.get('error'), said['error'] if wrong else None)
         return said
@@ -56,7 +56,7 @@ class Moves(TwoTrees):
     def test_what_is_not_looked_for_is_always_said(self):
         said = self.moves({'app/a.py': 'x = 1\n'}, {'app/a.py': 'app/in/a.py'})
         self.assertEqual([(one['references'], one['mentions']) for one in said['moves']], [(0, 0)])
-        self.assertEqual(said['not_checked'], ['addresses put together while the program runs', 'one name alone, such as a folder in a setting, a command or what an alias leaves of an address',
+        self.assertEqual(said['not_checked'], ['addresses put together while the program runs, and one name alone, such as a folder in a setting or a command',
                                                'users outside this repository', 'branches that are only on a remote'])
         self.assertNotIn('unused', json.dumps(said))
 
@@ -78,6 +78,14 @@ class Moves(TwoTrees):
             with self.subTest(target=target):
                 said = self.asked({'a': 'c'}, target=target)['branches']
                 self.assertEqual((said['status'], 'unmerged' in said), ('not_checked', False))
+        for number, branch in enumerate(('renames', 'apart')):
+            self.git('checkout', '-q', *(('--orphan', branch) if number else ('-b', branch, 'main')))
+            self.git('mv', 'a/y.py', 'z.py')
+            self.git('commit', '-qm', 'x')
+            self.git('checkout', '-q', 'main')
+        said = self.asked({'a': 'c'}, target='main')['branches']
+        self.assertEqual((said['not_compared'], said['unmerged'][1]), (['apart'], {'branch': 'renames', 'files': ['a/y.py']}))
+        self.assertEqual(self.asked({'a': 'c'}, target='--output=x')['branches']['status'], 'not_checked')
         self.git('checkout', '-qb', 'adds', 'main')
         (self.root / 'now/a/new.py').write_text('')
         self.git('add', 'a/new.py')
@@ -137,6 +145,11 @@ class Moves(TwoTrees):
             ('one of them leaves', {'tools/a.py': 'import b\n', 'tools/b.py': ''}, {'tools/a.py': 'tools/in/a.py'}, [], [('tools/a.py', 1)]),
             ('and its neighbour cannot be found', {'tools/a.py': 'import b\n', 'tools/b.py': ''}, {'tools/a.py': 'other/a.py'}, [('tools/a.py', 1)], []),
             ('one of them at the top leaves', {'a.py': 'import b\n', 'b.py': ''}, {'a.py': 'in/a.py'}, [], [('a.py', 1)]),
+            ('a package that is found from the root goes deeper', {'app/__init__.py': '', 'app/a.py': 'from app.b import x\nfrom .b import x\n', 'app/b.py': ''}, {'app': 'lib/deep/app'}, [('app/a.py', 1)], []),
+            ('or below a folder named src', {'app/__init__.py': '', 'app/a.py': 'from app.b import x\n', 'app/b.py': ''}, {'app': 'src/app'}, [], []),
+            ('a module from the root comes beside its user', {'b.py': '', 'tools/a.py': 'import b\n', 'c.py': 'import b\n'}, {'b.py': 'tools/b.py'}, [('c.py', 1)], [('tools/a.py', 1)]),
+            ('a module goes up to the root', {'b.py': '', 'tools/a.py': 'import c\n', 'tools/c.py': ''}, {'tools/c.py': 'c.py'}, [], [('tools/a.py', 1)]),
+            ('a package becomes the one around it', {'app/in/__init__.py': '', 'app/a.py': 'from . import in_\nfrom .in_ import x\n', 'app/in_/__init__.py': ''}, {'app/in_/__init__.py': 'app/__init__.py'}, [('app/a.py', 1), ('app/a.py', 2)], []),
             ('a file becomes a package', {'app/__init__.py': '', 'app/pay.py': '', 'm.py': 'from app.pay import x\nfrom app import pay\n'}, {'app/pay.py': 'app/pay/__init__.py'}, [], []),
             ('a script becomes a folder', {'w/a.ts': "import './b'\n", 'w/b.ts': ''}, {'w/b.ts': 'w/b/index.ts'}, [], []),
             ('or another kind of script', {'w/a.ts': "import './b'\n", 'w/b.js': ''}, {'w/b.js': 'w/b.ts'}, [], []),
@@ -186,7 +199,16 @@ class Moves(TwoTrees):
         """S-871 and S-872."""
         page = '[a](app/pay.py)\n\n```\n[a](app/pay.py)\n```\n`[a](app/pay.py)` <!--\n[a](app/pay.py) -->\n[a](app/pay.py)\n'
         self.listed(('in code or in a comment', {'app/pay.py': '', 'a.md': page}, {'app/pay.py': 'lib/pay.py'}, [('a.md', 1), ('a.md', 8)], [('a.md', 4), ('a.md', 6), ('a.md', 7)]),
-                    ('of a page that moves', {'docs/a.md': '<img width="3" src="p.png">\n<a href=\'b.md#x\'>b</a>\n<a href="https://x.org/b.md">c</a>\n', 'docs/p.png': '', 'docs/b.md': ''}, {'docs/a.md': 'docs/in/a.md'}, [('docs/a.md', 1), ('docs/a.md', 2)], []))
+                    ('of a page that moves', {'docs/a.md': '<img width="3" src="p.png">\n<a href=\'b.md#x\'>b</a>\n<a href="https://x.org/b.md">c</a>\n<source srcset="q.png 1x, p.png 2x">\n', 'docs/p.png': '', 'docs/b.md': ''}, {'docs/a.md': 'docs/in/a.md'}, [('docs/a.md', 1), ('docs/a.md', 2), ('docs/a.md', 4)], []))
+
+    def test_long_lines(self):
+        """S-875: a list of words, a path without an end, and text that a program wrote with escapes."""
+        words = json.dumps([f'w{n}' for n in range(20000)] + ['app', 'pay.py'])
+        files = {'app/pay.py': '', 'a.json': words, 'b.txt': 'app/' * 100000 + 'pay.py\n', 'c.json': json.dumps('字' * 30000 + 'app/pay.py'), 'd.md': '`' * 3 + 'a ' * 20000 + '` <!-' * 5000 + '[a](' * 5000, 'e.js': 'a.b(c)/d;' * 50000}
+        started = time.monotonic()
+        said = self.moves(files, {'app/pay.py': 'lib/pay.py'})
+        self.assertLess(time.monotonic() - started, 15)
+        self.assertEqual(self.lines(said, 'to_look_at'), [('a.json', 1), ('b.txt', 1), ('c.json', 1)])
 
     def test_what_a_moved_file_counts_from_its_own_place(self):
         """S-873."""
@@ -243,6 +265,33 @@ class Moves(TwoTrees):
                 said = self.moves(files, moves)
                 self.assertEqual([one['path'] for one in said['problems'] if one['kind'] == 'address_taken'], problems)
 
+    def test_a_file_goes_before_its_folder(self):
+        for order in (1, -1):
+            said = self.moves({'app/pay.py': '', 'app/in/x.py': '', 'app/in/y.py': '', 'a.txt': 'app/in/x.py\napp/in\napp/pay.py\n'}, dict([('app', 'lib'), ('app/in', 'deep'), ('app/in/y.py', 'y.py')][::order]))
+            self.assertEqual({one['from']: one['to'] for one in said['moves']}, {'app/pay.py': 'lib/pay.py', 'app/in/x.py': 'deep/x.py', 'app/in/y.py': 'y.py'})
+            self.assertEqual(self.lines(said, 'to_look_at'), [('a.txt', 1), ('a.txt', 2), ('a.txt', 3)])
+            self.assertEqual(said['folders'], [{'from': 'app', 'to': 'lib', 'references': 0, 'mentions': 0}, {'from': 'app/in', 'to': 'deep', 'references': 0, 'mentions': 1}])
+
+    def test_which_files_are_read(self):
+        old = 'app/pay.py\n'
+        said = self.moves({'app/pay.py': '', 'a.txt': old + ' ' * 1900000, 'b.txt': old + ' ' * 2100000, 'c.bin': '\0' + old, 'd.txt': 'x\r' + old, 'e.txt': 'x\u2028' + old}, {'app/pay.py': 'lib/pay.py'})
+        self.assertEqual((self.lines(said, 'to_look_at'), said['files_not_read']), ([('a.txt', 1), ('d.txt', 2), ('e.txt', 1)], 1))
+
+    def test_how_a_page_may_write_a_link(self):
+        files = {'docs/b.md': '', 'docs/c (1).md': '', 'docs/d e.md': '', 'root.md': ''}
+        page = '[a](b.md?x=1#y)\n[a](c%20(1).md)\n[a](<d e.md>)\n[a]: b.md\n[a](/root.md)\n[a](/docs/b.md)\n[a](#x) [b](?x) [c](https://b.md)\n'
+        for name in ('docs/a.md', 'docs/a.markdown', 'docs/a.mdx'):
+            with self.subTest(page=name):
+                said = self.moves({**files, name: page}, {name: 'x/in/' + name})
+                self.assertEqual((self.lines(said, 'to_change'), said['to_look_at']), ([(name, line) for line in (1, 2, 3, 4)], []))
+
+    def test_an_import_that_may_lead_to_two_files(self):
+        self.listed(('two folders of source', {'p/src/pay.py': '', 'q/src/pay.py': '', 'm.py': 'import pay\n'}, {'p/src/pay.py': 'p/src/in/pay.py'}, [], [('m.py', 1)]),
+                    ('one hides the other afterwards', {'w/utils/index.ts': '', 'w/help.ts': '', 'w/a.ts': "import './utils'\n"}, {'w/help.ts': 'w/utils.ts'}, [('w/a.ts', 1)], []))
+
+    def test_a_folder_by_its_dotted_name(self):
+        self.listed(('of two names', {'a/app/pay/x.py': '', 'a.toml': 'p = "app.pay"\nq = "app.payer"\nr = "z.app.pay.x:main"\n', 'b.ts': "// a/app/x.mjs a/app/x.jsx a/app/x.py\n", 'a/app/x.ts': '', 'a/app/stays.txt': ''}, {'a/app/pay': 'a/lib', 'a/app/x.ts': 'a/x.ts'}, [], [('a.toml', 1), ('a.toml', 3), ('b.ts', 1)]))
+
     def test_a_plan_that_cannot_be_read(self):
         for title, moves, more, word in (('nothing there', {'a/y.py': 'b/y.py'}, {}, 'a/y.py'), ('out of the project', {'a/x.py': '../x.py'}, {}, 'project root'), ('to itself', {'a/x.py': 'a/x.py'}, {}, 'a/x.py'),
                                          ('nothing to move', {}, {}, 'moves'), ('a word it does not know', {'a/x.py': 'b/x.py'}, {'why': 'x'}, 'why'), ('a folder into itself', {'a': 'a/b'}, {}, None)):
@@ -250,10 +299,13 @@ class Moves(TwoTrees):
                 said = self.moves({'a/x.py': ''}, moves, wrong=word is not None, **more)
                 self.assertEqual('moves' in said, word is None)
                 self.assertIn(word or 'a/b/x.py', json.dumps(said))
-        (self.root / 'plan.json').write_text('{')
-        with contextlib.redirect_stdout(io.StringIO()) as output:
-            self.assertNotEqual(wiki.main(['moves', '--root', str(self.root / 'now'), '--plan', str(self.root / 'plan.json')]), 0)
-        self.assertFalse(json.loads(output.getvalue())['valid'])
+        same, plan = {'from': 'a/x.py', 'to': 'b.py'}, self.root / 'plan.json'
+        for text in ('{', '[' * 100000, json.dumps({'gain': GAIN, 'moves': [same, {**same, 'to': 'c.py'}]}), '\ufeff' + json.dumps({'gain': GAIN, 'moves': [same]})):
+            with self.subTest(plan=text[:50]), contextlib.redirect_stdout(io.StringIO()) as output:
+                plan.write_text(text, encoding='utf-8')
+                right = text[0] == '\ufeff'
+                self.assertEqual(wiki.main(['moves', '--root', str(self.root / 'now'), '--plan', str(plan)]) == 0, right)
+                self.assertEqual(json.loads(output.getvalue()).get('valid'), None if right else False)
 
     def test_a_large_project(self):
         files = {f'app/p{n // 100}/m{n}.py': f'from app.p{(n + 100) % 3000 // 100} import m{(n + 100) % 3000}\nX = "a/b.c"\n' * 20 for n in range(3000)}

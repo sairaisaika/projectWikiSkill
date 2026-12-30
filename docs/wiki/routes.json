@@ -4286,7 +4286,7 @@
         },
         {
           "id": "a-move-is-listed-not-made",
-          "statement": "moves writes and moves nothing. It gives no list without a gain, cuts no list, names in every list what it did not look for, and keeps a line that only names an old address apart from an import or a link that must change.",
+          "statement": "moves writes and moves nothing. It gives no list without a gain, cuts no list, names in every list what it did not look for, and keeps a line that only names an old address apart from an import or a link that must change. Whether one must change is asked of the files as they will lie, not worked out from the addresses.",
           "source_ids": [
             "moves",
             "moves-command"

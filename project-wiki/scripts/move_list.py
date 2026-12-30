@@ -12,10 +12,11 @@ from urllib.parse import unquote
 PAGES = ('.md', '.markdown', '.mdx')
 LINK = re.compile(r"""\]\(\s*(?:<([^<>\n]+)>|((?:[^()<>\s]|\([^()<>\s]*\))+))|^ {0,3}\[[^\]\n]+\]:[ \t]*(?:<([^<>\n]+)>|(\S+))""", re.M)
 TAG = re.compile(r'<[A-Za-z][^<>]*>')
-ATTRIBUTE = re.compile(r"""\b(?:src|href|poster)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
+ATTRIBUTE = re.compile(r"""\b(?:src|href|poster|(srcset))\s*=\s*(?:"([^"]*)"|'([^']*)')""")
+ONE_OF_SET = re.compile(r'(?:^|,)\s*([^\s,]+)')
 # A link written there is text: a fenced block, code in a line, a comment.
 NO_LINK = re.compile(r'^ {0,3}(`{3,}|~{3,})[^\n]*\n.*?(?:^ {0,3}\1[`~]*[ \t]*$|\Z)|(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\n).)+?(?<!`)\2(?!`)|<!--.*?(?:-->|\Z)', re.M | re.S)
-ELSEWHERE = re.compile(r'[A-Za-z][A-Za-z0-9+.-]*:|//|#')
+ELSEWHERE = re.compile(r'[A-Za-z][A-Za-z0-9+.-]*:|//|#|\?|$')
 PLAIN = r'A-Za-z0-9_@\-'
 WORD = re.compile(rf'(?<![{PLAIN}./\\])[{PLAIN}]*[./\\][{PLAIN}./\\]*')  # a word with a dot or a slash in it
 ODD = re.compile(rf'[^{PLAIN}./]')  # a name with such a sign is looked for as it stands, as it may be cut into several words
@@ -26,8 +27,8 @@ TAKEN_FROM = re.compile(r'\bfrom[ \t]+([\w.]+)[ \t]+import[ \t]+\(?([\w \t,]+)')
 OWN_PLACE = re.compile(r'\b__file__\b|\b__dirname\b|\bimport\.meta\.(?:url|dirname|filename)\b|\bBASH_SOURCE\b|\bdirname[ \t]+(?:--[ \t]+)?"?\$\{?0')
 LINE_END = re.compile(r'\r\n|\r|\n')
 LARGEST = 2 * 1024 * 1024
-NOT_CHECKED = ['addresses put together while the program runs', 'one name alone, such as a folder in a setting, a command or what an alias leaves of an address',
-               'users outside this repository', 'branches that are only on a remote']
+NOT_CHECKED = ['addresses put together while the program runs, and one name alone, such as a folder in a setting or a command', 'users outside this repository',
+               'branches that are only on a remote']
 NOTE = ('Nothing was moved. to_change are the lines that lead to a file by an import or a link that no longer holds; to_look_at only name an address. '
         'Afterwards run the build and the tests of the project. The format is in references/structure-agreement.md.')
 
@@ -78,8 +79,8 @@ class Moved:
                 if new:
                     rest = name[len(folder):]
                     together[folder][new[:-len(rest)] if new.endswith(rest) else None] += 1
-        self.folders = {folder: new for folder, found in together.items() for new, count in found.items() if new is not None and count == held[folder] and new != folder}
-        self.gone = {folder for folder, found in together.items() if sum(found.values()) == held[folder] and (folder not in left or folder in self.folders)}
+        self.folders = {folder: new for folder, found in together.items() for new, count in found.items() if new is not None and count == held[folder] and not (new + '/').startswith(folder + '/')}
+        self.gone = {folder for folder, found in together.items() if sum(found.values()) == held[folder] and folder not in left}
 
     def new(self, path):
         """The address afterwards of a file, of a folder, or of what a build puts into a folder that moves."""
@@ -103,7 +104,12 @@ def leads(name, address):
 def links(text):
     """(start, end, what is written) of each local link of a page, in Markdown or in HTML."""
     no_link = [part.span() for part in NO_LINK.finditer(text)]
-    inside = [(tag.start() + found.start(kind), found[kind]) for tag in TAG.finditer(text) for found in ATTRIBUTE.finditer(tag[0]) for kind in (1, 2) if found[kind]]
+    inside = []
+    for tag in TAG.finditer(text):
+        for found in ATTRIBUTE.finditer(tag[0]):
+            kind = found.lastindex
+            for start, said in [(one.start(1), one[1]) for one in ONE_OF_SET.finditer(found[kind])] if found[1] else [(0, found[kind])]:
+                inside.append((tag.start() + found.start(kind) + start, said))
     for start, said in [*((found.start(found.lastindex), found[found.lastindex]) for found in LINK.finditer(text)), *inside]:
         before = bisect_right(no_link, (start, len(text))) - 1
         if not ELSEWHERE.match(said) and not (before >= 0 and start < no_link[before][1]):
@@ -289,6 +295,22 @@ def answer(raw, structure, agreement, files, tree, after, script, git, target):
         up = len(module) - len(module.lstrip('.'))
         return after.beside(name, up, given, more) if up else after.named(name, given, more)
 
+    def found_by(path, names):
+        """The folder in which the first of the names of an import was looked for, and how many of them lead to the path."""
+        path = '/' + (posixpath.splitext(path)[0] if path.endswith(('.py', '.pyi', '.pyw')) else path)
+        return next(((path[1:-len(end)], count) for count in range(len(names), 0, -1) if path.endswith(end := '/' + '/'.join(names[:count]))), (None, 0))
+
+    def otherwise(name, names, paths, led, relative):
+        """Whether a Python import leads to the same file in another way afterwards: False, True, or None when that may do. Not
+        with fewer of its names, and an absolute one not from another folder of which nothing in the project says that packages
+        start there. In the folder of the file or the root a program that is run finds it."""
+        (start, count), (now, left) = (found_by(path, names) for path in (paths[0], led[0]))
+        if count != left:
+            return True
+        if relative or start is None or now == moved.new(start) or now in after.starts:
+            return False
+        return None if not now or now == posixpath.dirname(moved.new(name)) and now not in after.packages else True
+
     def beside(where, name, first):
         """Whether a file finds a module only because it lies in the same folder, as a program that is run by its path does."""
         folder = posixpath.dirname(name)
@@ -297,13 +319,13 @@ def answer(raw, structure, agreement, files, tree, after, script, git, target):
     def imported(name, line, written, paths, at):
         """Put one import where it belongs, and say whether it is one that leads into the project."""
         relative = at is not None or isinstance(written, tuple) and written[0].startswith('.')
-        first = '' if relative else (written if isinstance(written, str) else written[0]).partition('.')[0]
-        said = written if isinstance(written, str) else f'from {written[0]} import {written[1]}'
+        module, taken = (written, '*') if isinstance(written, str) else written
+        said = written if isinstance(written, str) else f'from {module} import {taken}'
+        names = [part for part in (*module.split('.'), taken) if part not in ('', '*')]
+        first = '' if relative else names[0]
         if not paths:
             if first in sys.stdlib_module_names and beside(tree, name, first):  # Python's own, or the file beside it
-                own = posixpath.dirname(name)
-                names = [*(written if isinstance(written, str) else written[0]).split('.'), *(() if isinstance(written, str) else (written[1],))]
-                path = file_of(tree, tree.find(own, names)[2])
+                path = file_of(tree, tree.find(posixpath.dirname(name), names)[2])
                 if moved.new(path) != file_of(after, after.find(posixpath.dirname(moved.new(name)), names)[2]):
                     look.setdefault((name, line, path), said)
                     mentions[path] += 1
@@ -312,16 +334,17 @@ def answer(raw, structure, agreement, files, tree, after, script, git, target):
         touched = name in moves or any(moved.new(path) != path for path in meant)
         if touched and tree.real(name, at) is not True:
             return False  # the text of the line is looked at like any other
-        led = {file_of(after, path) for path in afterwards(name, written, at)}
-        wanted = {moved.new(path) for path in meant}
+        reached = afterwards(name, written, at)
+        led, wanted = {file_of(after, path) for path in reached}, {moved.new(path) for path in meant}
+        another = otherwise(name, names, paths, reached, relative) if at is None and touched and wanted == led and len(paths) == 1 else False
         for path, shown in zip(meant, paths):
             if moved.new(path) != path and len(paths) == 1:
                 leading[path] += (name, line, path) not in counted
                 counted.add((name, line, path))
-            if wanted != led and (touched or tree.real(name, at) is True):
-                if len(paths) == 1 and not wanted & led:
+            if (wanted != led or another is not False) and (touched or tree.real(name, at) is True):
+                if another or len(paths) == 1 and not wanted & led:
                     change.setdefault((name, line, shown), said)
-                else:
+                elif moved.new(path) != path or wanted == set(meant):  # of several files those that move, if any does
                     look.setdefault((name, line, shown), said)
                     mentions[path] += moved.new(path) != path
             elif first and name in moves and beside(tree, name, first) and posixpath.dirname(name) not in tree.starts and not beside(after, moved.new(name), first):
