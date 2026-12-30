@@ -102,7 +102,8 @@ class Copies(TwoTrees):
                    ('no longer async', {'b/x.py': NET}, {'b/x.py': 'async ' + NET}, 1), ('both async', {'b/x.py': 'async ' + NET}, {'a/x.py': 'async ' + NET}, 1),
                    *((text, {'b/x.py': text.format(deeper)}, {}, 1) for text in inside), ('in a stub', {'b/x.pyi': NET}, {}, 1), ('in a window program', {'b/x.pyw': NET}, {}, 1),
                    ('tabs', {'b/x.py': 'class A:\n' + ''.join('\t' + line.replace('    ', '\t') for line in NET.splitlines(True))}, {}, 1),
-                   ('a comment at the edge', {'b/x.py': 'class A:\n' + deeper.replace('    # what is paid', '# what')}, {}, 1), ('a form feed', {'b/x.py': 'q = 1\n\f' + NET}, {}, 1),
+                   ('a comment at the edge', {'b/x.py': 'class A:\n' + deeper.replace('    # what is paid', '# what')}, {}, 1), ('a form feed', {'b/x.py': 'q = 1\n\f' + NET}, {}, 1), ('a line that goes on to an empty one', {'b/x.py': NET.rstrip('\n') + ' \\\n\n\ny = 1\n'}, {}, 1),
+                   ('or to a comment', {'b/x.py': NET.rstrip('\n') + ' \\\n# next\ny = 1\n'}, {}, 1),
                    ('a separator in a text above', {'b/x.py': 'q = "\u2028"\n' + NET}, {}, 1), ('old line ends', {'b/x.py': NET.replace('\n', '\r').encode()}, {}, 1),
                    ('a byte order mark', {'b/x.py': b'\xef\xbb\xbf' + NET.encode()}, {}, 1), ('a comment nobody can decode', {'b/x.py': NET.encode() + b'# \xe9\n'}, {}, 1),
                    ('two spaces', {'b/x.py': NET.replace('def net', 'def  net')}, {}, 1), ('a name with other letters', {'b/x.py': NET.replace('net(', 'gro\u0308\u00dfe(')}, {'a/x.py': NET.replace('net(', 'gr\u00f6\u00dfe(')}, 1))

@@ -68,13 +68,13 @@ def statements(node):
 def said(text):
     """What a function says, the number of statements in its body, and the names in it, which stand in the text of every file
     with the same one. Comments, layout, decorators, what it is said to return and its own description are left out.
-    None when it is too deep to be read."""
-    text = text[re.match(r'[ \t\f]*', text)[0].rfind('\f') + 1:]  # Python counts the indentation anew after a form feed
+    None when it cannot be read by itself, as one that is too deep."""
+    text = text[re.match(r'[ \t\f]*', text)[0].rfind('\f') + 1:] + '\n\n'  # after a form feed the indentation counts anew; a last line may end in a backslash
     try:
         node = parsed('if 1:\n' + text).body[0].body[0] if text[0].isspace() else parsed(text).body[0]
         body = node.body[1:] if ast.get_docstring(node, clean=False) is not None else node.body
         says = '\n'.join((type(node).__name__, ast.dump(node.args), *map(ast.dump, body)))
-    except (RecursionError, MemoryError):
+    except (SyntaxError, RecursionError, MemoryError):
         return None
     count, left = 0, list(body)
     while left:
