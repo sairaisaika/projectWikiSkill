@@ -1,5 +1,5 @@
 """R-30, R-31, T-94 and T-95: `check` lists what is wrong or missing in the structure agreement of a project and the
-added files it does not allow for (S-669 to S-688, S-726 to S-734 and S-764 to S-780 in docs/wiki/sdd-roadmap.md)."""
+added files it does not allow for (S-669 to S-688, S-726 to S-734 and S-764 to S-779 in docs/wiki/sdd-roadmap.md)."""
 import contextlib
 import copy
 from datetime import datetime, timedelta, timezone

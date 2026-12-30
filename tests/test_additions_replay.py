@@ -1,4 +1,4 @@
-"""S-745: the replay of a history says what `check` would have said of every commit."""
+"""S-745 and S-780 to S-782: the replay of a history says what `check` would have said of every commit."""
 import importlib.util
 import json
 from pathlib import Path
@@ -138,13 +138,37 @@ class Replay(unittest.TestCase):
         self.commit(gone=['src/a/11.py'], **{'README.md': 'changed', 'src/b/11.py': '11\n' + ''.join(lines[:7]) + 'a\nb\nc\n'})
         self.assertEqual(self.found(5)['moved_later'], [{'commit': first, 'path': 'src/a/11.py', 'to': 'src/b/11.py'}])
 
-    def test_a_file_added_twice(self):
+    def test_a_file_deleted_and_made_again(self):
+        """S-781: what moves later is the second file, and nothing of the replay when that one came after it."""
+        self.commit(**{'README.md': 'x'})
+        self.commit(**{'src/a/x.py': 'x\n' * 9})
+        self.commit(gone=['src/a/x.py'])
+        again = self.commit(**{'src/a/x.py': 'other\n' * 9})
+        self.commit(gone=['src/a/x.py'], **{'src/b/x.py': 'other\n' * 9})
+        found = [{'commit': again, 'path': 'src/a/x.py', 'to': 'src/b/x.py'}]
+        for commits, until, expected in ((4, 'HEAD', found), (3, 'HEAD~1', found), (1, 'HEAD~1', found), (1, 'HEAD~3', []), (2, 'HEAD~2', [])):
+            self.assertEqual(self.found(commits, until)['moved_later'], expected, (commits, until))
+
+    def test_a_file_renamed_in_its_folder_before_it_moves(self):
         self.commit(**{'README.md': 'x'})
         first = self.commit(**{'src/a/x.py': 'x\n' * 9})
-        self.commit(gone=['src/a/x.py'])
-        self.commit(**{'src/a/x.py': 'x\n' * 9})
-        self.commit(gone=['src/a/x.py'], **{'src/b/x.py': 'x\n' * 9})
-        self.assertEqual([item['commit'] for item in self.found(4)['moved_later']], [first])
+        self.commit(gone=['src/a/x.py'], **{'src/a/y.py': 'x\n' * 9 + 'more\n'})
+        self.commit(gone=['src/a/y.py'], **{'src/b/y.py': 'x\n' * 9 + 'more\n'})
+        for commits, until in ((1, 'HEAD~2'), (3, 'HEAD')):
+            self.assertEqual(self.found(commits, until)['moved_later'], [{'commit': first, 'path': 'src/a/x.py', 'to': 'src/b/y.py'}])
+
+    def test_a_link_accounts_for_no_file(self):
+        """S-782: `check` reads only regular files, so a file with the text of a link that went away is new, and so is a link."""
+        for name, mode in (('link', '120000'), ('file', '100644')):
+            (self.root / 'text').write_text(name, encoding='utf-8', newline='\n')
+            self.git('update-index', '--add', '--cacheinfo', f'{mode},{self.git("hash-object", "-w", "text")},src/a/{name}')
+        self.git('commit', '-qm', 'x')
+        for name, mode in (('link', '100644'), ('file', '120000')):
+            blob = self.git('rev-parse', f':src/a/{name}')
+            self.git('update-index', '--force-remove', f'src/a/{name}')
+            self.git('update-index', '--add', '--cacheinfo', f'{mode},{blob},src/{name}')
+        self.git('commit', '-qm', 'x')
+        self.assertEqual([item['examples'] for item in self.found(1)['items']], [['src/file', 'src/link']])
 
 
 if __name__ == '__main__':
