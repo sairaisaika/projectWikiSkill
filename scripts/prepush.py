@@ -5,10 +5,11 @@ fails if that changed a committed file, then runs check --reviews, the compariso
 fixture project's check and evaluation, and both test suites. It never records a review receipt: a rule whose
 cited source changed is listed for a person to review.
 
-    python scripts/prepush.py                      compare with origin/main, as a pull request into main does
+    python scripts/prepush.py                      compare with origin/main, as a pull request into main does, and with
+                                                   the last push of this branch, as CI does with the next one
     python scripts/prepush.py --base REV           compare with REV, as a push compares with the commit it replaced
     python scripts/prepush.py --base none          skip the comparison, as the first push of a new branch does
-    python scripts/prepush.py --no-tests           everything except the two test suites, for a quick look
+    python scripts/prepush.py --no-tests           the checks of the plan in place of the two test suites, for a quick look
 
 Private information is read in every commit origin/main does not hold, whatever the base, so that a line an earlier
 push added is still read after the next push; on main itself it is read in the commits after the base. Every run on
@@ -109,6 +110,14 @@ def private_base(base):
     return base if base != 'none' and on_main() else MAIN
 
 
+def last_push():
+    '''The remote-tracking branch of the branch checked out, when origin has one: CI compares a push with the commit it replaced.'''
+    branch = subprocess.run(['git', '-C', str(ROOT), 'symbolic-ref', '-q', '--short', 'HEAD'], capture_output=True).stdout.decode().strip()
+    pushed = f'refs/remotes/origin/{branch}'
+    known = branch and subprocess.run(['git', '-C', str(ROOT), 'show-ref', '--verify', '-q', pushed]).returncode == 0
+    return pushed if known and pushed != MAIN else None
+
+
 def private_lines(output):
     '''What a failed check says about private information, in one line that holds nothing that was found.'''
     try:
@@ -181,9 +190,13 @@ def steps(args):
     # first push, which is compared with nothing, still has its own commits read from where it left main.
     yield 'check --reviews', lambda: command_step(WIKI, 'check', '--root', '.', '--reviews', '--base', private_base(args.base))
     yield 'base comparison', lambda: base_step(args.base, args.report)
+    if args.base == MAIN and (pushed := last_push()):
+        yield 'comparison with the last push', lambda: base_step(pushed, None)
     yield 'fixture check', lambda: command_step(WIKI, 'check', '--root', FIXTURE)
     yield 'fixture evaluate', lambda: command_step(WIKI, 'evaluate', '--root', FIXTURE, '--tasks', 'evals/tasks.json')
-    if not args.no_tests:
+    if args.no_tests:
+        yield 'plan tests', lambda: command_step('-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_sbts_criteria.py')
+    else:
         yield 'tests', lambda: command_step('-m', 'unittest', 'discover', '-s', 'tests')
         yield 'fixture tests', lambda: command_step('-m', 'unittest', 'discover', '-s', f'{FIXTURE}/tests')
 
@@ -237,7 +250,7 @@ def main(argv=None):
     parser.add_argument('--base', default=MAIN,
                         help='revision to compare with, or none (default: refs/remotes/origin/main, the target of a pull request)')
     parser.add_argument('--report', help='write the JSON report of the base comparison to this file')
-    parser.add_argument('--no-tests', action='store_true', help='skip the two test suites')
+    parser.add_argument('--no-tests', action='store_true', help='run the checks of the plan in place of the two test suites')
     args = parser.parse_args(argv)
     results = []
     for name, step in steps(args):
@@ -248,7 +261,9 @@ def main(argv=None):
     for name, status, detail in results:
         print(f'  {status} {name}' + (f': {detail}' if detail else ''))
     failed = [name for name, status, _ in results if status == 'FAIL']
-    print('\n' + ('Not ready to push: ' + ', '.join(failed) if failed else 'Ready to push: every step of CI\'s check job passed here.'))
+    print('\n' + ('Not ready to push: ' + ', '.join(failed) if failed else
+                  'No step failed, but the two test suites did not run here.' if args.no_tests else
+                  'Ready to push: every step of CI\'s check job passed here.'))
     print(retrospective_line())
     return 1 if failed else 0
 
