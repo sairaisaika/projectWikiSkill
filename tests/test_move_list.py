@@ -260,7 +260,7 @@ class Moves(TwoTrees):
         files = {'a/x.py': '', 'b/x.py': '', 'c/x.py': ''}
         for title, moves, problems in (('two to one', {'a/x.py': 'd/x.py', 'b/x.py': 'd/x.py'}, ['d/x.py']), ('on one that stays', {'a/x.py': 'c/x.py'}, ['c/x.py']),
                                        ('on one that goes', {'a/x.py': 'c/x.py', 'c/x.py': 'd/x.py'}, []), ('two change places', {'a/x.py': 'b/x.py', 'b/x.py': 'a/x.py'}, []),
-                                       ('a folder is there', {'a/x.py': 'c'}, ['c']), ('below a file', {'a/x.py': 'c/x.py/x.py'}, ['c/x.py/x.py']), ('below a file that goes', {'a/x.py': 'c/x.py/x.py', 'c/x.py': 'd/x.py'}, [])):
+                                       ('a folder is there', {'a/x.py': 'c'}, ['c']), ('only the case differs', {'a/x.py': 'c/X.py'}, ['c/X.py']), ('below a file', {'a/x.py': 'c/x.py/x.py'}, ['c/x.py/x.py']), ('below a file that goes', {'a/x.py': 'c/x.py/x.py', 'c/x.py': 'd/x.py'}, [])):
             with self.subTest(case=title):
                 said = self.moves(files, moves)
                 self.assertEqual([one['path'] for one in said['problems'] if one['kind'] == 'address_taken'], problems)
@@ -271,6 +271,14 @@ class Moves(TwoTrees):
             self.assertEqual({one['from']: one['to'] for one in said['moves']}, {'app/pay.py': 'lib/pay.py', 'app/in/x.py': 'deep/x.py', 'app/in/y.py': 'y.py'})
             self.assertEqual(self.lines(said, 'to_look_at'), [('a.txt', 1), ('a.txt', 2), ('a.txt', 3)])
             self.assertEqual(said['folders'], [{'from': 'app', 'to': 'lib', 'references': 0, 'mentions': 0}, {'from': 'app/in', 'to': 'deep', 'references': 0, 'mentions': 1}])
+
+    def test_without_git(self):
+        files = {'app/pay.py': '', '.x/a.py': 'import app.pay\n', 'node_modules/a.py': 'import app.pay\n', 'b.py': 'import app.pay\n'}
+        said = self.moves(files, {'app/pay.py': 'lib/pay.py'})
+        self.assertEqual((self.lines(said, 'to_change'), 'incomplete' in said), ([('b.py', 1)], True))
+        self.git('init', '-q')
+        said = self.asked({'app/pay.py': 'lib/pay.py'})
+        self.assertEqual((self.lines(said, 'to_change'), 'incomplete' in said), ([('.x/a.py', 1), ('b.py', 1), ('node_modules/a.py', 1)], False))
 
     def test_which_files_are_read(self):
         old = 'app/pay.py\n'

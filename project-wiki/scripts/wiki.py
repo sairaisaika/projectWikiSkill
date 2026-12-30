@@ -2958,7 +2958,7 @@ def run_moves(root, args):
     tools, doubts, unlisted = SimpleNamespace(**globals()), [], []
     held = helper['files_by_git'](tools, root, doubts, '--others', '--deleted', '--exclude-standard')
     if held is None:
-        doubts.append('Without Git, folders such as .github and build were not looked at.')
+        doubts.append('Without Git, folders such as .github, build and node_modules were not looked at.')
     # Settings below .github name addresses too, and a tracked folder may be named build.
     files = files_looked_at(helper, root, None, unlisted) if held is None else {name for name in held if not name.endswith('/')}
     reader = helper['TreeReader'](tools, root)

@@ -170,13 +170,14 @@ and `status` is that of the comparison of files above.
 
 `same_function_elsewhere`: the change wrote a Python function that another folder has too. Name, parameters and body are the same, and the
 body has at least three statements, those inside others included. A method goes by its bare name, whatever its class. The types and
-defaults of the parameters count; comments, layout, the function's own decorators and description and what it is said to
+defaults of the parameters count, and so do type parameters; comments, layout, the function's own decorators and description and what it is said to
 return do not. One other number or one more space in a text makes it another function. The item gives the number of
 `places` in the whole project, how many of them are `new`, and three `examples`, the new ones first. Not listed are:
 
 - two in the same folder;
 - a function that only moved. When one moved and another was added, the one in a file of the old name counts as moved;
-- copies that were there before and were changed alike;
+- copies that were there before and were changed alike under the same name, in place or in a file that only changed its folder. When two such
+  groups are made the same, the smaller one is listed. What they said before accounts for no other place then;
 - a function that stood word for word in a file whose base could not be parsed.
 
 Call the one that is there. When the places are separate on purpose, write them in `kept_apart` with the reason: a new place
@@ -188,7 +189,7 @@ least of three statements. One more function of the name is no change, nor is a 
 is compared, and only a path that is a file counts. Nothing is said about a path with a file of that function that cannot be parsed.
 
 `files_not_compared` counts the added and changed files in other languages `check` knows as code, Python that cannot be parsed, and files with a
-new function too deeply nested to read, all as they are now. A copy under another name or with a small difference is not found.
+new function that is too deeply nested to read, all as they are now. A copy under another name or with a small difference is not found.
 
 ## When to add a level
 
