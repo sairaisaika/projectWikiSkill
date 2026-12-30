@@ -215,12 +215,12 @@ PYTHON <skill>/scripts/wiki.py moves --root <project> --plan <moves.json> --targ
 
 `from` and `to` are a file or a folder, from the project root; `to` is the whole new address, the name included. What is said of a file goes
 before what is said of its folder. The command writes and moves nothing, and every list it gives is whole. Without Git it leaves out
-folders that start with a dot and those of dependencies and builds, and `incomplete` says so.
+folders that start with a dot and those of dependencies and builds, and `incomplete` says so. Submodules are not looked at; `incomplete` names them.
 
 `gain` says what can be held to once the files lie apart; one of the five reasons above. Without it there is no list, only the item
 `gain_missing`. Whether the reason is good is for a person. The other `problems`, which end the command with exit code 1 beside the list:
 
-- `address_taken`: two files get one address, or a file or folder that stays has it, also when only the case differs, or a file lies in the way;
+- `address_taken`: two files get one address, or a file or folder that stays has it, also when only the case differs, when Git leaves it out, or when a file lies in the way;
 - `old_address_not_said`: a file lies in an area the agreement calls `public`, and `old_addresses` does not say how the old address stays usable.
 
 The list has these parts:
@@ -229,16 +229,18 @@ The list has these parts:
   `folders` gives the same for each folder of which nothing is left, if something names it or no folder around it goes too; `to` is empty when its files part;
 - `to_change`: the lines whose import or link no longer leads to the file once the files lie at their new addresses, also those in the moved files themselves. Read are
   Python imports, relative addresses in JavaScript and TypeScript, and local links of Markdown pages, in HTML too. An import that still leads there, such as one between two
-  files that move together, is not listed. When a folder moves that packages start from, the setting that names it is in `to_look_at`, not every import;
+  files that move together, is not listed;
+- `starts`: folders that packages start from and that will be another one, such as `src` when it is renamed or `app` goes into it: `from`, `to`, how many `imports` lead there from
+  then on, and the settings it is `named_in`. The imports are not listed one by one, because one setting repairs them all; its line is in `to_look_at`. A folder the settings name already is left out;
 - `to_look_at`: for a person,
   - other lines with an old address: settings, comments, commands, texts, web addresses, a path given name by name such as `"app" / "parser.py"`, and links in a block of code.
     The end of an address counts when no file that stays has the same end;
   - imports that may lead to more than one file, or that hold only when the file is run by its path, as they lead to one beside it;
-  - in the moved files, relative addresses such as `../x.json` that no longer hold, and `__file__`, `__dirname`, `import.meta.url` and their like: what is counted from there may be off;
+  - in the moved files, relative addresses such as `../x.json` or `js/app.js` that no longer hold, and `__file__`, `__dirname`, `import.meta.url` and their like: what is counted from there may be off;
 - `branches`: the local branches not merged into `--target` that change one of the files or add one to a folder that goes; `not_compared` names those without common history. Without
   a target this part is `not_checked`;
-- `not_checked`: addresses put together while the program runs and one name alone, users outside this repository, and branches that are only on a remote;
-- `files_not_read`: files over 2 MB, files that cannot be read, and Python whose imports cannot be parsed. Only its text is looked through. Files that hold no text, such as pictures, are not counted.
+- `not_checked`: addresses put together while the program runs and one name alone, users outside the project folder, in this repository or in others, and branches that are only on a remote;
+- `files_not_read`: files over 2 MB, files that cannot be read, and Python whose imports cannot be parsed. Only its text is looked through. Files that hold no text, such as pictures, are not counted unless they are over 2 MB.
 
 One name alone is no address: a folder in a drawn tree, the bare name of a module in a text, a setting such as `testpaths = ["tests"]`, or what an alias like `@/utils` leaves is
 not listed. After the move, run the project's own build and tests, and ask for the old addresses with a text search.

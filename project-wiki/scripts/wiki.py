@@ -2959,6 +2959,9 @@ def run_moves(root, args):
     held = helper['files_by_git'](tools, root, doubts, '--others', '--deleted', '--exclude-standard')
     if held is None:
         doubts.append('Without Git, folders such as .github, build and node_modules were not looked at.')
+    inner = sorted(name[:-1] for name in held or () if name.endswith('/'))
+    if inner:
+        doubts.append(f"Submodules were not looked at: {', '.join(inner[:3])}{' and others' * (len(inner) > 3)}.")
     # Settings below .github name addresses too, and a tracked folder may be named build.
     files = files_looked_at(helper, root, None, unlisted) if held is None else {name for name in held if not name.endswith('/')}
     reader = helper['TreeReader'](tools, root)
@@ -2972,8 +2975,12 @@ def run_moves(root, args):
         found = tree(names, SimpleNamespace(read=lambda name: reader.read(old.get(name, name))))
         found.starts |= starts  # the setting that names one is on the list itself
         return found
-    said = moving['answer'](args.plan.read_bytes(), structure, structure['read'](root) or {'areas': []}, files, tree(files, reader), after, reading['SCRIPT'],
-                            lambda *query: history_git(root, *query), args.target)
+    try:
+        agreement = structure['read'](root) or {'areas': []}
+    except structure['Unreadable'] as error:
+        raise ValueError(f"{structure['DECLARATION']} cannot be read: {error}") from None
+    said = moving['answer'](args.plan.read_bytes(), structure, agreement, files, tree(files, reader), after, reading['SCRIPT'],
+                            lambda *query: history_git(root, *query), args.target, lambda path: (root / path).exists() or (root / path).is_symlink())
     note = ' '.join(filter(None, (helper['not_whole'](unlisted).strip(), *dict.fromkeys(doubts))))
     emit({**said, **({'incomplete': note} if note else {})})
     return 1 if said['problems'] else 0
