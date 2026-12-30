@@ -2939,21 +2939,47 @@ def unrouted_additions(root, manifest, base_root):
     return adoption['unrouted_additions'](SimpleNamespace(**globals()), root, base_root, manifest)
 
 
-def structure_agreement(root):
-    """check: what is wrong or missing in the structure agreement, or None when the project has none. A notice; it
-    never changes the result."""
+def structure_agreement(root, base_root=None):
+    """check: what is wrong or missing in the structure agreement and, with a base tree, the added files it does not
+    allow for, or None when the project has none. A notice; it never changes the result."""
+    from functools import cache
+    doubts, unlisted = [], []
+
+    @cache
+    def adoption():
+        return runpy.run_path(str(Path(__file__).with_name('adoption.py')))
+
+    def by_git(tree, *others):
+        return adoption()['files_by_git'](SimpleNamespace(**globals()), tree, doubts, *others)
+
+    @cache
+    def of_the_project():
+        return by_git(root, '--others', '--deleted', '--exclude-standard')
+
     def top_level():
         from os import walk
-        skipped = runpy.run_path(str(Path(__file__).with_name('adoption.py')))['SKIPPED_DIRECTORIES']
-        folders = sorted(path.name for path in root.iterdir() if not path.name.startswith('.') and path.name not in skipped
-                         and path.is_dir() and any(files for _, _, files in walk(path)))
-        try:  # what Git ignores is no part of the project; without an answer every folder is
-            code, said = history_git(root, 'ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory')
-        except (OSError, subprocess.SubprocessError):
-            code, said = None, ''
-        ignored = set(said.split('\0')) if code == 0 else set()
-        return [folder for folder in folders if folder + '/' not in ignored]
-    return runpy.run_path(str(Path(__file__).with_name('structure.py')))['section'](root, top_level)
+        held = of_the_project()  # what Git ignores is no part of the project; without an answer every folder with a file is
+        folders = {path.name for path in root.iterdir() if path.is_dir() and any(files for _, _, files in walk(path))} if held is None else {
+            name.partition('/')[0] for name in held if '/' in name}
+        return sorted(name for name in folders if adoption()['looked_at'](name + '/') and (root / name).is_dir())
+
+    def files(tree, held):
+        """Those a comparison looks at; without an answer of Git, all on the disk but what ties a work tree to its repository."""
+        if held is None:
+            return {name for name in adoption()['project_files'](tree, unlisted) if name.rpartition('/')[2] != '.git'}
+        return {name for name in held if not name.endswith('/') and adoption()['looked_at'](name)}
+
+    def changes():
+        base = base_root.resolve()
+        if not base.is_dir():
+            return [], None, {'status': 'no_base_tree'}
+        present, before = files(root, of_the_project()), files(base, by_git(base))
+        note = ' '.join(filter(None, (adoption()['not_whole'](unlisted).strip(), *dict.fromkeys(doubts))))
+        return adoption()['added_files'](SimpleNamespace(**globals()), root, base, present, before), before, {
+            'status': 'incomplete' if note else 'compared', **({'unlisted_directories': len(unlisted)} if unlisted else {}),
+            **({'note': note} if note else {})}
+    return runpy.run_path(str(Path(__file__).with_name('structure.py')))['section'](
+        root, top_level, changes if base_root else None)
 
 
 def private_information(root, manifest, args):
@@ -3269,7 +3295,7 @@ def run_command(args, read=None):
         reviews = section_reviews(root, manifest) if args.command == 'check' and args.reviews else None
         authored = ({'authored_links': authored_link_report(root, args.authored_page)}
                     if args.command == 'check' and args.authored_page else {})
-        agreed = structure_agreement(root) if args.command == 'check' else None
+        agreed = structure_agreement(root, args.base_root) if args.command == 'check' else None
         if agreed is not None:  # goes wherever the links of the authored pages go: into a report with errors too
             authored['structure_agreement'] = agreed
         private = private_information(root, manifest, args) if args.command == 'check' else None
@@ -3313,7 +3339,7 @@ def run_command(args, read=None):
                 except (ValueError, OSError):
                     result['file_history'] = {'status': 'unavailable', 'reason': 'invalid_input', 'files': []}
         if args.command == 'check':  # an agreement needs no manifest; no manifest says that its texts may be printed
-            agreed = structure_agreement(root)
+            agreed = structure_agreement(root, args.base_root)
             result.update(without_kept_back_text({})({'structure_agreement': agreed}) if agreed is not None else {})
         emit(result)
         return 2

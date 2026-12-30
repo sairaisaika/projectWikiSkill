@@ -132,6 +132,38 @@ def project_files(root, unlisted=None):
     return names
 
 
+def looked_at(name):
+    """Whether a file is one that project_files gives: it lies below no dot-directory and no dependency or build output."""
+    return not any(part.startswith('.') or part in SKIPPED_DIRECTORIES for part in name.split('/')[:-1])
+
+
+def files_by_git(wiki, tree, doubts, *others):
+    """The files of a tree as Git has them, a submodule with a `/` behind it, or None when Git holds none there or is
+    not used. A file that is in the index and that Git chose not to put on the disk is one of them; with OTHERS, the options that ask for files not in
+    the index, a file that was deleted is not. DOUBTS gets a sentence when Git is used and gave no whole answer."""
+    if not any((folder / '.git').exists() for folder in (tree, *tree.parents)):
+        return None
+    complaints = []
+    try:
+        code, said = wiki.history_git(tree, '-c', 'core.longpaths=true', 'ls-files', '-z', '-s', '-t', '--cached', *others, complaints=complaints)
+    except (OSError, subprocess.SubprocessError):
+        code = 1
+    if code:
+        doubts.append('Git gave no answer, so files it ignores may be on this list, or moved ones.')
+        return None
+    if complaints:
+        doubts.append('Git could not read all of the folders, so files may be missing from this list or wrongly on it.')
+    names, gone = set(), set()
+    for entry in filter(None, said.split('\0')):
+        sign, _, name = entry.partition(' ')
+        if sign == '?':  # with a slash behind it: another repository or work tree, whose files are not of this project
+            names.update(() if name.endswith('/') else (name,))
+        else:
+            kind, _, name = name.partition('\t')
+            (gone if sign == 'R' else names).add(name + '/' * kind.startswith('160000'))
+    return names - gone or None
+
+
 def tracked_in_dot_directories(wiki, root):
     """Files Git tracks below a dot-directory, such as .github; project_files leaves those out. None without Git."""
     try:
@@ -1034,37 +1066,55 @@ def as_listed(wiki, root, names, listed):
     return found
 
 
+def only_moved(added, gone, empty):
+    """The added files that a file which went away accounts for, by content: {path: content} of both, None where it is
+    not known. Each accounts for one: for the one with its own file name first, otherwise for the first by path. Empty
+    files are all alike, so one accounts only for a file of its name. Upper and lower case are one name here."""
+    def own_name(path):
+        return posixpath.basename(path).casefold()
+    left, moved = {}, set()
+    for name, content in gone.items():
+        if content is not None:
+            left.setdefault(content, []).append(own_name(name))
+    for by_name in (True, False):
+        for name in sorted(added):
+            names, own = left.get(added[name]), own_name(name)
+            if names and name not in moved and (own in names if by_name else added[name] != empty):
+                names.remove(own if by_name else names[0])
+                moved.add(name)
+    return moved
+
+
+def added_files(wiki, root, base_root, present, before):
+    """The files PRESENT in a tree that were not there BEFORE, in the base tree, and did not only move, by path. Only
+    regular files that can be read count as moved."""
+    added, removed = present - before, before - present
+    if added and removed:
+        # Nothing is opened unless a file went away, and then only files whose size an added file has:
+        # those are hashed a piece at a time, so no file is held whole.
+        current, base = TreeReader(wiki, root), TreeReader(wiki, base_root)
+        sizes = {current.size(name) for name in added} - {None}
+        gone = {name: base.digest(name) if base.size(name) in sizes else None for name in sorted(removed)}
+        lengths = {found[0] for found in gone.values() if found}
+        added -= only_moved({name: current.digest(name) if current.size(name) in lengths else None for name in added}, gone,
+                            (0, hashlib.sha256().hexdigest()))
+    return sorted(added)
+
+
+def not_whole(unlisted):
+    """What a notice adds about the folders that could not be listed."""
+    return UNLISTED_NOTE.format(count=len(unlisted), plural='y' if len(unlisted) == 1 else 'ies') if unlisted else ''
+
+
 def unrouted_additions(wiki, root, base_root, manifest):
     """Code files added since the base tree that no route names as a source or a test and no left_out entry
-    names. A file that only moved is not new: among readable regular code files that are not tests, each base
-    file that went away accounts for one added file with the same bytes, the first by path, whether or not a
-    route names it. Test files are not listed. A notice; it never changes the result. The caller has already
-    refused a base root that is not a directory."""
-
-    def code(name):
-        return posixpath.splitext(name)[1] in CODE_SUFFIXES and not is_test(name)
+    names. A file that only moved is not new, whether or not a route names it. Test files are not listed, and take no
+    part in what counts as moved. A notice; it never changes the result. The caller has already refused a base root
+    that is not a directory."""
     unlisted = []
-    present, before = project_files(root, unlisted), set(project_files(base_root, unlisted))
-    listed = set(present)
-    added = sorted(name for name in present if name not in before and code(name))
-    removed = [name for name in before - listed if code(name)]
-    if added and removed:
-        # Nothing is opened unless a code file went away, and then only files whose size an added file has:
-        # those are hashed a piece at a time, so no file is held whole.
-        current, base, gone = TreeReader(wiki, root), TreeReader(wiki, base_root), {}
-        sizes = {current.size(name) for name in added} - {None}
-        for name in removed:
-            found = base.digest(name) if base.size(name) in sizes else None
-            if found:
-                gone[found] = gone.get(found, 0) + 1
-        lengths, kept = {length for length, _ in gone}, []
-        for name in added:
-            found = current.digest(name) if current.size(name) in lengths else None
-            if found and gone.get(found):
-                gone[found] -= 1
-            else:
-                kept.append(name)
-        added = kept
+    listed, before = (set(project_files(tree, unlisted)) for tree in (root, base_root))
+    added = added_files(wiki, root, base_root, *(
+        {name for name in names if posixpath.splitext(name)[1] in CODE_SUFFIXES and not is_test(name)} for names in (listed, before)))
     routes = [row for row in manifest['routes'] if isinstance(row, dict)]
     named = {posixpath.normpath(source['path']) for row in routes for source in sources_of(row)}
     for row in routes:
@@ -1073,10 +1123,8 @@ def unrouted_additions(wiki, root, base_root, manifest):
     entries = manifest.get('left_out', [])
     fresh = [name for name in added
              if name not in named and not any(left_out_names(entry, name) for entry in entries)]
-    note = ADDITIONS_NOTE if fresh else ''
-    if unlisted:
-        note = (note or 'A notice, not blocking.') + UNLISTED_NOTE.format(
-            count=len(unlisted), plural='y' if len(unlisted) == 1 else 'ies')
+    note = ADDITIONS_NOTE if fresh else 'A notice, not blocking.' if unlisted else ''
+    note += not_whole(unlisted)
     return {'status': 'incomplete' if unlisted else 'compared', 'total': len(fresh), 'files': fresh[:NOTICE_LIMIT],
             **({'unlisted_directories': len(unlisted)} if unlisted else {}), **({'note': note} if note else {})}
 

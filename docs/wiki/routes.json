@@ -448,7 +448,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#wiki-helper",
             "baseline": {
-              "revision": "d6c65aa798da04df3fb3bebe78918d4b76293a57",
+              "revision": "4c2b9afb702426c57de4197e0a323f3f2cb3f756",
               "statement_sha256": "560a88f4b4345f1f7f815301779c2a45a02d4ec127f3240b0007085d8f69e4dc",
               "targets": [
                 {
@@ -456,7 +456,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "wiki-helper",
-                  "sha256": "0d15e5718ef2c0d13476a30232c2730c336d50d5d8c3d1e8bad4875190d3dc9d",
+                  "sha256": "97773133b36698781828c50e54990405e0169efec290c73fc73fb1f89ac1aa5f",
                   "line": 13,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -514,7 +514,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#wiki-helper",
             "baseline": {
-              "revision": "d6c65aa798da04df3fb3bebe78918d4b76293a57",
+              "revision": "4c2b9afb702426c57de4197e0a323f3f2cb3f756",
               "statement_sha256": "4840edb957e667eb5e88d2db3521309aa6e292b9187be5580eea4e83520c8864",
               "targets": [
                 {
@@ -522,7 +522,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "wiki-helper",
-                  "sha256": "0d15e5718ef2c0d13476a30232c2730c336d50d5d8c3d1e8bad4875190d3dc9d",
+                  "sha256": "97773133b36698781828c50e54990405e0169efec290c73fc73fb1f89ac1aa5f",
                   "line": 13,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -565,7 +565,7 @@
           "review": {
             "section": "docs/wiki/architecture.md#wiki-helper",
             "baseline": {
-              "revision": "d6c65aa798da04df3fb3bebe78918d4b76293a57",
+              "revision": "4c2b9afb702426c57de4197e0a323f3f2cb3f756",
               "statement_sha256": "ae0517a934de58e028aeb8199a5f996dcaee6f7d879a9d42b1726dc67fdac0ca",
               "targets": [
                 {
@@ -573,7 +573,7 @@
                   "kind": "section",
                   "path": "docs/wiki/architecture.md",
                   "selector": "wiki-helper",
-                  "sha256": "0d15e5718ef2c0d13476a30232c2730c336d50d5d8c3d1e8bad4875190d3dc9d",
+                  "sha256": "97773133b36698781828c50e54990405e0169efec290c73fc73fb1f89ac1aa5f",
                   "line": 13,
                   "git_path": "docs/wiki/architecture.md"
                 },
@@ -583,7 +583,7 @@
                   "path": "project-wiki/scripts/wiki.py",
                   "selector": "run_check",
                   "sha256": "1b317e5889566cdf6d6ff49258e8b0039169929ad4a4cf65da51600a3404f913",
-                  "line": 3067,
+                  "line": 3101,
                   "git_path": "project-wiki/scripts/wiki.py"
                 },
                 {
@@ -661,7 +661,7 @@
         },
         {
           "id": "history-is-read-not-stored",
-          "statement": "File history is read from Git only when --history is given, with fixed read-only queries to the Git a folder of PATH holds, started by its whole path and given up on a second after its time at the latest, and is never stored; author-written text is labelled as unverified and capped. check asks Git through the same guarded call: about the revisions a plan records (plan-sections, plan-gaps-reported-only), and, when the manifest holds a repository block or --base, --snapshot or --visibility is given, about the commits it reads for private information (private-information).",
+          "statement": "File history is read from Git only when --history is given, with fixed read-only queries to the Git a folder of PATH holds, started by its whole path and given up on a second after its time at the latest, and is never stored; author-written text is labelled as unverified and capped. check asks Git through the same guarded call: about the revisions a plan records (plan-sections, plan-gaps-reported-only), and, when the manifest holds a repository block or --base, --snapshot or --visibility is given, about the commits it reads for private information (private-information); and, in a project with a structure agreement, about which files are the project's (structure-agreement).",
           "source_ids": [
             "file-history",
             "git-query",
@@ -3597,7 +3597,7 @@
         },
         {
           "id": "unrouted-additions-never-block",
-          "statement": "check --base-root reports as unrouted_additions, without changing its result, the code files that are in the tree and not in the base tree and that no route names as a source or a test and no left_out entry names: up to ten by path, with the total. Test files are not listed. A file that only moved is not new: among readable regular code files that are not tests, each base file that is gone accounts for one added file with the same bytes, whether or not a route names it. When a directory cannot be listed the status is incomplete.",
+          "statement": "check --base-root reports as unrouted_additions, without changing its result, the code files that are in the tree and not in the base tree and that no route names as a source or a test and no left_out entry names: up to ten by path, with the total. Test files are not listed. A file that only moved is not new: among readable regular code files that are not tests, each base file that is gone accounts for one added file with the same bytes, one with its own file name first and an empty file only for one of its name, whether or not a route names it. When a directory cannot be listed the status is incomplete.",
           "source_ids": [
             "additions"
           ],
@@ -4125,6 +4125,20 @@
           "symbol": "problems"
         },
         {
+          "id": "fits",
+          "role": "implementation",
+          "path": "project-wiki/scripts/structure.py",
+          "reason": "The one place that says whether a new file may have a path",
+          "symbol": "fits"
+        },
+        {
+          "id": "additions",
+          "role": "implementation",
+          "path": "project-wiki/scripts/structure.py",
+          "reason": "Added files that lie in no area or in no form of theirs, one item for a new folder",
+          "symbol": "additions"
+        },
+        {
           "id": "section",
           "role": "implementation",
           "path": "project-wiki/scripts/structure.py",
@@ -4139,28 +4153,46 @@
           "symbol": "structure_agreement"
         },
         {
+          "id": "added-files",
+          "role": "implementation",
+          "path": "project-wiki/scripts/adoption.py",
+          "reason": "Which files a change added and which only moved, shared with unrouted_additions",
+          "symbol": "added_files"
+        },
+        {
           "id": "own",
           "role": "consumer",
           "path": ".project-wiki/structure.json",
           "reason": "This repository's own agreement",
           "needle": "\"id\": \"1\""
+        },
+        {
+          "id": "replay",
+          "role": "consumer",
+          "path": "evals/additions_replay.py",
+          "reason": "Says of every commit of a history what check would have said",
+          "symbol": "replay"
         }
       ],
       "docs": [
         "project-wiki/references/structure-agreement.md#write-it",
         "project-wiki/references/structure-agreement.md#what-check-lists",
+        "project-wiki/references/structure-agreement.md#files-a-change-adds",
         "project-wiki/references/structure-agreement.md#when-to-add-a-level",
         "docs/wiki/plan-history/adoption-and-trials.md#结构约定的调研和实测"
       ],
       "tests": [
-        "tests/test_structure_agreement.py"
+        "tests/test_structure_agreement.py",
+        "tests/test_additions_replay.py"
       ],
       "interface": {
         "inputs": [
-          "Optional .project-wiki/structure.json: rules, areas, exceptions, kept_apart, limits"
+          "Optional .project-wiki/structure.json: rules, areas, exceptions, kept_apart, limits",
+          "check --base-root DIR: the tree the added files are found against"
         ],
         "outputs": [
-          "structure_agreement in the output of check: status, total, at most ten items, rules_nothing_holds"
+          "structure_agreement in the output of check: status, total, at most ten items, rules_nothing_holds",
+          "additions, with a base tree: status, its own total, at most ten items"
         ],
         "errors": [
           "A file that cannot be read or has another shape is one item, unreadable; the rest of check goes on"
@@ -4174,17 +4206,18 @@
             "None on purpose: section turns Unreadable into an item"
           ],
           "unsupported": [
-            "Whether a rule is right, whether a named test holds it, and new files, references or copies against the agreement (T-95, T-96, T-99)"
+            "Whether a rule is right, whether a named test holds it, and references or copies against the agreement (T-96, T-99)"
           ]
         }
       },
       "rules": [
         {
           "id": "agreement-is-a-notice",
-          "statement": "The structure agreement is reported by check and never changes its result.",
+          "statement": "The structure agreement, and with a base tree the added files it does not allow for, are reported by check and never change its result. Where Git holds the files of a tree its list says which they are, and where it is used and gives no whole answer the status of the comparison is incomplete.",
           "source_ids": [
             "section",
-            "check"
+            "check",
+            "additions"
           ],
           "tests": [
             "tests/test_structure_agreement.py"
@@ -4198,6 +4231,10 @@
         {
           "command": "python -m unittest discover -s tests -p test_structure_agreement.py",
           "scope": "The shape of the file and each kind of item, on small fixtures."
+        },
+        {
+          "command": "python -m unittest discover -s tests -p test_additions_replay.py",
+          "scope": "The replay of a small history says what check would have said."
         }
       ],
       "reviewed_at": "2026-12-29",
