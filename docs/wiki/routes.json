@@ -4104,7 +4104,12 @@
         "area_references.py",
         "跨分区引用",
         "function_copies.py",
-        "同名同体函数"
+        "同名同体函数",
+        "move_list.py",
+        "wiki.py moves",
+        "move a folder",
+        "搬动清单",
+        "搬动文件夹"
       ],
       "sources": [
         {
@@ -4164,6 +4169,20 @@
           "symbol": "answer"
         },
         {
+          "id": "moves",
+          "role": "implementation",
+          "path": "project-wiki/scripts/move_list.py",
+          "reason": "What a move of files touches: new addresses, lines to change, lines to look at, local branches",
+          "symbol": "answer"
+        },
+        {
+          "id": "moves-command",
+          "role": "caller",
+          "path": "project-wiki/scripts/wiki.py",
+          "reason": "The command moves: gives the list the files, the agreement and Git's answers",
+          "symbol": "run_moves"
+        },
+        {
           "id": "section",
           "role": "implementation",
           "path": "project-wiki/scripts/structure.py",
@@ -4206,27 +4225,33 @@
         "project-wiki/references/structure-agreement.md#references-a-change-writes",
         "project-wiki/references/structure-agreement.md#functions-written-a-second-time",
         "project-wiki/references/structure-agreement.md#when-to-add-a-level",
+        "project-wiki/references/structure-agreement.md#list-what-a-move-touches",
         "docs/wiki/plan-history/adoption-and-trials.md#结构约定的调研和实测"
       ],
       "tests": [
         "tests/test_structure_agreement.py",
         "tests/test_area_references.py",
         "tests/test_function_copies.py",
+        "tests/test_move_list.py",
+        "tests/test_move_list_forms.py",
         "tests/test_additions_replay.py"
       ],
       "interface": {
         "inputs": [
           "Optional .project-wiki/structure.json: rules, areas, exceptions, kept_apart, limits",
-          "check --base-root DIR: the tree the added files are found against"
+          "check --base-root DIR: the tree the added files are found against",
+          "moves --plan FILE [--target REVISION]: a JSON object with gain, moves of from and to, and old_addresses"
         ],
         "outputs": [
           "structure_agreement in the output of check: status, total, at most ten items, rules_nothing_holds",
           "additions, with a base tree: status, its own total, at most ten items",
           "references, with a base tree: status, its own total, at most ten items, already_there, files_not_checked, unclear, areas_without_rule",
-          "copies, with a base tree: status, its own total, at most ten items, files_not_compared"
+          "copies, with a base tree: status, its own total, at most ten items, files_not_compared",
+          "moves: problems, moves, folders, to_change, to_look_at, files_not_read, branches, not_checked; every list whole"
         ],
         "errors": [
-          "A file that cannot be read or has another shape is one item, unreadable; the rest of check goes on"
+          "A file that cannot be read or has another shape is one item, unreadable; the rest of check goes on",
+          "moves answers valid false and an error for a plan of another shape or an old address that is not there; exit code 1 there and where problems are listed"
         ],
         "compatibility": "Without the file every command answers as before.",
         "failure_modes": {
@@ -4239,6 +4264,7 @@
           "unsupported": [
             "Whether a rule is right and whether a named test holds it",
             "Copies under another name, with a small difference or in languages other than Python",
+            "In moves: addresses put together at run time, users outside the repository, branches only on a remote, one name alone in a text",
             "References made at run time, bundler aliases, package names in scripts and languages other than Python, JavaScript and TypeScript"
           ]
         }
@@ -4258,6 +4284,109 @@
             "tests/test_structure_agreement.py",
             "tests/test_area_references.py",
             "tests/test_function_copies.py"
+          ],
+          "review": {
+            "section": "project-wiki/references/structure-agreement.md#what-check-lists",
+            "baseline": {
+              "revision": "34ece8751f30f75755c5e86657d60c5863c9f850",
+              "statement_sha256": "760f11d8504e734347c26d01b68dcd6061608e6e351b8190add67338d7fbd1e1",
+              "targets": [
+                {
+                  "key": "section",
+                  "kind": "section",
+                  "path": "project-wiki/references/structure-agreement.md",
+                  "selector": "what-check-lists",
+                  "sha256": "023744cd3e25616789a9bbf01a548d3ccbb685fe5cc8a97d521e057a330ee7b9",
+                  "line": 58,
+                  "git_path": "project-wiki/references/structure-agreement.md"
+                },
+                {
+                  "key": "source:section",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/structure.py",
+                  "selector": "section",
+                  "sha256": "83335a3ab742df1abcda6602dee51be8ac662d655007f96cb4ee2a616f9c6694",
+                  "line": 311,
+                  "git_path": "project-wiki/scripts/structure.py"
+                },
+                {
+                  "key": "source:check",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/wiki.py",
+                  "selector": "structure_agreement",
+                  "sha256": "b278af20d9cba14896101b9a351d11f38a232bfbf4d81eff0e97e04999174662",
+                  "line": 2989,
+                  "git_path": "project-wiki/scripts/wiki.py"
+                },
+                {
+                  "key": "source:additions",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/structure.py",
+                  "selector": "additions",
+                  "sha256": "bc5c101f923c51ff1a8a1aa692244c7c49d19a83eafc0a675403b8f8b0a4acd9",
+                  "line": 170,
+                  "git_path": "project-wiki/scripts/structure.py"
+                },
+                {
+                  "key": "source:references",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/area_references.py",
+                  "selector": "answer",
+                  "sha256": "19416375fccaaa68ff18ba6fecefec8dc5825c8060e819277dc63490e3bd1b6a",
+                  "line": 251,
+                  "git_path": "project-wiki/scripts/area_references.py"
+                },
+                {
+                  "key": "source:copies",
+                  "kind": "symbol",
+                  "path": "project-wiki/scripts/function_copies.py",
+                  "selector": "answer",
+                  "sha256": "6ef2bc6cf5ddf256e9d12e6771f32fd48f790cfa5fe88955bbf386fc3a8cc5d6",
+                  "line": 103,
+                  "git_path": "project-wiki/scripts/function_copies.py"
+                },
+                {
+                  "key": "test:tests/test_structure_agreement.py",
+                  "kind": "file",
+                  "path": "tests/test_structure_agreement.py",
+                  "selector": "",
+                  "sha256": "ffcf8e41baa144d3bf2a8937f3daff30f8c2bafda1e0e2ee6f199c87a221e96d",
+                  "line": 1,
+                  "git_path": "tests/test_structure_agreement.py"
+                },
+                {
+                  "key": "test:tests/test_area_references.py",
+                  "kind": "file",
+                  "path": "tests/test_area_references.py",
+                  "selector": "",
+                  "sha256": "e64ee29e022e157c2d1f4c962cd4ab2a5e5572d78eb252b6319e093e0ed2189b",
+                  "line": 1,
+                  "git_path": "tests/test_area_references.py"
+                },
+                {
+                  "key": "test:tests/test_function_copies.py",
+                  "kind": "file",
+                  "path": "tests/test_function_copies.py",
+                  "selector": "",
+                  "sha256": "3e23aeef61ff1849a1e45ab22705151d3697a633ca527136cba49940beb9007f",
+                  "line": 1,
+                  "git_path": "tests/test_function_copies.py"
+                }
+              ],
+              "repository_url": null
+            }
+          }
+        },
+        {
+          "id": "a-move-is-listed-not-made",
+          "statement": "moves writes and moves nothing. It gives no list without a gain, cuts no list, names in every list what it did not look for, and keeps a line that only names an old address apart from an import or a link that must change. Whether one must change is asked of the files as they will lie, not worked out from the addresses.",
+          "source_ids": [
+            "moves",
+            "moves-command"
+          ],
+          "tests": [
+            "tests/test_move_list.py",
+            "tests/test_move_list_forms.py"
           ]
         }
       ],
@@ -4276,6 +4405,10 @@
         {
           "command": "python -m unittest discover -s tests -p test_function_copies.py",
           "scope": "Functions of small trees, held against a base tree."
+        },
+        {
+          "command": "python -m unittest discover -s tests -p test_move_list*.py",
+          "scope": "The list for moves in small projects, and in one of 3,000 files."
         },
         {
           "command": "python -m unittest discover -s tests -p test_additions_replay.py",
@@ -4524,7 +4657,7 @@
           "review": {
             "section": "docs/wiki/engineering-entry.md#per-change-surface-convention",
             "baseline": {
-              "revision": "d6c65aa798da04df3fb3bebe78918d4b76293a57",
+              "revision": "f8d3a47f0835dd208b61bacf375feef867f11838",
               "statement_sha256": "8a66ba6418848725d66b486b4643f5106b7bf865842612845029909d311070a6",
               "targets": [
                 {
@@ -4533,7 +4666,7 @@
                   "path": "docs/wiki/engineering-entry.md",
                   "selector": "per-change-surface-convention",
                   "sha256": "d352f011359d2e79dbd0852d17cc649b39fb3e2e41ce02b6033f783125e8fa85",
-                  "line": 277,
+                  "line": 285,
                   "git_path": "docs/wiki/engineering-entry.md"
                 },
                 {
@@ -4541,7 +4674,7 @@
                   "kind": "file",
                   "path": "project-wiki/SKILL.md",
                   "selector": "",
-                  "sha256": "4880797ef24ff636f69b3f557d784877de5041f3b93b5e33d675adb43529496a",
+                  "sha256": "836ecb0c1b68e1361ddddc22d5e6a0fb354d3a297aee70f14f0388d94b69a9b1",
                   "line": 1,
                   "git_path": "project-wiki/SKILL.md"
                 },
@@ -4573,7 +4706,7 @@
           "review": {
             "section": "docs/wiki/engineering-entry.md#per-change-surface-convention",
             "baseline": {
-              "revision": "d6c65aa798da04df3fb3bebe78918d4b76293a57",
+              "revision": "f8d3a47f0835dd208b61bacf375feef867f11838",
               "statement_sha256": "6c79faeaa14408b0999cca3f13f3976c222593b5bdea348c92fb882afc0642f4",
               "targets": [
                 {
@@ -4582,7 +4715,7 @@
                   "path": "docs/wiki/engineering-entry.md",
                   "selector": "per-change-surface-convention",
                   "sha256": "d352f011359d2e79dbd0852d17cc649b39fb3e2e41ce02b6033f783125e8fa85",
-                  "line": 277,
+                  "line": 285,
                   "git_path": "docs/wiki/engineering-entry.md"
                 },
                 {
@@ -4590,7 +4723,7 @@
                   "kind": "file",
                   "path": "project-wiki/SKILL.md",
                   "selector": "",
-                  "sha256": "4880797ef24ff636f69b3f557d784877de5041f3b93b5e33d675adb43529496a",
+                  "sha256": "836ecb0c1b68e1361ddddc22d5e6a0fb354d3a297aee70f14f0388d94b69a9b1",
                   "line": 1,
                   "git_path": "project-wiki/SKILL.md"
                 },
@@ -4608,7 +4741,7 @@
                   "kind": "file",
                   "path": "project-wiki/references/helper-commands.md",
                   "selector": "",
-                  "sha256": "007cf80688531e0fc2f29f79fd86d09c3f50c4618e57c1823e7f1087cec6c575",
+                  "sha256": "b7dfba97748316264507445b118a7184ab85918de99d9deb1a2a4816fe6247fb",
                   "line": 1,
                   "git_path": "project-wiki/references/helper-commands.md"
                 },

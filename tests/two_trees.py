@@ -6,6 +6,7 @@ import io
 import json
 from pathlib import Path
 import shutil
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -47,3 +48,39 @@ class TwoTrees(unittest.TestCase):
         with patch.object(wiki.runpy, 'run_path', with_the_day), contextlib.redirect_stdout(output):
             wiki.main(['check', '--root', str(self.root / 'now'), '--base-root', str(self.root / 'before')])
         return json.loads(output.getvalue())['structure_agreement']
+
+
+GAIN = 'built apart: it becomes its own wheel'
+
+
+class MoveLists(TwoTrees):
+    """For the tests of `moves`."""
+
+    def moves(self, files, moves, target=None, **said):
+        """What `moves` says of a project: `moves` is {old address: new address}."""
+        self.tree('now', files)
+        if any(name.startswith('.github') for name in files):
+            self.git('init', '-q')  # without Git nobody knows which files below .github are the project's
+        return self.asked(moves, target, **said)
+
+    def asked(self, moves, target=None, wrong=False, **said):
+        plan, output = self.root / 'plan.json', io.StringIO()
+        plan.write_text(json.dumps({'gain': GAIN, 'moves': [{'from': old, 'to': new} for old, new in moves.items()], **said}))
+        with contextlib.redirect_stdout(output):
+            self.code = wiki.main(['moves', '--root', str(self.root / 'now'), '--plan', str(plan), *([f'--target={target}'] if target else [])])
+        said = json.loads(output.getvalue())
+        self.assertEqual(said.get('error'), said['error'] if wrong else None)
+        return said
+
+    def lines(self, said, part):
+        return [(one['path'], one['line']) for one in said[part]]
+
+    def git(self, *args):
+        subprocess.run(['git', '-C', str(self.root / 'now'), '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'core.autocrlf=false', *args],
+                       check=True, capture_output=True)
+
+    def asked_raw(self, text):
+        (self.root / 'plan.json').write_text(text)
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            wiki.main(['moves', '--root', str(self.root / 'now'), '--plan', str(self.root / 'plan.json')])
+        return json.loads(output.getvalue())['error']

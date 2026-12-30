@@ -147,6 +147,7 @@ host-private details such as machine paths out of anything public. Ignored does 
 private or disposable. A new wiki entry
 states its [canonical/private boundary](references/repository-hygiene.md#wiki-boundary-and-configuration-index).
 Before a new folder or level, read the project's [structure agreement](references/structure-agreement.md), if it has one.
+Before you move files, [list what the move touches](references/structure-agreement.md#list-what-a-move-touches).
 [The rules in full](references/working-rules.md#repository-hygiene-before-writes-and-commits)
 
 ## Maintain project storage and close out development

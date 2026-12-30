@@ -49,11 +49,15 @@ class Tree:
         for name in python - {''}:
             self.inside[posixpath.basename(name)].add(posixpath.dirname(name))
         self.folders, self.starts = self.above(files), {name for name in python if posixpath.basename(name) == 'src'}
+        self.settings, self.told = STARTS, []  # (setting, where in its text, what is written, the folder it means)
         for name in files:
             folder, own = posixpath.split(name)
             if own in STARTS:  # the project says where its packages start, or where its tests look for them
-                said = [one for found in STARTS_FROM.findall(text(reader.read(name) or b'')) for part in found for one in SAID.findall(part)]
-                self.starts |= {folder, *(posixpath.normpath(posixpath.join(folder, one)) for one in said)}
+                said = text(reader.read(name) or b'')
+                self.told += [(name, one.start(), one[0], '' if (start := posixpath.normpath(posixpath.join(folder, one[0]))) == '.' else start)
+                              for found in STARTS_FROM.finditer(said) for part in (1, 2) if found[part] for one in SAID.finditer(said, *found.span(part))]
+                self.starts.add(folder)
+        self.starts |= {start for *_, start in self.told}
         self.found, self.codes, self.meant = {}, {}, {}
 
     @staticmethod
