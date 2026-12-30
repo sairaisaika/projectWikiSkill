@@ -1,0 +1,183 @@
+[
+ {
+  "step": 1,
+  "state": "32aaddeab699d209f8fe9f7de1f024690ab7349c",
+  "tests": [
+   "tests/integration/correctness/test_reaggregate_reference.py",
+   "tests/integration/test_reaggregate_execution.py",
+   "tests/unit/test_compiler_passes.py",
+   "tests/unit/test_reaggregate_metric.py",
+   "tests/architecture/test_dependencies.py"
+  ],
+  "laid": [
+   "tests/architecture/test_dependencies.py",
+   "tests/integration/correctness/test_reaggregate_reference.py",
+   "tests/integration/test_reaggregate_execution.py",
+   "tests/unit/test_compiler_passes.py",
+   "tests/unit/test_reaggregate_metric.py"
+  ]
+ },
+ {
+  "step": 2,
+  "state": "91d097d214ac8e88a9034fa0f654942fa51ea297",
+  "tests": [
+   "tests/integration/correctness/test_reaggregate_reference.py",
+   "tests/integration/test_reaggregate_execution.py",
+   "tests/unit/test_reaggregate_metric.py",
+   "tests/unit/test_osi_orionbelt_schema_sync.py",
+   "tests/architecture/test_dependencies.py"
+  ],
+  "laid": [
+   "tests/architecture/test_dependencies.py",
+   "tests/integration/correctness/test_reaggregate_reference.py",
+   "tests/integration/test_reaggregate_execution.py",
+   "tests/unit/test_compiler_passes.py",
+   "tests/unit/test_osi_orionbelt_schema_sync.py",
+   "tests/unit/test_reaggregate_metric.py"
+  ]
+ },
+ {
+  "step": 3,
+  "state": "0b82c0f320a6bc5943fe15cce652784de98c7c96",
+  "tests": [
+   "tests/integration/drift/vendor_exec/test_reaggregate_exec.py",
+   "tests/unit/test_dialects.py",
+   "tests/integration/drift/test_drift_compile_only.py",
+   "tests/architecture/test_dependencies.py"
+  ],
+  "laid": [
+   "tests/architecture/test_dependencies.py",
+   "tests/integration/correctness/test_reaggregate_reference.py",
+   "tests/integration/drift/compile_only/clickhouse/11_rolling_30_day_sales.sql",
+   "tests/integration/drift/compile_only/clickhouse/17_ytd_sales_time_filter.sql",
+   "tests/integration/drift/compile_only/clickhouse/19_rolling_windows_calendar_days.sql",
+   "tests/integration/drift/compile_only/clickhouse/20_cumulative_as_of_date.sql",
+   "tests/integration/drift/compile_only/clickhouse/21_cumulative_as_of_time_filter.sql",
+   "tests/integration/drift/test_drift_compile_only.py",
+   "tests/integration/drift/vendor_exec/conftest.py",
+   "tests/integration/drift/vendor_exec/test_reaggregate_exec.py",
+   "tests/integration/test_reaggregate_execution.py",
+   "tests/unit/test_compiler_passes.py",
+   "tests/unit/test_dialects.py",
+   "tests/unit/test_reaggregate_metric.py"
+  ]
+ },
+ {
+  "step": 4,
+  "state": "1fdbc150c4e423e09ca2d6104a5e7f08488698d7",
+  "tests": [
+   "tests/integration/test_model_api.py",
+   "tests/integration/test_api.py",
+   "tests/architecture/test_dependencies.py"
+  ],
+  "laid": [
+   "tests/architecture/test_dependencies.py",
+   "tests/integration/correctness/test_reaggregate_reference.py",
+   "tests/integration/drift/compile_only/clickhouse/11_rolling_30_day_sales.sql",
+   "tests/integration/drift/compile_only/clickhouse/17_ytd_sales_time_filter.sql",
+   "tests/integration/drift/compile_only/clickhouse/19_rolling_windows_calendar_days.sql",
+   "tests/integration/drift/compile_only/clickhouse/20_cumulative_as_of_date.sql",
+   "tests/integration/drift/compile_only/clickhouse/21_cumulative_as_of_time_filter.sql",
+   "tests/integration/drift/vendor_exec/conftest.py",
+   "tests/integration/drift/vendor_exec/test_reaggregate_exec.py",
+   "tests/integration/test_api.py",
+   "tests/integration/test_model_api.py",
+   "tests/integration/test_reaggregate_execution.py",
+   "tests/unit/test_compiler_passes.py",
+   "tests/unit/test_dialects.py",
+   "tests/unit/test_reaggregate_metric.py"
+  ]
+ },
+ {
+  "step": 5,
+  "state": "6d8ca033c82ed593c765e4f626b0d059c5f6260e",
+  "tests": [
+   "tests/integration/correctness/test_reaggregate_reference.py",
+   "tests/integration/drift/vendor_exec/test_reaggregate_exec.py",
+   "tests/unit/test_reaggregate_metric.py",
+   "tests/architecture/test_dependencies.py"
+  ],
+  "laid": [
+   "tests/architecture/test_dependencies.py",
+   "tests/integration/correctness/test_reaggregate_reference.py",
+   "tests/integration/drift/compile_only/clickhouse/11_rolling_30_day_sales.sql",
+   "tests/integration/drift/compile_only/clickhouse/17_ytd_sales_time_filter.sql",
+   "tests/integration/drift/compile_only/clickhouse/19_rolling_windows_calendar_days.sql",
+   "tests/integration/drift/compile_only/clickhouse/20_cumulative_as_of_date.sql",
+   "tests/integration/drift/compile_only/clickhouse/21_cumulative_as_of_time_filter.sql",
+   "tests/integration/drift/vendor_exec/conftest.py",
+   "tests/integration/drift/vendor_exec/test_reaggregate_exec.py",
+   "tests/integration/test_model_api.py",
+   "tests/integration/test_reaggregate_execution.py",
+   "tests/unit/test_compiler_passes.py",
+   "tests/unit/test_dialects.py",
+   "tests/unit/test_reaggregate_metric.py"
+  ]
+ },
+ {
+  "step": 6,
+  "state": "c5e85ad6fe3b5d3a0d854300f39883e7a9b19b1e",
+  "tests": [
+   "tests/integration/correctness/test_reaggregate_combinations.py",
+   "tests/integration/correctness/test_reaggregate_reference.py",
+   "tests/integration/drift/vendor_exec/test_reaggregate_exec.py",
+   "tests/unit/test_compiler_passes.py",
+   "tests/unit/test_reaggregate_metric.py",
+   "tests/integration/test_reaggregate_execution.py",
+   "tests/architecture/test_dependencies.py"
+  ],
+  "laid": [
+   "tests/architecture/test_dependencies.py",
+   "tests/integration/correctness/test_reaggregate_combinations.py",
+   "tests/integration/correctness/test_reaggregate_reference.py",
+   "tests/integration/drift/compile_only/clickhouse/11_rolling_30_day_sales.sql",
+   "tests/integration/drift/compile_only/clickhouse/17_ytd_sales_time_filter.sql",
+   "tests/integration/drift/compile_only/clickhouse/19_rolling_windows_calendar_days.sql",
+   "tests/integration/drift/compile_only/clickhouse/20_cumulative_as_of_date.sql",
+   "tests/integration/drift/compile_only/clickhouse/21_cumulative_as_of_time_filter.sql",
+   "tests/integration/drift/vendor_exec/conftest.py",
+   "tests/integration/drift/vendor_exec/test_reaggregate_exec.py",
+   "tests/integration/test_model_api.py",
+   "tests/integration/test_reaggregate_execution.py",
+   "tests/unit/test_compiler_passes.py",
+   "tests/unit/test_dialects.py",
+   "tests/unit/test_reaggregate_metric.py"
+  ]
+ },
+ {
+  "step": 7,
+  "state": "70bacc8f386bde2059a806a0737a2ac7b53a9696",
+  "tests": [
+   "tests/integration/correctness/test_reaggregate_inner_wrappers.py",
+   "tests/integration/drift/vendor_exec/test_reaggregate_exec.py",
+   "tests/unit/test_reaggregate_metric.py",
+   "tests/unit/test_cumulative.py",
+   "tests/unit/test_anchored_measures.py",
+   "tests/unit/test_metric_component_parity.py",
+   "tests/unit/test_osi_orionbelt_schema_sync.py",
+   "tests/architecture/test_dependencies.py"
+  ],
+  "laid": [
+   "tests/architecture/test_dependencies.py",
+   "tests/integration/correctness/test_reaggregate_combinations.py",
+   "tests/integration/correctness/test_reaggregate_inner_wrappers.py",
+   "tests/integration/correctness/test_reaggregate_reference.py",
+   "tests/integration/drift/compile_only/clickhouse/11_rolling_30_day_sales.sql",
+   "tests/integration/drift/compile_only/clickhouse/17_ytd_sales_time_filter.sql",
+   "tests/integration/drift/compile_only/clickhouse/19_rolling_windows_calendar_days.sql",
+   "tests/integration/drift/compile_only/clickhouse/20_cumulative_as_of_date.sql",
+   "tests/integration/drift/compile_only/clickhouse/21_cumulative_as_of_time_filter.sql",
+   "tests/integration/drift/vendor_exec/conftest.py",
+   "tests/integration/drift/vendor_exec/test_reaggregate_exec.py",
+   "tests/integration/test_model_api.py",
+   "tests/integration/test_reaggregate_execution.py",
+   "tests/unit/test_anchored_measures.py",
+   "tests/unit/test_compiler_passes.py",
+   "tests/unit/test_cumulative.py",
+   "tests/unit/test_dialects.py",
+   "tests/unit/test_metric_component_parity.py",
+   "tests/unit/test_osi_orionbelt_schema_sync.py",
+   "tests/unit/test_reaggregate_metric.py"
+  ]
+ }
+]

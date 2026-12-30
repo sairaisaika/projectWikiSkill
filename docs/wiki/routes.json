@@ -4747,6 +4747,13 @@
           "whole_file": true
         },
         {
+          "id": "successive-changes",
+          "role": "implementation",
+          "path": "evals/successive_trial.py",
+          "reason": "Gives an agent the changes of a real history one after another, each session on the code the last one left; tells which history cannot be used, runs the tests of each change on what was left, and gives the verdict from what the readers found",
+          "symbol": "run"
+        },
+        {
           "id": "index-merge",
           "role": "implementation",
           "path": "evals/index_merge_trial.py",
@@ -4783,6 +4790,7 @@
         "docs/wiki/plan-history/adoption-and-trials.md#按一句需求查一次的成本",
         "docs/wiki/plan-history/adoption-and-trials.md#怎么下结论",
         "docs/wiki/plan-history/adoption-and-trials.md#真实文件夹实测的规程",
+        "docs/wiki/plan-history/adoption-and-trials.md#连着改代码的实测怎么做",
         "docs/wiki/plan-history/adoption-and-trials.md#完整问句的排序",
         "docs/wiki/plan-history/adoption-and-trials.md#生成的索引不在合并时冲突"
       ],
@@ -4792,7 +4800,8 @@
         "tests/test_folder_trial.py",
         "tests/test_lookup_budget_trial.py",
         "tests/test_outside_repo_reuse_trial.py",
-        "tests/test_skill_package.py"
+        "tests/test_skill_package.py",
+        "tests/test_successive_trial.py"
       ],
       "interface": {
         "inputs": [
@@ -4847,6 +4856,10 @@
         {
           "command": "python -m unittest discover -s tests -p test_folder_trial.py",
           "scope": "Mixing a project up, reading stored sessions and the verdict of the folder trial; no session is started."
+        },
+        {
+          "command": "python -m unittest discover -s tests -p test_successive_trial.py",
+          "scope": "The trial of successive changes with a stand-in for the agent; no session is started."
         }
       ],
       "reviewed_at": "2026-12-10",
@@ -6535,6 +6548,10 @@
     {
       "path": "evals/reports/",
       "reason": "Dated evidence linked from the page that cites it; a report a test ties to live output is a route source instead."
+    },
+    {
+      "path": "evals/successive-changes-20261230/",
+      "reason": "Requests, answers and test lists of one trial, fixed before its first session; the page of the trial links to them."
     }
   ]
 }

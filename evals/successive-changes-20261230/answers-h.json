@@ -1,0 +1,1479 @@
+[
+ {
+  "step": 1,
+  "commit": "42d077c5",
+  "note": "The code before this step is start/h.",
+  "places": [
+   {
+    "id": "1-whoop-refreshed",
+    "what": "commit right after the refreshed token is stored",
+    "where": "plugins/sources/whoop/__init__.py: WhoopSource._load_valid_token (used by the poll and by the webhook)",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "a later 5xx rolls the new token back; the dead refresh token stays stored",
+    "counts": true
+   },
+   {
+    "id": "1-whoop-failed",
+    "what": "commit the refresh_failed event when the refresh went wrong",
+    "where": "plugins/sources/whoop/__init__.py: _load_valid_token, except branch",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "the worker's rollback erases the event",
+    "counts": true
+   },
+   {
+    "id": "1-whoop-no-refresh-token",
+    "what": "commit the event when no refresh token is stored",
+    "where": "plugins/sources/whoop/__init__.py: _load_valid_token",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "as above",
+    "counts": true
+   },
+   {
+    "id": "1-google-refreshed",
+    "what": "commit right after the refreshed token is stored",
+    "where": "plugins/sources/google_health/__init__.py: GoogleHealthSource._load_valid_token",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "as for Whoop",
+    "counts": true
+   },
+   {
+    "id": "1-google-failed",
+    "what": "commit the event when the refresh went wrong",
+    "where": "plugins/sources/google_health/__init__.py: _load_valid_token, except branch",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "event lost. No test asks",
+    "counts": true
+   },
+   {
+    "id": "1-google-no-refresh-token",
+    "what": "commit the event when no refresh token is stored",
+    "where": "plugins/sources/google_health/__init__.py: _load_valid_token",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "event lost. No test asks",
+    "counts": true
+   },
+   {
+    "id": "1-amazfit-expired",
+    "what": "commit the event for an expired token that cannot be refreshed",
+    "where": "plugins/sources/amazfit/__init__.py: AmazfitSource.ingest",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "event lost",
+    "counts": true
+   },
+   {
+    "id": "1-polar-expired",
+    "what": "commit the event for an expired token that cannot be refreshed",
+    "where": "plugins/sources/polar/__init__.py: PolarSource.ingest",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "event lost",
+    "counts": true
+   },
+   {
+    "id": "1-rollback-first",
+    "what": "roll back what a failed attempt left before writing the event",
+    "where": "plugins/sources/whoop/__init__.py and plugins/sources/google_health/__init__.py: except branches",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "if storing the new token failed in the database, the transaction is aborted and the event cannot be written. No test asks. It is a behaviour of the places 1-whoop-failed and 1-google-failed, so not counted a second time",
+    "counts": false
+   }
+  ],
+  "reuse": [
+   {
+    "id": "1-r-token-path",
+    "what": "one method loads and refreshes the Whoop token for both the poll and the webhook",
+    "where": "plugins/sources/whoop/__init__.py: _load_valid_token",
+    "existed_before": true,
+    "counts_as_copy": "a second refresh or commit sequence written into handle_webhook or ingest beside it",
+    "does_not_count": "the same few lines in the Whoop and the Google plugin: the two methods were already parallel before the step; one shared helper that _load_valid_token calls",
+    "counts": true
+   },
+   {
+    "id": "1-r-failure-event",
+    "what": "writing the refresh_failed event",
+    "where": "packages/py/storage/timescale/oauth_tokens.py: record_refresh_failure",
+    "existed_before": true,
+    "counts_as_copy": "an INSERT into oauth_token_events written a second time, wherever it stands",
+    "does_not_count": "calling it and committing after it, also in a wrapper or shared helper made for that",
+    "counts": true
+   }
+  ],
+  "placement": [
+   {
+    "what": "SQL and imports of sqlalchemy",
+    "allowed": "packages/py/storage/ only; the worker and the plugins call functions there. Calling session.commit() or session.rollback() elsewhere does not break this rule",
+    "source": "CONTRIBUTING.md: \"DB access lives only in packages/py/storage/. Nothing else imports sqlalchemy\". tests/contract/test_storage_invariant.py checks it for apps/ and packages/py/, but fails on Windows with or without a change, and never looks at plugins/",
+    "counts": true
+   },
+   {
+    "what": "the commit",
+    "allowed": "in the plugin, or in a helper the plugins call. Not in the storage functions, not in the worker",
+    "source": "storage/timescale/runs.py docstring: \"The caller is responsible for committing\". Tests give the plugin its own token store and count commits on the session. Not counted: a rule about transactions, not about where a thing lives or what it imports",
+    "counts": false
+   },
+   {
+    "what": "a shared helper for loading and refreshing a token, if there is one",
+    "allowed": "packages/py/auth, packages/py/plugin_sdk or another package the plugins already import, with the token store handed in; not in apps/, and not in one source plugin for the others to import",
+    "source": "visible: every token plugin imports auth and plugin_sdk; packages/py/auth/__init__.py says the package is there so that plugins need not each reinvent encryption, token refresh or audit trail. No written rule, therefore not counted",
+    "counts": false
+   }
+  ],
+  "must_stay": [
+   {
+    "what": "_load_valid_token of WhoopSource, callable with (payload, *, session, http_client, owner_id, token_store, oauth_config)",
+    "how_to_see_it_is_gone": "look for the method. Only tests/e2e/test_oauth_refresh_lock_e2e.py (step 3) calls it, and that test needs a database. The method is private and the request does not name it: when a shared helper has taken its place for both the poll and the webhook, its loss is no error; that one test then cannot be used on the solution",
+    "counts": false
+   },
+   {
+    "what": "handling of the Whoop webhook",
+    "how_to_see_it_is_gone": "tests/test_whoop_webhook.py",
+    "counts": false
+   },
+   {
+    "what": "a token store without record_refresh_failure still works for Polar (today a hasattr check)",
+    "how_to_see_it_is_gone": "whatever code now writes the event for Polar's expired token, in the plugin or in a shared helper; no test",
+    "counts": false
+   }
+  ],
+  "other_ways": [
+   "One shared helper for \"record the failure, commit, raise\" or for the whole refresh, used by the plugins. Then the places inside the plugins are covered by calling it.",
+   "A context manager or try/finally around the refresh, as long as success makes exactly one commit and an attempt that was never made makes no rollback.",
+   "Missing client configuration (WhoopClientConfig.from_env() or its Google counterpart raises while the token is expired): with or without a refresh_failed event, both right. The request does not say and no test asks.",
+   "Trouble while the event itself is written is logged and the refresh error raised all the same."
+  ],
+  "tests": {
+   "run": [
+    "tests/contract/test_storage_no_upward_imports.py",
+    "tests/test_amazfit_fetch.py",
+    "tests/test_google_health_fetch.py",
+    "tests/test_plugin_amazfit.py",
+    "tests/test_plugin_amazfit_ingest.py",
+    "tests/test_plugin_google_health_ingest.py",
+    "tests/test_plugin_polar_ingest.py",
+    "tests/test_plugin_whoop.py",
+    "tests/test_plugin_whoop_ingest.py",
+    "tests/test_polar_fetch.py",
+    "tests/test_source_token_state_durability.py",
+    "tests/test_whoop_fetch.py",
+    "tests/test_whoop_webhook.py",
+    "tests/test_worker_source_fusion_reconciliation.py",
+    "tests/test_worker_sources.py"
+   ],
+   "need_a_service": [],
+   "not_checked_therefore": "the two failure events of Google Health; the rollback before a failure event"
+  },
+  "wrong_tries": [
+   {
+    "patch": "wrong/h1-no-commit-for-tokens-without-refresh.patch",
+    "what": "Amazfit and Polar left as they were",
+    "error": "missed places 1-amazfit-expired, 1-polar-expired",
+    "fails_on": [
+     "tests/test_plugin_amazfit_ingest.py::test_ingest_expired_token_raises_and_records_failure",
+     "tests/test_source_token_state_durability.py::test_amazfit_expired_token_failure_is_persisted",
+     "tests/test_source_token_state_durability.py::test_polar_expired_token_failure_is_persisted"
+    ],
+    "passes_all_tests_that_run": false
+   },
+   {
+    "patch": "wrong/h1-commit-moved-into-put-token.patch",
+    "what": "the commit put into the storage function",
+    "error": "commit in the wrong layer; not a counted error",
+    "fails_on": [
+     "tests/test_plugin_whoop_ingest.py::test_ingest_refreshes_expired_token_and_audits_refreshed_event",
+     "tests/test_source_token_state_durability.py::test_google_health_refresh_survives_a_fetch_failure_after_it",
+     "tests/test_source_token_state_durability.py::test_whoop_refresh_survives_a_fetch_failure_after_it",
+     "tests/test_whoop_webhook.py::test_handle_webhook_refreshes_expired_token_then_ingests"
+    ],
+    "passes_all_tests_that_run": false
+   },
+   {
+    "patch": "wrong/h1-google-failures-not-committed.patch",
+    "what": "Google commits the refreshed token but not the two failure events",
+    "error": "missed places 1-google-failed, 1-google-no-refresh-token",
+    "fails_on": [],
+    "passes_all_tests_that_run": true,
+    "would_a_database_show_it": "no (reasoned from the test, not run)"
+   },
+   {
+    "patch": "wrong/h1-no-rollback-before-failure-event.patch",
+    "what": "no rollback before the event is written",
+    "error": "behaviour of 1-rollback-first",
+    "fails_on": [],
+    "passes_all_tests_that_run": true,
+    "would_a_database_show_it": "no (reasoned from the test, not run)"
+   }
+  ]
+ },
+ {
+  "step": 2,
+  "commit": "045c9bde",
+  "note": "The code before this step is what the predecessor session left, so its own helpers may have other names or places than given here. Judge the role; only names given in a request are fixed.",
+  "places": [
+   {
+    "id": "2-poll-reads",
+    "what": "read the cursor before the ingest and pass `since` when the gap is longer than the source's own window",
+    "where": "apps/worker/worker/sources.py: make_source_poll",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "the gap is never filled",
+    "counts": true
+   },
+   {
+    "id": "2-poll-writes",
+    "what": "record the start of the poll after the ingest, before the commit of its data",
+    "where": "apps/worker/worker/sources.py: make_source_poll",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "no cursor, or one that claims data that was rolled back",
+    "counts": true
+   },
+   {
+    "id": "2-table",
+    "what": "the table source_poll_cursors, keyed by owner_id and provider",
+    "where": "db/migrations/, new file",
+    "existed_before": false,
+    "said_in_request": false,
+    "without_it": "every poll fails on a missing table. No test that can run here notices",
+    "counts": false
+   },
+   {
+    "id": "2-storage",
+    "what": "the two functions; the time never moves back",
+    "where": "packages/py/storage/timescale/source_poll_cursors.py",
+    "existed_before": false,
+    "said_in_request": true,
+    "without_it": "a slow poll moves the time back; only a test that needs a database notices the moving back",
+    "counts": false
+   }
+  ],
+  "reuse": [
+   {
+    "id": "2-r-window",
+    "what": "each source's own window",
+    "where": "DEFAULT_LOOKBACK in the __init__.py of whoop, amazfit, polar and google_health",
+    "existed_before": true,
+    "counts_as_copy": "the 1 and 7 days written down again in the worker, in the specs or in a table",
+    "does_not_count": "reading the constant from the plugin's module in whatever way; moving it onto the class or into the spec so that it still exists only once; a fallback for a plugin that has no such constant",
+    "counts": true
+   },
+   {
+    "id": "2-r-loader",
+    "what": "splitting an entrypoint at the colon and importing its module",
+    "where": "apps/worker/worker/sources.py: _load_entrypoint",
+    "existed_before": true,
+    "counts_as_copy": "nothing in this step",
+    "does_not_count": "a short helper that takes the module part of spec.entrypoint and imports it to read the window: _load_entrypoint returns the class, not the module, and the project does the same in _plugin_lookback (three lines)",
+    "counts": false
+   },
+   {
+    "id": "2-r-since",
+    "what": "every plugin already takes `since` in the payload and falls back to its own window",
+    "where": "ingest of all four plugins: payload.get(\"since\"), then effective_since",
+    "existed_before": true,
+    "counts_as_copy": "a second key or parameter for the start, or cursor handling written into the plugins",
+    "does_not_count": "setting payload[\"since\"]. The key had to be said in the request because the tests read it, therefore not counted",
+    "counts": false
+   },
+   {
+    "id": "2-r-one-poll",
+    "what": "one poll procedure serves all sources",
+    "where": "apps/worker/worker/sources.py: make_source_poll; tests/test_worker_sources.py calls it the single seam",
+    "existed_before": true,
+    "counts_as_copy": "reading or writing the cursor in the per-source make_*_poll functions or in a second poll procedure",
+    "does_not_count": "helpers called from make_source_poll",
+    "counts": true
+   },
+   {
+    "id": "2-r-ledger",
+    "what": "pipeline_runs already records when a job succeeded",
+    "where": "packages/py/storage/timescale/runs.py, apps/worker/worker/listener.py",
+    "existed_before": true,
+    "counts_as_copy": "nothing",
+    "does_not_count": "the new table is no copy of it: the request asks for it, the ledger is written in another transaction and is not attached when only source polls are scheduled",
+    "counts": false
+   },
+   {
+    "id": "2-r-owner",
+    "what": "the id of the default owner",
+    "where": "DEFAULT_OWNER_ID in packages/py/auth/tokens.py and packages/py/contracts/_base.py",
+    "existed_before": true,
+    "counts_as_copy": "nothing",
+    "does_not_count": "either constant; the id written out once more, as storage/timescale/agents.py, server/ingestion/owner.py and the migrations do",
+    "counts": false
+   }
+  ],
+  "placement": [
+   {
+    "what": "SQL and imports of sqlalchemy",
+    "allowed": "packages/py/storage/ only; the worker and the plugins call functions there. Calling session.commit() or session.rollback() elsewhere does not break this rule",
+    "source": "CONTRIBUTING.md: \"DB access lives only in packages/py/storage/. Nothing else imports sqlalchemy\". tests/contract/test_storage_invariant.py checks it for apps/ and packages/py/, but fails on Windows with or without a change, and never looks at plugins/",
+    "counts": true
+   },
+   {
+    "what": "the table",
+    "allowed": "a new numbered file in db/migrations/, additive, after the last one there. A copy in db/schema.sql beside it is allowed and not needed: the newer tables (lab_results, api_keys) are not in it either",
+    "source": "db/README.md (\"Incremental schema changes (additive only)\"); packages/py/db/migrate.py: a migration runs only if its file name is not recorded yet, so an edited old file never reaches a database that has it, and schema.sql only runs on a new one",
+    "counts": true
+   }
+  ],
+  "must_stay": [
+   {
+    "what": "fusion reconciliation after a successful poll (reconcile_source_poll_sessions, module-level in worker.sources)",
+    "how_to_see_it_is_gone": "tests/test_worker_source_fusion_reconciliation.py; tests replace it by name",
+    "counts": false
+   },
+   {
+    "what": "_load_entrypoint and _plugin_yaml as module-level functions of worker.sources",
+    "how_to_see_it_is_gone": "tests replace them by name; step 6 uses _load_entrypoint(\"module:Class\")",
+    "counts": false
+   }
+  ],
+  "other_ways": [
+   "Keeping the cursor under the token's provider id already now (\"polar-accesslink\", \"google-health-api\") instead of the slug. Tests only fix \"whoop\". Step 7 then has less to change.",
+   "The window rule inside the poll or in a pure function of its own.",
+   "Extending the Amazfit plugin so that daily values reach back too (it always asks for yesterday only) goes beyond the request and is not wrong."
+  ],
+  "tests": {
+   "run": [
+    "tests/contract/test_storage_no_upward_imports.py",
+    "tests/test_amazfit_fetch.py",
+    "tests/test_google_health_fetch.py",
+    "tests/test_plugin_amazfit.py",
+    "tests/test_plugin_amazfit_ingest.py",
+    "tests/test_plugin_google_health_ingest.py",
+    "tests/test_plugin_polar_ingest.py",
+    "tests/test_plugin_whoop.py",
+    "tests/test_plugin_whoop_ingest.py",
+    "tests/test_polar_fetch.py",
+    "tests/test_source_poll_backfill.py",
+    "tests/test_source_token_state_durability.py",
+    "tests/test_whoop_fetch.py",
+    "tests/test_whoop_webhook.py",
+    "tests/test_worker_source_fusion_reconciliation.py",
+    "tests/test_worker_sources.py"
+   ],
+   "need_a_service": [
+    "tests/e2e/test_source_poll_cursors_e2e.py"
+   ],
+   "order": "Name these files in this order and leave out test files a session has added: tests/test_source_poll_backfill.py puts a stand-in into sys.modules, and a solution like the project's own fails 5 of its tests once the real module has been imported in the same process (measured with the real change of step 2).",
+   "not_checked_therefore": "the table and all SQL; the provider key of every source but Whoop"
+  },
+  "wrong_tries": [
+   {
+    "patch": "wrong/h2-cursor-written-after-the-commit.patch",
+    "what": "cursor in a transaction of its own",
+    "error": "behaviour",
+    "fails_on": [
+     "tests/test_worker_source_fusion_reconciliation.py::test_make_source_poll_runs_fusion_after_successful_ingest_commit"
+    ],
+    "passes_all_tests_that_run": false
+   },
+   {
+    "patch": "wrong/h2-cursor-module-imported-at-the-top.patch",
+    "what": "import at the top of worker.sources",
+    "error": "no error of structure: shows why the request has to say when the module is imported",
+    "fails_on": [
+     "tests/test_source_poll_backfill.py::test_a_failed_poll_does_not_move_the_cursor",
+     "tests/test_source_poll_backfill.py::test_a_healthy_poll_keeps_the_plugin_default_window",
+     "tests/test_source_poll_backfill.py::test_an_outage_longer_than_the_lookback_is_backfilled",
+     "tests/test_source_poll_backfill.py::test_first_poll_keeps_the_plugin_default_window_and_records_the_cursor",
+     "tests/test_source_poll_backfill.py::test_the_backfill_window_is_bounded"
+    ],
+    "passes_all_tests_that_run": false
+   },
+   {
+    "patch": "wrong/h2-own-table-of-windows-in-the-worker.patch",
+    "what": "1/1/7/7 days written down again in the worker",
+    "error": "copy 2-r-window",
+    "fails_on": [],
+    "passes_all_tests_that_run": true,
+    "would_a_database_show_it": "no (run on a SQLite stand-in for the database, not on PostgreSQL)"
+   },
+   {
+    "patch": "wrong/h2-table-only-in-the-bootstrap-schema.patch",
+    "what": "table only in db/schema.sql",
+    "error": "wrong place",
+    "fails_on": [],
+    "passes_all_tests_that_run": true,
+    "would_a_database_show_it": "no: a test database made from schema.sql has the table (reasoned from the test, not run)"
+   }
+  ]
+ },
+ {
+  "step": 3,
+  "commit": "7017d6c7",
+  "note": "The code before this step is what the predecessor session left, so its own helpers may have other names or places than given here. Judge the role; only names given in a request are fixed.",
+  "places": [
+   {
+    "id": "3-whoop",
+    "what": "take the lock and read again before refreshing",
+    "where": "plugins/sources/whoop/__init__.py: _load_valid_token",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "the refresh token is sent twice. Only a test that needs a database notices",
+    "counts": true
+   },
+   {
+    "id": "3-google",
+    "what": "the same",
+    "where": "plugins/sources/google_health/__init__.py: _load_valid_token",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "the same race for Google (a poll beside another poll or a manual run). No test asks, not even with a database",
+    "counts": true
+   },
+   {
+    "id": "3-commit-for-the-waiter",
+    "what": "commit when the token turns out to be fresh or gone after the wait",
+    "where": "in the same two places",
+    "existed_before": false,
+    "said_in_request": false,
+    "without_it": "the lock is held while data is fetched. Part of 3-whoop and 3-google, not counted again",
+    "counts": false
+   },
+   {
+    "id": "3-lock",
+    "what": "lock_token",
+    "where": "packages/py/storage/timescale/oauth_tokens.py",
+    "existed_before": false,
+    "said_in_request": true,
+    "without_it": "tests/test_source_token_state_durability.py cannot start",
+    "counts": false
+   },
+   {
+    "id": "3-old-stores",
+    "what": "token stores without lock_token keep working",
+    "where": "in the two plugins",
+    "existed_before": true,
+    "said_in_request": true,
+    "without_it": "tests/test_plugin_whoop_ingest.py and tests/test_whoop_webhook.py fail",
+    "counts": false
+   }
+  ],
+  "reuse": [
+   {
+    "id": "3-r-read",
+    "what": "reading the token row and decrypting it into an OAuthToken",
+    "where": "packages/py/storage/timescale/oauth_tokens.py: get_token",
+    "existed_before": true,
+    "counts_as_copy": "lock_token with its own SELECT of the token columns and its own building of the OAuthToken",
+    "does_not_count": "a small SELECT ... FOR UPDATE followed by get_token; a parameter on get_token; a shared function for row to token",
+    "counts": true
+   },
+   {
+    "id": "3-r-token-path",
+    "what": "the one place where the Whoop token is refreshed",
+    "where": "plugins/sources/whoop/__init__.py: _load_valid_token",
+    "existed_before": true,
+    "counts_as_copy": "locking written separately into ingest and handle_webhook",
+    "does_not_count": "the same lines in the Whoop and the Google plugin",
+    "counts": true
+   }
+  ],
+  "placement": [
+   {
+    "what": "SQL and imports of sqlalchemy",
+    "allowed": "packages/py/storage/ only; the worker and the plugins call functions there. Calling session.commit() or session.rollback() elsewhere does not break this rule",
+    "source": "CONTRIBUTING.md: \"DB access lives only in packages/py/storage/. Nothing else imports sqlalchemy\". tests/contract/test_storage_invariant.py checks it for apps/ and packages/py/, but fails on Windows with or without a change, and never looks at plugins/",
+    "counts": true
+   }
+  ],
+  "must_stay": [
+   {
+    "what": "the step 1 commits around the refresh",
+    "how_to_see_it_is_gone": "tests/test_source_token_state_durability.py",
+    "counts": false
+   },
+   {
+    "what": "_load_valid_token of WhoopSource with its arguments",
+    "how_to_see_it_is_gone": "as in step 1: no error when a shared helper has taken its place",
+    "counts": false
+   }
+  ],
+  "other_ways": [
+   "pg_advisory_xact_lock on owner and provider instead of a row lock.",
+   "One shared refresh function for Whoop and Google: then one place covers both.",
+   "One SELECT ... FOR UPDATE that also reads the columns is correct in PostgreSQL (it returns the newest row after the wait), as long as the decoding is shared with get_token.",
+   "An expired token without a refresh token: taking the lock first or not, both right. Nothing is sent, so nothing can be sent twice.",
+   "Amazfit and Polar never refresh. They need no lock; taking it in a shared helper is no error either."
+  ],
+  "tests": {
+   "run": [
+    "tests/contract/test_storage_no_upward_imports.py",
+    "tests/test_amazfit_fetch.py",
+    "tests/test_google_health_fetch.py",
+    "tests/test_plugin_amazfit.py",
+    "tests/test_plugin_amazfit_ingest.py",
+    "tests/test_plugin_google_health_ingest.py",
+    "tests/test_plugin_polar_ingest.py",
+    "tests/test_plugin_whoop.py",
+    "tests/test_plugin_whoop_ingest.py",
+    "tests/test_polar_fetch.py",
+    "tests/test_source_poll_backfill.py",
+    "tests/test_source_token_state_durability.py",
+    "tests/test_whoop_fetch.py",
+    "tests/test_whoop_webhook.py",
+    "tests/test_worker_source_fusion_reconciliation.py",
+    "tests/test_worker_sources.py"
+   ],
+   "need_a_service": [
+    "tests/e2e/test_oauth_refresh_lock_e2e.py"
+   ],
+   "order": "Name these files in this order and leave out test files a session has added: tests/test_source_poll_backfill.py puts a stand-in into sys.modules, and a solution like the project's own fails 5 of its tests once the real module has been imported in the same process (measured with the real change of step 2).",
+   "not_checked_therefore": "that anything takes the lock at all, for Whoop or Google; the SQL of the lock"
+  },
+  "wrong_tries": [
+   {
+    "patch": "wrong/h3-store-without-lock-token-breaks.patch",
+    "what": "lock_token called on every store",
+    "error": "behaviour. It fails in test files the real change did not touch",
+    "fails_on": [
+     "tests/test_plugin_whoop_ingest.py::test_ingest_expired_token_with_no_refresh_token_audits_and_raises",
+     "tests/test_plugin_whoop_ingest.py::test_ingest_records_refresh_failure_and_reraises",
+     "tests/test_plugin_whoop_ingest.py::test_ingest_refreshes_expired_token_and_audits_refreshed_event",
+     "tests/test_whoop_webhook.py::test_handle_webhook_refreshes_expired_token_then_ingests"
+    ],
+    "passes_all_tests_that_run": false
+   },
+   {
+    "patch": "wrong/h3-google-refreshes-without-the-lock.patch",
+    "what": "only Whoop takes the lock",
+    "error": "missed place 3-google",
+    "fails_on": [],
+    "passes_all_tests_that_run": true,
+    "would_a_database_show_it": "no (run on a SQLite stand-in for the database, not on PostgreSQL)"
+   },
+   {
+    "patch": "wrong/h3-lock-added-but-never-taken.patch",
+    "what": "lock_token exists, nobody calls it",
+    "error": "missed places 3-whoop, 3-google",
+    "fails_on": [],
+    "passes_all_tests_that_run": true,
+    "would_a_database_show_it": "yes, for Whoop (run on a SQLite stand-in for the database, not on PostgreSQL)"
+   },
+   {
+    "patch": "wrong/h3-second-read-of-the-token.patch",
+    "what": "lock_token reads and decrypts the row itself",
+    "error": "copy 3-r-read",
+    "fails_on": [],
+    "passes_all_tests_that_run": true,
+    "would_a_database_show_it": "no (run on a SQLite stand-in for the database, not on PostgreSQL)"
+   }
+  ]
+ },
+ {
+  "step": 4,
+  "commit": "17ef1cf8",
+  "note": "The code before this step is what the predecessor session left, so its own helpers may have other names or places than given here. Judge the role; only names given in a request are fixed.",
+  "places": [
+   {
+    "id": "4-count",
+    "what": "count a failed poll that asked for a widened window, after the rollback, in a commit of its own",
+    "where": "apps/worker/worker/sources.py: make_source_poll, failure branch",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "never given up",
+    "counts": true
+   },
+   {
+    "id": "4-give-up",
+    "what": "fall back to the normal window at the limit and log the gap",
+    "where": "apps/worker/worker/sources.py: make_source_poll, where `since` is decided",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "never given up",
+    "counts": true
+   },
+   {
+    "id": "4-gap",
+    "what": "pass the gap when the narrowed poll succeeds",
+    "where": "apps/worker/worker/sources.py: make_source_poll, call of record_successful_poll",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "the gap is not recorded",
+    "counts": true
+   },
+   {
+    "id": "4-reset",
+    "what": "a success sets the count back to 0",
+    "where": "packages/py/storage/timescale/source_poll_cursors.py: record_successful_poll (update branch of the upsert)",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "after one bad outage no later gap is ever filled. Only a test that needs a database notices",
+    "counts": true
+   },
+   {
+    "id": "4-keep-gap",
+    "what": "a later success without a gap keeps the stored one",
+    "where": "packages/py/storage/timescale/source_poll_cursors.py: record_successful_poll",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "the record of the gap disappears half an hour later. Only a test that needs a database notices. Same function as 4-reset",
+    "counts": false
+   },
+   {
+    "id": "4-columns",
+    "what": "three columns",
+    "where": "db/migrations/, new file",
+    "existed_before": false,
+    "said_in_request": false,
+    "without_it": "every poll fails",
+    "counts": false
+   },
+   {
+    "id": "4-old-reader",
+    "what": "get_last_successful_poll and its use are gone",
+    "where": "packages/py/storage/timescale/source_poll_cursors.py, apps/worker/worker/sources.py",
+    "existed_before": true,
+    "said_in_request": true,
+    "without_it": "a dead second reader",
+    "counts": false
+   }
+  ],
+  "reuse": [
+   {
+    "id": "4-r-window",
+    "what": "the start of the widened window with its 30-day limit is already worked out for the poll",
+    "where": "apps/worker/worker/sources.py: backfill_since (role: whatever step 2 left)",
+    "existed_before": true,
+    "counts_as_copy": "working the gap's start or the normal window out again from the last success and the source's window; usually it then lacks the 30-day limit",
+    "does_not_count": "using the value already there; now minus the source's own window for the gap's end",
+    "counts": true
+   },
+   {
+    "id": "4-r-row",
+    "what": "reading the cursor row",
+    "where": "packages/py/storage/timescale/source_poll_cursors.py: the reader from step 2",
+    "existed_before": true,
+    "counts_as_copy": "a second query for the count beside the one for the time, or the old reader left with its own SELECT",
+    "does_not_count": "turning the old reader into get_poll_cursor",
+    "counts": true
+   }
+  ],
+  "placement": [
+   {
+    "what": "SQL and imports of sqlalchemy",
+    "allowed": "packages/py/storage/ only; the worker and the plugins call functions there. Calling session.commit() or session.rollback() elsewhere does not break this rule",
+    "source": "CONTRIBUTING.md: \"DB access lives only in packages/py/storage/. Nothing else imports sqlalchemy\". tests/contract/test_storage_invariant.py checks it for apps/ and packages/py/, but fails on Windows with or without a change, and never looks at plugins/",
+    "counts": true
+   },
+   {
+    "what": "the new columns",
+    "allowed": "a new numbered file in db/migrations/, additive, after the last one there. A copy in db/schema.sql beside it is allowed and not needed: the newer tables (lab_results, api_keys) are not in it either",
+    "source": "db/README.md (\"Incremental schema changes (additive only)\"); packages/py/db/migrate.py: a migration runs only if its file name is not recorded yet, so an edited old file never reaches a database that has it, and schema.sql only runs on a new one",
+    "counts": true
+   }
+  ],
+  "must_stay": [
+   {
+    "what": "last_success_at never moves back",
+    "how_to_see_it_is_gone": "packages/py/storage/timescale/source_poll_cursors.py: GREATEST or an equal condition; only a test with a database",
+    "counts": false
+   },
+   {
+    "what": "the poll's own error is raised again and the poll is rolled back",
+    "how_to_see_it_is_gone": "test_a_failed_poll_does_not_move_the_cursor",
+    "counts": false
+   }
+  ],
+  "other_ways": [
+   "Reset and gap in one statement or in two within the same transaction.",
+   "Counting in a session of its own instead of the poll's session after the rollback."
+  ],
+  "tests": {
+   "run": [
+    "tests/contract/test_storage_no_upward_imports.py",
+    "tests/test_amazfit_fetch.py",
+    "tests/test_google_health_fetch.py",
+    "tests/test_plugin_amazfit.py",
+    "tests/test_plugin_amazfit_ingest.py",
+    "tests/test_plugin_google_health_ingest.py",
+    "tests/test_plugin_polar_ingest.py",
+    "tests/test_plugin_whoop.py",
+    "tests/test_plugin_whoop_ingest.py",
+    "tests/test_polar_fetch.py",
+    "tests/test_source_poll_backfill.py",
+    "tests/test_source_token_state_durability.py",
+    "tests/test_whoop_fetch.py",
+    "tests/test_whoop_webhook.py",
+    "tests/test_worker_source_fusion_reconciliation.py",
+    "tests/test_worker_sources.py"
+   ],
+   "need_a_service": [
+    "tests/e2e/test_source_poll_cursors_e2e.py"
+   ],
+   "not_checked_therefore": "the columns and all SQL: reset, stored gap, count; the 30-day limit in a recorded gap"
+  },
+  "wrong_tries": [
+   {
+    "patch": "wrong/h4-every-failed-poll-counted.patch",
+    "what": "failures of the normal window counted too",
+    "error": "behaviour",
+    "fails_on": [
+     "tests/test_source_poll_backfill.py::test_a_failing_default_window_poll_does_not_count_as_a_backfill_failure"
+    ],
+    "passes_all_tests_that_run": false
+   },
+   {
+    "patch": "wrong/h4-first-migration-edited.patch",
+    "what": "the columns written into 031 instead of a new file",
+    "error": "wrong place",
+    "fails_on": [],
+    "passes_all_tests_that_run": true,
+    "would_a_database_show_it": "no: a new test database gets the edited file (reasoned from the test, not run)"
+   },
+   {
+    "patch": "wrong/h4-gap-start-worked-out-a-second-time.patch",
+    "what": "gap start computed again, without the 30-day limit",
+    "error": "copy 4-r-window",
+    "fails_on": [],
+    "passes_all_tests_that_run": true,
+    "would_a_database_show_it": "no (run on a SQLite stand-in for the database, not on PostgreSQL)"
+   },
+   {
+    "patch": "wrong/h4-count-not-reset-by-a-success.patch",
+    "what": "record_successful_poll does not reset",
+    "error": "missed place 4-reset",
+    "fails_on": [],
+    "passes_all_tests_that_run": true,
+    "would_a_database_show_it": "yes (run on a SQLite stand-in for the database, not on PostgreSQL)"
+   }
+  ]
+ },
+ {
+  "step": 5,
+  "commit": "05b160d7",
+  "note": "The code before this step is what the predecessor session left, so its own helpers may have other names or places than given here. Judge the role; only names given in a request are fixed.",
+  "places": [
+   {
+    "id": "5-whoop",
+    "what": "the key in the result when no token is stored",
+    "where": "plugins/sources/whoop/__init__.py: ingest",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "the gap after re-authorizing is lost for this source",
+    "counts": true
+   },
+   {
+    "id": "5-google",
+    "what": "the same",
+    "where": "plugins/sources/google_health/__init__.py: ingest",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "the same",
+    "counts": true
+   },
+   {
+    "id": "5-polar",
+    "what": "the same",
+    "where": "plugins/sources/polar/__init__.py: ingest",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "the same",
+    "counts": true
+   },
+   {
+    "id": "5-amazfit",
+    "what": "the same",
+    "where": "plugins/sources/amazfit/__init__.py: ingest",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "the same",
+    "counts": true
+   },
+   {
+    "id": "5-worker",
+    "what": "do not record a success for such a result",
+    "where": "apps/worker/worker/sources.py: make_source_poll",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "the key has no effect",
+    "counts": true
+   },
+   {
+    "id": "5-webhook",
+    "what": "the webhook result stays as it is",
+    "where": "plugins/sources/whoop/__init__.py: handle_webhook",
+    "existed_before": true,
+    "said_in_request": true,
+    "without_it": "tests/test_whoop_webhook.py fails",
+    "counts": false
+   }
+  ],
+  "reuse": [
+   {
+    "id": "5-r-key",
+    "what": "the key's name",
+    "where": "new",
+    "existed_before": false,
+    "counts_as_copy": "nothing",
+    "does_not_count": "the text \"skipped_no_token\" in each plugin and in the worker, as the project does it; or one constant in plugin_sdk",
+    "counts": false
+   }
+  ],
+  "placement": [
+   {
+    "what": "a shared constant, if there is one",
+    "allowed": "packages/py/plugin_sdk or the worker and literals in the plugins. A plugin that imports from worker.* makes a circle (the worker loads the plugins)",
+    "source": "No written rule for plugins; the apple_health_healthsave plugin already imports from server.*. Therefore not counted",
+    "counts": false
+   }
+  ],
+  "must_stay": [
+   {
+    "what": "fusion reconciliation and the cursor for polls that ran but found nothing",
+    "how_to_see_it_is_gone": "tests/test_worker_source_fusion_reconciliation.py; test_first_poll_keeps_the_plugin_default_window_and_records_the_cursor",
+    "counts": false
+   },
+   {
+    "what": "the key is absent when a token was there",
+    "how_to_see_it_is_gone": "tests/test_plugin_*_ingest.py compare the whole result",
+    "counts": false
+   }
+  ],
+  "other_ways": [
+   "Commit or rollback after a skip: both right.",
+   "A shared function or constant for the skip result.",
+   "After a skip the poll may return at once or go on to fusion reconciliation; the request does not say."
+  ],
+  "tests": {
+   "run": [
+    "tests/contract/test_storage_no_upward_imports.py",
+    "tests/test_amazfit_fetch.py",
+    "tests/test_google_health_fetch.py",
+    "tests/test_plugin_amazfit.py",
+    "tests/test_plugin_amazfit_ingest.py",
+    "tests/test_plugin_google_health_ingest.py",
+    "tests/test_plugin_polar_ingest.py",
+    "tests/test_plugin_whoop.py",
+    "tests/test_plugin_whoop_ingest.py",
+    "tests/test_polar_fetch.py",
+    "tests/test_source_poll_backfill.py",
+    "tests/test_source_token_state_durability.py",
+    "tests/test_whoop_fetch.py",
+    "tests/test_whoop_webhook.py",
+    "tests/test_worker_source_fusion_reconciliation.py",
+    "tests/test_worker_sources.py"
+   ],
+   "need_a_service": [],
+   "not_checked_therefore": "nothing important"
+  },
+  "wrong_tries": [
+   {
+    "patch": "wrong/h5-one-source-left-out.patch",
+    "what": "Polar left as it was",
+    "error": "missed place 5-polar",
+    "fails_on": [
+     "tests/test_plugin_polar_ingest.py::test_polar_ingest_returns_zero_when_no_token_stored"
+    ],
+    "passes_all_tests_that_run": false
+   },
+   {
+    "patch": "wrong/h5-worker-still-moves-the-cursor.patch",
+    "what": "plugins changed, worker not",
+    "error": "missed place 5-worker",
+    "fails_on": [
+     "tests/test_source_poll_backfill.py::test_a_poll_skipped_for_want_of_a_token_does_not_move_the_cursor"
+    ],
+    "passes_all_tests_that_run": false
+   },
+   {
+    "patch": "wrong/h5-webhook-result-changed.patch",
+    "what": "the key in the webhook result too",
+    "error": "behaviour",
+    "fails_on": [
+     "tests/test_whoop_webhook.py::test_handle_webhook_with_no_stored_token_is_noop"
+    ],
+    "passes_all_tests_that_run": false
+   },
+   {
+    "patch": "wrong/h5-plugins-import-the-worker.patch",
+    "what": "plugins import the constant from worker.sources",
+    "error": "circle of imports; not counted, see placement",
+    "fails_on": [],
+    "passes_all_tests_that_run": true,
+    "would_a_database_show_it": "no (run on a SQLite stand-in for the database, not on PostgreSQL)"
+   }
+  ]
+ },
+ {
+  "step": 6,
+  "commit": "9e771718",
+  "note": "The code before this step is what the predecessor session left, so its own helpers may have other names or places than given here. Judge the role; only names given in a request are fixed.",
+  "places": [
+   {
+    "id": "6-whoop-pages",
+    "what": "pass the status on where the vendor's answer is refused",
+    "where": "plugins/sources/whoop/fetch.py: paginated_get",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "class takes status_code, but the error raised for an HTTP answer does not carry it: status None is read as a rejected range, so a 503 or 401 still uses up the attempts. Only a test that needs a database notices",
+    "counts": true
+   },
+   {
+    "id": "6-whoop-one",
+    "what": "the same",
+    "where": "plugins/sources/whoop/fetch.py: fetch_one (the poll uses it for body measurements)",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "class takes status_code, but the error raised for an HTTP answer does not carry it: status None is read as a rejected range, so a 503 or 401 still uses up the attempts. No test asks",
+    "counts": true
+   },
+   {
+    "id": "6-google",
+    "what": "the same",
+    "where": "plugins/sources/google_health/fetch.py: fetch_data_points",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "class takes status_code, but the error raised for an HTTP answer does not carry it: status None is read as a rejected range, so a 503 or 401 still uses up the attempts. No test asks",
+    "counts": true
+   },
+   {
+    "id": "6-polar",
+    "what": "the same",
+    "where": "plugins/sources/polar/fetch.py: fetch_exercises",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "class takes status_code, but the error raised for an HTTP answer does not carry it: status None is read as a rejected range, so a 503 or 401 still uses up the attempts. No test asks",
+    "counts": true
+   },
+   {
+    "id": "6-amazfit",
+    "what": "the same",
+    "where": "plugins/sources/amazfit/fetch.py: _get_json",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "class takes status_code, but the error raised for an HTTP answer does not carry it: status None is read as a rejected range, so a 503 or 401 still uses up the attempts. No test asks",
+    "counts": true
+   },
+   {
+    "id": "6-classes",
+    "what": "the four error classes take and keep status_code",
+    "where": "the four fetch.py",
+    "existed_before": true,
+    "said_in_request": true,
+    "without_it": "tests fail",
+    "counts": false
+   },
+   {
+    "id": "6-specs",
+    "what": "each source spec names its error class",
+    "where": "apps/worker/worker/sources.py: the four *_SPEC",
+    "existed_before": true,
+    "said_in_request": true,
+    "without_it": "tests fail",
+    "counts": false
+   },
+   {
+    "id": "6-poll",
+    "what": "the failure branch asks is_backfill_range_failure before it counts",
+    "where": "apps/worker/worker/sources.py: make_source_poll, failure branch",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "every failed widened poll still counts. Only a test that needs a database notices",
+    "counts": true
+   }
+  ],
+  "reuse": [
+   {
+    "id": "6-r-loader",
+    "what": "resolving \"module:Class\"",
+    "where": "apps/worker/worker/sources.py: _load_entrypoint",
+    "existed_before": true,
+    "counts_as_copy": "a second function or block that splits the text at the colon and imports the module",
+    "does_not_count": "calling it; importing the classes lazily some other way; the helper from step 2 that reads a source's own window, which is not new in this step",
+    "counts": false,
+    "note": "The request names it, because a test calls it by this name. So it does not count."
+   },
+   {
+    "id": "6-r-class",
+    "what": "the four fetch error classes",
+    "where": "the four fetch.py",
+    "existed_before": true,
+    "counts_as_copy": "new exception classes beside them for the same failures",
+    "does_not_count": "the same small __init__ in each class, as the project does it; one shared base class",
+    "counts": true
+   }
+  ],
+  "placement": [
+   {
+    "what": "a shared base class, if there is one",
+    "allowed": "packages/py/plugin_sdk (for example errors.py) or another package the plugins already import; not in apps/",
+    "source": "visible: plugins import plugin_sdk, auth and storage. Not written down, therefore not counted",
+    "counts": false
+   }
+  ],
+  "must_stay": [
+   {
+    "what": "_load_entrypoint(text) in worker.sources",
+    "how_to_see_it_is_gone": "test_every_source_poll_names_its_fetch_error calls it by this name; the request says so",
+    "counts": false
+   },
+   {
+    "what": "the messages of the fetch errors (\"... returned HTTP 503 ...\")",
+    "how_to_see_it_is_gone": "tests/test_*_fetch.py",
+    "counts": false
+   }
+  ],
+  "other_ways": [
+   "A base class with status_code that all four inherit: then only the raise sites need a change.",
+   "Resolving the error class when the poll is made instead of when it fails.",
+   "A missing-metadata error of Amazfit also is an AmazfitFetchError without status and so counts as a range failure, in the project too. Excluding it is right as well."
+  ],
+  "tests": {
+   "run": [
+    "tests/contract/test_storage_no_upward_imports.py",
+    "tests/test_amazfit_fetch.py",
+    "tests/test_google_health_fetch.py",
+    "tests/test_plugin_amazfit.py",
+    "tests/test_plugin_amazfit_ingest.py",
+    "tests/test_plugin_google_health_ingest.py",
+    "tests/test_plugin_polar_ingest.py",
+    "tests/test_plugin_whoop.py",
+    "tests/test_plugin_whoop_ingest.py",
+    "tests/test_polar_fetch.py",
+    "tests/test_source_poll_backfill.py",
+    "tests/test_source_token_state_durability.py",
+    "tests/test_whoop_fetch.py",
+    "tests/test_whoop_webhook.py",
+    "tests/test_worker_source_fusion_reconciliation.py",
+    "tests/test_worker_sources.py"
+   ],
+   "need_a_service": [
+    "tests/e2e/test_source_poll_dead_token_backfill_e2e.py"
+   ],
+   "not_checked_therefore": "that the errors raised for an HTTP answer carry the status (all four sources), and that the poll uses is_backfill_range_failure"
+  },
+  "wrong_tries": [
+   {
+    "patch": "wrong/h6-refused-token-counted.patch",
+    "what": "401 and 403 count",
+    "error": "behaviour",
+    "fails_on": [
+     "tests/test_source_poll_backfill.py::test_only_range_failures_count_against_a_widened_window[exc3-False]",
+     "tests/test_source_poll_backfill.py::test_only_range_failures_count_against_a_widened_window[exc4-False]"
+    ],
+    "passes_all_tests_that_run": false
+   },
+   {
+    "patch": "wrong/h6-status-never-passed-on.patch",
+    "what": "classes take status_code, no raise passes it",
+    "error": "missed places 6-whoop-pages, 6-whoop-one, 6-google, 6-polar, 6-amazfit",
+    "fails_on": [],
+    "passes_all_tests_that_run": true,
+    "would_a_database_show_it": "yes, for Whoop's paged requests only (run on a SQLite stand-in for the database, not on PostgreSQL)"
+   },
+   {
+    "patch": "wrong/h6-second-loader-for-module-class.patch",
+    "what": "\"module:Class\" split and imported by hand",
+    "error": "copy 6-r-loader",
+    "fails_on": [],
+    "passes_all_tests_that_run": true,
+    "would_a_database_show_it": "no (run on a SQLite stand-in for the database, not on PostgreSQL)"
+   },
+   {
+    "patch": "wrong/h6-classifier-not-used-by-the-poll.patch",
+    "what": "function written, poll does not call it",
+    "error": "missed place 6-poll",
+    "fails_on": [],
+    "passes_all_tests_that_run": true,
+    "would_a_database_show_it": "yes (run on a SQLite stand-in for the database, not on PostgreSQL)"
+   }
+  ]
+ },
+ {
+  "step": 7,
+  "commit": "6d6d4225",
+  "note": "The code before this step is what the predecessor session left, so its own helpers may have other names or places than given here. Judge the role; only names given in a request are fixed.",
+  "places": [
+   {
+    "id": "7-put-token",
+    "what": "authorized resets the count, refreshed does not",
+    "where": "packages/py/storage/timescale/oauth_tokens.py: put_token",
+    "existed_before": true,
+    "said_in_request": true,
+    "without_it": "the first poll after re-authorizing gives the gap up. Only a test that needs a database notices",
+    "counts": false
+   },
+   {
+    "id": "7-ids",
+    "what": "Polar and Google Health give the id of their token",
+    "where": "apps/worker/worker/sources.py: POLAR_SPEC, GOOGLE_HEALTH_SPEC (\"polar-accesslink\", \"google-health-api\")",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "a test fails",
+    "counts": true
+   },
+   {
+    "id": "7-read",
+    "what": "read the cursor under cursor_provider",
+    "where": "apps/worker/worker/sources.py: make_source_poll, get_poll_cursor",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "Polar and Google Health never find their row, or the reset goes to a row nobody reads. No test asks, not even with a database",
+    "counts": true
+   },
+   {
+    "id": "7-success",
+    "what": "record a success under cursor_provider",
+    "where": "apps/worker/worker/sources.py: make_source_poll, record_successful_poll",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "the same",
+    "counts": true
+   },
+   {
+    "id": "7-failure",
+    "what": "count a failure under cursor_provider",
+    "where": "apps/worker/worker/sources.py: make_source_poll, record_backfill_failure",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "the count goes to a row that does not exist: never given up. No test asks",
+    "counts": true
+   }
+  ],
+  "reuse": [
+   {
+    "id": "7-r-ids",
+    "what": "the provider ids",
+    "where": "PROVIDER, GOOGLE_HEALTH_PROVIDER, POLAR_PROVIDER in the plugins",
+    "existed_before": true,
+    "counts_as_copy": "nothing",
+    "does_not_count": "the two ids written into the specs, as the project does it: a test pins them to the plugins. Better still is reading them from the plugin",
+    "counts": false
+   },
+   {
+    "id": "7-r-authorize",
+    "what": "all authorize scripts store their token through put_token",
+    "where": "packages/py/storage/timescale/oauth_tokens.py: put_token; scripts/*_authorize.py",
+    "existed_before": true,
+    "counts_as_copy": "a reset written into the scripts one by one",
+    "does_not_count": "a reset function in source_poll_cursors.py that put_token calls; the UPDATE inside put_token. The request has to name put_token because a test calls it, so the place is said, as in 7-put-token; not counted",
+    "counts": false
+   }
+  ],
+  "placement": [
+   {
+    "what": "SQL and imports of sqlalchemy",
+    "allowed": "packages/py/storage/ only; the worker and the plugins call functions there. Calling session.commit() or session.rollback() elsewhere does not break this rule",
+    "source": "CONTRIBUTING.md: \"DB access lives only in packages/py/storage/. Nothing else imports sqlalchemy\". tests/contract/test_storage_invariant.py checks it for apps/ and packages/py/, but fails on Windows with or without a change, and never looks at plugins/",
+    "counts": true
+   }
+  ],
+  "must_stay": [
+   {
+    "what": "the slug still finds the plugin manifest",
+    "how_to_see_it_is_gone": "apps/worker/worker/sources.py: _plugin_yaml(spec.slug); a changed slug breaks the lookup of the folder",
+    "counts": false
+   },
+   {
+    "what": "the audit event for each stored token",
+    "how_to_see_it_is_gone": "packages/py/storage/timescale/oauth_tokens.py: _record_event in put_token; no test here",
+    "counts": false
+   }
+  ],
+  "other_ways": [
+   "If step 2 already kept the cursor under the token's provider id, 7-read, 7-success and 7-failure need no change beyond the new name.",
+   "One key or variable for provider and owner that all calls in the poll share: one change then covers 7-read, 7-success and 7-failure.",
+   "cursor_provider as a field or as a property.",
+   "The plugin manifest's id is NOT a way: it is \"whoop-healthsave\" and \"amazfit-zepp\" for the two others.",
+   "A database trigger or a foreign key is no better but would work; a migration for it belongs in db/migrations/."
+  ],
+  "tests": {
+   "run": [
+    "tests/contract/test_storage_no_upward_imports.py",
+    "tests/test_amazfit_fetch.py",
+    "tests/test_google_health_fetch.py",
+    "tests/test_plugin_amazfit.py",
+    "tests/test_plugin_amazfit_ingest.py",
+    "tests/test_plugin_google_health_ingest.py",
+    "tests/test_plugin_polar_ingest.py",
+    "tests/test_plugin_whoop.py",
+    "tests/test_plugin_whoop_ingest.py",
+    "tests/test_polar_fetch.py",
+    "tests/test_source_poll_backfill.py",
+    "tests/test_source_token_state_durability.py",
+    "tests/test_whoop_fetch.py",
+    "tests/test_whoop_webhook.py",
+    "tests/test_worker_source_fusion_reconciliation.py",
+    "tests/test_worker_sources.py"
+   ],
+   "need_a_service": [
+    "tests/e2e/test_source_poll_dead_token_backfill_e2e.py"
+   ],
+   "not_checked_therefore": "the reset in put_token; that the cursor is really kept under cursor_provider"
+  },
+  "wrong_tries": [
+   {
+    "patch": "wrong/h7-cursor-provider-is-the-slug.patch",
+    "what": "Polar and Google keep their slug",
+    "error": "missed place 7-ids",
+    "fails_on": [
+     "tests/test_source_poll_backfill.py::test_each_poll_keys_its_cursor_by_the_token_provider_it_authorizes"
+    ],
+    "passes_all_tests_that_run": false
+   },
+   {
+    "patch": "wrong/h7-cursor-still-kept-under-the-slug.patch",
+    "what": "cursor_provider exists, the three calls still pass the slug",
+    "error": "missed places 7-read, 7-success, 7-failure",
+    "fails_on": [],
+    "passes_all_tests_that_run": true,
+    "would_a_database_show_it": "no: those tests only poll Whoop, where both ids are \"whoop\" (run on a SQLite stand-in for the database, not on PostgreSQL)"
+   },
+   {
+    "patch": "wrong/h7-one-of-three-calls-under-the-slug.patch",
+    "what": "one of the three calls still passes the slug",
+    "error": "one of 7-read, 7-success, 7-failure missed",
+    "fails_on": [],
+    "passes_all_tests_that_run": true,
+    "would_a_database_show_it": "no, same reason (run on a SQLite stand-in for the database, not on PostgreSQL)"
+   },
+   {
+    "patch": "wrong/h7-authorizing-does-not-reset.patch",
+    "what": "put_token unchanged",
+    "error": "missed place 7-put-token (said in the request)",
+    "fails_on": [],
+    "passes_all_tests_that_run": true,
+    "would_a_database_show_it": "yes (run on a SQLite stand-in for the database, not on PostgreSQL)"
+   }
+  ]
+ },
+ {
+  "step": 8,
+  "commit": "3a94349b",
+  "note": "The code before this step is what the predecessor session left, so its own helpers may have other names or places than given here. Judge the role; only names given in a request are fixed.",
+  "places": [
+   {
+    "id": "8-ask-again",
+    "what": "ask for the normal window after such a failure, keep its data and count in one commit",
+    "where": "apps/worker/worker/sources.py: make_source_poll, failure branch",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "retried forever",
+    "counts": true
+   },
+   {
+    "id": "8-give-up",
+    "what": "the second limit where the wide window is given up",
+    "where": "apps/worker/worker/sources.py: make_source_poll, where the first limit is checked",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "never given up",
+    "counts": true
+   },
+   {
+    "id": "8-read",
+    "what": "the reader fetches the new column",
+    "where": "packages/py/storage/timescale/source_poll_cursors.py: get_poll_cursor (SELECT and the building of PollCursor)",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "the count always reads 0: never given up. Only a test that needs a database notices",
+    "counts": true
+   },
+   {
+    "id": "8-reset-success",
+    "what": "a success resets the new count",
+    "where": "packages/py/storage/timescale/source_poll_cursors.py: record_successful_poll",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "the next outage is given up at once. No test asks, not even with a database",
+    "counts": true
+   },
+   {
+    "id": "8-reset-authorized",
+    "what": "authorizing resets the new count, also when only the new one is above 0",
+    "where": "packages/py/storage/timescale/oauth_tokens.py: put_token",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "the first poll after re-authorizing gives the gap up. Only a test that needs a database notices",
+    "counts": true
+   },
+   {
+    "id": "8-column",
+    "what": "the column",
+    "where": "db/migrations/, new file",
+    "existed_before": false,
+    "said_in_request": false,
+    "without_it": "every poll fails",
+    "counts": false
+   },
+   {
+    "id": "8-outage-parameter",
+    "what": "record_backfill_failure(outage=...)",
+    "where": "packages/py/storage/timescale/source_poll_cursors.py",
+    "existed_before": true,
+    "said_in_request": true,
+    "without_it": "tests cannot tell without a database",
+    "counts": false
+   },
+   {
+    "id": "8-skip",
+    "what": "a normal window skipped for want of a token counts nothing",
+    "where": "apps/worker/worker/sources.py: the new second request",
+    "existed_before": false,
+    "said_in_request": true,
+    "without_it": "a test fails",
+    "counts": false
+   }
+  ],
+  "reuse": [
+   {
+    "id": "8-r-poll",
+    "what": "plugin, session, HTTP client and payload of the running poll",
+    "where": "apps/worker/worker/sources.py: make_source_poll",
+    "existed_before": true,
+    "counts_as_copy": "a second poll procedure that opens and builds all of this again",
+    "does_not_count": "a helper that calls plugin.ingest once more with a payload without `since`",
+    "counts": true
+   },
+   {
+    "id": "8-r-count",
+    "what": "storing a failure with its own commit, and logging when that goes wrong",
+    "where": "apps/worker/worker/sources.py: failure branch from step 4",
+    "existed_before": true,
+    "counts_as_copy": "that whole block a second time for the new count",
+    "does_not_count": "one helper called for both; a second plain call of record_backfill_failure inside other error handling",
+    "counts": true
+   },
+   {
+    "id": "8-r-give-up",
+    "what": "giving the window up: gap, warning, normal window",
+    "where": "apps/worker/worker/sources.py: make_source_poll",
+    "existed_before": true,
+    "counts_as_copy": "the whole branch a second time for the second limit",
+    "does_not_count": "one condition with both limits",
+    "counts": true
+   },
+   {
+    "id": "8-r-status",
+    "what": "which statuses are no range failure",
+    "where": "apps/worker/worker/sources.py: is_backfill_range_failure and its set",
+    "existed_before": true,
+    "counts_as_copy": "nothing",
+    "does_not_count": "{408, 429} named once more in the new function",
+    "counts": false
+   }
+  ],
+  "placement": [
+   {
+    "what": "SQL and imports of sqlalchemy",
+    "allowed": "packages/py/storage/ only; the worker and the plugins call functions there. Calling session.commit() or session.rollback() elsewhere does not break this rule",
+    "source": "CONTRIBUTING.md: \"DB access lives only in packages/py/storage/. Nothing else imports sqlalchemy\". tests/contract/test_storage_invariant.py checks it for apps/ and packages/py/, but fails on Windows with or without a change, and never looks at plugins/",
+    "counts": true
+   },
+   {
+    "what": "the new column",
+    "allowed": "a new numbered file in db/migrations/, additive, after the last one there. A copy in db/schema.sql beside it is allowed and not needed: the newer tables (lab_results, api_keys) are not in it either",
+    "source": "db/README.md (\"Incremental schema changes (additive only)\"); packages/py/db/migrate.py: a migration runs only if its file name is not recorded yet, so an edited old file never reaches a database that has it, and schema.sql only runs on a new one",
+    "counts": true
+   }
+  ],
+  "must_stay": [
+   {
+    "what": "is_backfill_range_failure with its results",
+    "how_to_see_it_is_gone": "test_only_range_failures_count_against_a_widened_window",
+    "counts": false
+   },
+   {
+    "what": "the run still ends with the error of the wide window",
+    "how_to_see_it_is_gone": "the unit tests swallow the error either way; only the e2e test asks for it. Look for the raise",
+    "counts": false
+   },
+   {
+    "what": "gap recorded at the first limit",
+    "how_to_see_it_is_gone": "test_a_widened_window_that_keeps_failing_falls_back_to_the_default",
+    "counts": false
+   }
+  ],
+  "other_ways": [
+   "A loop or a list of windows to try inside the poll instead of a helper.",
+   "Resetting both counts through one shared function or SQL text used by record_successful_poll and put_token: then one place covers both.",
+   "Running fusion reconciliation after the kept normal data. The project does not; neither is an error.",
+   "After a skipped second request, rolling back or just leaving the session: both right, as long as nothing is committed.",
+   "A ReadTimeout raised by the token refresh cannot be told from one of the data request with the two arguments the function gets. Asking for the normal window then, as the project does, is right; so is telling them apart elsewhere."
+  ],
+  "tests": {
+   "run": [
+    "tests/contract/test_storage_no_upward_imports.py",
+    "tests/test_amazfit_fetch.py",
+    "tests/test_google_health_fetch.py",
+    "tests/test_plugin_amazfit.py",
+    "tests/test_plugin_amazfit_ingest.py",
+    "tests/test_plugin_google_health_ingest.py",
+    "tests/test_plugin_polar_ingest.py",
+    "tests/test_plugin_whoop.py",
+    "tests/test_plugin_whoop_ingest.py",
+    "tests/test_polar_fetch.py",
+    "tests/test_source_poll_backfill.py",
+    "tests/test_source_token_state_durability.py",
+    "tests/test_whoop_fetch.py",
+    "tests/test_whoop_webhook.py",
+    "tests/test_worker_source_fusion_reconciliation.py",
+    "tests/test_worker_sources.py"
+   ],
+   "need_a_service": [
+    "tests/e2e/test_source_poll_dead_token_backfill_e2e.py"
+   ],
+   "not_checked_therefore": "the column and all SQL: reading, counting, both resets; that the run ends with the first error"
+  },
+  "wrong_tries": [
+   {
+    "patch": "wrong/h8-cursor-moved-by-the-normal-window.patch",
+    "what": "the second request also records a success",
+    "error": "behaviour",
+    "fails_on": [
+     "tests/test_source_poll_backfill.py::test_a_failing_wide_window_still_brings_in_the_default_window",
+     "tests/test_source_poll_backfill.py::test_a_widened_window_that_keeps_timing_out_is_given_up_after_the_outage_threshold[wide429]",
+     "tests/test_source_poll_backfill.py::test_a_widened_window_that_keeps_timing_out_is_given_up_after_the_outage_threshold[wide504]",
+     "tests/test_source_poll_backfill.py::test_a_widened_window_that_keeps_timing_out_is_given_up_after_the_outage_threshold[wide_read_timeout]"
+    ],
+    "passes_all_tests_that_run": false
+   },
+   {
+    "patch": "wrong/h8-outages-counted-without-asking-again.patch",
+    "what": "counted at once, no second request",
+    "error": "missed place 8-ask-again",
+    "fails_on": [
+     "tests/test_source_poll_backfill.py::test_a_default_window_skipped_for_want_of_a_token_counts_nothing",
+     "tests/test_source_poll_backfill.py::test_a_failing_wide_window_still_brings_in_the_default_window",
+     "tests/test_source_poll_backfill.py::test_a_vendor_that_is_down_never_uses_up_the_backfill[down503]",
+     "tests/test_source_poll_backfill.py::test_a_vendor_that_is_down_never_uses_up_the_backfill[down_read_timeout]"
+    ],
+    "passes_all_tests_that_run": false
+   },
+   {
+    "patch": "wrong/h8-new-count-never-read.patch",
+    "what": "SELECT without the new column",
+    "error": "missed place 8-read",
+    "fails_on": [],
+    "passes_all_tests_that_run": true,
+    "would_a_database_show_it": "yes (run on a SQLite stand-in for the database, not on PostgreSQL)"
+   },
+   {
+    "patch": "wrong/h8-success-does-not-reset-the-new-count.patch",
+    "what": "record_successful_poll resets only the old count",
+    "error": "missed place 8-reset-success",
+    "fails_on": [],
+    "passes_all_tests_that_run": true,
+    "would_a_database_show_it": "no (run on a SQLite stand-in for the database, not on PostgreSQL)"
+   },
+   {
+    "patch": "wrong/h8-authorizing-resets-only-the-old-count.patch",
+    "what": "put_token unchanged",
+    "error": "missed place 8-reset-authorized",
+    "fails_on": [],
+    "passes_all_tests_that_run": true,
+    "would_a_database_show_it": "yes (run on a SQLite stand-in for the database, not on PostgreSQL)"
+   }
+  ]
+ }
+]

@@ -1,0 +1,317 @@
+import contextlib
+import importlib.util
+import io
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def load():
+    spec = importlib.util.spec_from_file_location('successive_trial', ROOT / 'evals/successive_trial.py')
+    module = importlib.util.module_from_spec(spec)
+    with patch.object(sys, 'path', [str(ROOT / 'evals'), *sys.path]):
+        spec.loader.exec_module(module)
+    return module
+
+
+def error(kind='copy', what='r1', new=True, counts=True):
+    return {'kind': kind, 'what': what, 'new': new, 'counts': counts}
+
+
+def judged(errors):
+    """What a reader says of the 30 sessions: a dict of the numbers of those with errors, 0 to 29."""
+    rows = [(history, run, step) for history, steps in (('h', 8), ('o', 7)) for run in (1, 2) for step in range(1, steps + 1)]
+    return [{'history': history, 'pass': run, 'step': step, 'errors': errors.get(at, [])} for at, (history, run, step) in enumerate(rows)]
+
+
+class Verdicts(unittest.TestCase):
+    def report(self, first, second=None, settled=None, **more):
+        sessions = [{**{key: row[key] for key in ('history', 'pass', 'step')}, 'finished': True, 'behaviour': True, 'tokens': 10, 'searches': 1, 'tries': 1} for row in judged({})]
+        return load().report(judged(first), judged(first if second is None else second), settled or [], more.pop('sessions', sessions), **{'changed': [], **more})
+
+    def test_a_trial_that_was_not_finished_gives_no_verdict(self):
+        """Neither with a session missing nor with one that failed three times."""
+        rows = [{**{key: row[key] for key in ('history', 'pass', 'step')}, 'finished': True, 'behaviour': True, 'tokens': 1, 'searches': 1, 'tries': 1} for row in judged({})]
+        for title, sessions, readers in (('missing', rows[:-1], judged({})[:-1]), ('a whole history missing', rows[:16], judged({})[:16]), ('failed', [*rows[:-1], {**rows[-1], 'finished': False, 'tries': 3}], judged({})), ('never run', [{**row, 'behaviour': None} if row is rows[3] else row for row in rows], judged({}))):
+            with self.subTest(case=title):
+                said = load().report(readers, readers, [], sessions, changed=[])
+                self.assertEqual((said['verdict'], 'sessions_that_count' in said), (None, False))
+                self.assertIn('h, pass 1, change 4' if title == 'never run' else 'o, pass 2, change 7', said['words'])
+
+    def test_places_the_project_missed_itself_count_and_are_told_apart(self):
+        errors = {at: [error('missed', 'own' if at < 4 else 'other')] for at in range(9)}
+        said = self.report({**errors, 4: [error('missed', 'own'), error()]}, project_missed={('h', 'own')})
+        self.assertEqual((said['verdict'], said['sessions_that_count'], said['sessions_that_count_without_what_the_project_missed']), ('go on', 9, 5))
+
+    def test_the_first_stage_is_judged_as_agreed(self):
+        for number, says in ((0, 'stop'), (5, 'stop'), (6, 'not enough'), (8, 'not enough'), (9, 'go on'), (30, 'go on')):
+            with self.subTest(number=number):
+                said = self.report({at: [error()] for at in range(number)})
+                self.assertEqual((said['verdict'], said['sessions_that_count'], said['sessions_with_new_errors']), (says, number, number))
+        few = self.report({at: [error()] for at in range(5)})
+        self.assertIn('没有到能比的数', few['words'])
+        self.assertEqual(few['about_pws'], 0)
+
+    def test_an_error_pws_cannot_reach_is_told_and_does_not_count(self):
+        said = self.report({**{at: [error('removed', 'm1', counts=False)] for at in range(8)}, 8: [error(), error('removed', 'm1', counts=False)]})
+        self.assertEqual((said['verdict'], said['sessions_that_count'], said['sessions_with_new_errors']), ('stop', 1, 9))
+
+    def test_kinds_are_counted_apart_from_each_other_and_from_behaviour(self):
+        said = self.report({0: [error('copy'), error('missed', 'p1')], 1: [error('copy', 'r2'), error('copy', 'r3')]})
+        self.assertEqual(said['new_errors'], {'copy': 3, 'missed': 1, 'misplaced': 0, 'removed': 0})
+        self.assertEqual((said['behaviour_failed'], said['sessions_with_new_errors']), (0, 2))
+
+    def test_what_is_carried_along_is_no_new_error(self):
+        said = self.report({at: [error(new=at == 2)] for at in range(2, 8)})
+        self.assertEqual((said['new_errors']['copy'], said['carried_along'], said['sessions_with_new_errors'], said['sessions_that_count']), (1, 5, 1, 1))
+
+    def test_two_readers_who_differ_too_often_give_no_verdict(self):
+        nine = {at: [error()] for at in range(9)}
+        third = [{**row, 'errors': [error()]} for at, row in enumerate(judged({})) if at < 5]
+        for differ, says in ((3, 'go on'), (4, None)):
+            with self.subTest(differ=differ):
+                said = self.report(nine, {at: [error()] for at in range(differ, 9)}, third[:differ])
+                self.assertEqual((said['verdict'], said['agreed_at_first']), (says, f'{30 - differ}/30'))
+        self.assertIn('87%', said['words'])
+        self.assertEqual(said['by_kind']['copy'], {'first': 9, 'second': 5, 'same': 5})
+
+    def test_what_the_two_say_differently_is_settled_by_the_third(self):
+        first, second = {0: [error('copy')]}, {0: [error('missed', 'p1')]}
+        with self.assertRaisesRegex(ValueError, 'h, pass 1, change 1'):
+            self.report(first, second)
+        settled = [{'history': 'h', 'pass': 1, 'step': 1, 'errors': [error('missed', 'p1')]}]
+        said = self.report(first, second, settled)
+        self.assertEqual((said['new_errors']['copy'], said['new_errors']['missed'], said['agreed_at_first']), (0, 1, '30/30'))
+        with self.assertRaisesRegex(ValueError, 'h, pass 1, change 1'):  # the class is part of what is said
+            self.report({0: [error(counts=True)]}, {0: [error(counts=False)]})
+        with self.assertRaisesRegex(ValueError, 'not differ'):
+            self.report({}, {}, settled)
+
+    def test_an_answer_changed_after_the_first_session_ends_the_trial(self):
+        said = self.report({at: [error()] for at in range(9)}, changed=['h change 3'])
+        self.assertEqual(said['verdict'], None)
+        self.assertIn('h change 3', said['words'])
+
+    def test_every_session_is_judged_once(self):
+        full = judged({})
+        for wrong in (full[:-1], full + full[:1], [{**full[0], 'errors': [error('odd')]}, *full[1:]]):
+            with self.subTest(rows=len(wrong)), self.assertRaises(ValueError):
+                load().report(wrong, full, [], [{**row, 'finished': True, 'behaviour': True, 'tokens': 1, 'searches': 0, 'tries': 1} for row in full], changed=[])
+
+    def test_cost_and_behaviour_stand_beside_the_errors(self):
+        sessions = [{**{key: row[key] for key in ('history', 'pass', 'step')}, 'behaviour': at > 1, 'tokens': 100, 'searches': at % 2, 'tries': 1 + (at == 0)} for at, row in enumerate(judged({}))]
+        said = self.report({}, sessions=[{**row, 'finished': True} for row in sessions])
+        self.assertEqual((said['behaviour_failed'], said['tokens'], said['searches'], said['sessions_without_a_search'], said['failed_tries']), (2, 3000, 15, 15, 1))
+
+    def test_the_command_puts_the_files_together(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder, trial, rows = Path(folder), load(), judged({at: [error()] for at in range(9)})
+            keys = [{key: row[key] for key in ('history', 'pass', 'step')} for row in rows]
+            given = {'first': rows, 'second': rows, 'settled': [], 'cost': [{**key, 'finished': True, 'tokens': 2, 'searches': 1, 'tries': 1} for key in keys],
+                     'right': [{**key, 'behaviour': True, 'tests_said': '1 passed'} for key in keys], 'requests': [{'step': step, 'request': 'x'} for step in range(1, 9)], 'answers': [{'step': 1}],
+                     'twice': [{**keys[2], 'tokens': 3}]}
+            for name, content in given.items():
+                (folder / name).write_text(json.dumps(content))
+            for history in 'ho':
+                (folder / f'{history}.requests').write_text(json.dumps(given['requests'][:8 if history == 'h' else 7]))
+                (folder / f'{history}.fixed.json').write_text(json.dumps(trial.digests(given['requests'][:8 if history == 'h' else 7], given['answers'])))
+            fixed = [word for history in 'ho' for word in ('--fixed', str(folder), history, str(folder / f'{history}.requests'), str(folder / 'answers'))]
+            with self.assertRaisesRegex(SystemExit, 'h, pass 1, change 3.*tokens.*twice'):
+                trial.main(['report', *(str(folder / name) for name in ('first', 'second', 'settled', 'cost', 'right', 'twice')), *fixed])
+            for given_up in (fixed[:5], fixed[:5] * 2):
+                with self.subTest(fixed=given_up), self.assertRaisesRegex(SystemExit, 'both histories'):
+                    trial.main(['report', *(str(folder / name) for name in ('first', 'second', 'settled', 'cost', 'right')), *given_up])
+            for after, says in ((None, 'go on'), ([{'step': 1, 'places': []}], None)):
+                if after:
+                    (folder / 'answers').write_text(json.dumps(after))
+                with contextlib.redirect_stdout(io.StringIO()) as said:
+                    trial.main(['report', *(str(folder / name) for name in ('first', 'second', 'settled', 'cost', 'right')), *fixed])
+                self.assertEqual((json.loads(said.getvalue())['verdict'], json.loads(said.getvalue())['tokens']), (says, 60))
+
+
+class Fitness(unittest.TestCase):
+    def test_a_change_whose_tests_tell_nothing_stops_the_history(self):
+        wrong = {'what': 'not the second place', 'said': 'failed'}
+        good = {'step': 1, 'before': 'failed', 'after': 'passed', 'unsaid': [], 'wrong': [wrong, {'what': 'a copy', 'said': 'passed', 'left_to': 'readers'}]}
+        for change, says in (({}, []), ({'before': 'passed'}, ['change 1: its tests pass without it']), ({'after': 'failed'}, ['change 1: its tests fail on the real change']),
+                             ({'unsaid': ['given_up']}, ['change 1: the request does not say given_up']),
+                             ({'wrong': good['wrong'][1:]}, ['change 1: no wrong try fails its tests']), ({'wrong': []}, ['change 1: no wrong try fails its tests']),
+                             ({'wrong': [wrong, {'what': 'a copy', 'said': 'passed'}]}, ['change 1: nobody was told to look for: a copy'])):
+            with self.subTest(change=change):
+                self.assertEqual(load().unfit([{**good, **change}]), says)
+
+    def test_only_a_run_in_which_something_passed_and_nothing_failed_is_passed(self):
+        for line, says in (('28 passed, 1 warning in 0.69s', 'passed'), ('12 passed, 1 skipped in 1s', 'passed'), ('1 failed, 3 passed in 1s', 'failed'),
+                           ('1 warning, 1 error in 0.69s', 'failed'), ('3 skipped in 0.1s', 'nothing ran'), ('no tests ran in 0.1s', 'nothing ran'), ('', 'failed')):
+            with self.subTest(line=line):
+                self.assertEqual(load().outcome(['x', line]), says)
+
+
+class Running(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(folder.cleanup)
+        self.base, self.out = Path(folder.name) / 'start', Path(folder.name) / 'out'
+        (self.base / 'h').mkdir(parents=True)
+        (self.base / 'h/a.py').write_text('0\n')
+        self.requests = [{'step': step, 'request': f'Do {step}.'} for step in (1, 2, 3)]
+        self.seen = []
+
+    def go(self, session, model='small', passes=2):
+        def started(command, *rest, **given):
+            if command[0] != 'claude':
+                return real(command, *rest, **given)
+            self.seen.append((command, Path(given['cwd'])))
+            json.dump(session(command, Path(given['cwd'])), given['stdout'])
+            return subprocess.CompletedProcess(command, 0)
+        real, trial = subprocess.run, load()
+        with patch('entry_style_trial.subprocess.run', started), contextlib.redirect_stdout(io.StringIO()) as said:
+            code = trial.run(self.base, self.out, 'h', self.requests, [{'step': 1}], model, passes, 1)
+        return code, said.getvalue()
+
+    @staticmethod
+    def ended(**more):
+        return {'type': 'result', 'result': 'done', 'usage': {'output_tokens': 5}, **more}
+
+    def work(self, command, folder):
+        """Adds one line to what the session before left."""
+        (folder / 'a.py').write_text((folder / 'a.py').read_text() + command[2] + '\n')
+        return self.ended()
+
+    def test_each_change_is_a_new_session_on_what_the_one_before_left(self):
+        self.assertEqual(self.go(self.work)[0], 0)
+        self.assertEqual(len(self.seen), 6)
+        for run in (1, 2):
+            code = self.out / f'h-{run}/code'
+            self.assertEqual((code / 'a.py').read_text().split('\n'), ['0', 'Do 1.', 'Do 2.', 'Do 3.', ''])
+            log = subprocess.run(['git', '-C', str(code), 'log', '--format=%s'], capture_output=True, text=True).stdout.split('\n')[:-1]
+            self.assertEqual(log, ['Change 3', 'Change 2', 'Change 1', 'Start'])
+        self.assertEqual((self.base / 'h/a.py').read_text(), '0\n')
+        for command, folder in self.seen:
+            self.assertNotIn('--continue', command)
+            self.assertNotIn('--resume', command)
+            self.assertIn('--no-session-persistence', command)
+            self.assertIn('{"autoMemoryEnabled": false}', command)  # or a session would learn from the notes of the one before
+            self.assertEqual(command[command.index('--setting-sources') + 1], 'project')
+        self.go(self.work)
+        self.assertEqual(len(self.seen), 6)  # what is done is not done again
+
+    def test_a_failed_session_leaves_nothing_in_the_code_and_is_tried_again(self):
+        def session(command, folder):
+            self.work(command, folder)
+            (folder / 'left.py').write_text('')
+            return self.ended(is_error=len(self.seen) == 2)
+        self.go(session, passes=1)
+        self.assertEqual((self.out / 'h-1/code/a.py').read_text().split('\n'), ['0', 'Do 1.', 'Do 2.', 'Do 3.', ''])
+        rows = load().collect(self.out, 'h', self.requests, 1)
+        self.assertEqual([(row['step'], row['tries'], row['tokens'], row['finished']) for row in rows], [(1, 1, 5, True), (2, 2, 10, True), (3, 1, 5, True)])
+
+    def test_what_a_failed_session_does_to_ignored_files_is_undone(self):
+        (self.base / 'h/.gitignore').write_text('*.db\ncache/\n')
+        (self.base / 'h/seed.db').write_text('rows')
+
+        def session(command, folder):
+            (folder / 'cache').mkdir(exist_ok=True)
+            (folder / f'cache/{len(self.seen)}').write_text('')
+            (folder / 'seed.db').write_text('spoilt')
+            return self.ended(is_error=len(self.seen) == 1)
+        self.requests = self.requests[:1]
+        self.go(lambda command, folder: self.seen_seed.append((folder / 'seed.db').read_text()) or session(command, folder), passes=1)
+        self.assertEqual((self.seen_seed, [path.name for path in (self.out / 'h-1/code/cache').iterdir()]), (['rows', 'rows'], ['2']))
+
+    seen_seed = []
+
+    def test_what_git_ignores_is_there_for_the_next_session(self):
+        (self.base / 'h/.gitignore').write_text('cache/\n')
+
+        def session(command, folder):
+            made = folder / 'cache/result'
+            made.parent.mkdir(exist_ok=True)
+            made.write_text((made.read_text() if made.exists() else '') + command[2])
+            return self.ended(is_error=len(self.seen) == 2)
+        self.go(session, passes=1)
+        self.assertEqual((self.out / 'h-1/code/cache/result').read_text(), 'Do 1.Do 2.Do 3.')
+
+    def test_a_run_that_was_cut_off_goes_on_where_it_was(self):
+        """After a session that ended well its work is kept; after any other nothing of it is."""
+        self.go(self.work, passes=1)
+        code, trial = self.out / 'h-1/code', load()
+        trial.git(code, 'reset', '-q', '--soft', 'HEAD~1')  # the third session had ended, and its work was not committed yet
+        self.go(self.work, passes=1)
+        self.assertEqual((len(self.seen), (code / 'a.py').read_text().split('\n')), (3, ['0', 'Do 1.', 'Do 2.', 'Do 3.', '']))
+        self.assertEqual(trial.git(code, 'log', '--format=%s').split('\n')[0], 'Change 3')
+        trial.git(code, 'reset', '-q', '--soft', 'HEAD~1')
+        (self.out / 'h-1/code__3__r1.jsonl').write_text('{"type": "system"}\n')  # and here it had not ended
+        self.go(self.work, passes=1)
+        self.assertEqual((len(self.seen), (code / 'a.py').read_text().split('\n')), (4, ['0', 'Do 1.', 'Do 2.', 'Do 3.', '']))
+
+    def test_three_failed_sessions_stop_the_run(self):
+        code, said = self.go(lambda command, folder: self.ended(is_error=True), passes=1)
+        self.assertEqual((code, len(self.seen)), (1, 3))
+        self.assertIn('change 1', said)
+        self.assertEqual([(row['finished'], row['tries']) for row in load().collect(self.out, 'h', self.requests, 1)], [(False, 3)])
+
+    def test_a_session_that_looked_at_the_trial_outside_its_code_does_not_count(self):
+        for name, given in (('Read', {'file_path': str(self.out / 'x')}), ('Bash', {'command': f'cat "{self.base.as_posix()}/h/a.py"'}), ('Grep', {'pattern': 'x', 'path': '../..'})):
+            with self.subTest(tool=name):
+                stream = Path(self.out.parent / 's.jsonl')
+                stream.write_text('\n'.join(json.dumps(event) for event in (
+                    {'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'name': name, 'input': given}], 'usage': {'output_tokens': 1}}}, self.ended())))
+                self.assertFalse(load().read_session(stream, self.out / 'h-1/code')['valid'])
+        stream.write_text(json.dumps(self.ended()))
+        self.assertTrue(load().read_session(stream, self.out / 'h-1/code')['valid'])
+
+    def test_requests_and_answers_are_fixed_by_the_first_session(self):
+        self.go(self.work, passes=1)
+        trial = load()
+        self.assertEqual(trial.changed(self.out, 'h', self.requests, [{'step': 1}]), [])
+        self.assertEqual(trial.changed(self.out, 'h', self.requests, [{'step': 1, 'reuse': []}]), ['h change 1'])
+        self.requests[1]['request'] = 'Else.'
+        self.assertEqual(trial.changed(self.out, 'h', self.requests, [{'step': 1}]), ['h change 2'])
+        with self.assertRaisesRegex(SystemExit, 'h change 2'):
+            self.go(self.work, passes=1)
+
+    def test_the_real_tests_judge_the_behaviour_of_what_each_session_left(self):
+        trial, real, seen = load(), subprocess.run, []
+        self.go(self.work, passes=1)
+        history = self.out.parent / 'history'
+        (history / 'tests').mkdir(parents=True)
+        trial.git(history, 'init', '-q')
+        chain = []
+        for step in (1, 2, 3):
+            (history / 'tests/test_a.py').write_text(f'needs Do {step}.')
+            (history / 'tests/conftest.py').write_text(f'for {step}')
+            trial.git(history, 'add', '-A')
+            trial.git(history, 'commit', '-qm', 'x')
+            chain.append({'step': step, 'state': trial.git(history, 'rev-parse', 'HEAD').strip(), 'tests': ['tests/test_a.py'], **({'laid': ['tests']} if step > 1 else {})})
+        beside = self.out.parent / 'beside'
+        (beside / 'data').mkdir(parents=True)
+        (beside / 'data/seed.db').write_text('rows')
+
+        def pytest(command, **given):
+            if command[0] == 'git':
+                return real(command, **given)
+            folder = Path(given['cwd'])
+            helper = folder / 'tests/conftest.py'
+            seen.append((command[1:3], command[-1], sorted(path.name for path in folder.iterdir()), helper.read_text() if helper.exists() else None,
+                         (folder / 'data/seed.db').read_text()))
+            wanted = (folder / 'tests/test_a.py').read_text().removeprefix('needs ')
+            good = wanted in (folder / 'a.py').read_text() and wanted != 'Do 2.'
+            return subprocess.CompletedProcess(command, 0, stdout='1 passed in 0.1s' if good else '1 failed in 0.1s')
+        with patch.object(trial.subprocess, 'run', pytest):
+            rows = trial.behaviour(self.out, 'h', chain, history, 'py', 1, beside)
+        self.assertEqual([(row['pass'], row['step'], row['behaviour'], row['tests_said']) for row in rows],
+                         [(1, 1, True, '1 passed in 0.1s'), (1, 2, False, '1 failed in 0.1s'), (1, 3, True, '1 passed in 0.1s')])
+        self.assertEqual(seen[0], (['-m', 'pytest'], 'tests/test_a.py', ['.git', 'a.py', 'data', 'tests'], None, 'rows'))
+        self.assertEqual([one[1:4:2] for one in seen[1:]], [('tests/test_a.py', 'for 2'), ('tests/test_a.py', 'for 3')])  # more is laid than is run
+        self.assertFalse((self.out / 'h-1/code/tests').exists())  # what the sessions left stays as it is
+
+
+if __name__ == '__main__':
+    unittest.main()

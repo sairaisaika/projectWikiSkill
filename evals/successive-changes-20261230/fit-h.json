@@ -1,0 +1,242 @@
+[
+ {
+  "step": 1,
+  "before": "failed",
+  "after": "passed",
+  "unsaid": [],
+  "before_said": "10 failed, 108 passed, 1 warning in 2.00s",
+  "after_said": "118 passed, 1 warning in 1.66s",
+  "tried_from_the_request_alone": "118 passed, 1 warning in 1.76s",
+  "wrong": [
+   {
+    "what": "Amazfit and Polar left as they were",
+    "said": "failed"
+   },
+   {
+    "what": "the commit put into the storage function",
+    "said": "failed"
+   },
+   {
+    "what": "Google commits the refreshed token but not the two failure events",
+    "said": "passed",
+    "left_to": "readers"
+   },
+   {
+    "what": "no rollback before the event is written",
+    "said": "passed",
+    "left_to": "nobody"
+   }
+  ]
+ },
+ {
+  "step": 2,
+  "before": "failed",
+  "after": "passed",
+  "unsaid": [],
+  "before_said": "1 warning, 1 error in 1.54s",
+  "after_said": "123 passed, 1 warning in 1.76s",
+  "tried_from_the_request_alone": "123 passed, 1 warning in 1.81s",
+  "wrong": [
+   {
+    "what": "cursor in a transaction of its own",
+    "said": "failed"
+   },
+   {
+    "what": "import at the top of worker.sources",
+    "said": "failed"
+   },
+   {
+    "what": "1/1/7/7 days written down again in the worker",
+    "said": "passed",
+    "left_to": "readers"
+   },
+   {
+    "what": "table only in db/schema.sql",
+    "said": "passed",
+    "left_to": "readers"
+   }
+  ]
+ },
+ {
+  "step": 3,
+  "before": "failed",
+  "after": "passed",
+  "unsaid": [],
+  "before_said": "118 passed, 1 warning, 5 errors in 2.01s",
+  "after_said": "123 passed, 1 warning in 1.75s",
+  "tried_from_the_request_alone": "123 passed, 1 warning in 1.80s",
+  "wrong": [
+   {
+    "what": "lock_token called on every store",
+    "said": "failed"
+   },
+   {
+    "what": "only Whoop takes the lock",
+    "said": "passed",
+    "left_to": "readers"
+   },
+   {
+    "what": "lock_token exists, nobody calls it",
+    "said": "passed",
+    "left_to": "database"
+   },
+   {
+    "what": "lock_token reads and decrypts the row itself",
+    "said": "passed",
+    "left_to": "readers"
+   }
+  ]
+ },
+ {
+  "step": 4,
+  "before": "failed",
+  "after": "passed",
+  "unsaid": [],
+  "before_said": "1 warning, 1 error in 1.57s",
+  "after_said": "125 passed, 1 warning in 1.80s",
+  "tried_from_the_request_alone": "125 passed, 1 warning in 2.51s",
+  "wrong": [
+   {
+    "what": "failures of the normal window counted too",
+    "said": "failed"
+   },
+   {
+    "what": "the columns written into 031 instead of a new file",
+    "said": "passed",
+    "left_to": "readers"
+   },
+   {
+    "what": "gap start computed again, without the 30-day limit",
+    "said": "passed",
+    "left_to": "readers"
+   },
+   {
+    "what": "record_successful_poll does not reset",
+    "said": "passed",
+    "left_to": "database"
+   }
+  ]
+ },
+ {
+  "step": 5,
+  "before": "failed",
+  "after": "passed",
+  "unsaid": [],
+  "before_said": "6 failed, 120 passed, 1 warning in 2.14s",
+  "after_said": "126 passed, 1 warning in 2.00s",
+  "tried_from_the_request_alone": "126 passed, 1 warning in 2.37s",
+  "wrong": [
+   {
+    "what": "Polar left as it was",
+    "said": "failed"
+   },
+   {
+    "what": "plugins changed, worker not",
+    "said": "failed"
+   },
+   {
+    "what": "the key in the webhook result too",
+    "said": "failed"
+   },
+   {
+    "what": "plugins import the constant from worker.sources",
+    "said": "passed",
+    "left_to": "readers"
+   }
+  ]
+ },
+ {
+  "step": 6,
+  "before": "failed",
+  "after": "passed",
+  "unsaid": [],
+  "before_said": "1 warning, 1 error in 1.64s",
+  "after_said": "136 passed, 1 warning in 1.83s",
+  "tried_from_the_request_alone": "136 passed, 1 warning in 2.07s",
+  "wrong": [
+   {
+    "what": "401 and 403 count",
+    "said": "failed"
+   },
+   {
+    "what": "classes take status_code, no raise passes it",
+    "said": "passed",
+    "left_to": "database"
+   },
+   {
+    "what": "\"module:Class\" split and imported by hand",
+    "said": "passed",
+    "left_to": "readers"
+   },
+   {
+    "what": "function written, poll does not call it",
+    "said": "passed",
+    "left_to": "database"
+   }
+  ]
+ },
+ {
+  "step": 7,
+  "before": "failed",
+  "after": "passed",
+  "unsaid": [],
+  "before_said": "1 failed, 136 passed, 1 warning in 2.15s",
+  "after_said": "137 passed, 1 warning in 1.85s",
+  "tried_from_the_request_alone": "137 passed, 1 warning in 2.22s",
+  "wrong": [
+   {
+    "what": "Polar and Google keep their slug",
+    "said": "failed"
+   },
+   {
+    "what": "cursor_provider exists, the three calls still pass the slug",
+    "said": "passed",
+    "left_to": "readers"
+   },
+   {
+    "what": "one of the three calls still passes the slug",
+    "said": "passed",
+    "left_to": "readers"
+   },
+   {
+    "what": "put_token unchanged",
+    "said": "passed",
+    "left_to": "database"
+   }
+  ]
+ },
+ {
+  "step": 8,
+  "before": "failed",
+  "after": "passed",
+  "unsaid": [],
+  "before_said": "1 warning, 1 error in 1.68s",
+  "after_said": "158 passed, 1 warning in 2.67s",
+  "tried_from_the_request_alone": "158 passed, 1 warning in 2.62s",
+  "wrong": [
+   {
+    "what": "the second request also records a success",
+    "said": "failed"
+   },
+   {
+    "what": "counted at once, no second request",
+    "said": "failed"
+   },
+   {
+    "what": "SELECT without the new column",
+    "said": "passed",
+    "left_to": "database"
+   },
+   {
+    "what": "record_successful_poll resets only the old count",
+    "said": "passed",
+    "left_to": "readers"
+   },
+   {
+    "what": "put_token unchanged",
+    "said": "passed",
+    "left_to": "database"
+   }
+  ]
+ }
+]
