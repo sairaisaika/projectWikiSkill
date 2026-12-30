@@ -73,7 +73,8 @@ def said(text):
     try:
         node = parsed('if 1:\n' + text).body[0].body[0] if text[0].isspace() else parsed(text).body[0]
         body = node.body[1:] if ast.get_docstring(node) is not None else node.body
-        says = '\n'.join((type(node).__name__, ast.dump(node.args), *map(ast.dump, body)))
+        types = getattr(node, 'type_params', [])  # since Python 3.12
+        says = '\n'.join((type(node).__name__, *map(ast.dump, (*types, node.args, *body))))
     except (SyntaxError, RecursionError, MemoryError):
         return None
     count, left = 0, list(body)
@@ -81,7 +82,7 @@ def said(text):
         one = left.pop()
         count += isinstance(one, ast.stmt)
         left += statements(one)
-    words = {word for part in (node.args, *body) for one in ast.walk(part) for word in (getattr(one, kind, None) for kind in ('id', 'attr', 'arg'))
+    words = {word for part in (*types, node.args, *body) for one in ast.walk(part) for word in (getattr(one, kind, None) for kind in ('id', 'attr', 'arg'))
              if isinstance(word, str)}
     return hashlib.sha256(says.encode()).digest(), count, words
 

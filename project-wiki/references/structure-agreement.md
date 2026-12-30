@@ -170,7 +170,7 @@ and `status` is that of the comparison of files above.
 
 `same_function_elsewhere`: the change wrote a Python function that another folder has too. Name, parameters and body are the same, and the
 body has at least three statements, those inside others included. A method goes by its bare name, whatever its class. The types and
-defaults of the parameters count; comments, layout, the function's own decorators and description and what it is said to
+defaults of the parameters count, and so do type parameters; comments, layout, the function's own decorators and description and what it is said to
 return do not. One other number or one more space in a text makes it another function. The item gives the number of
 `places` in the whole project, how many of them are `new`, and three `examples`, the new ones first. Not listed are:
 

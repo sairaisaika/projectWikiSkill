@@ -69,6 +69,12 @@ class Copies(TwoTrees):
                    ('a first call is no description', {'b/x.py': orders.replace('a = 1', 'g(1)')}, {'a/x.py': orders.replace('a = 1', 'g(2)')}, 0), ('two statements', {'b/x.py': short}, {'a/x.py': short}, 0),
                    ('three, one inside another', {'b/x.py': 'def f(x):\n    if x:\n        y = 1\n        return y\n'}, {'a/x.py': 'def f(x):\n    if x:\n        y = 1\n        return y\n'}, 1))
 
+    @unittest.skipIf(sys.version_info < (3, 12), 'this Python knows no type parameters')
+    def test_type_parameters_count(self):
+        bound = NET.replace('net(', 'net[T: int](')
+        self.cases(('the same', {'b/x.py': bound}, {'a/x.py': bound}, 1), ('another bound', {'b/x.py': bound.replace('T: int', 'T: str')}, {'a/x.py': bound}, 0), ('none', {'b/x.py': bound}, {}, 0),
+                   ('one bound changed', {'a/x.py': bound.replace('T: int', 'T: str')}, {'a/x.py': bound, 'b/x.py': bound}, 1, {**APART, 'together': True}))
+
     def test_only_what_the_branch_added_is_listed(self):
         self.cases(('both were there', {'c/z.py': 'x = 1\n'}, {'b/x.py': SAME}, 0), ('a line above changed', {'b/x.py': 'import os\n' + SAME}, {'b/x.py': SAME}, 0),
                    ('moved to another folder', {'a/x.py': None, 'b/x.py': NET}, {}, 0), ('one of two moved', {'b/x.py': None, 'c/x.py': SAME}, {'b/x.py': SAME}, 0),
