@@ -129,13 +129,14 @@ class Replay(unittest.TestCase):
 
     def test_moves_among_other_changes(self):
         lines = [f'{n}\n' for n in range(10)]
-        self.commit(**{'README.md': 'x', 'src/a/w.py': 'w\n' * 9})
+        self.commit(**{'src/a/w.py': 'w\n' * 9})
+        self.commit(**{'README.md': 'x'})
         self.commit(gone=['src/a/w.py'], **{'src/b/w.py': 'w\n' * 9})
         self.commit(**{'src/a/w.py': 'other\n' * 9})  # what moved before was another file
         first = self.commit(**{f'src/a/{n:02}.py': f'{n}\n' + ''.join(lines) for n in range(12)})
         self.git('config', 'diff.renames', 'false')
         self.commit(gone=['src/a/11.py'], **{'README.md': 'changed', 'src/b/11.py': '11\n' + ''.join(lines[:7]) + 'a\nb\nc\n'})
-        self.assertEqual(self.found(3)['moved_later'], [{'commit': first, 'path': 'src/a/11.py', 'to': 'src/b/11.py'}])
+        self.assertEqual(self.found(5)['moved_later'], [{'commit': first, 'path': 'src/a/11.py', 'to': 'src/b/11.py'}])
 
     def test_a_file_added_twice(self):
         self.commit(**{'README.md': 'x'})

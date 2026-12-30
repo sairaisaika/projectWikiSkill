@@ -243,10 +243,11 @@ class UnroutedAdditions(Case):
         self.assertIn('could not be listed', notice['note'])
 
     def test_a_folder_of_the_base_that_cannot_be_listed_is_said_when_nothing_is_new(self):
+        (self.base / 'locked').mkdir()
         real = os.scandir
 
         def scandir(path='.'):
-            if Path(path).name == 'src' and str(self.base) in str(path):
+            if Path(path).name == 'locked' and str(self.base) in str(path):
                 raise PermissionError(13, 'Permission denied', str(path))
             return real(path)
         with contextlib.redirect_stdout(io.StringIO()):

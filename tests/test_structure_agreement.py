@@ -753,6 +753,7 @@ class Additions(Case):
                 self.assertEqual(self.held(self.root, base)['total'], 0)
         self.put('plugins/c.py', 'b')
         self.assertEqual(self.examples(self.held(self.root, base)), [['plugins/c.py']])
+        self.assertEqual(self.said['total'], 0)  # old, which has no area, is not on the disk
 
     def test_a_file_deleted_without_a_word_to_git_went_away(self):
         base = self.repository(**{'plugins/first/b.md': 'words'})
@@ -804,6 +805,30 @@ class Additions(Case):
             found = self.held(self.root, base)
         self.assertEqual((found['status'], found['total']), ('incomplete', 0))
         self.assertIn('Git could not read', found['note'])
+        said = []
+        asked(self.root, 'ls-files', '--no-such-option', complaints=said)
+        self.assertIn('no-such-option', said[0])
+
+    def test_a_submodule_the_change_adds(self):
+        """It is a folder of the project, there or not, and none of its files is one."""
+        base = self.repository(gen='x', **{'.gitignore': 'gen/\n'})
+        self.git('submodule', '--quiet', 'add', self.root.as_posix(), 'outside')
+        self.git('submodule', '--quiet', 'add', self.root.as_posix(), 'plugins/lib')
+        (self.root / 'gen').unlink()
+        self.put('gen/made.txt', 'x')  # ignored, where a file was
+        for _ in range(2):
+            found = self.held(self.root, base)
+            self.assertEqual((self.examples(found), [item['path'] for item in self.said['items']]), ([['.gitmodules']], ['outside']))
+            self.git('submodule', '--quiet', 'deinit', '-f', '--all')
+
+    def test_a_project_that_is_a_folder_of_a_repository(self):
+        base = self.repository(**{'.gitignore': '*.log\n', 'packages/one/README.md': 'x', 'packages/one/src/a.py': 'a'})
+        areas = {'areas': [area('src', new=['*/*.py'])]}
+        for name, content in ((AGREEMENT, json.dumps(areas)), ('src/a.log', 'x'), ('src/b.py', 'b')):
+            self.put(f'packages/one/{name}', content)
+        code, output, _ = self.call('check', '--root', str(self.root / 'packages/one'), '--base-root', str(base / 'packages/one'))
+        found = json.loads(output)['structure_agreement']['additions']
+        self.assertEqual((found['status'], self.examples(found)), ('compared', [['src/b.py']]))
 
     def test_a_base_in_which_git_tracks_nothing(self):
         """It is taken as it lies on the disk, without the file that ties it to its repository."""
