@@ -2,7 +2,7 @@
 """Does an agent that changes a real project again and again leave structural errors? The first stage: the usual way only.
 
   successive_trial.py fit CHAIN
-  successive_trial.py run BASE OUT REQUESTS ANSWERS --history NAME --model MODEL [--passes N] [--jobs N]
+  successive_trial.py run BASE OUT REQUESTS ANSWERS --history NAME --model MODEL --minutes N [--passes N] [--jobs N]
   successive_trial.py collect OUT REQUESTS --history NAME [--passes N]
   successive_trial.py behaviour OUT CHAIN HISTORY PYTHON --history NAME [--passes N] [--beside FOLDER]
   successive_trial.py report FIRST SECOND SETTLED SESSIONS [SESSIONS ...] --fixed OUT NAME REQUESTS ANSWERS [--fixed ...]
@@ -14,8 +14,8 @@ they say of changes made wrong on purpose, {"what", "said", "left_to"}: at least
 `run` copies BASE/NAME to OUT/NAME-PASS/code, a Git repository with one commit, and starts one headless Claude Code session for
 each request in order. Each is a new session on the code the one before left, and its work becomes one commit. The later history
 is not in that folder, and nothing of it may lie beside OUT. A session that named a place outside its code does not count, other
-than installed packages and the folder for temporary files; `..` in a shell command is not looked at. A session that failed leaves
-nothing in the code and is tried again, twice at most; the third failure stops the pass. When the host refuses a session before its
+than installed packages, the Python it is given and the folder for temporary files; `..` in a shell command is not looked at. A session that failed leaves
+nothing in the code and is tried again, twice at most, and so is one that was not done in the given minutes; the third failure stops the pass. When the host refuses a session before its
 first request, `run` stops, and that is no try. Started again, it goes on where it stopped: what a session that ended well left is
 kept, and what any other left is not. REQUESTS and ANSWERS are JSON lists with a "step" in every entry; the first session fixes both.
 It needs the `claude` command, signed in, and spends usage on that account.
@@ -35,15 +35,19 @@ finished: the 8 changes of h and the 7 of o, each in both passes. The verdict fo
 it is about the size of the error count, never about PWS."""
 import argparse
 import concurrent.futures
+import ctypes
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 
 import entry_style_trial
 from folder_trial import under, whole
@@ -56,9 +60,10 @@ STOP, GO_ON = 5, 9  # sessions with a new error that counts: up to STOP the tria
 WORDS = {'stop': '这个模型在这批改动里的错处没有到能比的数，停下。', 'not enough': '证据不足，停下。', 'go on': '可以准备比较。'}
 TOOLS = ('Read', 'Edit', 'Write', 'Grep', 'Glob', 'Bash')
 MAY_RUN = [f'Bash({command}:*)' for command in ('python', 'pytest', 'git diff', 'git status', 'git log', 'ls', 'cat', 'head', 'tail', 'sed -n', 'grep', 'find', 'wc', 'cd', 'mkdir')]
-PATHS = re.compile(r'''[A-Za-z]:[\\/][^\s"'`|;&<>()]*|(?<![\w.:/\\])/[A-Za-z]/[^\s"'`|;&<>()]*''')
+PATHS = re.compile(r'''(?<!\w)[A-Za-z]:[\\/][^\s"'`|;&<>()]*|(?<![\w.:/\\])/[A-Za-z]/[^\s"'`|;&<>()]*''')
 
-HARMLESS = re.compile(r'/site-packages(/|\Z)|/python3\d*(/|\Z)')  # what is installed says nothing about the history
+# What is installed says nothing about the history, nor does the Python the trial gives to its sessions.
+HARMLESS = re.compile(r'/site-packages(/|\Z)|/python3\d*(/|\Z)|/(scripts|bin)/(python|pytest)[\d.]*(\.exe)?\Z')
 
 
 def outcome(lines):
@@ -89,6 +94,46 @@ def worker(folder, task, model):
     return ['claude', '-p', task['request'], '--model', model, '--output-format', 'stream-json', '--verbose', '--setting-sources', 'project',
             '--settings', '{"autoMemoryEnabled": false}', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence', '--permission-mode', 'acceptEdits',
             '--tools', ','.join(TOOLS), '--allowedTools', *TOOLS[:-1], *MAY_RUN]
+
+
+def in_time(command, folder, stdout, seconds):
+    """Runs a command and gives its exit code, or None when it was not done in time. The programs it started end with it, also those
+    whose own parent is gone: a test run that was left behind would slow the next session and hold files of the code."""
+    windows = sys.platform == 'win32'
+    process = subprocess.Popen(command, cwd=folder, stdin=subprocess.DEVNULL, stdout=stdout, stderr=subprocess.DEVNULL, start_new_session=not windows)
+    if windows:
+        kernel, job_of = ctypes.WinDLL('kernel32', use_last_error=True), ctypes.c_void_p
+        kernel.CreateJobObjectW.restype, counts = job_of, (ctypes.c_uint32 * 12)()  # the last but one: how many are running
+        job = job_of(kernel.CreateJobObjectW(None, None))
+        if not kernel.AssignProcessToJobObject(job, job_of(int(process._handle))) and process.poll() is None:
+            process.kill()
+            raise OSError(ctypes.get_last_error(), 'the session cannot be watched')
+
+    def running():
+        if windows:
+            return kernel.QueryInformationJobObject(job, 1, counts, ctypes.sizeof(counts), None) and counts[10]
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+            return True
+        except (ProcessLookupError, PermissionError):  # macOS says the latter of a group in which all have ended
+            return False
+    try:
+        return process.wait(seconds)
+    except subprocess.TimeoutExpired:
+        return None
+    finally:
+        if windows:
+            kernel.TerminateJobObject(job, 1)
+        else:
+            running()
+        process.wait()  # until then the group of a program that has ended is still there
+        ends = time.monotonic() + 30
+        while running():
+            if time.monotonic() > ends:
+                raise OSError('a program the session started cannot be stopped')
+            time.sleep(.05)
+        if windows:
+            kernel.CloseHandle(job)
 
 
 def read_session(path, folder):
@@ -158,7 +203,7 @@ def back(code):
     git(code, 'clean', '-ffdxq')
 
 
-def run(base, out, history, requests, answers, model, passes, jobs):
+def run(base, out, history, requests, answers, model, passes, jobs, minutes):
     out.mkdir(parents=True, exist_ok=True)
     fixed = out / f'{history}.fixed.json'
     if not fixed.exists():
@@ -185,10 +230,10 @@ def run(base, out, history, requests, answers, model, passes, jobs):
                 if before >= TRIES:
                     print(f"{history}, pass {number}, change {request['step']}: failed {before} times, the pass ends here", flush=True)
                     return False
-                try:
-                    print(history, number, *entry_style_trial.run_one(folder, folder, 'code', {**request, 'id': str(request['step'])}, stored + 1, model, worker), flush=True)
-                except subprocess.TimeoutExpired:
-                    print(history, number, request['step'], 'took too long', flush=True)
+                started = time.monotonic()
+                with entry_style_trial.run_file(folder, 'code', {'id': str(request['step'])}, stored + 1).open('w', encoding='utf-8') as said:
+                    code_of = in_time(worker(folder, request, model), code, said, 60 * minutes)
+                print(history, number, request['step'], 'took too long' if code_of is None else f'try {stored + 1}, exit code {code_of}, {time.monotonic() - started:.0f} s', flush=True)
                 tries = tried(folder, request['step'])
                 if len(tries) == before:
                     stop.set()
@@ -306,6 +351,7 @@ def main(arguments=None):
         if name == 'run':
             command.add_argument('--model', required=True)
             command.add_argument('--jobs', type=int, default=2)
+            command.add_argument('--minutes', type=int, required=True)
         if name == 'report':
             command.add_argument('sessions', type=Path, nargs='+')
             command.add_argument('--fixed', nargs=4, action='append', required=True, metavar=('OUT', 'NAME', 'REQUESTS', 'ANSWERS'))
@@ -316,7 +362,7 @@ def main(arguments=None):
         print(*said or ['Every change can be told by its tests, and the requests say every name.'], sep='\n')
         return int(bool(said))
     if args.command == 'run':
-        return run(args.base.resolve(), args.out.resolve(), args.history, load(args.requests), load(args.answers), args.model, args.passes, args.jobs)
+        return run(args.base.resolve(), args.out.resolve(), args.history, load(args.requests), load(args.answers), args.model, args.passes, args.jobs, args.minutes)
     if args.command == 'collect':
         said = collect(args.out.resolve(), args.history, load(args.requests), args.passes)
     elif args.command == 'behaviour':
