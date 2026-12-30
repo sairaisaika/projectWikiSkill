@@ -269,6 +269,10 @@ def answer(agreement, earlier, trees, code_suffixes, area_of, holds, agreed_on):
         return {'items': [], 'already_there': 0, 'files_not_checked': 0, 'unclear': 0, 'areas_without_rule': without}
     now, base = trees()
 
+    def led_to(home_of, paths):
+        """{number: (area, the first place in it)} of the places a line may mean; what lies in no area stands under None."""
+        return {area and area['number']: (area, path) for path in reversed(paths) for area in (home_of(path),)}
+
     def may_use(area, other):
         ruled = ruling(area)
         return any(holds(folder['path'], other['path']) for folder in (ruled, *(by_name[use] for use in ruled['may_use']['areas'] if use in by_name)))
@@ -292,8 +296,8 @@ def answer(agreement, earlier, trees, code_suffixes, area_of, holds, agreed_on):
     for name in read:
         area = home(name)
         for line, written, paths, found in now.references(name) or ():
-            used = {other['number']: (other, path) for path in reversed(paths) if (other := home(path))}
-            if all(may_use(area, other) for other, _ in used.values()):
+            used = led_to(home, paths)
+            if all(other is None or may_use(area, other) for other, _ in used.values()):
                 continue
             real = now.real(name, found)
             if real is None or real and len(used) > 1:
@@ -304,9 +308,9 @@ def answer(agreement, earlier, trees, code_suffixes, area_of, holds, agreed_on):
                     refused[name][line, written, path] = area, other, why
 
     def place(tree, paths):
-        """The one place of the area a line leads to, None when it may lead to several areas."""
-        led = {area['number']: path for path in reversed(paths) if (area := (home if tree is now else home_before)(path))}
-        return next(iter(led.values())) if len(led) == 1 else None
+        """The one place of the area a line leads to, None when it may lead to several areas or out of all of them."""
+        led = list(led_to(home if tree is now else home_before, paths).values())
+        return led[0][1] if len(led) == 1 and led[0][0] else None
 
     def written_in(tree, name):
         return [(line, written, place(tree, paths)) for line, written, paths, found in tree.references(name) or () if tree.real(name, found) is not False]

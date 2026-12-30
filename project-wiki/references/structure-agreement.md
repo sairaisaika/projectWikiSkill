@@ -151,7 +151,7 @@ under `where`, `pythonpath`, `package_dir` or `package-dir`, `dev-mode-dirs` and
   and nothing lies below a file. When no place has the whole module, a folder of that name around the file may be meant too.
 - Of the places left, the project folder nearest around the file wins. If none of them is around it, or a file beside the importing one,
   in a folder that is no package, has the name too, all of them stay. So does a folder without `__init__.py` in that nearest project.
-- `unclear` counts lines that then lead to several areas of which one may not be used. They are not listed. Several places in one area are listed as one.
+- `unclear` counts lines that then may lead to an area that may not be used, or else to another area or a file in no area. They are not listed. Several places in one area are listed as one.
 - A name of the standard library is never one of the project. A package whose folder has another name is not found.
 
 **Scripts are not parsed whole.** An address leads to the file it names, to one with a script ending or `.d.ts`, or to the `index` file of a
