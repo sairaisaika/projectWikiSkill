@@ -3,6 +3,7 @@ local branches that touch the files. It only reads; whoever moves the files runs
 from bisect import bisect_right
 from collections import Counter, defaultdict
 import json
+import os
 import posixpath
 import re
 import subprocess
@@ -12,10 +13,12 @@ from urllib.parse import unquote
 PAGES = ('.md', '.markdown', '.mdx')
 LINK = re.compile(r"""\]\(\s*(?:<([^<>\n]+)>|((?:[^()<>\s]|\([^()<>\s]*\))+))|^ {0,3}\[[^\]\n]+\]:[ \t]*(?:<([^<>\n]+)>|(\S+))""", re.M)
 TAG = re.compile(r'<[A-Za-z][^<>]*>')
-ATTRIBUTE = re.compile(r"""\b(?:src|href|poster|(srcset))\s*=\s*(?:"([^"]*)"|'([^']*)')""")
+ATTRIBUTE = re.compile(r"""\b(?:src|href|poster|(srcset))\s*=\s*(?:"([^"]*)"|'([^']*)')""", re.I)
 ONE_OF_SET = re.compile(r'(?:^|,)\s*([^\s,]+)')
 # A link written there is text: a fenced block, code in a line, a comment.
 NO_LINK = re.compile(r'^ {0,3}(`{3,}|~{3,})[^\n]*\n.*?(?:^ {0,3}\1[`~]*[ \t]*$|\Z)|(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\n).)+?(?<!`)\2(?!`)|<!--.*?(?:-->|\Z)', re.M | re.S)
+INDENTED = re.compile(r'(?: {4}| {0,3}\t)[ \t]*\S')
+ITEM = re.compile(r' {0,3}(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)')  # of a list
 ELSEWHERE = re.compile(r'[A-Za-z][A-Za-z0-9+.-]*:|//|#|\?|$')
 PLAIN = r'A-Za-z0-9_@\-'
 WORD = re.compile(rf'(?<![{PLAIN}./\\])[{PLAIN}]*[./\\][{PLAIN}./\\]*')  # a word with a dot or a slash in it
@@ -113,9 +116,27 @@ def leads(name, address):
     return posixpath.normpath(address.lstrip('/') if address.startswith('/') else posixpath.join(posixpath.dirname(name), address))
 
 
-def links(text):
+def indented_code(text):
+    """(start, end) of each line of a Markdown page that is code because of its four spaces. Below a paragraph such a line goes on
+    with it, and in a list it may belong to an item, so there it is not taken for code."""
+    start, may_begin, in_list = 0, True, False
+    for line in text.splitlines(keepends=True):
+        if not line.strip():
+            may_begin = True
+        elif INDENTED.match(line):
+            if may_begin and not in_list:
+                yield start, start + len(line)
+        else:
+            heading = line.startswith('#')
+            in_list = bool(ITEM.match(line)) or in_list and not heading and not (may_begin and line[0] not in ' \t')
+            may_begin = heading
+        start += len(line)
+
+
+def links(text, indents=True):
     """(start, end, what is written) of each local link of a page, in Markdown or in HTML."""
     no_link = [part.span() for part in NO_LINK.finditer(text)]
+    code = list(indented_code(text)) if indents else []
     inside = []
     for tag in TAG.finditer(text):
         for found in ATTRIBUTE.finditer(tag[0]):
@@ -123,8 +144,8 @@ def links(text):
             for start, said in [(one.start(1), one[1]) for one in ONE_OF_SET.finditer(found[kind])] if found[1] else [(0, found[kind])]:
                 inside.append((tag.start() + found.start(kind) + start, said))
     for start, said in [*((found.start(found.lastindex), found[found.lastindex]) for found in LINK.finditer(text)), *inside]:
-        before = bisect_right(no_link, (start, len(text))) - 1
-        if not ELSEWHERE.match(said) and not (before >= 0 and start < no_link[before][1]):
+        within = any((before := bisect_right(parts, (start, len(text))) - 1) >= 0 and start < parts[before][1] for parts in (no_link, code))
+        if not ELSEWHERE.match(said) and not within:
             yield start, start + len(said), said
 
 
@@ -281,9 +302,9 @@ def branches(git, target, moved):
             'note': 'Only the branches of this repository on this computer were looked at.'}
 
 
-def answer(raw, structure, agreement, files, tree, after, script, git, target, on_disk):
+def answer(raw, structure, agreement, files, tree, after, script, git, target, root):
     """What `moves` says. `tree` holds all files of the project, and `after` gives the same with the files at their new
-    addresses, so that it can be asked where each import leads then. `on_disk` tells whether something lies at an address."""
+    addresses, so that it can be asked where each import leads then. `root` is the project's folder."""
     plan, gain, old_addresses = planned(raw, structure)
     moves = spread(plan, files, structure['holds'])
     if not gain:
@@ -295,7 +316,9 @@ def answer(raw, structure, agreement, files, tree, after, script, git, target, o
     folders, known = {folder.casefold() for folder in after.folders}, {path.casefold() for path in {*files, *tree.folders}}
     problems += [{'kind': 'address_taken', 'path': new} for new in sorted(set(moves.values()))
                  if taken[new.casefold()] > 1 or new.casefold() in folders or any(folder.casefold() in taken for folder in around(new))
-                 or new.casefold() not in known and on_disk(new)]  # such as a file that Git ignores
+                 # What Git ignores is on the disk only.
+                 or new.casefold() not in known and os.path.lexists(root / new)
+                 or any(folder.casefold() not in known and os.path.lexists(root / folder) and not (root / folder).is_dir() for folder in around(new))]
     if not old_addresses:
         for name in moves:
             area = structure['area_of'](agreement['areas'], name)
@@ -393,7 +416,7 @@ def answer(raw, structure, agreement, files, tree, after, script, git, target, o
         if ending in PAGES or name in tree.python or ending in script:
             ends += [end.end() for end in LINE_END.finditer(text)]
         if ending in PAGES:
-            for start, end, said in links(text):
+            for start, end, said in links(text, ending != '.mdx'):
                 path = leads(name, unquote(re.split('[?#]', said)[0]))
                 if path != '.' and not tree.has(path):
                     continue

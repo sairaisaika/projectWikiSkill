@@ -2980,7 +2980,7 @@ def run_moves(root, args):
     except structure['Unreadable'] as error:
         raise ValueError(f"{structure['DECLARATION']} cannot be read: {error}") from None
     said = moving['answer'](args.plan.read_bytes(), structure, agreement, files, tree(files, reader), after, reading['SCRIPT'],
-                            lambda *query: history_git(root, *query), args.target, lambda path: (root / path).exists() or (root / path).is_symlink())
+                            lambda *query: history_git(root, *query), args.target, root)
     note = ' '.join(filter(None, (helper['not_whole'](unlisted).strip(), *dict.fromkeys(doubts))))
     emit({**said, **({'incomplete': note} if note else {})})
     return 1 if said['problems'] else 0

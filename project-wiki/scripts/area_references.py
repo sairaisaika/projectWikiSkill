@@ -54,7 +54,7 @@ class Tree:
             folder, own = posixpath.split(name)
             if own in STARTS:  # the project says where its packages start, or where its tests look for them
                 said = text(reader.read(name) or b'')
-                self.told += [(name, one.start(), one[0], posixpath.normpath(posixpath.join(folder, one[0])).removeprefix('.'))
+                self.told += [(name, one.start(), one[0], '' if (start := posixpath.normpath(posixpath.join(folder, one[0]))) == '.' else start)
                               for found in STARTS_FROM.finditer(said) for part in (1, 2) if found[part] for one in SAID.finditer(said, *found.span(part))]
                 self.starts.add(folder)
         self.starts |= {start for *_, start in self.told}
