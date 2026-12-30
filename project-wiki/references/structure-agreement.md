@@ -155,7 +155,7 @@ under `where`, `pythonpath`, `package_dir` or `package-dir`, `dev-mode-dirs` and
 
 **Scripts are not parsed whole.** An address leads to the file it names, to one with a script ending or `.d.ts`, or to the `index` file of a
 folder; what follows a `?` is left out. Comments and texts are told from code, but the text between the tags of JSX is
-read as code: an import written out there can be listed. An `import()` or `require()` that such text seems to hide is counted under `unclear`.
+read as code: an import written out there can be listed. A backtick or `/*` in it, or in a regular expression, can make a later comment or text count as code. An `import()` or `require()` that such text seems to hide is counted under `unclear`.
 In a minified line a regular expression with a quote in it can hide what follows.
 
 A reference to a file that lies in no area is not listed. `areas_without_rule` counts the areas for which nothing is agreed.

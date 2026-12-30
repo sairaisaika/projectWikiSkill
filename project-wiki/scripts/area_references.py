@@ -12,11 +12,11 @@ PYTHON = {'.py', '.pyi', '.pyw'}
 SCRIPT = ('.ts', '.tsx', '.js', '.jsx', '.mts', '.cts', '.mjs', '.cjs')
 NEVER_READ = {'.pyx', '.ipynb'}
 # Every place where a script may say an address; whether it does is asked by `Tree.real`. Only the word is taken, so
-# that a wrong match takes nothing from the next one.
-GAP = r'(?:\s|/\*[\s\S]*?\*/|//[^\r\n]*)*'
+# that a wrong match takes nothing from the next one. Each comment can end in one place only, or a row of them takes minutes.
+GAP = r'(?:\s|/\*(?:[^*]|\*(?!/))*\*/|//[^\r\n]*(?![^\r\n]))*'
 SPOKEN = re.compile(rf'''(?:(from)|import|(require))\b(?={GAP}
     ((?(1)(?!)|\({GAP})|(?(2)(?!)))(["'`])(\.(?:(?!\4)[^\r\n])*)\4)'''.replace('\n    ', ''))
-NO_WORD_BEFORE = re.compile(r'(?:^|[^\w$.]|\.\.\.|\bmodule\.)\Z')
+NO_WORD_BEFORE = re.compile(r'(?:^|[^\w$.#]|\.\.\.|\bmodule\.)\Z')
 STATEMENT = re.compile(r'\b(?:import|export)\b([\w$\s,{}*]*)')
 LINE_END = re.compile(r'\r\n|\r|\n')
 WRITTEN_AS = {'.js': ('.ts', '.tsx'), '.jsx': ('.tsx',), '.mjs': ('.mts',), '.cjs': ('.cts',)}

@@ -7,6 +7,8 @@ import io
 import json
 from pathlib import Path
 import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -376,6 +378,7 @@ class References(unittest.TestCase):
                     self.assertEqual(self.counts({'web/a.ts': None, 'web/b.ts': text(second)}, {'web/a.ts': text(first)}, start=start), (0, 1, 0, 0))
                     self.assertEqual(self.counts({'web/a.ts': '', 'web/b.ts': text(second), 'billing/old.ts': None}, {'web/a.ts': text('/old')}, start=start), (1, 0, 0, 0))
         self.assertEqual(self.counts({'web/a.ts': "import '../billing/'\n"}, {'billing.ts': ''}, start=start), (1, 0, 0, 0))
+        self.assertEqual(self.counts({'web/a.ts': "import '../billing/index'\n"}, {'web/a.ts': "import '../billing'\n", 'billing/index.d.ts': ''}), (0, 1, 0, 0))
         for suffix, instead in (('.js', '.tsx'), ('.jsx', '.tsx'), ('.mjs', '.mts'), ('.cjs', '.cts')):
             with self.subTest(suffix=suffix):
                 self.assertEqual(self.counts({'web/a.ts': None, 'web/b.ts': f"import '../billing/new{suffix}'"}, {'web/a.ts': "import '../billing/new'", f'billing/new{instead}': ''},
@@ -388,9 +391,11 @@ class References(unittest.TestCase):
                   "x = [...require('../billing/core')]", 'throw Error("Nothing to import ".concat(n));var c=require("../billing/core")',
                   "import { a, // don't\n b as c } from '../billing/core'", 'import { "a-b" as c } from \'../billing/core\'', "import type { T } from '../billing/core'",
                   "export * as x from '../billing/core'", "import x = require('../billing/core')", 'const r = /"/, z = require(\'../billing/core\')',
-                  "const n = i++ / 2, z = require('../billing/core')")
+                  "const n = i++ / 2, z = require('../billing/core')", "import { $a } from '../billing/core'", "import a from /* one **/ /* two */ '../billing/core'")
         passed = ("<p>Take it from '../billing/core' please</p>", "loader.require('../billing/core')", "$require('../billing/core')", "from('../billing/core')",
-                  'import(`../billing/${a}`)', "x.from '../billing/core'", "amodule.require('../billing/core')", "reimport '../billing/core'")
+                  'import(`../billing/${a}`)', "x.from '../billing/core'", "amodule.require('../billing/core')", "reimport '../billing/core'",
+                  "this.#import('../billing/core')", "import(/* why */ url)\nconst names = [/* the main one */ '../billing/core']",
+                  "// const a = import('../billing/core')\nconst b = <p>x</p>", "/**\n * @type {import('../billing/core').T}\n */\nconst b = <p>x</p>")
         for total, texts in ((1, listed), (0, passed)):
             for text in texts:
                 with self.subTest(text=text):
@@ -398,10 +403,23 @@ class References(unittest.TestCase):
         for name in ('web/a.cts', 'web/a.jsx', 'web/a.cjs', 'web/a.js', 'web/a.mts'):
             with self.subTest(name=name):
                 self.assertEqual(self.counts({name: "import '../billing/core'", 'billing/core.ts': ''}), (1, 0, 0, 0))
+        self.assertEqual(self.counts({'web/a.ts': '''const s = "import('../billing/core')"''', 'billing/core.ts': ''}), (0, 0, 0, 0))
+        there = "const B = <p>Don{}t</p>; const C = import('../billing/core')"  # in the base only the apostrophe hides it
+        self.assertEqual(self.counts({'web/a.tsx': there.format('')}, {'web/a.tsx': there.format("'"), 'billing/core.ts': ''}), (0, 1, 0, 0))
         said = self.said({'web/a.js': "require('../billing/core')\rimport(\r'../billing/core')\r", 'billing/core.ts': ''})
         self.assertEqual([place['line'] for place in said['items'][0]['examples']], [1, 3])
         self.assertEqual(self.counts({'web/a.tsx': "import '../billing/core'\nconst a = <p>`</p>", 'billing/core.ts': ''}), (1, 0, 0, 0))
         self.assertEqual(self.counts({'web/a.tsx': "const A = <p>Don't</p>; const B = lazy(() => import('../billing/core'))", 'billing/core.ts': ''}), (0, 0, 1, 0))
+
+    def test_comments_after_the_word_do_not_make_it_slow(self):
+        """S-823. In a process of its own, as a wrong pattern would not come to an end."""
+        texts = ('/' * 80 + '\n// What we import\n' + '/' * 80 + "\nimport a from '../lib/text'\n",
+                 'import(/* why */ url)\n' + '/* ----- */\n/* Part */\n/* ----- */\nexport const a = 1\n' * 40, '// Kept apart from\n' + '// some words \n' * 60)
+        code = ('import runpy, sys\nsys.dont_write_bytecode = True\nspoken = runpy.run_path(sys.argv[1])["SPOKEN"]\n'
+                'print([len(list(spoken.finditer(text))) for text in eval(sys.stdin.read())])')
+        ran = subprocess.run([sys.executable, '-X', 'utf8', '-c', code, str(ROOT / 'project-wiki/scripts/area_references.py')], input=repr(texts),
+                             capture_output=True, encoding='utf-8', timeout=30)
+        self.assertEqual(ran.stdout.strip(), '[1, 0, 0]', ran.stderr)
 
     def test_outer_areas_unknown_names_and_exceptions(self):
         start = {'a/b/c/m.py': '', 'lib/t.py': '', 'libs/src/billing/core.py': ''}
