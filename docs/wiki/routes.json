@@ -661,7 +661,7 @@
         },
         {
           "id": "history-is-read-not-stored",
-          "statement": "File history is read from Git only when --history is given, with fixed read-only queries to the Git a folder of PATH holds, started by its whole path and given up on a second after its time at the latest, and is never stored; author-written text is labelled as unverified and capped. check asks Git through the same guarded call: about the revisions a plan records (plan-sections, plan-gaps-reported-only), and, when the manifest holds a repository block or --base, --snapshot or --visibility is given, about the commits it reads for private information (private-information).",
+          "statement": "File history is read from Git only when --history is given, with fixed read-only queries to the Git a folder of PATH holds, started by its whole path and given up on a second after its time at the latest, and is never stored; author-written text is labelled as unverified and capped. check asks Git through the same guarded call: about the revisions a plan records (plan-sections, plan-gaps-reported-only), and, when the manifest holds a repository block or --base, --snapshot or --visibility is given, about the commits it reads for private information (private-information); and, in a project with a structure agreement, about which files are the project's (structure-agreement).",
           "source_ids": [
             "file-history",
             "git-query",
@@ -4213,7 +4213,7 @@
       "rules": [
         {
           "id": "agreement-is-a-notice",
-          "statement": "The structure agreement is reported by check and never changes its result.",
+          "statement": "The structure agreement, and with a base tree the added files it does not allow for, are reported by check and never change its result. Where Git holds the files of a tree its list says which they are, and where it is used and gives no whole answer the status of the comparison is incomplete.",
           "source_ids": [
             "section",
             "check",
