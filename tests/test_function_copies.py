@@ -132,7 +132,7 @@ class Copies(TwoTrees):
         with patch.object(reading['functions'].__globals__['ast'], 'parse', lambda *given, **more: parsed.append(1) or parse(*given, **more)):
             now = {**files, 'b/x.py': NET}
             said = reading['answer'](agreement(), (set(now), Reader(now)), (set(files), Reader(files)), {'.go'}, lambda folder, path: path.startswith(folder), lambda data: data.decode())
-        self.assertEqual((len(said['items']), len(parsed)), (1, 2))
+        self.assertEqual((len(said['items']), len(parsed)), (1, 3))  # two files, and the function by itself
 
 
 if __name__ == '__main__':

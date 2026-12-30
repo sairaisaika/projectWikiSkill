@@ -2972,12 +2972,12 @@ def structure_agreement(root, base_root=None):
     def changes():
         base = base_root.resolve()
         if not base.is_dir():
-            return [], None, {'status': 'no_base_tree'}, None
+            return [], None, {'status': 'no_base_tree'}, None, None
         present, before = files(root, of_the_project()), files(base, by_git(base))
         note = ' '.join(filter(None, (adoption()['not_whole'](unlisted).strip(), *dict.fromkeys(doubts))))
         return adoption()['added_files'](SimpleNamespace(**globals()), root, base, present, before), before, {
             'status': 'incomplete' if note else 'compared', **({'unlisted_directories': len(unlisted)} if unlisted else {}),
-            **({'note': note} if note else {})}, references(present, base, before)
+            **({'note': note} if note else {})}, references(present, base, before), copies(present, base, before)
 
     def references(present, base, before):
         def answer(agreement, earlier, *judging):
@@ -2987,6 +2987,13 @@ def structure_agreement(root, base_root=None):
                 return [reading['Tree'](names, helper['TreeReader'](SimpleNamespace(**globals()), tree), helper['source_text'], helper['script_code'])
                         for tree, names in ((root, present), (base, before))]
             return reading['answer'](agreement, earlier(base), trees, helper['CODE_SUFFIXES'], *judging)
+        return answer
+
+    def copies(present, base, before):
+        def answer(agreement, holds):
+            helper, reading = adoption(), runpy.run_path(str(Path(__file__).with_name('function_copies.py')))
+            trees = [(names, helper['TreeReader'](SimpleNamespace(**globals()), tree)) for tree, names in ((root, present), (base, before))]
+            return reading['answer'](agreement, *trees, helper['CODE_SUFFIXES'], holds, helper['source_text'])
         return answer
     return runpy.run_path(str(Path(__file__).with_name('structure.py')))['section'](
         root, top_level, changes if base_root else None)

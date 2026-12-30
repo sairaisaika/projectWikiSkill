@@ -160,6 +160,26 @@ In a minified line a regular expression with a quote in it can hide what follows
 A reference to a file that lies in no area is not listed. `areas_without_rule` counts the areas for which nothing is agreed.
 `status` is that of the comparison of files above.
 
+### Functions written a second time
+
+With a base tree the section also gains `copies`, with its own `total` and at most ten `items`; it changes no result. `ask` says what to do.
+
+`same_function_elsewhere`: the change wrote a Python function that another folder has too. Name, parameters and body are the same, and the
+body has at least three statements, those inside others included. Comments, layout, decorators, the function's own description and what it is said to
+return do not count; one other number or one more space in a text makes it another function. The item gives the number of
+`places` in the whole project, how many of them are `new`, and three `examples`, the new ones first. A function that only
+moved is not new. Two in the same folder are not listed.
+
+Call the one that is there. When the places are separate on purpose, write them in `kept_apart` with the reason: a new place
+that an entry of the function's name holds, itself or by a folder, is not listed.
+
+`changed_alone`: an entry of `kept_apart` says `"together": true`, and the change altered or removed the function in some of its `paths` and
+not in the others. `changed` and `not_changed` name them, `number` the entry. In another language than Python the whole file
+stands for the function, and only a path that is a file counts. A place that was not there before is no change.
+
+`files_not_compared` counts the added and changed files in other languages `check` knows as code, and Python that cannot be parsed. A copy
+under another name or with a small difference is not found.
+
 ## When to add a level
 
 A new folder level changes real addresses, so it needs a reason that a check or a person can hold it to: what is
