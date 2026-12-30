@@ -182,7 +182,8 @@ def read_session(path, folder):
 
 def git(folder, *arguments):
     done = subprocess.run(['git', '-C', str(folder), '-c', 'user.name=trial', '-c', 'user.email=trial@example.invalid', '-c', 'core.autocrlf=false',
-                           '-c', 'core.longpaths=true', *arguments], capture_output=True, text=True, encoding='utf-8', errors='replace')
+                           '-c', 'core.longpaths=true', '-c', 'maintenance.auto=false', '-c', 'gc.auto=0', *arguments],
+                          capture_output=True, text=True, encoding='utf-8', errors='replace')
     if done.returncode:
         raise RuntimeError(f"git {arguments[0]} in {folder}: {done.stderr.strip()}")
     return done.stdout
@@ -211,7 +212,7 @@ def tried(folder, step):
 def unlock(code):
     """Git leaves a lock when it is stopped in the middle, and no session runs on this code now."""
     for lock in list((code / '.git').rglob('*.lock')):
-        lock.unlink()
+        lock.unlink(missing_ok=True)
 
 
 def back(code):
