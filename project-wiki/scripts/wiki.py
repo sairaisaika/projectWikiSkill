@@ -2980,11 +2980,13 @@ def structure_agreement(root, base_root=None):
             **({'note': note} if note else {})}, references(present, base, before)
 
     def references(present, base, before):
-        def answer(agreement, *judging):
+        def answer(agreement, earlier, *judging):
             helper, reading = adoption(), runpy.run_path(str(Path(__file__).with_name('area_references.py')))
-            now, was = (reading['Tree'](names, helper['TreeReader'](SimpleNamespace(**globals()), tree), helper['source_text'], helper['script_code'])
-                        for tree, names in ((root, present), (base, before)))
-            return reading['answer'](agreement, now, was, helper['CODE_SUFFIXES'], *judging)
+
+            def trees():
+                return [reading['Tree'](names, helper['TreeReader'](SimpleNamespace(**globals()), tree), helper['source_text'], helper['script_code'])
+                        for tree, names in ((root, present), (base, before))]
+            return reading['answer'](agreement, earlier(base), trees, helper['CODE_SUFFIXES'], *judging)
         return answer
     return runpy.run_path(str(Path(__file__).with_name('structure.py')))['section'](
         root, top_level, changes if base_root else None)

@@ -124,21 +124,41 @@ own `total` and at most ten `items`, and changes no result.
 
 One item, `reference_not_agreed`, stands for all new references from one area to another. It gives the `rule`, the `area` and
 the area it `uses`, both with their number in the file, the number of `references` counted as lines, and three `examples` with
-`path` and `line`. When an exception would allow them but does not count, `exception_over` or `exception_not_agreed` gives its number.
+`path` and `line`. References that an exception would allow, if it counted, are an item of their own: `exception_over` or
+`exception_not_agreed` gives the numbers of such exceptions.
 
 Change the reference; or, with the owner, add an exception with a reason and the day, or the area to `may_use`.
 
-- New is what the change wrote. Not new are references in a file whose bytes the base has at the same path, and a reference to the same place, or written
-  the same, that the base has in the same file. One that went away from another file of the same area accounts for one to the
-  same place, and one to a file that is gone accounts for one to a file the base did not have. `already_there` counts the lines that are not allowed and not new.
-- Read are the imports of Python (`.py`, `.pyi`), wherever they stand in a file, and the addresses starting with `.` in `import`, `export … from`,
-  `import()` and `require()` of JavaScript and TypeScript. `files_not_checked` counts the other code files of such areas and those that
-  cannot be read or parsed; they have not passed. Not read are names made at run time, aliases of a bundler such as `@/x`, and package names in scripts.
-- A Python name is looked for in the folders around the file, in every folder `src`, in the folders that hold `pyproject.toml`, `setup.py`, `setup.cfg` or `pytest.ini`,
-  and in the folders those files name. The place where most of the name leads counts, a package before a mere folder. A name of
-  the standard library is never one of the project. `unclear` counts the lines whose name leads equally well into several areas; they are not listed.
-- A reference to a file that lies in no area is not listed. `areas_without_rule` counts the areas for which nothing is agreed.
-- `status` is that of the comparison of files above.
+**What is new.** A line the base has in the same file is not new: a reference written the same, wherever it leads now, or one to
+the same place. If the base's file cannot be parsed, its lines are compared as text. One that went away from another file of the
+same area accounts for one to the same place. Then one to a place that is gone accounts for one to a place in the same used area
+that the base did not have. An area whose folder has another name now, in the agreement too, is still the same area by its name.
+`already_there` counts the lines that are not allowed and not new.
+
+**What is read.** The imports of Python (`.py`, `.pyi`, `.pyw`), wherever they stand in a file, and in JavaScript and TypeScript the addresses that
+start with `.` in `import`, `export … from`, `import()` and `require()`. `files_not_checked` counts files that have not passed: those that
+cannot be read, Python that cannot be parsed, and files whose ending says another language `check` knows as code, such as Go or
+Vue. Files with any other ending are not counted. Not read are names made at run time, aliases of a bundler such as `@/x`,
+package names in scripts, and `require.resolve()`.
+
+**Which file a Python name means.** The places looked in are the file's own folder, the folders around it that are no package, the
+project root, every folder `src`, each folder that holds `pyproject.toml`, `setup.py`, `setup.cfg` or `pytest.ini`, and the folders those files name
+under `where`, `pythonpath`, `package_dir` or `package-dir`, `dev-mode-dirs` and `from`, or in `find_packages()`.
+
+- As in Python, a package or a file goes before folders without `__init__.py`. Such folders count only when the name leads on to a
+  file in them, because an installed package may have the same name. What leads to the whole module goes before what leads to a part of its name.
+- Of the places left, the project folder nearest around the file wins. If none of them is around it, or a file beside the importing one,
+  in a folder that is no package, has the name too, all of them stay.
+- `unclear` counts lines that then lead to several areas of which one may not be used. They are not listed.
+- A name of the standard library is never one of the project. A package whose folder has another name is not found.
+
+**Scripts are not parsed whole.** An address leads to the file it names, to one with a script ending or `.d.ts`, or to the `index` file of a
+folder; what follows a `?` is left out. Comments and texts are told from code, but the text between the tags of JSX is
+read as code: an import written out there can be listed. An `import()` or `require()` that such text seems to hide is counted under `unclear`.
+In a minified line a regular expression with a quote in it can hide what follows.
+
+A reference to a file that lies in no area is not listed. `areas_without_rule` counts the areas for which nothing is agreed.
+`status` is that of the comparison of files above.
 
 ## When to add a level
 

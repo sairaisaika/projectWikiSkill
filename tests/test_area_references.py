@@ -1,5 +1,5 @@
 """R-31, T-96: `check` lists the references a branch newly writes that the structure agreement does not allow
-between areas (S-689 to S-698, S-733 and S-799 to S-810 in docs/wiki/sdd-roadmap.md)."""
+between areas (S-689 to S-698, S-733 and S-799 to S-819 in docs/wiki/sdd-roadmap.md)."""
 import contextlib
 from datetime import date
 import importlib.util
@@ -39,13 +39,13 @@ class References(unittest.TestCase):
         for path, content in {**files, 'docs/wiki/routes.json': json.dumps({'schema_version': 2, 'project': 'demo', 'routes': []})}.items():
             target = self.root / name / path
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(content, encoding='utf-8', newline='\n')
+            target.write_bytes(content if isinstance(content, bytes) else content.encode())
 
-    def said(self, now, before=None, agreed=None, start=FILES):
-        """What `check` says of the references; a file given as None is not in the branch."""
+    def said(self, now, before=None, agreed=None, start=FILES, earlier=None):
+        """What `check` says of the references; a file given as None is not in the branch and `earlier` is the agreement of the base."""
         before = {**start, **(before or {})}
         now = {name: content for name, content in {**before, **now}.items() if content is not None}
-        self.tree('before', before)
+        self.tree('before', {**before, **({'.project-wiki/structure.json': json.dumps(earlier)} if earlier else {})})
         self.tree('now', {**now, '.project-wiki/structure.json': json.dumps(agreed or agreement())})
         run, output = wiki.runpy.run_path, io.StringIO()
 
@@ -140,7 +140,7 @@ class References(unittest.TestCase):
     def test_a_line_nobody_touched_is_not_new(self):
         """S-810."""
         text = 'import billing.core\n'
-        said = self.said({'billing/core.py': None, 'billing/tax.py': '', 'web/b.py': text + 'import lib.text\n'}, {'web/a.py': text, 'web/b.py': text})
+        said = self.said({'billing/core.py': None, 'billing/__init__.py': '', 'web/b.py': text + 'import lib.text\n'}, {'web/a.py': text, 'web/b.py': text, 'billing/__init__.py': ''})
         self.assertEqual((said['total'], said['already_there']), (0, 2))
 
     def test_the_forms_of_a_script(self):
@@ -215,6 +215,221 @@ class References(unittest.TestCase):
     def test_relative_names_of_python(self):
         said = self.said({'web/deep/a.py': 'from ..x import y\nfrom ...billing import core\nfrom ...... import z\nfrom . import b\n', 'web/x.py': ''})
         self.assertEqual([(item['uses'], item['examples']) for item in said['items']], [('billing', [{'path': 'web/deep/a.py', 'line': 2}])])
+
+    def counts(self, *given, **more):
+        said = self.said(*given, **more)
+        return said['total'], said['already_there'], said['unclear'], said['files_not_checked']
+
+    def cases(self, cases, start=FILES, areas=None):
+        """Each case: what the branch has, what the base has, and (listed, already there, unclear, not checked)."""
+        for name, now, before, wanted in cases:
+            with self.subTest(name=name):
+                self.assertEqual(self.counts(now, before, agreement(areas) if areas else None, start), wanted)
+
+    def test_an_installed_package_is_no_folder_of_its_name(self):
+        """S-811."""
+        text = 'from alembic import command\nimport alembic.config\nimport alembic\n'
+        areas = {'web': {'may_use': {'rule': '2', 'areas': []}}, 'alembic': {}, 'tests': {}}
+        self.cases((('its folder is not the package', {'web/db.py': text}, None, (0, 0, 0, 0)),
+                    ('its folder has the name', {'web/db.py': 'from alembic import env\n'}, None, (1, 0, 0, 0)),
+                    ('the package itself', {'web/db.py': text}, {'alembic/__init__.py': ''}, (1, 0, 0, 0)),
+                    ('a folder of tests', {'web/db.py': 'from redis import Redis\n'},
+                     {'tests/redis/test_x.py': '', 'pyproject.toml': 'testpaths = ["tests"]'}, (0, 0, 0, 0))),
+                   {'web/db.py': '', 'alembic/env.py': ''}, areas)
+
+    def test_two_services_with_a_package_of_one_name(self):
+        """S-812."""
+        start = {f'services/{one}/{name}': '' for one in ('api', 'worker') for name in ('pyproject.toml', 'app/__init__.py', 'app/main.py')}
+        areas = {'services/api': {'may_use': {'rule': '2', 'areas': []}}, 'services/worker': {}, 'tools': {'may_use': {'rule': '2', 'areas': []}}}
+        self.cases((('its own', {'services/api/app/main.py': 'from app import db\n'}, {'services/worker/app/db.py': ''}, (0, 0, 0, 0)),
+                    ('only the other has the module', {'services/api/app/main.py': 'from app.db import x\n'}, {'services/worker/app/db.py': ''}, (1, 0, 0, 0)),
+                    ('neither is around the file', {'tools/a.py': 'from app import main\n'}, None, (0, 0, 1, 0))), start, areas)
+
+    def test_a_name_that_may_be_the_file_beside_or_a_package(self):
+        """S-813."""
+        text = {'web/a.py': 'from billing import charge\n'}
+        own = {'tools': {'may_use': {'rule': '2', 'areas': []}}, 'libs': {}}
+        self.cases((('beside', text, {'web/billing.py': '', 'billing/__init__.py': ''}, (0, 0, 1, 0)),
+                    ('beside, in a project', text, {'web/billing.py': '', 'billing/__init__.py': '', 'setup.py': ''}, (0, 0, 1, 0)),
+                    ('in a package the file beside is not meant', text,
+                     {'web/__init__.py': '', 'web/billing.py': '', 'billing/__init__.py': '', 'setup.py': ''}, (1, 0, 0, 0)),
+                    ('the file itself is not meant', {'web/billing.py': 'from billing import charge\n'}, {'web/billing.py': '', 'libs/billing/__init__.py': '', 'setup.cfg': 'where = libs'},
+                     (0, 0, 0, 0)),
+                    ('below and above', text, {'web/src/billing/__init__.py': '', 'billing/__init__.py': ''}, (0, 0, 1, 0)),
+                    ('all of them may be used', {'web/a.py': 'import text\n'}, {'web/text.py': '', 'lib/text.py': '', 'setup.cfg': 'where = lib'}, (0, 0, 0, 0))))
+        self.assertEqual(self.counts({'tools/run.py': 'from common import x\n'}, agreed=agreement(own), start={
+            'tools/__init__.py': '', 'tools/common.py': '', 'tools/run.py': '', 'libs/py/pyproject.toml': '', 'libs/py/common.py': ''}), (0, 0, 1, 0))
+
+    def test_where_packages_start(self):
+        areas = {'src/web': {'may_use': {'rule': '2', 'areas': []}}, 'src/billing': {}, 'svc': {}, 'lib': {}}
+        text, start = {'src/web/a.py': 'import billing.core\n'}, {'src/web/a.py': '', 'src/__init__.py': ''}
+        self.cases((('a source folder that is a package', text, {'src/billing/core.py': ''}, (1, 0, 0, 0)),
+                    ('a project folder that is a package', text, {'svc/__init__.py': '', 'svc/pyproject.toml': '', 'svc/billing/core.py': ''}, (1, 0, 0, 0)),
+                    ('an empty project file', text, {'svc/setup.py': '', 'svc/billing/core.py': ''}, (1, 0, 0, 0)),
+                    ('nothing says so', text, {'svc/billing/core.py': ''}, (0, 0, 0, 0)),
+                    ('stubs', text, {'src/billing/core.pyi': ''}, (1, 0, 0, 0)),
+                    ('a stub reads', {'src/web/b.pyi': 'import billing.core\n'}, {'src/billing/core.py': ''}, (1, 0, 0, 0)),
+                    ('a window program reads', {'src/web/b.pyw': 'import billing.core\n'}, {'src/billing/core.py': ''}, (1, 0, 0, 0)),
+                    ('a package before a file', {'src/web/a.py': 'import billing\n'}, {'src/billing/__init__.py': '', 'src/billing.py': ''}, (1, 0, 0, 0)),
+                    ('a file before a mere folder', {'src/web/a.py': 'import billing\n'}, {'src/billing/x.py': '', 'src/billing.py': ''}, (0, 0, 0, 0))), start, areas)
+        for name, said in (('pyproject.toml', 'pythonpath = "apps/api libs/py"'), ('pytest.ini', 'pythonpath = "libs/py"'),
+                           ('setup.py', 'setup(description="Billing\'s core", package_dir={"": "libs/py"})'), ('setup.py', 'find_packages("libs/py")'),
+                           ('setup.cfg', 'package_dir =\n    = libs/py\n'), ('setup.cfg', 'where = x,libs/py'),
+                           ('pyproject.toml', '[tool.setuptools.package-dir]\n"" = "libs/py"'), ('pyproject.toml', 'packages = [{include = "x", from = "libs/py"}]')):
+            with self.subTest(said=said):
+                self.assertEqual(self.counts({'web/a.py': 'import storage.rows\n'}, {'libs/py/storage/rows.py': '', name: said},
+                                             agreement({'web': MAY, 'libs/py': {}, 'lib': {}})), (1, 0, 0, 0))
+
+    def test_relative_names_that_are_not_all_there(self):
+        start = {'app/__init__.py': '', 'app/web/__init__.py': '', 'app/web/a.py': '', 'app/billing/__init__.py': ''}
+        areas = {'app/web': {'may_use': {'rule': '2', 'areas': []}}, 'app/billing': {}}
+        self.cases(((text, {'app/web/a.py': text + '\n'}, None, (listed, 0, 0, 0)) for text, listed in (
+            ('from ..billing._fast import f', 1), ('from app.billing._fast import f', 1), ('from ..billing import pay', 1),
+            ('from ..nothing import f', 0), ('from .....billing import f', 0), ('from . import f', 0), ('from .. import *', 0))), start, areas)
+        parts = {'libs/a/pyproject.toml': '', 'libs/a/acme/x.py': '', 'libs/b/pyproject.toml': '', 'libs/b/acme/y.py': ''}
+        self.cases(((text, {'libs/a/acme/x.py': text + '\n'}, None, (1, 0, 0, 0)) for text in (
+            'from .y import z', 'from . import y', 'from acme.y import z', 'from acme import y')), parts, {'libs/a': {'may_use': {'rule': '2', 'areas': []}}, 'libs/b': {}})
+
+    def test_a_file_that_cannot_be_parsed(self):
+        """S-814."""
+        text = 'import billing.core\n'
+        self.cases((('repaired', {'web/a.py': text + 'print("x")\n'}, {'web/a.py': text + 'print "x"\n'}, (0, 1, 0, 0)),
+                    ('repaired, and one more', {'web/a.py': text + 'import admin.x\n'}, {'web/a.py': text + 'print "x"\n'}, (1, 1, 0, 0)),
+                    ('broken, and one elsewhere', {'web/a.py': text + 'def (:\n', 'web/b.py': text}, {'web/a.py': text}, (1, 0, 0, 1)),
+                    ('too deep', {'web/a.py': 'x = a' + '.b' * 20000}, None, (0, 0, 0, 1)),
+                    ('a script in UTF-16', {'web/a.ts': "import '../billing/core'".encode('utf-16')}, None, (0, 0, 0, 1)),
+                    ('a notebook', {'web/a.ipynb': '{}', 'web/b.pyx': ''}, None, (0, 0, 0, 2))))
+
+    def test_an_area_whose_folder_got_another_name(self):
+        """S-815."""
+        text, areas = 'import billing.core\n', {'web': MAY, 'lib': {}, 'billing': {}}
+        agreed = agreement(areas)
+        for number, path in ((2, 'ledger'), (0, 'site')):
+            after = json.loads(json.dumps(agreed))
+            after['areas'][number]['path'] = path
+            now = {'billing/core.py': None, 'ledger/core.py': '', 'web/a.py': 'import ledger.core\n'} if number else {'web/a.py': None, 'site/a.py': text}
+            with self.subTest(path=path):
+                self.assertEqual(self.counts(now, {'web/a.py': text}, after, earlier=agreed), (0, 1, 0, 0))
+
+    def test_what_counts_as_new(self):
+        text, tax = 'import billing.core\n', {'billing/tax.py': ''}
+        inner = {'billing/core.py': None, 'billing/core/x.py': '', 'billing/core/__init__.py': ''}
+        self.cases((('led nowhere before', {'later/core.py': '', 'web/a.py': 'import later.core\nx = 1\n'}, {'web/a.py': 'import later.core\n'}, (0, 1, 0, 0)),
+                    ('of the same size', {'web/a.py': text}, {'web/a.py': '#mport billing.core\n'}, (1, 0, 0, 0)),
+                    ('the same place', {'web/a.py': 'from billing import core\n'}, {'web/a.py': text}, (0, 1, 0, 0)),
+                    ('written the same is not gone', {**inner, 'web/a.py': text + 'x = 1\n', 'web/b.py': text}, {'web/a.py': text}, (1, 1, 0, 0)),
+                    ('to another file that was there', {'billing/one.py': None, 'web/a.py': 'import billing.two\n'},
+                     {'billing/one.py': '', 'billing/two.py': '', 'web/a.py': 'import billing.one\n'}, (1, 0, 0, 0)),
+                    ('to a new file, the old one stays', {'web/a.py': 'import billing.tax\n', **tax}, {'web/a.py': text}, (1, 0, 0, 0)),
+                    ('a new name and a new reference', {'billing/core.py': None, 'billing/ledger.py': '', 'web/a.py': 'import billing.tax\n', 'web/b.py': 'import billing.ledger\n'},
+                     {'web/b.py': text, **tax}, (1, 1, 0, 0)),
+                    ('into another area', {'billing/core.py': None, 'admin/core.py': '', 'web/a.py': 'import admin.core\n'}, {'web/a.py': text}, (1, 0, 0, 0)),
+                    ('two names on an old line', {'web/b.py': ''}, {'web/a.py': 'from billing import core, tax\n', **tax}, (0, 1, 0, 0)),
+                    ('a comment before', {'web/a.ts': "import '../billing/core'\n"}, {'web/a.ts': "// import '../billing/core'\n"}, (1, 0, 0, 0))),
+                   areas={'web': MAY, 'lib': {}, 'billing': {}, 'admin': {}, 'later': {}})
+
+    def test_a_script_address_is_one_file_however_it_is_written(self):
+        """S-817 and S-818."""
+        start = {'web/a.ts': '', 'billing/index.ts': '', 'billing/core.ts': '', 'billing/types.d.ts': '', 'billing/x.svg': '', 'billing/old.ts': '', 'other.ts': ''}
+        for one, other in (('', '/index.js'), ('', '/index'), ('', '/'), ('/types', '/types.d.ts'), ('/x.svg', '/x.svg?raw'), ('/core', '/core.js')):
+            for first, second in ((one, other), (other, one)):
+                with self.subTest(first=first, second=second):
+                    text = "import a from '../billing{}'\n".format
+                    self.assertEqual(self.counts({'web/a.ts': text(second)}, {'web/a.ts': text(first)}, start=start), (0, 1, 0, 0))
+                    self.assertEqual(self.counts({'web/a.ts': None, 'web/b.ts': text(second)}, {'web/a.ts': text(first)}, start=start), (0, 1, 0, 0))
+                    self.assertEqual(self.counts({'web/a.ts': '', 'web/b.ts': text(second), 'billing/old.ts': None}, {'web/a.ts': text('/old')}, start=start), (1, 0, 0, 0))
+        self.assertEqual(self.counts({'web/a.ts': "import '../billing/'\n"}, {'billing.ts': ''}, start=start), (1, 0, 0, 0))
+        for suffix, instead in (('.js', '.tsx'), ('.jsx', '.tsx'), ('.mjs', '.mts'), ('.cjs', '.cts')):
+            with self.subTest(suffix=suffix):
+                self.assertEqual(self.counts({'web/a.ts': None, 'web/b.ts': f"import '../billing/new{suffix}'"}, {'web/a.ts': "import '../billing/new'", f'billing/new{instead}': ''},
+                                             start=start), (0, 1, 0, 0))
+
+    def test_the_ways_to_write_an_address(self):
+        """S-816."""
+        listed = ('const a = import(/* webpackChunkName: "core" */ \'../billing/core\')', "import(\n /* @vite-ignore */\n '../billing/core'\n)", 'import(`../billing/core`)',
+                  "import a from // why\n '../billing/core'", "import a from'../billing/core'", "require ('../billing/core')", "module.require('../billing/core')",
+                  "x = [...require('../billing/core')]", 'throw Error("Nothing to import ".concat(n));var c=require("../billing/core")',
+                  "import { a, // don't\n b as c } from '../billing/core'", 'import { "a-b" as c } from \'../billing/core\'', "import type { T } from '../billing/core'",
+                  "export * as x from '../billing/core'", "import x = require('../billing/core')", 'const r = /"/, z = require(\'../billing/core\')',
+                  "const n = i++ / 2, z = require('../billing/core')")
+        passed = ("<p>Take it from '../billing/core' please</p>", "loader.require('../billing/core')", "$require('../billing/core')", "from('../billing/core')",
+                  'import(`../billing/${a}`)', "x.from '../billing/core'", "amodule.require('../billing/core')", "reimport '../billing/core'")
+        for total, texts in ((1, listed), (0, passed)):
+            for text in texts:
+                with self.subTest(text=text):
+                    self.assertEqual(self.counts({'web/a.tsx': text, 'billing/core.ts': ''}), (total, 0, 0, 0))
+        for name in ('web/a.cts', 'web/a.jsx', 'web/a.cjs', 'web/a.js', 'web/a.mts'):
+            with self.subTest(name=name):
+                self.assertEqual(self.counts({name: "import '../billing/core'", 'billing/core.ts': ''}), (1, 0, 0, 0))
+        said = self.said({'web/a.js': "require('../billing/core')\rimport(\r'../billing/core')\r", 'billing/core.ts': ''})
+        self.assertEqual([place['line'] for place in said['items'][0]['examples']], [1, 3])
+        self.assertEqual(self.counts({'web/a.tsx': "import '../billing/core'\nconst a = <p>`</p>", 'billing/core.ts': ''}), (1, 0, 0, 0))
+        self.assertEqual(self.counts({'web/a.tsx': "const A = <p>Don't</p>; const B = lazy(() => import('../billing/core'))", 'billing/core.ts': ''}), (0, 0, 1, 0))
+
+    def test_outer_areas_unknown_names_and_exceptions(self):
+        start = {'a/b/c/m.py': '', 'lib/t.py': '', 'libs/src/billing/core.py': ''}
+        rule = lambda *names: {'may_use': {'rule': '2', 'areas': list(names)}}
+        areas = {'a': rule('lib'), 'a/b': rule('libs', 'nobody'), 'a/b/c': {}, 'lib': {}, 'libs': {}, 'libs/src/billing': {}}
+        text = {'a/b/c/m.py': 'import billing.core\n'}
+        self.assertEqual(self.counts(text, start=start, agreed=agreement(areas)), (0, 0, 0, 0))
+        areas['a/b'] = rule('lib')
+        made = {'rule': '2', 'path': 'a', 'may_use': 'libs', 'reason': 'x', 'agreed': '2026-12-01'}
+        for exceptions, wanted, named in (([made], 0, {}), ([{**made, 'may_use': 'nobody'}], 1, {}),
+                                          ([{**made, 'until': '2026-12-02'}, {**made, 'until': '2026-12-03'}], 1, {'exception_over': [1, 2]}),
+                                          ([{**made, 'agreed': '', 'until': '2026-12-02'}], 1, {'exception_not_agreed': [1]})):
+            with self.subTest(exceptions=exceptions):
+                said = self.said(text, start=start, agreed=agreement(areas, exceptions=exceptions))
+                self.assertEqual((said['total'], {key: value for item in said['items'] for key, value in item.items() if key.startswith('exception')}), (wanted, named))
+        said = self.said({'web/x/a.py': ''}, agreed=agreement({'web': MAY, 'web/x': {}, 'lib': {}}))
+        self.assertEqual(said['areas_without_rule'], 1)
+
+    def test_what_the_list_says(self):
+        self.assertEqual(self.counts({'web/a.py': 'import billing.core, admin.x\n'}), (2, 0, 0, 0))
+        text = 'import billing.core\n'
+        said = self.said({'web/a.py': text, 'web/old/b.py': text}, agreed=agreement(exceptions=[{**EXCEPTION, 'until': '2026-12-02'}]))
+        self.assertEqual([(item['references'], item.get('exception_over')) for item in said['items']], [(1, None), (1, [1])])
+        said = self.said({'web/a.py': '\n' + text * 2}, {'web/a.py': text})
+        self.assertEqual((said['already_there'], said['items'][0]['examples']), (1, [{'path': 'web/a.py', 'line': 3}]))
+        said = self.said({'web/a.py': 'import billing.tax\n', 'web/b.py': text, 'billing/tax.py': ''})
+        self.assertEqual([place['path'] for place in said['items'][0]['examples']], ['web/a.py', 'web/b.py'])
+        many = [f'b{number:02}' for number in range(11)]
+        said = self.said({'web/a.py': ''.join(f'import {name}.x\n' for name in many), **{f'{name}/x.py': '' for name in many}},
+                         agreed=agreement({'web': MAY, 'lib': {}, **{name: {} for name in many}}))
+        self.assertEqual((said['total'], len(said['items'])), (11, 10))
+        self.assertEqual(self.said({'.git': 'gitdir: nowhere\n'})['status'], 'incomplete')
+        shutil.rmtree(self.root / 'before')
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            wiki.main(['check', '--root', str(self.root / 'now'), '--base-root', str(self.root / 'before')])
+        self.assertEqual(json.loads(output.getvalue())['structure_agreement']['references'], {'status': 'no_base_tree'})
+
+    def test_the_result_of_check_does_not_change(self):
+        self.said({'web/a.py': 'import billing.core\n'})
+        said = []
+        for areas in ({'web': MAY, 'lib': {}, 'billing': {}, 'admin': {}, 'docs': {}}, {'web': {}, 'lib': {}, 'billing': {}, 'admin': {}, 'docs': {}}):
+            (self.root / 'now/.project-wiki/structure.json').write_text(json.dumps(agreement(areas)), encoding='utf-8')
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                code = wiki.main(['check', '--root', str(self.root / 'now'), '--base-root', str(self.root / 'before')])
+            report = json.loads(output.getvalue())
+            said.append((code, report['ready'], report['structure_agreement']['references']['total']))
+        self.assertEqual((said[0][:2], said[0][2], said[1][2]), (said[1][:2], 1, 0))
+
+    def test_many_packages_do_not_make_it_slow(self):
+        """S-819, with the functions called directly: every import of an outside package asked in 300 packages."""
+        reading = wiki.runpy.run_path(str(ROOT / 'project-wiki/scripts/area_references.py'))
+        lines = ''.join(f'from ext{number} import a, b, c\n' for number in range(20)).encode()
+        files = {f'libs/p{one}/{name}': data for one in range(300) for name, data in (
+            ('pyproject.toml', b''), (f'src/p{one}/__init__.py', b''), *((f'src/p{one}/m{two}.py', lines) for two in range(10)))}
+        looked = []
+
+        class Reader:
+            read = staticmethod(files.get)
+        tree = reading['Tree'](set(files), Reader, bytes.decode, None)
+        find = tree.find
+        tree.find = lambda *given: looked.append(given) or find(*given)
+        self.assertTrue(all(tree.references(name) is not None for name in files if name.endswith('.py')))
+        self.assertEqual(looked, [])
 
 
 if __name__ == '__main__':
