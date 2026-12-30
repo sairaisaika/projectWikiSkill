@@ -1,5 +1,5 @@
 """R-32, T-100: `moves` lists, before files are moved, the old and new addresses, the lines to change, those a person must
-look at and the branches that touch the files (S-717 to S-724 and S-850 to S-878 in docs/wiki/sdd-roadmap.md)."""
+look at and the branches that touch the files (S-717 to S-724 and S-850 to S-879 in docs/wiki/sdd-roadmap.md)."""
 import contextlib
 import io
 import json
