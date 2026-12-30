@@ -25,9 +25,8 @@ DEFINITION = re.compile(rf'[ \t>]*\[(?=[^\]]*[^\]\s])(?:\\.|[^\[\]\\])+\]:{_GAP}
 # An HTML tag; in a component a value may also stand in braces.
 _BRACES = r'\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}'
 _TAG = rf"""<[A-Za-z][\w.:-]*(?:\s+(?:{_BRACES}|[A-Za-z_:@][\w.:@-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|{_BRACES}|[^\s"'=<>`{{][^\s"'=<>`]*))?))*\s*/?>"""
-_COMMENT = r'<!--[^\n]{0,1000}?(?:\n(?![ \t]*\n)[^\n]{0,1000}?){0,40}?-->'  # one that is never closed must not be searched for again and again
 # In a paragraph, what may open or close a link, and what holds brackets that mean nothing.
-SIGN = re.compile(rf'\\[^\w\s]|(!?\[)|(\])|(?P<ticks>`+)(?:.*?[^`](?P=ticks)(?!`))?|{_COMMENT}|{_TAG}|<[A-Za-z][\w.+-]+:[^\s<>]*>', re.S)
+SIGN = re.compile(rf'\\[^\w\s]|(!?\[)|(\])|(?P<ticks>`+)(?:.*?[^`](?P=ticks)(?!`))?|<!--.*?-->|{_TAG}|<[A-Za-z][\w.+-]+:[^\s<>]*>', re.S)
 REFERENCE = r'&(#[0-9]{1,7};|#[xX][0-9a-fA-F]{1,6};|[A-Za-z][A-Za-z0-9]*;)'
 ESCAPE = re.compile(rf'\\([!-/:-@\[-`{{-~])|{REFERENCE}')
 IN_HTML = re.compile(r'()&(#[0-9]+;?|#[xX][0-9a-fA-F]+;?|[A-Za-z][A-Za-z0-9]*(?:;|(?![A-Za-z0-9=])))')  # there the semicolon may be missing
@@ -37,7 +36,7 @@ ONE_OF_SET = re.compile(r'(?:^|,)\s*([^\s,]+)')
 # A page in one go: a fenced block, code in a line and a comment, where a link is text, and the tags outside them.
 _NEXT = r'\n[ \t]*(?:\n|(?:=+|-+)[ \t]*\n|(?:#{1,6}|[-+*>]|\d{1,9}[.)])[ \t])'  # there a paragraph ends
 PIECE = re.compile(rf'^ {{0,3}}(`{{3,}}(?=[^`\n]*$)|~{{3,}})[^\n]*\n.*?(?:^ {{0,3}}\1[`~]*[ \t]*$|\Z)|\\[^\w\s]|(?<!`)(`+)(?!`)(?:(?!{_NEXT}).)+?(?<!`)\2(?!`)'
-                   rf'|^ {{0,3}}<!--.*?(?:-->|\Z)|{_COMMENT}|(?P<tag>{_TAG})', re.M | re.S)
+                   rf'|^ {{0,3}}<!--.*?(?:-->|\Z)|<!--.*?-->|(?P<tag>{_TAG})', re.M | re.S)
 INDENTED = re.compile(r'(?: {4}| {0,3}\t)[ \t]*\S')
 # What a line of a Markdown page begins, or what it is when nothing else stands on it.
 ITEM = re.compile(r' {0,3}(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)')
@@ -220,7 +219,15 @@ def unescaped(said, signs=ESCAPE):
 def links(text, indents=True):
     """(start, end, what is written) of each local link of a page, in Markdown or in HTML."""
     text = text.replace('\r\n', ' \n').replace('\r', '\n')  # every place stays where it is
-    pieces, parts = [piece for piece in PIECE.finditer(text) if piece[0][0] != '\\'], sorted(blocks(text))
+    parts, never_closed = sorted(blocks(text)), set()
+    if '<!--' in text:  # looking for the end of each that has none in its paragraph would take long
+        for start, end, _ in parts:
+            at = max(start, text.rfind('-->', start, end))
+            while (at := text.find('<!--', at, end)) >= 0:
+                never_closed.add(at)
+                at += 4
+        text = re.sub('<!--', lambda one: '....' if one.start() in never_closed else one[0], text)
+    pieces = [piece for piece in PIECE.finditer(text) if piece[0][0] != '\\']
     no_link = [piece.span() for piece in pieces if not piece['tag']]
     code = [(start, end) for start, end, is_code in parts if is_code and indents]
 
