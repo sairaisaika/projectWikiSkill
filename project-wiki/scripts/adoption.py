@@ -132,6 +132,38 @@ def project_files(root, unlisted=None):
     return names
 
 
+def looked_at(name):
+    """Whether a file is one that project_files gives: it lies below no dot-directory and no dependency or build output."""
+    return not any(part.startswith('.') or part in SKIPPED_DIRECTORIES for part in name.split('/')[:-1])
+
+
+def files_by_git(wiki, tree, doubts, *others):
+    """The files of a tree as Git has them, a submodule with a `/` behind it, or None when Git holds none there or is
+    not used. A file that is in the index and that Git chose not to put on the disk is one of them; with OTHERS, the options that ask for files not in
+    the index, a file that was deleted is not. DOUBTS gets a sentence when Git is used and gave no whole answer."""
+    if not any((folder / '.git').exists() for folder in (tree, *tree.parents)):
+        return None
+    complaints = []
+    try:
+        code, said = wiki.history_git(tree, '-c', 'core.longpaths=true', 'ls-files', '-z', '-s', '-t', '--cached', *others, complaints=complaints)
+    except (OSError, subprocess.SubprocessError):
+        code = 1
+    if code:
+        doubts.append('Git gave no answer, so files it ignores may be on this list, or moved ones.')
+        return None
+    if complaints:
+        doubts.append('Git could not read all of the folders, so files may be missing from this list or wrongly on it.')
+    names, gone = set(), set()
+    for entry in filter(None, said.split('\0')):
+        sign, _, name = entry.partition(' ')
+        if sign == '?':  # with a slash behind it: another repository or work tree, whose files are not of this project
+            names.update(() if name.endswith('/') else (name,))
+        else:
+            kind, _, name = name.partition('\t')
+            (gone if sign == 'R' else names).add(name + '/' * kind.startswith('160000'))
+    return names - gone or None
+
+
 def tracked_in_dot_directories(wiki, root):
     """Files Git tracks below a dot-directory, such as .github; project_files leaves those out. None without Git."""
     try:
@@ -1037,14 +1069,16 @@ def as_listed(wiki, root, names, listed):
 def only_moved(added, gone, empty):
     """The added files that a file which went away accounts for, by content: {path: content} of both, None where it is
     not known. Each accounts for one: for the one with its own file name first, otherwise for the first by path. Empty
-    files are all alike, so one accounts only for a file of its name."""
+    files are all alike, so one accounts only for a file of its name. Upper and lower case are one name here."""
+    def own_name(path):
+        return posixpath.basename(path).casefold()
     left, moved = {}, set()
     for name, content in gone.items():
         if content is not None:
-            left.setdefault(content, []).append(posixpath.basename(name))
+            left.setdefault(content, []).append(own_name(name))
     for by_name in (True, False):
         for name in sorted(added):
-            names, own = left.get(added[name]), posixpath.basename(name)
+            names, own = left.get(added[name]), own_name(name)
             if names and name not in moved and (own in names if by_name else added[name] != empty):
                 names.remove(own if by_name else names[0])
                 moved.add(name)

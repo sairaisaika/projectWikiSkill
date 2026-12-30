@@ -119,6 +119,8 @@ class UnroutedAdditions(Case):
         def name_them(data):
             data['routes'][0]['tests'] = ['checks/smoke.py']
             data['routes'][0]['rules'][0]['tests'] = ['checks/rule_smoke.py']
+            data['routes'].append({**data['routes'][0], 'id': 'second', 'tests': ['checks/second.py']})
+        self.put('checks/second.py', NEW)
         self.edit(name_them)
         self.assertEqual(self.added()['files'], ['checks/other.py'])
 
@@ -240,6 +242,22 @@ class UnroutedAdditions(Case):
         self.assertEqual((notice['status'], notice['unlisted_directories'], notice['files']), ('incomplete', 1, ['src/refunds.py']))
         self.assertIn('could not be listed', notice['note'])
 
+    def test_a_folder_of_the_base_that_cannot_be_listed_is_said_when_nothing_is_new(self):
+        real = os.scandir
+
+        def scandir(path='.'):
+            if Path(path).name == 'src' and str(self.base) in str(path):
+                raise PermissionError(13, 'Permission denied', str(path))
+            return real(path)
+        with contextlib.redirect_stdout(io.StringIO()):
+            wiki.main(['build', '--root', str(self.root)])
+        output = io.StringIO()
+        with patch.object(os, 'scandir', side_effect=scandir), contextlib.redirect_stdout(output):
+            wiki.main(['check', '--root', str(self.root), '--base-root', str(self.base)])
+        notice = json.loads(output.getvalue())['unrouted_additions']
+        self.assertEqual((notice['status'], notice['unlisted_directories'], notice['total']), ('incomplete', 1, 0))
+        self.assertTrue(notice['note'].startswith('A notice, not blocking. 1 directory could not be listed'), notice['note'])
+
     def test_a_source_named_in_another_case_names_the_file_where_the_file_system_ignores_case(self):
         if not self.ignores_case():
             self.skipTest('this file system tells SRC from src')
@@ -295,9 +313,11 @@ class UnroutedAdditions(Case):
         self.put('src/refunds.py', NEW)
         self.put('scripts/once/migrate.py', NEW)
         self.put('scripts/once2/migrate.py', NEW)
-        self.edit(lambda data: data.update(left_out=[{'path': 'src/refunds.py', 'reason': 'A sample.'},
+        self.put('src/one.c', NEW)
+        self.put('src/one.cpp', NEW)
+        self.edit(lambda data: data.update(left_out=[{'path': 'src/refunds.py', 'reason': 'A sample.'}, {'path': 'src/one.c', 'reason': 'A sample.'},
                                                      {'path': 'scripts/once/', 'reason': 'One-off scripts.'}]))
-        self.assertEqual(self.added()['files'], ['scripts/once2/migrate.py'])
+        self.assertEqual(self.added()['files'], ['scripts/once2/migrate.py', 'src/one.cpp'])
 
     def test_more_than_ten_are_counted_and_the_first_ten_by_path_are_listed(self):
         for index in range(12):

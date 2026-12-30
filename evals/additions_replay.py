@@ -19,16 +19,14 @@ import sys
 SCRIPTS = Path(__file__).resolve().parents[1] / 'project-wiki/scripts'
 structure = runpy.run_path(str(SCRIPTS / 'structure.py'))
 adoption = runpy.run_path(str(SCRIPTS / 'adoption.py'))
-EMPTY = 'e69de29bb2d1d6434b8b29ae775ad8c2e48c5391'  # the blob of an empty file
+SUBMODULE = '160000'
 
 
 def git(repository, *arguments):
-    return subprocess.run(['git', '-C', str(repository), *arguments], check=True, capture_output=True).stdout.decode('utf-8', 'surrogateescape')
-
-
-def looked_at(name):
-    """Whether `check` looks at the file: none below a folder with a leading dot or of dependencies or build output."""
-    return not any(part.startswith('.') or part in adoption['SKIPPED_DIRECTORIES'] for part in name.split('/')[:-1])
+    said = subprocess.run(['git', '-C', str(repository), *arguments], input=b'', capture_output=True)
+    if said.returncode:
+        sys.exit(f'git {arguments[0]}: ' + said.stderr.decode('utf-8', 'replace').partition('\n')[0])
+    return said.stdout.decode('utf-8', 'surrogateescape')
 
 
 def changes(repository, commit):
@@ -36,8 +34,8 @@ def changes(repository, commit):
     found = {'A': {}, 'D': {}}
     fields = git(repository, 'diff-tree', '-r', '-z', '--no-renames', '--no-abbrev', commit + '^1', commit).split('\0')
     for said, name in zip(fields[::2], fields[1::2]):
-        _, _, old, new, kind = said.split(' ')
-        if kind in found and looked_at(name):
+        old_mode, new_mode, old, new, kind = said.split(' ')
+        if kind in found and SUBMODULE not in (old_mode[1:], new_mode) and adoption['looked_at'](name):
             found[kind][name] = new if kind == 'A' else old
     return found['A'], found['D']
 
@@ -75,11 +73,13 @@ def replay(repository, until, commits, agreement):
     if last < commits:
         sys.exit(f'Only {last} commit{"s" * (last != 1)} up to {until} have a parent to be held against.')
     span = main[last - commits + 1:last + 1]
-    before = {name for name in git(repository, 'ls-tree', '-r', '-z', '--name-only', span[0] + '^1').split('\0') if name and looked_at(name)}
+    entries = (entry.partition('\t') for entry in git(repository, 'ls-tree', '-r', '-z', span[0] + '^1').split('\0') if entry)
+    before = {name for kind, _, name in entries if not kind.startswith(SUBMODULE) and adoption['looked_at'](name)}
+    empty = git(repository, 'hash-object', '--stdin').strip()  # what an empty file is called in this repository
     items, quiet, files, touched = [], {}, 0, 0
     for commit in span:
         added, gone = changes(repository, commit)
-        fresh = sorted(set(added) - adoption['only_moved'](added, gone, EMPTY))
+        fresh = sorted(set(added) - adoption['only_moved'](added, gone, empty))
         items += [{'commit': commit, **item} for item in structure['additions'](areas, fresh, before)]
         for name in fresh:
             if structure['fits'](structure['area_of'](areas, name), name):

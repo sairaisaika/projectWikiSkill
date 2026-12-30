@@ -151,13 +151,15 @@ def waited_for(call, seconds):
     return done[0][0]
 
 
-def history_git(root, *args, safe=True, timeout=15, raw=False, given=None):
+def history_git(root, *args, safe=True, timeout=15, raw=False, given=None, complaints=None):
     """One fixed read-only Git query as (exit code, text), or with raw its output as bytes. A failed query is an answer,
     not an error. It is given up on a second after its time at the latest (waited_for). What is given is what Git reads
-    as its input."""
+    as its input. A list of complaints gets what Git says besides its answer."""
     argv = [git_program(), *(GIT_SAFE if safe else ()), '--literal-pathspecs', '-C', str(root), *args]
     result = waited_for(lambda: subprocess.run(argv, input=given, capture_output=True, check=False, timeout=timeout,
                                                env=git_environment()), timeout + 1)
+    if complaints is not None and result.stderr:
+        complaints.append(result.stderr.decode('utf-8', errors='replace'))
     return result.returncode, result.stdout if raw else result.stdout.decode('utf-8', errors='replace').replace('\r\n', '\n')
 
 

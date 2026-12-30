@@ -25,6 +25,7 @@ class Replay(unittest.TestCase):
         (self.agreement / '.project-wiki/structure.json').write_text(json.dumps(AGREEMENT), encoding='utf-8')
         self.root.mkdir()
         self.git('init', '-q')
+        self.found = lambda commits, until='HEAD': replay.replay(self.root, until, commits, self.agreement)
 
     def git(self, *arguments):
         return subprocess.run(['git', '-C', str(self.root), '-c', 'user.name=x', '-c', 'user.email=x@example.org', '-c', 'commit.gpgsign=false',
@@ -89,9 +90,60 @@ class Replay(unittest.TestCase):
         self.git('checkout', '-q', '-')
         for repository, until, commits, agreement, said in (
                 (self.root, 'HEAD', 2, self.agreement, '1 commit'), (self.root, 'HEAD', 0, self.agreement, 'at least 1'), (self.root, 'HEAD', 1, self.root, 'no agreement'),
-                (self.root, 'side', 1, self.agreement, 'first-parent history of HEAD'), (self.root / 'src', 'HEAD', 1, self.agreement, 'top')):
+                (self.root, 'side', 1, self.agreement, 'first-parent history of HEAD'), (self.root / 'src', 'HEAD', 1, self.agreement, 'top'),
+                (self.root, 'nosuch', 1, self.agreement, 'nosuch'), (self.root, 'HEAD', 2, self.agreement, 'Only 1 commit up'),
+                (self.root.parent, 'HEAD', 1, self.agreement, 'not a git repository')):
             with self.subTest(said=said), self.assertRaisesRegex(SystemExit, said):
                 replay.replay(repository, until, commits, agreement)
+
+    def test_a_submodule_and_an_empty_file(self):
+        """S-780: as `check` has it, no file lies in a submodule and an empty file accounts only for one of its name."""
+        self.commit(**{'src/a/x.py': '', 'src/a/k.py': ''})
+        self.git('update-index', '--add', '--cacheinfo', '160000,' + self.git('rev-parse', 'HEAD') + ',src/lib')
+        for name in ('x', 'k'):
+            (self.root / f'src/a/{name}.py').unlink()
+        for name in ('src/y.py', 'k.py'):
+            (self.root / name).write_text('', encoding='utf-8')
+        self.git('add', 'src/a', 'src/y.py', 'k.py')
+        self.git('commit', '-qm', 'x')
+        said = self.found(1)
+        self.assertEqual((said['added_files'], [item['examples'] for item in said['items']]), (1, [['src/y.py']]))
+        self.commit(**{'src/z.py': 'z'})
+        self.assertEqual(self.found(1)['items'][0]['beside'], {'files': 1, 'folders': 0})
+
+    def test_an_empty_file_where_names_of_contents_are_longer(self):
+        self.root = self.root.parent / 'longer'
+        self.root.mkdir()
+        self.git('init', '-q', '--object-format=sha256')
+        self.commit(**{'src/a/x.py': ''})
+        self.commit(gone=['src/a/x.py'], **{'src/y.py': ''})
+        self.assertEqual(self.found(1)['added_files'], 1)
+
+    def test_the_first_commit_is_held_against_the_one_before_it(self):
+        self.commit(**{'src/a/x.py': 'x', 'README.md': 'x'})
+        last = self.commit(**{'src/mail/x.txt': 'x', 'src/mail/in/y.txt': 'y', 'README.md': 'changed'})
+        self.git('tag', '-a', '-m', 'x', 'v1')
+        said = self.found(1, 'v1')
+        self.assertEqual([(item['folder'], item['files'], item['beside']) for item in said['items']], [('src/mail', 2, {'files': 0, 'folders': 1})])
+        self.assertEqual(said['until'], last)
+
+    def test_moves_among_other_changes(self):
+        lines = [f'{n}\n' for n in range(10)]
+        self.commit(**{'README.md': 'x', 'src/a/w.py': 'w\n' * 9})
+        self.commit(gone=['src/a/w.py'], **{'src/b/w.py': 'w\n' * 9})
+        self.commit(**{'src/a/w.py': 'other\n' * 9})  # what moved before was another file
+        first = self.commit(**{f'src/a/{n:02}.py': f'{n}\n' + ''.join(lines) for n in range(12)})
+        self.git('config', 'diff.renames', 'false')
+        self.commit(gone=['src/a/11.py'], **{'README.md': 'changed', 'src/b/11.py': '11\n' + ''.join(lines[:7]) + 'a\nb\nc\n'})
+        self.assertEqual(self.found(3)['moved_later'], [{'commit': first, 'path': 'src/a/11.py', 'to': 'src/b/11.py'}])
+
+    def test_a_file_added_twice(self):
+        self.commit(**{'README.md': 'x'})
+        first = self.commit(**{'src/a/x.py': 'x\n' * 9})
+        self.commit(gone=['src/a/x.py'])
+        self.commit(**{'src/a/x.py': 'x\n' * 9})
+        self.commit(gone=['src/a/x.py'], **{'src/b/x.py': 'x\n' * 9})
+        self.assertEqual([item['commit'] for item in self.found(4)['moved_later']], [first])
 
 
 if __name__ == '__main__':

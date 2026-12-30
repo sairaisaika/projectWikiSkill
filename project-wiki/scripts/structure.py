@@ -145,7 +145,7 @@ def holds(folder, path):
 
 def area_of(areas, path):
     """The area a path belongs to: the one with the longest path that holds it, or None."""
-    return max((area for area in areas if holds(area['path'], path)), key=lambda area: len(area['path']), default=None)
+    return max((area for area in areas if holds(area['path'], path)), key=lambda area: len(composed(area['path'])), default=None)
 
 
 def fits(area, path):

@@ -2943,50 +2943,38 @@ def structure_agreement(root, base_root=None):
     """check: what is wrong or missing in the structure agreement and, with a base tree, the added files it does not
     allow for, or None when the project has none. A notice; it never changes the result."""
     from functools import cache
-    from os import walk
-    from unicodedata import normalize
-    silent = []
-
-    def folded(name):  # an index and a disk may write one name in two ways
-        return normalize('NFC', name).casefold()
-
-    @cache
-    def by_git(tree, *kinds):
-        """The files Git holds to be those of a tree, None when it holds none of them or is not used there. What lies in
-        a submodule or in another work tree is not among them."""
-        try:
-            code, said = history_git(tree, 'ls-files', '-z', *kinds)
-            if code and history_refusal(tree) != 'not_a_repository':
-                raise OSError('Git refused')
-        except (OSError, subprocess.SubprocessError):
-            silent.append(tree)
-            return None
-        return {folded(name) for name in said.split('\0') if name and not name.endswith('/')} if not code and said else None
+    doubts, unlisted = [], []
 
     @cache
     def adoption():
         return runpy.run_path(str(Path(__file__).with_name('adoption.py')))
 
+    def by_git(tree, *others):
+        return adoption()['files_by_git'](SimpleNamespace(**globals()), tree, doubts, *others)
+
+    @cache
     def of_the_project():
-        return by_git(root, '--cached', '--others', '--exclude-standard')
+        return by_git(root, '--others', '--deleted', '--exclude-standard')
 
     def top_level():
-        folders = sorted(path.name for path in root.iterdir() if not path.name.startswith('.') and path.name not in adoption()['SKIPPED_DIRECTORIES']
-                         and path.is_dir() and any(files for _, _, files in walk(path)))
-        known = of_the_project()  # what Git ignores is no part of the project; without an answer every folder is
-        known = known and {name.partition('/')[0] for name in known}
-        return [folder for folder in folders if known is None or folded(folder) in known]
+        from os import walk
+        held = of_the_project()  # what Git ignores is no part of the project; without an answer every folder with a file is
+        folders = {path.name for path in root.iterdir() if path.is_dir() and any(files for _, _, files in walk(path))} if held is None else {
+            name.partition('/')[0] for name in held if '/' in name}
+        return sorted(name for name in folders if adoption()['looked_at'](name + '/') and (root / name).is_dir())
+
+    def files(tree, held):
+        """Those a comparison looks at; without an answer of Git, all on the disk but what ties a work tree to its repository."""
+        if held is None:
+            return {name for name in adoption()['project_files'](tree, unlisted) if name.rpartition('/')[2] != '.git'}
+        return {name for name in held if not name.endswith('/') and adoption()['looked_at'](name)}
 
     def changes():
         base = base_root.resolve()
         if not base.is_dir():
             return [], None, {'status': 'no_base_tree'}
-        unlisted = []
-        present, before = ({name for name in adoption()['project_files'](tree, unlisted) if known is None or folded(name) in known}
-                           for tree, known in ((root, of_the_project()), (base, by_git(base, '--cached'))))
-        note = adoption()['not_whole'](unlisted).strip()
-        if silent:
-            note = ' '.join(filter(None, (note, 'Git gave no answer, so files it ignores may be on this list, or moved ones.')))
+        present, before = files(root, of_the_project()), files(base, by_git(base))
+        note = ' '.join(filter(None, (adoption()['not_whole'](unlisted).strip(), *dict.fromkeys(doubts))))
         return adoption()['added_files'](SimpleNamespace(**globals()), root, base, present, before), before, {
             'status': 'incomplete' if note else 'compared', **({'unlisted_directories': len(unlisted)} if unlisted else {}),
             **({'note': note} if note else {})}
