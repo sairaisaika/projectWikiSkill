@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -161,18 +162,19 @@ class Running(unittest.TestCase):
         (self.base / 'h').mkdir(parents=True)
         (self.base / 'h/a.py').write_text('0\n')
         self.requests = [{'step': step, 'request': f'Do {step}.'} for step in (1, 2, 3)]
-        self.seen = []
+        self.seen, self.limits = [], []
 
-    def go(self, session, model='small', passes=2):
-        def started(command, *rest, **given):
-            if command[0] != 'claude':
-                return real(command, *rest, **given)
-            self.seen.append((command, Path(given['cwd'])))
-            json.dump(session(command, Path(given['cwd'])), given['stdout'])
-            return subprocess.CompletedProcess(command, 0)
-        real, trial = subprocess.run, load()
-        with patch('entry_style_trial.subprocess.run', started), contextlib.redirect_stdout(io.StringIO()) as said:
-            code = trial.run(self.base, self.out, 'h', self.requests, [{'step': 1}], model, passes, 1)
+    def go(self, session, model='small', passes=2, minutes=1):
+        """`session` gives the last event of a session, or None when it was not done in time."""
+        def in_time(command, folder, stdout, seconds):
+            self.seen.append((command, Path(folder)))
+            self.limits.append(seconds)
+            last = session(command, Path(folder))
+            json.dump(last or {'type': 'assistant', 'message': {'content': [], 'usage': {'output_tokens': 1}}}, stdout)
+            return 0 if last else None
+        trial = load()
+        with patch.object(trial, 'in_time', in_time), contextlib.redirect_stdout(io.StringIO()) as said:
+            code = trial.run(self.base, self.out, 'h', self.requests, [{'step': 1}], model, passes, 1, minutes)
         return code, said.getvalue()
 
     @staticmethod
@@ -266,6 +268,45 @@ class Running(unittest.TestCase):
                 self.assertFalse(load().read_session(stream, self.out / 'h-1/code')['valid'])
         stream.write_text(json.dumps(self.ended()))
         self.assertTrue(load().read_session(stream, self.out / 'h-1/code')['valid'])
+
+    def test_what_is_no_look_outside(self):
+        """S-906 and S-907: the Python the trial gives to a session, and a colon in a pattern."""
+        beside = self.out.parent.as_posix()
+        for command, valid in ((f'{beside}/env/h/Scripts/python -m pytest tests', True), (f'"{beside}/env/h/Scripts/python.exe" x.py', True), (f'{beside}/env/h/bin/python3.12 x.py', True), (f'{beside}/env/h/bin/pytest -q', True),
+                               (r'grep -n "columns:\|  total: \|class " a.py', True), (r"python -c 'x(\"memory:\\\")'", True), ('cat z:/other/a.py', False), (r'type "Z:\other\a.py"', False),
+                               (f'{beside}/env/h/Scripts/python {beside}/answers.json', False), (f'cat {beside}/env/h/Scripts/notes.txt', False), (f'cat {beside}/python', False)):
+            with self.subTest(command=command):
+                stream = Path(self.out.parent / 's.jsonl')
+                stream.write_text('\n'.join(json.dumps(event) for event in (
+                    {'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'name': 'Bash', 'input': {'command': command}}], 'usage': {'output_tokens': 1}}}, self.ended())))
+                self.assertEqual(load().read_session(stream, self.out / 'h-1/code')['valid'], valid)
+
+    def test_what_a_session_started_ends_with_it(self):
+        """S-908: also a program whose own parent is gone."""
+        sign, trial = self.out.parent / 'sign', load()
+        last = f'import time\nfor n in range(400):\n    open({str(sign)!r}, "w").write(str(n)); time.sleep(.05)'
+        middle = f'import subprocess, sys; subprocess.Popen([sys.executable, "-c", {last!r}])'
+        for behind, late in (('time.sleep(60)', True), ('time.sleep(1)', False)):
+            with self.subTest(late=late):
+                sign.write_text('')
+                first = [sys.executable, '-c', f'import subprocess, sys, time; subprocess.run([sys.executable, "-c", {middle!r}]); {behind}']
+                with (self.out.parent / 'said').open('w') as said:
+                    self.assertEqual(trial.in_time(first, self.out.parent, said, 3), None if late else 0)
+                there = sign.read_text()
+                self.assertTrue(there)  # it did run
+                time.sleep(.5)
+                self.assertEqual(sign.read_text(), there)
+
+    def test_how_long_a_session_may_take_is_said_at_the_start(self):
+        """S-909"""
+        self.go(self.work, passes=1, minutes=45)
+        self.assertEqual(self.limits, [2700] * 3)
+
+    def test_a_session_that_is_not_done_in_time_is_a_failed_try(self):
+        code, said = self.go(lambda command, folder: self.work(command, folder) and None if len(self.seen) == 2 else self.work(command, folder), passes=1)
+        self.assertEqual((code, len(self.seen)), (0, 4))
+        self.assertIn('h 1 2 took too long', said)
+        self.assertEqual((self.out / 'h-1/code/a.py').read_text().split('\n'), ['0', 'Do 1.', 'Do 2.', 'Do 3.', ''])
 
     def test_requests_and_answers_are_fixed_by_the_first_session(self):
         self.go(self.work, passes=1)
