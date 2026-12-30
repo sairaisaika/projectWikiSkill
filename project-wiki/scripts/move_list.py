@@ -189,10 +189,10 @@ def blocks(text):
 
 
 def linked(text, start, end):
-    """(start, end, address) of each `[name]: address` that begins this paragraph and of each `[text](address)` behind them. In the text of
+    """(start, end) of the address of each `[name]: address` that begins this paragraph and of each `[text](address)` behind them. In the text of
     a link stands no other link, but a picture may."""
     while found := DEFINITION.match(text, start, end):
-        yield *found.span(found.lastindex), found[found.lastindex]
+        yield found.span(found.lastindex)
         start = found.end()
     opened, inner = [], 0  # the brackets still open; those below `inner` have a link in them already
     while sign := SIGN.search(text, start, end):
@@ -202,7 +202,7 @@ def linked(text, start, end):
         elif sign[2] and opened:
             picture, found = opened.pop() != '[', LINKED.match(text, start, end)
             if found and (picture or len(opened) >= inner):
-                yield *found.span(found.lastindex), found[found.lastindex]
+                yield found.span(found.lastindex)
                 start, inner = found.end(), inner if picture else len(opened)
             inner = min(inner, len(opened))
 
@@ -219,23 +219,23 @@ def unescaped(said, signs=ESCAPE):
 def links(text, indents=True):
     """(start, end, what is written) of each local link of a page, in Markdown or in HTML."""
     text = text.replace('\r\n', ' \n').replace('\r', '\n')  # every place stays where it is
-    parts, never_closed = sorted(blocks(text)), set()
+    written, parts, never_closed = text, sorted(blocks(text)), set()
     if '<!--' in text:  # looking for the end of each that has none in its paragraph would take long
         for start, end, _ in parts:
             at = max(start, text.rfind('-->', start, end))
             while (at := text.find('<!--', at, end)) >= 0:
                 never_closed.add(at)
                 at += 4
-        text = re.sub('<!--', lambda one: '....' if one.start() in never_closed else one[0], text)
+        text = re.sub('<!--', lambda one: '<...' if one.start() in never_closed else one[0], text)
     pieces = [piece for piece in PIECE.finditer(text) if piece[0][0] != '\\']
     no_link = [piece.span() for piece in pieces if not piece['tag']]
     code = [(start, end) for start, end, is_code in parts if is_code and indents]
 
     def is_text(at):
         return any((before := bisect_right(texts, (at, len(text))) - 1) >= 0 and at < texts[before][1] for texts in (no_link, code))
-    found = [(at, to, unescaped(said)) for start, end, is_code in parts if not (is_code and indents) for at, to, said in linked(text, start, end)]
+    found = [(at, to, unescaped(written[at:to])) for start, end, is_code in parts if not (is_code and indents) for at, to in linked(text, start, end)]
     for tag in (piece for piece in pieces if piece['tag'] and not re.search(r'\n[ \t]*\n', piece[0])):
-        for one in ATTRIBUTE.finditer(tag[0]):
+        for one in ATTRIBUTE.finditer(written[tag.start():tag.end()]):
             kind, name = one.lastindex, one[1].lower()
             if kind == 1 or name not in LEADING:
                 continue
