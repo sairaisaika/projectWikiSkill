@@ -14,8 +14,10 @@ they say of changes made wrong on purpose, {"what", "said", "left_to"}: at least
 `run` copies BASE/NAME to OUT/NAME-PASS/code, a Git repository with one commit, and starts one headless Claude Code session for
 each request in order. Each is a new session on the code the one before left, and its work becomes one commit. The later history
 is not in that folder, and nothing of it may lie beside OUT. A session that named a place outside its code does not count, other
-than installed packages, the Python it is given and the folder for temporary files; `..` in a shell command is not looked at. A session that failed leaves
-nothing in the code and is tried again, twice at most, and so is one that was not done in the given minutes; the third failure stops the pass. When the host refuses a session before its
+than installed packages, the folder `env` beside OUT, which holds the Python it is given, and the folder for temporary files; most `..` in a
+shell command are not looked at. A session that failed leaves
+nothing in the code and is tried again, twice at most, and so is one that was not done in the given minutes, also when it had given its result; the third failure stops the pass. An interrupt
+ends the running sessions, each a failed try. When the host refuses a session before its
 first request, `run` stops, and that is no try. Started again, it goes on where it stopped: what a session that ended well left is
 kept, and what any other left is not. REQUESTS and ANSWERS are JSON lists with a "step" in every entry; the first session fixes both.
 It needs the `claude` command, signed in, and spends usage on that account.
@@ -58,12 +60,12 @@ CHANGES = {'h': 8, 'o': 7}
 SESSIONS = {(history, number, step) for history, steps in CHANGES.items() for number in (1, 2) for step in range(1, steps + 1)}
 STOP, GO_ON = 5, 9  # sessions with a new error that counts: up to STOP the trial ends, from GO_ON on it may be continued
 WORDS = {'stop': '这个模型在这批改动里的错处没有到能比的数，停下。', 'not enough': '证据不足，停下。', 'go on': '可以准备比较。'}
+LATE = 'not done in time'  # the event that `run` adds to what such a session said
 TOOLS = ('Read', 'Edit', 'Write', 'Grep', 'Glob', 'Bash')
 MAY_RUN = [f'Bash({command}:*)' for command in ('python', 'pytest', 'git diff', 'git status', 'git log', 'ls', 'cat', 'head', 'tail', 'sed -n', 'grep', 'find', 'wc', 'cd', 'mkdir')]
-PATHS = re.compile(r'''(?<!\w)[A-Za-z]:[\\/][^\s"'`|;&<>()]*|(?<![\w.:/\\])/[A-Za-z]/[^\s"'`|;&<>()]*''')
-
-# What is installed says nothing about the history, nor does the Python the trial gives to its sessions.
-HARMLESS = re.compile(r'/site-packages(/|\Z)|/python3\d*(/|\Z)|/(scripts|bin)/(python|pytest)[\d.]*(\.exe)?\Z')
+# A path as Windows or Git Bash writes it: also behind an option without a space, and behind `\n` in a text. `x:\s` and `/a/p` are patterns.
+PATHS = re.compile(r"""(?:(?<!\w)|(?<=\\[nrt])|(?<![\w-])-\w+?)((?:[A-Za-z]:(?:/|(?=\\{1,2}(?:\w\\{1,2})?[\w.-]{2}))|(?<![.:/\\])/[A-Za-z]/(?=(?:\w/)?[\w.-]{2}))[^\s"'`|;&<>()]*)""")
+HARMLESS = re.compile(r'/site-packages(/|\Z)|/python3\d*(/|\Z)')  # what is installed says nothing about the history
 
 
 def outcome(lines):
@@ -96,16 +98,20 @@ def worker(folder, task, model):
             '--tools', ','.join(TOOLS), '--allowedTools', *TOOLS[:-1], *MAY_RUN]
 
 
-def in_time(command, folder, stdout, seconds):
-    """Runs a command and gives its exit code, or None when it was not done in time. The programs it started end with it, also those
-    whose own parent is gone: a test run that was left behind would slow the next session and hold files of the code."""
+def in_time(command, folder, stdout, seconds, cut):
+    """Runs a command and gives its exit code, or None when it was not done in time or `cut` was set. The programs it started end with
+    it, also those whose own parent is gone: a test run that was left behind would slow the next session and hold files of the code.
+    On Windows they also end when this program is killed."""
     windows = sys.platform == 'win32'
-    process = subprocess.Popen(command, cwd=folder, stdin=subprocess.DEVNULL, stdout=stdout, stderr=subprocess.DEVNULL, start_new_session=not windows)
+    how = {'creationflags': 0x204} if windows else {'start_new_session': True}  # suspended, and Ctrl+C is for this program alone
+    process = subprocess.Popen(command, cwd=folder, stdin=subprocess.DEVNULL, stdout=stdout, stderr=subprocess.DEVNULL, **how)
     if windows:
-        kernel, job_of = ctypes.WinDLL('kernel32', use_last_error=True), ctypes.c_void_p
-        kernel.CreateJobObjectW.restype, counts = job_of, (ctypes.c_uint32 * 12)()  # the last but one: how many are running
-        job = job_of(kernel.CreateJobObjectW(None, None))
-        if not kernel.AssignProcessToJobObject(job, job_of(int(process._handle))) and process.poll() is None:
+        kernel, handle = ctypes.WinDLL('kernel32', use_last_error=True), ctypes.c_void_p
+        kernel.CreateJobObjectW.restype, counts = handle, (ctypes.c_uint32 * 12)()  # the last but one: how many are running
+        job, limits = handle(kernel.CreateJobObjectW(None, None)), (ctypes.c_uint32 * (36 if ctypes.sizeof(handle) == 8 else 28))()
+        limits[4] = 0x2000  # all end when the last handle of the job is closed
+        if not (kernel.SetInformationJobObject(job, 9, limits, ctypes.sizeof(limits)) and kernel.AssignProcessToJobObject(job, handle(int(process._handle)))
+                and not ctypes.WinDLL('ntdll').NtResumeProcess(handle(int(process._handle)))):
             process.kill()
             raise OSError(ctypes.get_last_error(), 'the session cannot be watched')
 
@@ -118,9 +124,10 @@ def in_time(command, folder, stdout, seconds):
         except (ProcessLookupError, PermissionError):  # macOS says the latter of a group in which all have ended
             return False
     try:
-        return process.wait(seconds)
-    except subprocess.TimeoutExpired:
-        return None
+        ends = time.monotonic() + seconds
+        while process.poll() is None and time.monotonic() < ends and not cut.is_set():
+            time.sleep(.05)
+        return process.returncode
     finally:
         if windows:
             kernel.TerminateJobObject(job, 1)
@@ -141,7 +148,7 @@ def read_session(path, folder):
     root, temporary = whole(str(folder), '.').lower(), whole(tempfile.gettempdir(), '.').lower()
     trial = '/'.join(root.split('/')[:-3])
     below_trial = re.compile(re.escape(trial) + r'''/[^\s"'`|;&<>()]*''', re.I)
-    first, last, inside, worked, searches = None, {}, True, False, 0
+    first, last, inside, worked, searches, late = None, {}, True, False, 0, False
     for line in Path(path).read_text(encoding='utf-8', errors='replace').splitlines():
         try:
             event = json.loads(line)
@@ -149,6 +156,7 @@ def read_session(path, folder):
             continue
         if event.get('type') == 'result':
             last = event
+        late = late or event.get('type') == LATE
         if event.get('type') != 'assistant':
             continue
         used = event['message'].get('usage') or {}
@@ -157,16 +165,16 @@ def read_session(path, folder):
             if block.get('type') != 'tool_use':
                 continue
             given, name = block['input'], block['name']
-            words = given.get('command') or ''
+            words = re.sub(r'''["'](?=/\.\.)''', '', given.get('command') or '')  # "a/b"/../c is one path
             searches += name in ('Grep', 'Glob') or name == 'Bash' and bool(re.search(r'(?:^|[|;&]\s*)(?:grep|rg|find|git grep)\b', words))
             for said in PATHS.findall(words) + below_trial.findall(words) if name == 'Bash' else [given.get('file_path') or given.get('path') or '.']:
                 said = re.sub(r'\A/([A-Za-z])/', r'\1:/', said)
                 place = whole(root, said).lower()
-                inside = inside and (under(root, place + '/') or bool(HARMLESS.search(place)) or under(temporary, place) and not under(trial, place))
+                inside = inside and (under(root, place + '/') or bool(HARMLESS.search(place)) or under(trial + '/env', place) or under(temporary, place) and not under(trial, place))
     usage = last.get('usage') or {}
     return {'tokens': sum(usage.get(part) or 0 for part in ('input_tokens', 'cache_creation_input_tokens', 'output_tokens'))
             + ((first or {}).get('cache_read_input_tokens') or 0), 'searches': searches,
-            'valid': bool(last and inside and not last.get('is_error')), 'refused': bool(last.get('is_error')) and not worked and not last.get('usage')}
+            'valid': bool(last and inside and not late and not last.get('is_error')), 'refused': bool(last.get('is_error')) and not worked and not last.get('usage')}
 
 
 def git(folder, *arguments):
@@ -197,8 +205,15 @@ def tried(folder, step):
     return [said for said in found if not said['refused']]
 
 
+def unlock(code):
+    """Git leaves a lock when it is stopped in the middle, and no session runs on this code now."""
+    for lock in list((code / '.git').rglob('*.lock')):
+        lock.unlink()
+
+
 def back(code):
     """The code as the last session that counts left it."""
+    unlock(code)
     git(code, 'reset', '-q', '--hard')
     git(code, 'clean', '-ffdxq')
 
@@ -210,9 +225,11 @@ def run(base, out, history, requests, answers, model, passes, jobs, minutes):
         fixed.write_text(json.dumps(digests(requests, answers)), encoding='utf-8')
     elif other := changed(out, history, requests, answers):
         raise SystemExit('changed after the first session: ' + ', '.join(other))
-    stop = threading.Event()
+    stop, cut = threading.Event(), threading.Event()  # start no more sessions; end those that run as well
 
     def one_pass(number):
+        if stop.is_set():
+            return False
         folder = out / f'{history}-{number}'
         code = folder / 'code'
         if not (code / '.git').is_dir():
@@ -231,9 +248,18 @@ def run(base, out, history, requests, answers, model, passes, jobs, minutes):
                     print(f"{history}, pass {number}, change {request['step']}: failed {before} times, the pass ends here", flush=True)
                     return False
                 started = time.monotonic()
-                with entry_style_trial.run_file(folder, 'code', {'id': str(request['step'])}, stored + 1).open('w', encoding='utf-8') as said:
-                    code_of = in_time(worker(folder, request, model), code, said, 60 * minutes)
-                print(history, number, request['step'], 'took too long' if code_of is None else f'try {stored + 1}, exit code {code_of}, {time.monotonic() - started:.0f} s', flush=True)
+                path, command = entry_style_trial.run_file(folder, 'code', {'id': str(request['step'])}, stored + 1), worker(folder, request, model)
+                try:
+                    with path.open('w', encoding='utf-8') as said:
+                        code_of = in_time(command, code, said, 60 * minutes, cut)
+                except (FileNotFoundError, PermissionError) as error:
+                    path.unlink()
+                    stop.set()
+                    raise SystemExit(f'{command[0]} cannot be started: {error}')
+                if code_of is None:
+                    with path.open('a', encoding='utf-8') as said:
+                        said.write('\n' + json.dumps({'type': LATE}) + '\n')
+                print(history, number, request['step'], 'was cut off' if code_of is None and cut.is_set() else 'took too long' if code_of is None else f'try {stored + 1}, exit code {code_of}, {time.monotonic() - started:.0f} s', flush=True)
                 tries = tried(folder, request['step'])
                 if len(tries) == before:
                     stop.set()
@@ -242,11 +268,20 @@ def run(base, out, history, requests, answers, model, passes, jobs, minutes):
                 back(code)
             if stop.is_set():
                 return False
+            unlock(code)
             git(code, 'add', '-A', '-f')
             git(code, 'commit', '-q', '--allow-empty', '-m', f"Change {request['step']}")
         return True
     with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
-        whole_passes = list(pool.map(one_pass, range(1, passes + 1)))
+        running = [pool.submit(one_pass, number) for number in range(1, passes + 1)]
+        try:
+            while concurrent.futures.wait(running, .2).not_done:  # Windows lets an interrupt through only between two waits
+                pass
+        except BaseException:
+            stop.set()
+            cut.set()
+            raise
+    whole_passes = [one.result() for one in running]
     if stop.is_set():
         print('The host refused a session: no more were started. Run the same command again to go on.')
     return int(not all(whole_passes))
