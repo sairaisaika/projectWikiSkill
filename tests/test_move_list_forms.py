@@ -18,8 +18,11 @@ class Forms(MoveLists):
     """`cases` are (files, moves, lines to change, lines to look at), a line being `path:line` or `path:line>where it leads`."""
 
     def check(self, *cases):
-        for at, (files, moves, change, look) in enumerate(cases):
-            with self.subTest(case=at, files=[name for name, text in files.items() if text and text != 'x'], moves=moves):
+        # Each also with the line ends of Windows, which say the same.
+        cases = [(at, ends, case) for at, case in enumerate(cases) for ends in ('\n', '\r\n') if ends == '\n' or any('\n' in text for text in case[0].values())]
+        for at, ends, (files, moves, change, look) in cases:
+            files = {name: text.replace('\r\n', '\n').replace('\n', ends) for name, text in files.items()}
+            with self.subTest(case=at, ends=ends, files=[name for name, text in files.items() if text and text != 'x'], moves=moves):
                 said = self.moves(files, moves)
                 for part, wanted in (('to_change', change), ('to_look_at', look)):
                     found = [(f"{one['path']}:{one['line']}", one['leads_to']) for one in said[part]]
