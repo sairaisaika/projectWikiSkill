@@ -109,6 +109,7 @@ them and say why in the change's description. The item goes away once the base h
   the base does not have on its disk cannot show that an added one only moved. When Git is there and gives no answer, or cannot read a folder, `status` is `incomplete`.
 - Files below a folder whose name starts with a dot, and those in folders with a usual name of build output or dependencies, are not looked at.
   A folder in which the base has no other file counts as new.
+- Names that differ only in upper and lower case are one file on many disks; where a tree holds two such names, the list can be wrong there.
 - An area without a form allows every file. A top-level folder the change brings is counted here and not a second time as `folder_without_area`.
 - `status` is `compared`; `incomplete` with a `note` when the list may lack files or hold wrong ones, and with the number of
   `unlisted_directories` when folders of either tree could not be listed; `no_base_tree` when the folder given is not there.

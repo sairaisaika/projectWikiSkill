@@ -1,4 +1,4 @@
-"""S-745 and S-780 to S-782: the replay of a history says what `check` would have said of every commit."""
+"""S-745 and S-780 to S-784: the replay of a history says what `check` would have said of every commit."""
 import importlib.util
 import json
 from pathlib import Path
@@ -93,8 +93,9 @@ class Replay(unittest.TestCase):
                 (self.root, 'side', 1, self.agreement, 'first-parent history of HEAD'), (self.root / 'src', 'HEAD', 1, self.agreement, 'top'),
                 (self.root, 'nosuch', 1, self.agreement, 'nosuch'), (self.root, 'HEAD', 2, self.agreement, 'Only 1 commit up'),
                 (self.root.parent, 'HEAD', 1, self.agreement, 'not a git repository')):
-            with self.subTest(said=said), self.assertRaisesRegex(SystemExit, said):
+            with self.subTest(said=said), self.assertRaisesRegex(SystemExit, said) as refused:
                 replay.replay(repository, until, commits, agreement)
+            self.assertNotIn('\n', str(refused.exception))
 
     def test_a_submodule_and_an_empty_file(self):
         """S-780: as `check` has it, no file lies in a submodule and an empty file accounts only for one of its name."""
@@ -157,6 +158,19 @@ class Replay(unittest.TestCase):
         for commits, until in ((1, 'HEAD~2'), (3, 'HEAD')):
             self.assertEqual(self.found(commits, until)['moved_later'], [{'commit': first, 'path': 'src/a/x.py', 'to': 'src/b/y.py'}])
 
+    def test_a_file_whose_place_something_else_takes(self):
+        """A submodule in its place ends the file; a link there is still the added entry."""
+        base = self.commit(**{'README.md': 'x'})
+        first = self.commit(**{'src/a/x.py': 'x', 'src/a/y.py': 'y'})
+        blob = self.git('rev-parse', ':README.md')
+        for step in ('a', 'b'):
+            for name, entry in (('x', f'160000,{base}'), ('y', f'120000,{blob}')):
+                if step == 'b':
+                    self.git('update-index', '--force-remove', f'src/a/{name}.py')
+                self.git('update-index', '--add', '--cacheinfo', f'{entry},src/{step}/{name}.py')
+            self.git('commit', '-qm', 'x')
+        self.assertEqual(self.found(1, first)['moved_later'], [{'commit': first, 'path': 'src/a/y.py', 'to': 'src/b/y.py'}])
+
     def test_a_link_accounts_for_no_file(self):
         """S-782: `check` reads only regular files, so a file with the text of a link that went away is new, and so is a link."""
         for name, mode in (('link', '120000'), ('file', '100644')):
@@ -169,6 +183,72 @@ class Replay(unittest.TestCase):
             self.git('update-index', '--add', '--cacheinfo', f'{mode},{blob},src/{name}')
         self.git('commit', '-qm', 'x')
         self.assertEqual([item['examples'] for item in self.found(1)['items']], [['src/file', 'src/link']])
+
+    def test_the_replay_and_check_say_the_same(self):
+        """S-783: the same commits, asked of both; a submodule and a file take each other's place."""
+        self.commit(**{'.project-wiki/structure.json': json.dumps(AGREEMENT), '.github/y.yml': 'y', 'src/a/run.py': 'run', 'src/a/x.py': 'x', 'src/a/o.py': ''})
+        self.git('update-index', '--chmod=+x', 'src/a/run.py')
+        self.git('commit', '-qm', 'x')
+        submodule = lambda path: self.git('update-index', '--add', '--cacheinfo', f'160000,{self.git("rev-parse", "HEAD")},{path}')
+        steps = ((('src/a/x.py',), {'src/x.py': 'x', 'top.py': 't'}, 'src/a/x.py'), (('src/a/run.py',), {'src/run.py': 'run'}, 'src/lib'), ((), {'src/lib': 'file'}, None),
+                 ((), {'src/y': 'y'}, None), (('src/lib',), {'src/kept': 'file'}, 'src/lib'), (('src/a/o.py',), {'src/z': 'z', 'src/o': '', 'src/c/d/e': 'e'}, None))
+        for gone, files, place in steps:
+            for name in gone:
+                self.git('rm', '-q', '--cached', name)
+            for name, content in files.items():
+                if name in self.git('ls-files').split():
+                    self.git('rm', '-q', '--cached', name)
+                (self.root.parent / 'text').write_text(content, encoding='utf-8', newline='\n')
+                mode = '100755' if name == 'src/run.py' else '100644'
+                self.git('update-index', '--add', '--cacheinfo', f'{mode},{self.git("hash-object", "-w", "../text")},{name}')
+            if place:
+                submodule(place)
+            self.git('commit', '-qm', 'x')
+        said, wanted = self.found(len(steps) + 1)['items'], []
+        commits = self.git('rev-list', '--reverse', 'HEAD').split()
+        for number, (before, now) in enumerate(zip(commits, commits[1:])):
+            trees = [self.root.parent / f'{number}-{side}' for side in ('before', 'now')]
+            for tree, commit in zip(trees, (before, now)):
+                self.git('worktree', 'add', '-q', '--detach', str(tree), commit)
+            out = subprocess.run([sys.executable, '-X', 'utf8', str(ROOT / 'project-wiki/scripts/wiki.py'), 'check', '--root', str(trees[1]), '--base-root', str(trees[0])],
+                                 capture_output=True, text=True, encoding='utf-8').stdout
+            found = json.loads(out)['structure_agreement']['additions']
+            self.assertEqual(found['status'], 'compared')
+            wanted += [{'commit': now, **item} for item in found['items']]
+        self.assertEqual(said, wanted)
+        self.assertIn(['src/lib'], [item['examples'] for item in wanted])
+
+    def test_what_moves_does_not_hang_on_the_settings_of_git(self):
+        """S-784: neither the form of a merge nor the number of files Git compares, and none is lost without a word."""
+        lines = ''.join(f'{n}\n' for n in range(9))
+        self.commit(**{'README.md': 'x'})
+        first = self.commit(**{f'src/a/{n}.py': f'{n * 111111}\n' + lines for n in range(1, 4)})
+        self.git('checkout', '-qb', 'side')
+        self.commit(gone=[f'src/a/{n}.py' for n in range(1, 4)], **{f'src/b/m{n}.py': f'{n * 111111}\n' + lines + 'more\n' for n in range(1, 4)})
+        self.git('checkout', '-q', '-')
+        self.commit(**{'src/a/3.py': 'another\n' * 9})
+        self.git('merge', '-q', '--no-ff', '-s', 'ours', '-m', 'side', 'side')
+        self.git('read-tree', 'side')
+        self.git('commit', '-q', '--amend', '-m', 'side')
+        expected = [{'commit': first, 'path': f'src/a/{n}.py', 'to': f'src/b/m{n}.py'} for n in (1, 2)]
+        for name, value in ((None, None), ('log.diffMerges', 'off'), ('log.diffMerges', 'combined'), ('diff.renameLimit', '1')):
+            if name:
+                self.git('config', name, value)
+            self.assertEqual(self.found(1, first)['moved_later'], expected, (name, value))
+
+    def test_half_of_the_lines(self):
+        line = lambda n: f'{n:09}\n'
+        self.commit(**{'README.md': 'x'})
+        first = self.commit(**{f'src/a/{kept}.py': ''.join(line(100 * kept + n) for n in range(10)) for kept in (4, 5)})
+        self.commit(gone=['src/a/4.py', 'src/a/5.py'], **{f'src/b/m{kept}.py': ''.join(line(100 * kept + n + 50 * (n >= kept)) for n in range(10)) for kept in (4, 5)})
+        self.assertEqual(self.found(1, first)['moved_later'], [{'commit': first, 'path': 'src/a/5.py', 'to': 'src/b/m5.py'}])
+
+    def test_the_second_area_and_a_copy_beside_the_renamed_file(self):
+        (self.agreement / '.project-wiki/structure.json').write_text(json.dumps({'areas': [*AGREEMENT['areas'], {'name': 'lib', 'path': 'lib', 'holds': 'code'}]}), encoding='utf-8')
+        self.commit(**{'README.md': 'x'})
+        first = self.commit(**{'lib/x.py': 'x\n' * 9, 'src/a/y.py': 'y\n' * 9})
+        self.commit(gone=['lib/x.py', 'src/a/y.py'], **{'src/a/x.py': 'x\n' * 9, 'src/a/z.py': 'y\n' * 9, 'src/b/z.py': 'y\n' * 9})
+        self.assertEqual(self.found(1, first)['moved_later'], [{'commit': first, 'path': 'lib/x.py', 'to': 'src/a/x.py'}])
 
 
 if __name__ == '__main__':
