@@ -4107,8 +4107,9 @@
         "同名同体函数",
         "move_list.py",
         "wiki.py moves",
-        "move files",
-        "搬动清单"
+        "move a folder",
+        "搬动清单",
+        "搬动文件夹"
       ],
       "sources": [
         {

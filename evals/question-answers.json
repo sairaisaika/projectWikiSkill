@@ -74,7 +74,7 @@
   "g06": "workflow-delegate",
   "g07": "task-views",
   "g08": "task-views",
-  "g09": "tie:capture-return,finish-reconciliation,repository-hygiene,workflow-capture,workflow-delegate",
+  "g09": "tie:capture-return,finish-reconciliation,structure-agreement,repository-hygiene,workflow-capture,workflow-delegate",
   "g10": "capture-return",
   "g11": "tie:edit-gate,existing-wiki-adoption,workflow-capture",
   "g12": "tie:lifecycle-delivery,plan-sections,task-views,workflow-delegate",
