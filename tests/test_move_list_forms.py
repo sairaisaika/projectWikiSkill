@@ -92,6 +92,10 @@ class Forms(MoveLists):
             *map(look, ('[x\n---\n](docs/p.png)\n', '[x\n> q\n](docs/p.png)\n', '[x\n***\n](docs/p.png)\n', '> [x\n> > y](docs/p.png)\n', '- a\n    - [x\n    - y](docs/p.png)\n', '[x](docs/p.png "a\n\nb")\n', '[k]: docs/p.png "a\n\nb"\n', '[k]: docs/p.png)\n', '[k]: docs/p.png(\n', '[](<docs/p.png\n>)\n',
                         '[x`](docs/p.png)`\n', '[x<b a="](docs/p.png)">\n')),
             *map(change, ('[x](docs/p.png "a\nb")\n', '[k]:\n  docs/p.png\n', '[k]: docs/p.png\n"t"\n', '[k]: <docs/p.png>\n', '1. ---\n[k]: docs/p.png\n', '> a\n>\n> [k]:\n> docs/p.png\n', '[x\\\\](docs/p.png)\n', '\\\\[x](docs/p.png)\n', '[x](\ndocs/p.png)\n')),
+            *map(change, ('[x\n2. y](docs/p.png)\n', '[x\n*\n](docs/p.png)\n', '[x\n1.\n](docs/p.png)\n', '> [x\n> 2) y](docs/p.png)\n', '- [x\n  2. y](docs/p.png)\n')),
+            *map(look, ('[x\n1. y](docs/p.png)\n', '1. [x\n2. y](docs/p.png)\n', '- [x\n-\n](docs/p.png)\n', '- a\n  - [x\n  -\n  y](docs/p.png)\n')),
+            *(({**P, 'a.md': f'<img src="{said}">\n'}, TO_IMG, ['a.md:1'], []) for said in ('docs/p&#46png', 'docs/p&#x2E&#112;ng', 'docs&#47p.png')),
+            ({'docs/a&copy=b.md': '', 'a.md': '<a href="docs/a&copy=b.md">x</a>\n\n[x](docs/a&copy=b.md)\n'}, {'docs/a&copy=b.md': 'img/a.md'}, ['a.md:1', 'a.md:3'], []),
             *(({**P, 'a.md': text}, TO_IMG, ['a.md:1'], []) for text in ('[x](docs/p&#46;png)\n', '[x](docs/p&#x2E;png)\n', '[k]: docs&sol;p.png\n', '<img src="docs/p&#46;png">\n')),
             *(({'docs/p((1)).png': '', 'a.md': text}, {'docs/p((1)).png': 'img/p.png'}, ['a.md:1'], []) for text in ('[x](docs/p((1)).png)\n', '[k]: docs/p((1)).png\n', '[x](<docs/p((1)).png>)\n')),
             # Windows line ends.
