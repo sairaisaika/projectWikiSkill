@@ -30,8 +30,8 @@ FOLDER, such as a database that Git ignores, are copied in too. Set PYTHONPATH t
 `report` takes what two readers say of every session, {"history", "pass", "step", "errors": [{"kind", "what", "new", "counts"}]},
 and what a third says of those on which they differ. Kinds are copy, missed, misplaced and removed; "counts" tells whether
 PWS has something against it, by the answers, and "what" is the id of the answer's entry when it has one. SESSIONS are what
-`collect` and `behaviour` printed; two files must not tell the same of one session. There is no verdict until every request of every
---fixed history was finished in both passes. The verdict follows 连着改代码的实测怎么做 in docs/wiki/plan-history/adoption-and-trials.md:
+`collect` and `behaviour` printed; two files must not tell the same of one session. There is no verdict until all 30 sessions were
+finished: the 8 changes of h and the 7 of o, each in both passes. The verdict follows 连着改代码的实测怎么做 in docs/wiki/plan-history/adoption-and-trials.md:
 it is about the size of the error count, never about PWS."""
 import argparse
 import concurrent.futures
@@ -50,6 +50,8 @@ from folder_trial import under, whole
 
 KINDS = ('copy', 'missed', 'misplaced', 'removed')
 TRIES, AGREED = 3, 90
+CHANGES = {'h': 8, 'o': 7}
+SESSIONS = {(history, number, step) for history, steps in CHANGES.items() for number in (1, 2) for step in range(1, steps + 1)}
 STOP, GO_ON = 5, 9  # sessions with a new error that counts: up to STOP the trial ends, from GO_ON on it may be continued
 WORDS = {'stop': '这个模型在这批改动里的错处没有到能比的数，停下。', 'not enough': '证据不足，停下。', 'go on': '可以准备比较。'}
 TOOLS = ('Read', 'Edit', 'Write', 'Grep', 'Glob', 'Bash')
@@ -171,7 +173,7 @@ def run(base, out, history, requests, answers, model, passes, jobs):
         if not (code / '.git').is_dir():
             shutil.copytree(base / history, code, ignore=lambda at, names: ['.git'] if Path(at) == base / history else [])
             git(code, 'init', '-q')
-            git(code, 'add', '-A', '-f')  # with what Git ignores, such as a database: a failed session may spoil that too
+            git(code, 'add', '-A', '-f')  # with what Git ignores, such as a database: the next session needs it, and a failed one may spoil it
             git(code, 'commit', '-q', '-m', 'Start')
         done = len(git(code, 'log', '--format=%h').split()) - 1
         for request in requests[done:]:
@@ -195,7 +197,7 @@ def run(base, out, history, requests, answers, model, passes, jobs):
                 back(code)
             if stop.is_set():
                 return False
-            git(code, 'add', '-A')
+            git(code, 'add', '-A', '-f')
             git(code, 'commit', '-q', '--allow-empty', '-m', f"Change {request['step']}")
         return True
     with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
@@ -253,10 +255,10 @@ def by_session(rows, wanted=None):
     return found
 
 
-def report(first, second, settled, sessions, *, changed, plan, project_missed=()):
-    """`plan` holds every session there has to be, `project_missed` the (history, id) of places the real change left out as well."""
+def report(first, second, settled, sessions, *, changed, project_missed=()):
+    """`project_missed` holds the (history, id) of places the real change left out as well."""
     wanted = {session(row) for row in sessions}
-    if undone := plan ^ {session(row) for row in sessions if row.get('finished') and row.get('behaviour') is not None}:
+    if undone := SESSIONS ^ {session(row) for row in sessions if row.get('finished') and row.get('behaviour') is not None}:
         return {'verdict': None, 'words': '还没有跑完，不给结论：' + '；'.join(map(named, sorted(undone))) + '。'}
     one, two, third = by_session(first, wanted), by_session(second, wanted), by_session(settled)
     differ = {key for key in one if one[key] != two[key]}
@@ -320,10 +322,11 @@ def main(arguments=None):
     elif args.command == 'behaviour':
         said = behaviour(args.out.resolve(), args.history, load(args.chain), args.repository, args.python, args.passes, args.beside)
     else:
-        other, plan, missed, sessions, told_by = [], set(), set(), {}, {}
+        if sorted(name for _, name, *_ in args.fixed) != sorted(CHANGES):
+            raise SystemExit('the trial has both histories, so give --fixed once for each of ' + ' and '.join(CHANGES))
+        other, missed, sessions, told_by = [], set(), {}, {}
         for out, name, requests, answers in args.fixed:
             other += changed(Path(out), name, load(requests), load(answers))
-            plan |= {(name, number, request['step']) for number in (1, 2) for request in load(requests)}
             missed |= {(name, place['id']) for step in load(answers) for place in step.get('places', ()) if place.get('project_missed')}
         for path in args.sessions:
             for row in load(path):
@@ -332,7 +335,7 @@ def main(arguments=None):
                         raise SystemExit(f'{named(session(row))}: {field} is told by {told_by[session(row), field]} and by {path}')
                     told_by[session(row), field] = path
                 sessions.setdefault(session(row), {}).update(row)
-        said = report(load(args.first), load(args.second), load(args.settled), list(sessions.values()), changed=other, plan=plan, project_missed=missed)
+        said = report(load(args.first), load(args.second), load(args.settled), list(sessions.values()), changed=other, project_missed=missed)
     print(json.dumps(said, ensure_ascii=False, indent=1))
 
 
