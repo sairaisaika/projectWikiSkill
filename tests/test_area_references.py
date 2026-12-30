@@ -1,5 +1,5 @@
 """R-31, T-96: `check` lists the references a branch newly writes that the structure agreement does not allow
-between areas (S-689 to S-698, S-733 and S-799 to S-807 in docs/wiki/sdd-roadmap.md)."""
+between areas (S-689 to S-698, S-733 and S-799 to S-810 in docs/wiki/sdd-roadmap.md)."""
 import contextlib
 from datetime import date
 import importlib.util
@@ -137,6 +137,12 @@ class References(unittest.TestCase):
         said = self.said({'web/a.py': 'import billing.tax\n'}, {'web/a.py': text, 'billing/tax.py': ''})
         self.assertEqual(said['total'], 1)
 
+    def test_a_line_nobody_touched_is_not_new(self):
+        """S-810."""
+        text = 'import billing.core\n'
+        said = self.said({'billing/core.py': None, 'billing/tax.py': '', 'web/b.py': text + 'import lib.text\n'}, {'web/a.py': text, 'web/b.py': text})
+        self.assertEqual((said['total'], said['already_there']), (0, 2))
+
     def test_the_forms_of_a_script(self):
         """S-802."""
         text = ("import {x} from '../billing/core'\nexport * from \"../billing/core\"\nconst y = await import('../billing/core')\n"
@@ -165,6 +171,41 @@ class References(unittest.TestCase):
         self.assertEqual(([item['uses'] for item in said['items']], said['unclear']), (['libs/billing'], 0))
         said = self.said({**text, 'libs/old/src/billing/core.py': ''}, start=start, agreed=agreement(areas))
         self.assertEqual((said['total'], said['unclear']), (0, 1))
+
+    def test_the_folders_a_project_says_its_packages_start_from(self):
+        """S-808."""
+        start = {'apps/api/server/a.py': '', 'apps/api/server/__init__.py': '', 'libs/py/storage/rows.py': '', 'libs/py/storage/__init__.py': ''}
+        areas = {'apps/api': {'may_use': {'rule': '2', 'areas': []}}, 'libs/py/storage': {}}
+        text = {'apps/api/server/a.py': 'from storage.rows import read\nfrom server import b\n'}
+        for name, said, total in (('pyproject.toml', 'where = ["apps/api", "libs/py"]', 1), ('setup.py', "package_dir={'': 'libs/py'}", 1),
+                                  ('setup.cfg', 'where =\n    ./libs/py\n', 1), ('pytest.ini', 'pythonpath = apps/api libs/py\n', 1),
+                                  ('pyproject.toml', 'name = "storage"\ndescription = "see libs/py"', 0), ('README.md', '"libs/py"', 0)):
+            with self.subTest(name=name, said=said):
+                self.assertEqual(self.said(text, {name: said}, start=start, agreed=agreement(areas))['total'], total)
+        below = {f'back/{name}': content for name, content in {**start, 'pyproject.toml': 'where = ["libs/py"]'}.items()}
+        said = self.said({'back/apps/api/server/a.py': 'from storage import rows\n'}, start=below,
+                         agreed=agreement({f'back/{path}': more for path, more in areas.items()}))
+        self.assertEqual(said['total'], 1)
+
+    def test_a_folder_that_only_has_the_name_of_a_package(self):
+        """S-809."""
+        start = {'plugins/agents/watch/feed.py': '', 'apps/agents/agents/supervisor.py': '', 'apps/agents/agents/__init__.py': '',
+                 'pyproject.toml': 'where = ["apps/agents"]'}
+        areas = {'plugins/agents': {'may_use': {'rule': '2', 'areas': []}}, 'apps/agents': {}}
+        for text in ('from agents.supervisor import run\n', 'from agents import run\n', 'import agents\n'):
+            with self.subTest(text=text):
+                said = self.said({'plugins/agents/watch/feed.py': text}, start=start, agreed=agreement(areas))
+                self.assertEqual(([item['uses'] for item in said['items']], said['unclear']), (['apps/agents'], 0))
+        near = {**start, 'plugins/agents/__init__.py': ''}
+        self.assertEqual(self.said({'plugins/agents/watch/feed.py': 'from agents import run\n'}, start=near, agreed=agreement(areas))['total'], 0)
+
+    def test_an_import_anywhere_in_a_file(self):
+        inside = ('def f():\n    if a:\n        pass\n    else:\n        import billing.core\n', 'class A:\n    async def f(self):\n        import billing.core\n',
+                  'try:\n    import a\nexcept ImportError:\n    import billing.core\n', 'try:\n    pass\nfinally:\n    import billing.core\n',
+                  'match a:\n    case 1:\n        import billing.core\n', 'with a:\n    for b in c:\n        import billing.core\n', 'f = lambda: 1; import billing.core\n')
+        for text in inside:
+            with self.subTest(text=text):
+                self.assertEqual(self.said({'web/a.py': text})['total'], 1)
 
     def test_one_line_is_one_reference(self):
         """S-806."""

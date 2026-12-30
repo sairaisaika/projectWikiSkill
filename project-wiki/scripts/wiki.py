@@ -2940,8 +2940,8 @@ def unrouted_additions(root, manifest, base_root):
 
 
 def structure_agreement(root, base_root=None):
-    """check: what is wrong or missing in the structure agreement and, with a base tree, the added files it does not
-    allow for, or None when the project has none. A notice; it never changes the result."""
+    """check: what is wrong or missing in the structure agreement and, with a base tree, the added files and the new
+    references between areas it does not allow for, or None when the project has none. A notice; it never changes the result."""
     from functools import cache
     doubts, unlisted = [], []
 
@@ -2972,12 +2972,20 @@ def structure_agreement(root, base_root=None):
     def changes():
         base = base_root.resolve()
         if not base.is_dir():
-            return [], None, {'status': 'no_base_tree'}
+            return [], None, {'status': 'no_base_tree'}, None
         present, before = files(root, of_the_project()), files(base, by_git(base))
         note = ' '.join(filter(None, (adoption()['not_whole'](unlisted).strip(), *dict.fromkeys(doubts))))
         return adoption()['added_files'](SimpleNamespace(**globals()), root, base, present, before), before, {
             'status': 'incomplete' if note else 'compared', **({'unlisted_directories': len(unlisted)} if unlisted else {}),
-            **({'note': note} if note else {})}
+            **({'note': note} if note else {})}, references(present, base, before)
+
+    def references(present, base, before):
+        def answer(agreement, *judging):
+            helper, reading = adoption(), runpy.run_path(str(Path(__file__).with_name('area_references.py')))
+            now, was = (reading['Tree'](names, helper['TreeReader'](SimpleNamespace(**globals()), tree), helper['source_text'], helper['script_code'])
+                        for tree, names in ((root, present), (base, before)))
+            return reading['answer'](agreement, now, was, helper['CODE_SUFFIXES'], *judging)
+        return answer
     return runpy.run_path(str(Path(__file__).with_name('structure.py')))['section'](
         root, top_level, changes if base_root else None)
 

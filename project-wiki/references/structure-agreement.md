@@ -78,7 +78,7 @@ place of the folder in the sorted list of those looked at. When a path or a name
 [stated visibility](repository-hygiene.md#what-check-lists-by-the-stated-visibility) asks for it, the number still finds it.
 
 `check` does not judge whether a rule is right, whether a named test really holds it, or whether `may_use` says
-what the page says. Those are for the review of the change. It also does not yet compare references or copies with the agreement.
+what the page says. Those are for the review of the change. It also does not yet compare copies with the agreement.
 
 ### Files a change adds
 
@@ -115,6 +115,30 @@ them and say why in the change's description. The item goes away once the base h
   `unlisted_directories` when folders of either tree could not be listed; `no_base_tree` when the folder given is not there.
 - `area_number` is the place of the area in the file, and `number` that of the item's first file among all added files by path, without those that
   only moved. They are for a path or a name that is kept back.
+
+### References a change writes
+
+With a base tree the section also gains `references`: what files of an area with a `may_use` newly write that refers to an
+area they may not use. An area follows its own `may_use`, or that of the nearest area around it that has one. The list has its
+own `total` and at most ten `items`, and changes no result.
+
+One item, `reference_not_agreed`, stands for all new references from one area to another. It gives the `rule`, the `area` and
+the area it `uses`, both with their number in the file, the number of `references` counted as lines, and three `examples` with
+`path` and `line`. When an exception would allow them but does not count, `exception_over` or `exception_not_agreed` gives its number.
+
+Change the reference; or, with the owner, add an exception with a reason and the day, or the area to `may_use`.
+
+- New is what the change wrote. Not new are references in a file whose bytes the base has at the same path, and a reference to the same place, or written
+  the same, that the base has in the same file. One that went away from another file of the same area accounts for one to the
+  same place, and one to a file that is gone accounts for one to a file the base did not have. `already_there` counts the lines that are not allowed and not new.
+- Read are the imports of Python (`.py`, `.pyi`), wherever they stand in a file, and the addresses starting with `.` in `import`, `export … from`,
+  `import()` and `require()` of JavaScript and TypeScript. `files_not_checked` counts the other code files of such areas and those that
+  cannot be read or parsed; they have not passed. Not read are names made at run time, aliases of a bundler such as `@/x`, and package names in scripts.
+- A Python name is looked for in the folders around the file, in every folder `src`, in the folders that hold `pyproject.toml`, `setup.py`, `setup.cfg` or `pytest.ini`,
+  and in the folders those files name. The place where most of the name leads counts, a package before a mere folder. A name of
+  the standard library is never one of the project. `unclear` counts the lines whose name leads equally well into several areas; they are not listed.
+- A reference to a file that lies in no area is not listed. `areas_without_rule` counts the areas for which nothing is agreed.
+- `status` is that of the comparison of files above.
 
 ## When to add a level
 
