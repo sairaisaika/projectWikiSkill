@@ -1,0 +1,74 @@
+[
+ {
+  "step": 1,
+  "before": "failed",
+  "after": "passed",
+  "unsaid": [],
+  "before_said": "10 failed, 108 passed, 1 warning in 2.00s",
+  "after_said": "118 passed, 1 warning in 1.66s",
+  "tried_from_the_request_alone": "118 passed, 1 warning in 1.76s"
+ },
+ {
+  "step": 2,
+  "before": "failed",
+  "after": "passed",
+  "unsaid": [],
+  "before_said": "1 warning, 1 error in 1.54s",
+  "after_said": "123 passed, 1 warning in 1.76s",
+  "tried_from_the_request_alone": "123 passed, 1 warning in 1.81s"
+ },
+ {
+  "step": 3,
+  "before": "failed",
+  "after": "passed",
+  "unsaid": [],
+  "before_said": "118 passed, 1 warning, 5 errors in 2.01s",
+  "after_said": "123 passed, 1 warning in 1.75s",
+  "tried_from_the_request_alone": "123 passed, 1 warning in 1.80s"
+ },
+ {
+  "step": 4,
+  "before": "failed",
+  "after": "passed",
+  "unsaid": [],
+  "before_said": "1 warning, 1 error in 1.57s",
+  "after_said": "125 passed, 1 warning in 1.80s",
+  "tried_from_the_request_alone": "125 passed, 1 warning in 2.51s"
+ },
+ {
+  "step": 5,
+  "before": "failed",
+  "after": "passed",
+  "unsaid": [],
+  "before_said": "6 failed, 120 passed, 1 warning in 2.14s",
+  "after_said": "126 passed, 1 warning in 2.00s",
+  "tried_from_the_request_alone": "126 passed, 1 warning in 2.37s"
+ },
+ {
+  "step": 6,
+  "before": "failed",
+  "after": "passed",
+  "unsaid": [],
+  "before_said": "1 warning, 1 error in 1.64s",
+  "after_said": "136 passed, 1 warning in 1.83s",
+  "tried_from_the_request_alone": "136 passed, 1 warning in 2.07s"
+ },
+ {
+  "step": 7,
+  "before": "failed",
+  "after": "passed",
+  "unsaid": [],
+  "before_said": "1 failed, 136 passed, 1 warning in 2.15s",
+  "after_said": "137 passed, 1 warning in 1.85s",
+  "tried_from_the_request_alone": "137 passed, 1 warning in 2.22s"
+ },
+ {
+  "step": 8,
+  "before": "failed",
+  "after": "passed",
+  "unsaid": [],
+  "before_said": "1 warning, 1 error in 1.68s",
+  "after_said": "158 passed, 1 warning in 2.67s",
+  "tried_from_the_request_alone": "158 passed, 1 warning in 2.62s"
+ }
+]

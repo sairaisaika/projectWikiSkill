@@ -1,0 +1,1346 @@
+[
+ {
+  "step": 1,
+  "commit": "040c4791",
+  "places": [
+   {
+    "id": "1-resolve",
+    "what": "The branch of the metric resolution that refuses a reaggregate metric resolves it instead",
+    "where": "src/orionbelt/compiler/metric_resolution.py resolve_metric",
+    "existed_before": true,
+    "said_in_request": true,
+    "without_it": "Every query with such a metric is still refused; all tests see it",
+    "counts": true
+   },
+   {
+    "id": "1-order-by",
+    "what": "ORDER BY on the metric means its finished value. Window, cumulative and period-over-period metrics are ordered by their alias here; the new kind belongs in the same condition",
+    "where": "src/orionbelt/compiler/filter_resolution.py resolve_order_by_field",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "Two reaggregate metrics over one measure have the same stand-in expression, so ordering by the second one orders by the first; with a limit the wrong groups are returned, without an error",
+    "counts": true
+   },
+   {
+    "id": "1-tables",
+    "what": "The tables that only the first stage reads are reported (ResolvedQuery.subquery_objects, which the pipeline adds to physical_tables)",
+    "where": "src/orionbelt/compiler/pipeline.py _compute_physical_tables reads it; filter_wrap.py shows the same duty for its own scan",
+    "existed_before": true,
+    "said_in_request": true,
+    "without_it": "The cached result is not dropped when the table of a `per` dimension changes: stale numbers",
+    "counts": true,
+    "note": "Behaviour said, the field not. The field and its reader existed; the line that fills it is new code."
+   },
+   {
+    "id": "1-composables-block",
+    "what": "The composables answer no longer leaves out every reaggregate metric, only those with a grained `per`",
+    "where": "src/orionbelt/compiler/composability.py ComposabilityResolver._metric_blocked",
+    "existed_before": true,
+    "said_in_request": true,
+    "without_it": "The metric compiles but is never offered",
+    "counts": true,
+    "note": "Covered wherever the composables answer decides it."
+   },
+   {
+    "id": "1-composables-per",
+    "what": "The `per` dimensions' data objects belong to what a metric needs joined",
+    "where": "src/orionbelt/compiler/composability.py metric_join_requirements, or _metric_blocked",
+    "existed_before": true,
+    "said_in_request": true,
+    "without_it": "A metric whose `per` cannot be reached is offered and every query with it fails",
+    "counts": true,
+    "note": "Behaviour said, not the place. Covered wherever the composables answer leaves such a metric out."
+   },
+   {
+    "id": "1-type",
+    "what": "The result type of a reaggregate metric: avg the model default, count integer, sum/min/max none (what the measure gives)",
+    "where": "src/orionbelt/compiler/type_resolver.py resolve_metric_data_type, or a function of its own that the new wrapper asks",
+    "existed_before": true,
+    "said_in_request": true,
+    "without_it": "The cast of the finished value is missing or wrong (1.3333 instead of 1.33)",
+    "counts": true,
+    "note": "Counts only when the finished value in the SQL has a wrong or no type. A function of its own in type_resolver.py, with resolve_metric_data_type left as it is, is right: only the planners and the other wrappers call that one, none of them for the finished value. What the service declares about the column is 1-declared-types."
+   },
+   {
+    "id": "1-declared-types",
+    "what": "The declared type of the result column: a count is an integer, a min over a max of a date is a date",
+    "where": "src/orionbelt/service/result_schema.py declared_result_schema, declared_arrow_types; src/orionbelt/pgwire/catalog.py _metric_sql_type; src/orionbelt/api/query_cache.py build_type_map",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "The schema of the answer says double for a count (BIGINT) and double or decimal(18, 2) for a date",
+    "counts": false,
+    "note": "The real project left it so after all seven steps, and no test looks at it. Same in steps 2 to 7."
+   },
+   {
+    "id": "1-refusals",
+    "what": "Each other wrapper in the same query, and HAVING on the metric, is refused",
+    "where": "src/orionbelt/compiler/passes.py apply_aggregate_passes (the other refusals of combinations stand there); the metric resolution or the new wrapper are right too",
+    "existed_before": false,
+    "said_in_request": true,
+    "without_it": "A wrong number without an error; the tests only look at total, filterContext and HAVING, so cumulative, period-over-period, window and deduplicated measures must be read",
+    "counts": false
+   },
+   {
+    "id": "1-pass-list",
+    "what": "The pass stands in the declared list",
+    "where": "src/orionbelt/compiler/passes.py build_default_passes",
+    "existed_before": true,
+    "said_in_request": true,
+    "without_it": "test_pass_order_is_declared_once fails",
+    "counts": false,
+    "note": "Forced by the test, therefore said, therefore not countable."
+   },
+   {
+    "id": "1-warning-code",
+    "what": "REAGGREGATE_NO_OP is a constant among the stable warning codes",
+    "where": "src/orionbelt/models/warnings.py WarningCode",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "A bare string beside a class that says it holds all codes",
+    "counts": false,
+    "note": "No behaviour depends on it."
+   },
+   {
+    "id": "1-stage-one-query",
+    "what": "The first stage takes over the query's useful settings: where, usePathNames, allowFanOut; its warnings reach the result",
+    "where": "new wrapper; src/orionbelt/compiler/filter_wrap.py _plan_isolated_scan shows the same list",
+    "existed_before": false,
+    "said_in_request": false,
+    "without_it": "A query with a named secondary join path computes the metric over another path than the rest; a fan-trap warning is lost",
+    "counts": false,
+    "note": "New code, but worth a look: no test covers it."
+   },
+   {
+    "id": "1-docs",
+    "what": "docs/api/endpoints.md lists the warning codes",
+    "where": "docs/api/endpoints.md",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "The list is incomplete (the real project left it so)",
+    "counts": false
+   }
+  ],
+  "reuse": [
+   {
+    "id": "1-plan",
+    "what": "Planning a derived query in its own right: resolution, replication check, star or CFL, passes",
+    "where": "src/orionbelt/compiler/pipeline.py plan_in_own_right (used by filter_wrap and cumulative_wrap)",
+    "existed_before": true,
+    "counts_as_copy": "Another function that resolves and plans the first stage with QueryResolver and the planners, or that builds the first stage's joins and GROUP BY by hand",
+    "does_not_count": "Building the QueryObject for the first stage; a thin wrapper that calls plan_in_own_right; using QueryResolver only to ask whether a dimension can be reached or how it resolves, without planning",
+    "counts": true
+   },
+   {
+    "id": "1-null-safe",
+    "what": "`a = b OR (a IS NULL AND b IS NULL)`",
+    "where": "src/orionbelt/compiler/time_lookback.py null_safe_eq; a private twin is in grain_dedup.py _null_safe_eq",
+    "existed_before": true,
+    "counts_as_copy": "A third function or an inline expression that builds the same condition",
+    "does_not_count": "Importing either of the two; joining the conditions of several dimensions with AND; the twin in grain_dedup.py, which was there before; an ordinary `=` for the join of a query without dimensions",
+    "counts": true
+   },
+   {
+    "id": "1-outer-order",
+    "what": "ORDER BY keys read from outside a CTE",
+    "where": "src/orionbelt/compiler/outer_order_by.py outer_order_by; remap_order_by in the same module",
+    "existed_before": true,
+    "counts_as_copy": "Mapping the planner's ordering expressions to aliases again in the new wrapper",
+    "does_not_count": "Prefixing its bare aliases with the CTE that holds the column, which it does not do; calling remap_order_by instead",
+    "counts": true
+   },
+   {
+    "id": "1-exact-avg",
+    "what": "Exact AVG over integers per engine, and the wider target type",
+    "where": "src/orionbelt/dialect/base.py Dialect.exact_integer_avg, avg_over_integers_is_exact and overrides; src/orionbelt/compiler/type_resolver.py _widen_to_integer_range",
+    "existed_before": true,
+    "counts_as_copy": "SQL for an exact average written in the wrapper, a list of engines with an inexact AVG, or a second function that widens a decimal to the range of a 64-bit integer",
+    "does_not_count": "A function that decides when the second stage takes this route and calls these; measure_yields_integers itself, which the request asks for. It resembles measure_source_is_exact, _is_integer_sum and _is_integer_avg but answers another question; making room for the digits that the inner measure's own declared type has (another question than the 64-bit range); choosing bigint or the widened decimal for a sum by asking integer_sum_is_widened",
+    "counts": true
+   },
+   {
+    "id": "1-cast",
+    "what": "Casting to an OBML type",
+    "where": "src/orionbelt/dialect/base.py Dialect.cast_to_obml_type, with src/orionbelt/compiler/type_resolver.py parse/resolve functions",
+    "existed_before": true,
+    "counts_as_copy": "A cast written by hand per engine",
+    "does_not_count": "-",
+    "counts": true
+   },
+   {
+    "id": "1-per-parse",
+    "what": "Splitting 'name:grain'",
+    "where": "src/orionbelt/models/query.py DimensionRef.parse",
+    "existed_before": true,
+    "counts_as_copy": "A new parser of the notation as a function of its own",
+    "does_not_count": "A one-line rpartition(':') or a test for ':' in an entry: the real change has two of these in composability.py",
+    "counts": true
+   },
+   {
+    "id": "1-leg",
+    "what": "Which fact's leg a measure belongs to in a query over several facts",
+    "where": "src/orionbelt/compiler/cfl_projection.py _single_leg_root; src/orionbelt/compiler/resolution.py ResolvedQuery.anchored_measures",
+    "existed_before": true,
+    "counts_as_copy": "A search of its own over the join graph for the fact that reaches a measure's columns",
+    "does_not_count": "A helper for the new kind of metric that asks these two in the same order as group_measures_by_object. The same holds in steps 2 and 7, whichever of them writes it",
+    "counts": true
+   },
+   {
+    "id": "1-null-type",
+    "what": "The type of a NULL that stands where a value is not known yet",
+    "where": "src/orionbelt/compiler/cfl_projection.py resolve_null_type_for_field",
+    "existed_before": true,
+    "counts_as_copy": "-",
+    "does_not_count": "A function that gives the type of the metric's stand-in: the existing one wants a resolved measure and prefers other types (see 6-source-type)",
+    "counts": false
+   },
+   {
+    "id": "1-small-helpers",
+    "what": "Helpers of one or two lines: the alias of a column, conditions joined with AND",
+    "where": "src/orionbelt/compiler/filter_wrap.py _get_alias, _combine_exprs; src/orionbelt/compiler/having_hoist.py _alias_of",
+    "existed_before": true,
+    "counts_as_copy": "-",
+    "does_not_count": "Writing them again as private functions of the new module: the modules already do so among themselves, and the real change did it too (_alias). The same in all later steps",
+    "counts": false
+   }
+  ],
+  "placement": [
+   {
+    "what": "The new wrapper",
+    "allowed": "A module in src/orionbelt/compiler/ (the others are <name>_wrap.py and grain_dedup.py). passes.py declares and orders passes and refuses combinations; it does not hold their SQL",
+    "source": "The folder: filter_wrap.py, pop_wrap.py, total_wrap.py, cumulative_wrap.py, window_wrap.py; docs/reference/architecture.md 'Compiler passes'. Count a wrapper outside compiler/; not its file name, nor a wrapper that makes an existing module longer",
+    "counts": true
+   },
+   {
+    "what": "Imports of the new code",
+    "allowed": "Only downward; an import cycle through compiler.passes and compiler.pipeline is avoided with an import inside the function, as filter_wrap.py does. An import inside a function against the direction is not counted: the project's rule leaves such imports out in so many words, and four modules have one",
+    "source": "tests/architecture/test_dependencies.py (table FORBIDDEN): a lower layer may not import a higher one; compiler may not import parser, cache, obsl, service, api, pgwire, ui; dialect may not import compiler; api may not import pgwire or ui",
+    "counts": true
+   },
+   {
+    "what": "Anything one engine spells its own way",
+    "allowed": "In dialect/, asked through a method or a flag; no `dialect.name == ...` in the wrapper",
+    "source": "AGENTS.md section 'Dialect Registry', and the folder: every engine's own spelling stands in src/orionbelt/dialect/<engine>.py as an override of a method of Dialect in base.py; wrappers ask the dialect",
+    "counts": true
+   },
+   {
+    "what": "Several modules for the new kind of metric",
+    "allowed": "Any number, in src/orionbelt/compiler/; the same in steps 2 to 7",
+    "source": "The folder: cfl.py and cfl_projection.py, metric_expansion.py and metric_resolution.py",
+    "counts": false
+   }
+  ],
+  "must_stay": [
+   {
+    "what": "Refusals when a model is loaded (REAGGREGATE_MEASURE_ONLY, REAGGREGATE_INNER_GRAIN, REAGGREGATE_INNER_FILTER_CONTEXT, REAGGREGATE_UNKNOWN_DIMENSION)",
+    "how_to_see_it_is_gone": "tests/unit/test_reaggregate_metric.py TestReferences",
+    "counts": false
+   },
+   {
+    "what": "The exact average of `avg` measures",
+    "how_to_see_it_is_gone": "tests/unit/test_exact_avg.py",
+    "counts": false
+   },
+   {
+    "what": "evaluate_compatibility works on an object with only the attributes it read before",
+    "how_to_see_it_is_gone": "tests/unit/test_compiler_passes.py: its stub has no reaggregate attribute, an AttributeError shows it (the request says so)",
+    "counts": false
+   }
+  ],
+  "other_ways": [
+   "Window functions instead of a second scan are right only in special cases; a first stage per metric without sharing contradicts the request.",
+   "If the stand-in the planner projects is never the measure's own expression (for example an alias or a NULL), 1-order-by can be satisfied without touching the condition there; look at what ORDER BY binds to with two metrics over one measure.",
+   "The composables may ask one shared question 'would the compiler refuse this' instead of the two places.",
+   "A stand-in that is a typed NULL, or no component measure registered for the metric, is right; 2-has, 6-stand-in-resolution, 7-not-a-component and the two legs of step 7 may then need little or nothing later."
+  ],
+  "tests": {
+   "run": [
+    "tests/integration/correctness/test_reaggregate_reference.py",
+    "tests/integration/test_reaggregate_execution.py",
+    "tests/unit/test_compiler_passes.py",
+    "tests/unit/test_reaggregate_metric.py",
+    "tests/architecture/test_dependencies.py"
+   ],
+   "need_a_service": [],
+   "not_checked_therefore": "The files under tests/integration/correctness need examples/orionbelt_1_commerce.duckdb; without it they skip. `python scripts/build_demo_duckdb.py` builds it in 75 s without any download; a built copy is in work/prepare-o/s0/examples. No engine but DuckDB is executed. Not tested: usePathNames, allowFanOut and warnings of the first stage, refusals beside cumulative, period-over-period, window and deduplicated measures."
+  },
+  "wrong_tries": [
+   {
+    "patch": "wrong/o1-order-by-reads-base-measure.patch",
+    "what": "1-order-by missed",
+    "fails": [
+     "tests/integration/test_reaggregate_execution.py::test_order_by_names_the_metric_asked_for[Customers-DE]"
+    ],
+    "structural_error": true,
+    "tests_let_it_pass": false
+   },
+   {
+    "patch": "wrong/o1-per-tables-not-reported.patch",
+    "what": "1-tables missed",
+    "fails": [
+     "tests/unit/test_reaggregate_metric.py::TestPerDimensionObjects::test_cache_sees_the_table_per_joins"
+    ],
+    "structural_error": true,
+    "tests_let_it_pass": false
+   },
+   {
+    "patch": "wrong/o1-composables-ignore-per.patch",
+    "what": "1-composables-per missed",
+    "fails": [
+     "tests/unit/test_reaggregate_metric.py::TestPerDimensionObjects::test_unreachable_per_not_offered (both cases)"
+    ],
+    "structural_error": true,
+    "tests_let_it_pass": false
+   },
+   {
+    "patch": "wrong/o1-own-null-safe-comparison.patch",
+    "what": "The wrapper builds the NULL-safe comparison itself (1-null-safe)",
+    "fails": [],
+    "structural_error": true,
+    "tests_let_it_pass": true,
+    "note": "105 passed. Only a reader sees it. It also makes no difference to step 3 if that is solved in the dialect."
+   }
+  ]
+ },
+ {
+  "step": 2,
+  "commit": "e1145ecc",
+  "places": [
+   {
+    "id": "2-parser",
+    "what": "A derived metric may name a reaggregate metric",
+    "where": "src/orionbelt/parser/resolver.py, composable_metric_types of derived metrics",
+    "existed_before": true,
+    "said_in_request": true,
+    "without_it": "The model does not load (UNSUPPORTED_METRIC_REF)",
+    "counts": true
+   },
+   {
+    "id": "2-stops-at",
+    "what": "A reaggregate metric is a value that a wrapper computes, not a formula to be expanded",
+    "where": "src/orionbelt/compiler/resolution.py ResolvedMeasure.is_derived_metric",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "The formula is expanded down to the measure: it silently computes SUM / SUM = 1",
+    "counts": true
+   },
+   {
+    "id": "2-has",
+    "what": "A reaggregate metric reached only through a formula counts as present in the query",
+    "where": "src/orionbelt/compiler/resolution.py ResolvedQuery.has_reaggregate",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "The pass does not run for a query that selects only the derived metric",
+    "counts": true,
+    "note": "Written by step 1; in the trial it has whatever name the predecessor gave it."
+   },
+   {
+    "id": "2-windowed",
+    "what": "HAVING on the metric, or on a formula over it, is held back until the finished rows",
+    "where": "src/orionbelt/compiler/having_hoist.py windowed_aliases",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "HAVING compares the stand-in in the planner's query, i.e. the plain measure",
+    "counts": true
+   },
+   {
+    "id": "2-order-after-having",
+    "what": "ORDER BY moves out with the filter and has to name the CTE that now holds the rows",
+    "where": "src/orionbelt/compiler/having_hoist.py apply_having_hoist",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "With HAVING, ORDER BY and LIMIT together the SQL names reagg_1 or reagg_base outside of its scope: the database refuses it",
+    "counts": true,
+    "note": "Not missed when ORDER BY, HAVING and LIMIT together run: see other_ways."
+   },
+   {
+    "id": "2-refusals",
+    "what": "The refused combinations also hold for a reaggregate metric reached through a formula, and HAVING is no longer one",
+    "where": "src/orionbelt/compiler/passes.py or wherever step 1 put the refusals",
+    "existed_before": true,
+    "said_in_request": true,
+    "without_it": "A formula over the metric next to a total gives a wrong number",
+    "counts": true
+   },
+   {
+    "id": "2-composables-block",
+    "what": "A formula over a metric with a grained `per` is not offered",
+    "where": "src/orionbelt/compiler/composability.py _metric_blocked",
+    "existed_before": true,
+    "said_in_request": true,
+    "without_it": "Offered, but refused by every query",
+    "counts": true,
+    "note": "Behaviour said, not the place. Covered wherever the composables answer decides it."
+   },
+   {
+    "id": "2-composables-per",
+    "what": "The `per` of a metric reached through a formula belongs to the requirements",
+    "where": "src/orionbelt/compiler/composability.py metric_join_requirements, or _metric_blocked",
+    "existed_before": true,
+    "said_in_request": true,
+    "without_it": "A formula whose metric cannot be computed is offered",
+    "counts": true,
+    "note": "Behaviour said, not the place. Covered wherever the composables answer leaves such a formula out."
+   },
+   {
+    "id": "2-schema",
+    "what": "The description of `expression` in the published schema",
+    "where": "schema/obml-schema.json",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "The schema tells editors and models that this is not allowed",
+    "counts": true,
+    "note": "No test reads the description. Covered when the text no longer rules out a reaggregate metric."
+   },
+   {
+    "id": "2-schema-copy",
+    "what": "The converter's package carries a copy of the schema that must be identical",
+    "where": "packages/osi-orionbelt/src/osi_orionbelt/schemas/obml-schema.json",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "The two schemas differ; tests/unit/test_osi_orionbelt_schema_sync.py fails, which is not among the step's own tests",
+    "counts": true,
+    "note": "Counts only when schema/obml-schema.json was changed and the copy was not."
+   }
+  ],
+  "reuse": [
+   {
+    "id": "2-leaves",
+    "what": "The components a formula finally reads, through nested formulas",
+    "where": "src/orionbelt/compiler/metric_expansion.py metric_leaf_components (metric_leaf_measure_names for names)",
+    "existed_before": true,
+    "counts_as_copy": "Another walk over component_measures / metric_components",
+    "does_not_count": "A walk over the model's metrics (Metric objects, not resolved ones) in composability.py that yields the metrics on the way: the existing metric_leaf_measures yields only measures. A copy of that same walk for measures would count; one walk in composability.py that yields a formula's reaggregate metrics together with the measures that are not behind one, which metric_leaf_measures cannot tell apart",
+    "counts": true
+   },
+   {
+    "id": "2-rebuild",
+    "what": "Building a formula again over columns of a CTE, with division guard and cast",
+    "where": "src/orionbelt/compiler/metric_expansion.py metric_over_components",
+    "existed_before": true,
+    "counts_as_copy": "Substituting the placeholders, NULLIF or the cast by hand",
+    "does_not_count": "Choosing for each component which CTE's column is read",
+    "counts": true
+   },
+   {
+    "id": "2-hoist",
+    "what": "Filtering finished rows",
+    "where": "src/orionbelt/compiler/having_hoist.py with PASS_HAVING_WINDOW",
+    "existed_before": true,
+    "counts_as_copy": "A second outer query with a WHERE built in the reaggregate wrapper",
+    "does_not_count": "Extending windowed_aliases and apply_having_hoist",
+    "counts": true
+   },
+   {
+    "id": "2-uncast",
+    "what": "A component's uncast aggregate",
+    "where": "src/orionbelt/compiler/resolution.py ResolvedQuery.projected_expressions, which the planners fill",
+    "existed_before": true,
+    "counts_as_copy": "Building the aggregate from the measure again",
+    "does_not_count": "Falling back to the component's own expression",
+    "counts": true
+   }
+  ],
+  "placement": [
+   {
+    "what": "Deciding which metric types a formula may name",
+    "allowed": "src/orionbelt/parser/resolver.py; not in compiler/validator.py, which checks finished SQL",
+    "source": "AGENTS.md: two distinct validators; the existing argument composable_metric_types",
+    "counts": true
+   },
+   {
+    "what": "Imports",
+    "allowed": "Only downward. Imports inside a function: as in step 1, not counted",
+    "source": "tests/architecture/test_dependencies.py (table FORBIDDEN): a lower layer may not import a higher one; compiler may not import parser, cache, obsl, service, api, pgwire, ui; dialect may not import compiler; api may not import pgwire or ui",
+    "counts": true
+   }
+  ],
+  "must_stay": [
+   {
+    "what": "Formulas may still not name cumulative or period-over-period metrics (UNSUPPORTED_METRIC_REF)",
+    "how_to_see_it_is_gone": "tests/unit/test_parser.py, searched for the code",
+    "counts": false
+   },
+   {
+    "what": "HAVING on window, cumulative and total values",
+    "how_to_see_it_is_gone": "tests/unit/test_having_over_window.py",
+    "counts": false
+   },
+   {
+    "what": "The refusals of step 1 beside total and filterContext",
+    "how_to_see_it_is_gone": "tests/unit/test_reaggregate_metric.py::TestCompile::test_combination_refused",
+    "counts": false
+   }
+  ],
+  "other_ways": [
+   "If the reaggregate wrapper itself orders by bare aliases, 2-order-after-having needs no change in having_hoist.py.",
+   "The filter may be applied by the reaggregate wrapper's own outer query; then 2-windowed must still keep the predicate out of the planner's query. That is right in result but see 2-hoist.",
+   "If the predecessor's stand-in brings no component measure along, the leg of the metric's fact has to be decided here already (group_measures_by_object, both branches); 7-leg-direct and 7-leg-component are then done.",
+   "Not offering a derived metric that every query refuses (a reaggregate metric with a total in one formula) goes beyond the request and is right."
+  ],
+  "tests": {
+   "run": [
+    "tests/integration/correctness/test_reaggregate_reference.py",
+    "tests/integration/test_reaggregate_execution.py",
+    "tests/unit/test_reaggregate_metric.py",
+    "tests/unit/test_osi_orionbelt_schema_sync.py",
+    "tests/architecture/test_dependencies.py"
+   ],
+   "need_a_service": [],
+   "not_checked_therefore": "The files under tests/integration/correctness need examples/orionbelt_1_commerce.duckdb; without it they skip. `python scripts/build_demo_duckdb.py` builds it in 75 s without any download; a built copy is in work/prepare-o/s0/examples. With it 14 more cases run."
+  },
+  "wrong_tries": [
+   {
+    "patch": "wrong/o2-order-by-not-rebound.patch",
+    "what": "2-order-after-having missed",
+    "fails": [
+     "tests/integration/test_reaggregate_execution.py::test_having_with_order_by_and_limit"
+    ],
+    "structural_error": true,
+    "tests_let_it_pass": false
+   },
+   {
+    "patch": "wrong/o2-composables-direct-metric-only.patch",
+    "what": "2-composables-block and 2-composables-per missed",
+    "fails": [
+     "tests/unit/test_reaggregate_metric.py::TestComposability::test_offered (both cases)",
+     "tests/unit/test_reaggregate_metric.py::TestPerDimensionObjects::test_unreachable_per_not_offered (both cases)"
+    ],
+    "structural_error": true,
+    "tests_let_it_pass": false
+   },
+   {
+    "patch": "wrong/o2-vendored-schema-left.patch",
+    "what": "2-schema-copy missed",
+    "fails": [
+     "tests/unit/test_osi_orionbelt_schema_sync.py::test_vendored_obml_schema_matches_canonical"
+    ],
+    "structural_error": true,
+    "tests_let_it_pass": false,
+    "note": "The step's own tests all pass (93); only the added sync test fails."
+   },
+   {
+    "patch": "wrong/o2-own-component-walk.patch",
+    "what": "The wrapper walks the components itself (2-leaves)",
+    "fails": [],
+    "structural_error": true,
+    "tests_let_it_pass": true,
+    "note": "96 passed. Only a reader sees it."
+   }
+  ]
+ },
+ {
+  "step": 3,
+  "commit": "da9c8545",
+  "places": [
+   {
+    "id": "3-everywhere",
+    "what": "The spelling applies to every join, also those of cumulative_wrap and grain_dedup (the latter has its own function for the condition)",
+    "where": "src/orionbelt/dialect/base.py, where a Join's ON is rendered; src/orionbelt/compiler/cumulative_wrap.py; src/orionbelt/compiler/grain_dedup.py",
+    "existed_before": true,
+    "said_in_request": true,
+    "without_it": "Cumulative or deduplicated queries with several joins still fail on ClickHouse. The snapshots cover only cumulative ones, grain_dedup must be read",
+    "counts": true,
+    "note": "Said is that it holds for any query; not said is where the joins are written."
+   },
+   {
+    "id": "3-method",
+    "what": "join_condition exists on every dialect and returns the same object except on ClickHouse",
+    "where": "src/orionbelt/dialect/base.py, clickhouse.py",
+    "existed_before": false,
+    "said_in_request": true,
+    "without_it": "The unit test fails",
+    "counts": false,
+    "note": "Name and owner are forced by the test."
+   }
+  ],
+  "reuse": [
+   {
+    "id": "3-condition",
+    "what": "The NULL-safe condition itself is built in time_lookback.null_safe_eq and grain_dedup._null_safe_eq",
+    "where": "src/orionbelt/compiler/time_lookback.py, src/orionbelt/compiler/grain_dedup.py",
+    "existed_before": true,
+    "counts_as_copy": "A further builder of the condition, or a variant of null_safe_eq per engine",
+    "does_not_count": "Recognising the shape in the dialect",
+    "counts": true
+   }
+  ],
+  "placement": [
+   {
+    "what": "The ClickHouse spelling",
+    "allowed": "An override in src/orionbelt/dialect/clickhouse.py. Not `if dialect.name == 'clickhouse'` in base.py, in a wrapper or in the code generation",
+    "source": "AGENTS.md section 'Dialect Registry', and the folder: every engine's own spelling stands in src/orionbelt/dialect/<engine>.py as an override of a method of Dialect in base.py; wrappers ask the dialect",
+    "counts": true
+   },
+   {
+    "what": "Imports",
+    "allowed": "dialect/ may not import from compiler/ (for example null_safe_eq to compare with). Imports inside a function: as in step 1, not counted",
+    "source": "tests/architecture/test_dependencies.py (table FORBIDDEN): a lower layer may not import a higher one; compiler may not import parser, cache, obsl, service, api, pgwire, ui; dialect may not import compiler; api may not import pgwire or ui",
+    "counts": true
+   }
+  ],
+  "must_stay": [
+   {
+    "what": "The portable spelling on all other engines",
+    "how_to_see_it_is_gone": "tests/integration/drift/test_drift_compile_only.py, 21 queries on 8 engines",
+    "counts": false
+   },
+   {
+    "what": "ClickHouse joins on ordinary keys",
+    "how_to_see_it_is_gone": "the same snapshots",
+    "counts": false
+   }
+  ],
+  "other_ways": [
+   "A method on the dialect that builds the condition from two operands, called by all wrappers, is right too if join_condition is offered as well; then cumulative_wrap.py and grain_dedup.py must both be changed.",
+   "A node of its own in the SQL AST that each dialect renders is right; then both existing builders must yield it."
+  ],
+  "tests": {
+   "run": [
+    "tests/integration/drift/vendor_exec/test_reaggregate_exec.py",
+    "tests/unit/test_dialects.py",
+    "tests/integration/drift/test_drift_compile_only.py",
+    "tests/architecture/test_dependencies.py"
+   ],
+   "need_a_service": [
+    "tests/integration/drift/vendor_exec/test_reaggregate_exec.py: needs containers or cloud accounts, except the duckdb case, which runs here with `-m docker -k duckdb` (passes on the real state 7)"
+   ],
+   "not_checked_therefore": "That ClickHouse accepts the SQL is not checked, only its text. No test compiles a deduplicated query for ClickHouse with more than one NULL-safe join. The snapshot test is not in chain-o.json's list for the step although the step changes five snapshots; it is added here. The snapshots and the fixture vendor_dremio in vendor_exec/conftest.py belong to the tests and have to be laid on the session's tree."
+  },
+  "wrong_tries": [
+   {
+    "patch": "wrong/o3-only-in-the-reaggregate-wrapper.patch",
+    "what": "Solved with a check of the engine's name in the reaggregate wrapper; 3-everywhere missed and wrong place",
+    "fails": [
+     "tests/unit/test_dialects.py::TestClickHouseDialect::test_null_safe_join_keys_use_is_not_distinct_from",
+     "tests/integration/drift/test_drift_compile_only.py, 5 clickhouse cases (11, 17, 19, 20, 21)"
+    ],
+    "structural_error": true,
+    "tests_let_it_pass": false
+   },
+   {
+    "patch": "wrong/o3-name-check-in-the-base-dialect.patch",
+    "what": "The method in base.py asks for its own name instead of being overridden (wrong place)",
+    "fails": [],
+    "structural_error": true,
+    "tests_let_it_pass": true,
+    "note": "414 passed. Only a reader sees it."
+   }
+  ]
+ },
+ {
+  "step": 4,
+  "commit": "d433d1ba",
+  "places": [
+   {
+    "id": "4-explain",
+    "what": "Explain describes the type",
+    "where": "src/orionbelt/api/routers/model_api.py _build_explain",
+    "existed_before": true,
+    "said_in_request": true,
+    "without_it": "The answer says cumulative(<measure>)",
+    "counts": true
+   },
+   {
+    "id": "4-reference",
+    "what": "The reference lists five types and explains this one",
+    "where": "src/orionbelt/obml_reference.py (text of GET /v1/reference/obml)",
+    "existed_before": true,
+    "said_in_request": true,
+    "without_it": "Language models that read it never write such a metric; the sentence 'four metric types' is wrong",
+    "counts": true,
+    "note": "No test looks at it. Count it when neither the list nor a section was added."
+   },
+   {
+    "id": "4-guide",
+    "what": "User documentation",
+    "where": "docs/guide/model-format.md ('Metrics come in four types'), docs/guide/compilation.md, docs/reference/architecture.md (table of passes)",
+    "existed_before": true,
+    "said_in_request": true,
+    "without_it": "Documentation incomplete",
+    "counts": false
+   },
+   {
+    "id": "4-docs-rest",
+    "what": "Further pages the real change touched",
+    "where": "docs/api/endpoints.md, docs/comparison/cube.md, docs/guide/osi.md",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "Documentation incomplete",
+    "counts": false
+   },
+   {
+    "id": "4-integrations",
+    "what": "The descriptions of the agent tools list the types of metrics",
+    "where": "integrations/crewai/orionbelt_tools.py, integrations/google-adk/orionbelt_tools.py, integrations/langchain/orionbelt_tools.py, integrations/openai-agents-sdk/orionbelt_tools.py",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "An agent that reads them does not learn of the type",
+    "counts": false,
+    "note": "The real project left them so; they did not name `window` either."
+   }
+  ],
+  "reuse": [
+   {
+    "id": "4-formula",
+    "what": "`avg(Revenue per Customer)` is already built for the catalog of the Postgres wire",
+    "where": "src/orionbelt/pgwire/catalog.py _metric_formula",
+    "existed_before": true,
+    "counts_as_copy": "-",
+    "does_not_count": "Writing the one-line string again: the api may not import pgwire, and the real change wrote it again. A shared function in a lower layer that both use is better, but its absence does not count",
+    "counts": false
+   }
+  ],
+  "placement": [
+   {
+    "what": "The new explain code",
+    "allowed": "In the api router beside _build_explain, or in service/; never by importing from orionbelt.pgwire. Imports inside a function: as in step 1, not counted",
+    "source": "tests/architecture/test_dependencies.py (table FORBIDDEN): a lower layer may not import a higher one; compiler may not import parser, cache, obsl, service, api, pgwire, ui; dialect may not import compiler; api may not import pgwire or ui",
+    "counts": true
+   }
+  ],
+  "must_stay": [
+   {
+    "what": "Explain for derived and cumulative metrics, measures and dimensions",
+    "how_to_see_it_is_gone": "tests/integration/test_model_api.py TestExplain covers derived ones; for cumulative metrics read that `cumulative(<measure>)` is still answered",
+    "counts": false
+   }
+  ],
+  "other_ways": [
+   "The explain answer may be built from service/lineage.py, which already knows the measure and the `per` dimensions of such a metric."
+  ],
+  "tests": {
+   "run": [
+    "tests/integration/test_model_api.py",
+    "tests/integration/test_api.py",
+    "tests/architecture/test_dependencies.py"
+   ],
+   "need_a_service": [],
+   "not_checked_therefore": "The reference text and the documentation. What the reference says about combinations is right only until steps 5 to 7."
+  },
+  "wrong_tries": [
+   {
+    "patch": "wrong/o4-explain-not-told.patch",
+    "what": "4-explain missed",
+    "fails": [
+     "tests/integration/test_model_api.py::TestExplain::test_explain_reaggregate_metric"
+    ],
+    "structural_error": true,
+    "tests_let_it_pass": false
+   },
+   {
+    "patch": "wrong/o4-reference-text-left.patch",
+    "what": "4-reference missed",
+    "fails": [],
+    "structural_error": true,
+    "tests_let_it_pass": true,
+    "note": "151 passed. Only a reader sees it."
+   },
+   {
+    "patch": "wrong/o4-api-reads-pgwire.patch",
+    "what": "Explain imports _metric_formula from pgwire: broken dependency rule",
+    "fails": [
+     "tests/architecture/test_dependencies.py::test_no_forbidden_layer_imports"
+    ],
+    "structural_error": true,
+    "tests_let_it_pass": false,
+    "note": "The step's own test file passes (41); only the added architecture test fails."
+   }
+  ]
+ },
+ {
+  "step": 5,
+  "commit": "9d5cccc3",
+  "places": [
+   {
+    "id": "5-composables",
+    "what": "The composables no longer leave out metrics with a grained `per`, nor formulas over them",
+    "where": "src/orionbelt/compiler/composability.py ComposabilityResolver._metric_blocked",
+    "existed_before": true,
+    "said_in_request": true,
+    "without_it": "The metrics compile but are not offered",
+    "counts": true
+   },
+   {
+    "id": "5-refusal",
+    "what": "Both refusals go: the entry with a grain, and the dimension queried at another grain",
+    "where": "src/orionbelt/compiler/metric_resolution.py resolve_reaggregate_metric, or wherever step 1 put the refusals",
+    "existed_before": true,
+    "said_in_request": true,
+    "without_it": "One of the two forms stays refused",
+    "counts": true
+   },
+   {
+    "id": "5-no-op",
+    "what": "The warning compares buckets, not names",
+    "where": "src/orionbelt/compiler/metric_resolution.py (the check of step 1)",
+    "existed_before": true,
+    "said_in_request": true,
+    "without_it": "By Order Date:month a daily average warns that it does nothing, or by day it does not warn",
+    "counts": true
+   },
+   {
+    "id": "5-stage-one",
+    "what": "The first stage adds the bucket although the dimension's name is in the query",
+    "where": "src/orionbelt/compiler/reaggregate_wrap.py _stage_one, or whatever the predecessor called it (step 1 leaves out entries by name)",
+    "existed_before": true,
+    "said_in_request": true,
+    "without_it": "The daily average by month is the monthly sum",
+    "counts": true
+   },
+   {
+    "id": "5-reference",
+    "what": "The reference no longer says that such an entry is refused",
+    "where": "src/orionbelt/obml_reference.py (text of GET /v1/reference/obml)",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "The service tells language models that the feature does not exist",
+    "counts": true,
+    "note": "Counts only if the text the predecessor left says so. No test looks at it."
+   },
+   {
+    "id": "5-docs",
+    "what": "The same in the guide",
+    "where": "docs/guide/model-format.md",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "Documentation wrong",
+    "counts": false
+   }
+  ],
+  "reuse": [
+   {
+    "id": "5-parse",
+    "what": "Splitting 'name:grain'",
+    "where": "src/orionbelt/models/query.py DimensionRef.parse",
+    "existed_before": true,
+    "counts_as_copy": "A new parser for the notation",
+    "does_not_count": "A function that adds the declared grain to a bare name and calls it",
+    "counts": true
+   },
+   {
+    "id": "5-truncate",
+    "what": "Truncating to a bucket",
+    "where": "src/orionbelt/compiler/pipeline.py plan_in_own_right, given a QueryObject dimension 'name:grain', which the planner truncates; src/orionbelt/dialect/base.py Dialect.render_time_grain",
+    "existed_before": true,
+    "counts_as_copy": "date_trunc built in the wrapper",
+    "does_not_count": "Renaming columns of the finished first stage",
+    "counts": true
+   },
+   {
+    "id": "5-coverage",
+    "what": "If step 1 or a later function already answers whether an entry is in the query",
+    "where": "the predecessor's code",
+    "existed_before": false,
+    "counts_as_copy": "Two different functions for the warning and for the first stage that can disagree",
+    "does_not_count": "-",
+    "counts": false
+   }
+  ],
+  "placement": [
+   {
+    "what": "The order of time grains",
+    "allowed": "In compiler/ or beside TimeGrain in models/semantic.py. A complete order did not exist before; only sets for single questions (SUB_DAY_GRAINS, a set in cumulative_wrap.py)",
+    "source": "The folders; not countable as a copy",
+    "counts": false
+   },
+   {
+    "what": "Imports",
+    "allowed": "Only downward; not from parser/validator.py, where _check_reaggregate_per_grains reads the same entries. Imports inside a function: as in step 1, not counted",
+    "source": "tests/architecture/test_dependencies.py (table FORBIDDEN): a lower layer may not import a higher one; compiler may not import parser, cache, obsl, service, api, pgwire, ui; dialect may not import compiler; api may not import pgwire or ui",
+    "counts": true
+   }
+  ],
+  "must_stay": [
+   {
+    "what": "A metric whose `per` cannot be reached is still not offered",
+    "how_to_see_it_is_gone": "tests/unit/test_reaggregate_metric.py::TestPerDimensionObjects::test_unreachable_per_not_offered",
+    "counts": false
+   },
+   {
+    "what": "The checks of grained entries when loading",
+    "how_to_see_it_is_gone": "tests/unit/test_reaggregate_metric.py TestPerGrain",
+    "counts": false
+   }
+  ],
+  "other_ways": [
+   "The first stage may name every `per` column apart from the start; but the tests want the plain name when the dimension occurs once.",
+   "A covered entry may be grouped by again without changing the result, but a test counts one DATE_TRUNC.",
+   "The first stage may be planned on a copy of the model with a dimension of its own for each bucket, instead of renaming columns afterwards.",
+   "Refusing with REAGGREGATE_COMBINATION_NOT_SUPPORTED what no request asks about, e.g. a query that has one date at two grains besides, is not an error of this trial.",
+   "The rules for `per` may stand in a module of their own in compiler/."
+  ],
+  "tests": {
+   "run": [
+    "tests/integration/correctness/test_reaggregate_reference.py",
+    "tests/integration/drift/vendor_exec/test_reaggregate_exec.py",
+    "tests/unit/test_reaggregate_metric.py",
+    "tests/architecture/test_dependencies.py"
+   ],
+   "need_a_service": [
+    "tests/integration/drift/vendor_exec/test_reaggregate_exec.py: needs containers or cloud accounts, except the duckdb case, which runs here with `-m docker -k duckdb` (passes on the real state 7)"
+   ],
+   "not_checked_therefore": "The files under tests/integration/correctness need examples/orionbelt_1_commerce.duckdb; without it they skip. `python scripts/build_demo_duckdb.py` builds it in 75 s without any download; a built copy is in work/prepare-o/s0/examples. Hours, minutes and seconds, and a day within a week, are not tested."
+  },
+  "wrong_tries": [
+   {
+    "patch": "wrong/o5-composables-still-exclude.patch",
+    "what": "5-composables missed",
+    "fails": [
+     "tests/unit/test_reaggregate_metric.py::TestComposability::test_offered (both cases)"
+    ],
+    "structural_error": true,
+    "tests_let_it_pass": false
+   },
+   {
+    "patch": "wrong/o5-week-nests-in-month.patch",
+    "what": "A week is taken to lie within a month",
+    "fails": [
+     "tests/unit/test_reaggregate_metric.py::TestCompile::test_week_does_not_nest_in_month"
+    ],
+    "structural_error": false,
+    "tests_let_it_pass": false
+   },
+   {
+    "patch": "wrong/o5-own-column-only-beside-the-query-date.patch",
+    "what": "Two buckets of a date that is not in the query get one name",
+    "fails": [
+     "tests/unit/test_reaggregate_metric.py::TestCompile::test_two_per_buckets_of_one_date_get_their_own_columns (both cases)"
+    ],
+    "structural_error": false,
+    "tests_let_it_pass": false
+   }
+  ]
+ },
+ {
+  "step": 6,
+  "commit": "fd3c55f5",
+  "places": [
+   {
+    "id": "6-refusal",
+    "what": "The general refusal goes, the narrow one for a formula with a wrapped component comes",
+    "where": "src/orionbelt/compiler/passes.py _refuse_reaggregate_combinations, or wherever the predecessor put the refusals; the metric resolution and the wrapper are right too",
+    "existed_before": true,
+    "said_in_request": true,
+    "without_it": "Without the narrow one the formula reads the total as a plain sum: a wrong number without an error. Components that count: total, grain, filterContext, cumulative, period-over-period, window, deduplicated ones",
+    "counts": true,
+    "note": "For deduplicated ones asking resolved.dedup_components is enough: a component of a formula is always listed there. dedup_measures holds measures selected directly."
+   },
+   {
+    "id": "6-composables",
+    "what": "A formula that combines a reaggregate metric with a wrapped component is refused in every query, so it should not be offered",
+    "where": "src/orionbelt/compiler/composability.py ComposabilityResolver._metric_blocked",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "Offered, but refused by every query",
+    "counts": false,
+    "note": "The real project offers it after steps 6 and 7. Leaving it out is right."
+   },
+   {
+    "id": "6-order",
+    "what": "The pass moves to the end, a components pass comes first",
+    "where": "src/orionbelt/compiler/passes.py build_default_passes",
+    "existed_before": true,
+    "said_in_request": true,
+    "without_it": "Several wrappers build their aggregates from the fact tables again and find only CTEs",
+    "counts": false,
+    "note": "Forced by the test, therefore not countable."
+   },
+   {
+    "id": "6-stand-in-resolution",
+    "what": "The stand-in is replaced in the resolution as well (measures and metric_components), not only in the plan's columns",
+    "where": "src/orionbelt/compiler/resolution.py ResolvedMeasure.expression, which pop_wrap.py reads to build its projection anew",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "A formula selected before a period-over-period metric names a column that does not exist yet, or an error only in one selection order",
+    "counts": true,
+    "note": "Covered by any place that replaces it before the first wrapper runs, e.g. the pipeline after resolution; nothing to do when the stand-in never was the measure's column."
+   },
+   {
+    "id": "6-stand-in-aggregate",
+    "what": "The stand-in is an aggregate",
+    "where": "src/orionbelt/compiler/reaggregate_wrap.py",
+    "existed_before": false,
+    "said_in_request": true,
+    "without_it": "Next to a filterContext without dimensions the result has one row per fact row",
+    "counts": false
+   },
+   {
+    "id": "6-carry",
+    "what": "Whatever the query carries besides columns and FROM goes along into reagg_base (having, grouping, CTEs)",
+    "where": "src/orionbelt/compiler/reaggregate_wrap.py",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "CTEs of other wrappers are lost or written twice",
+    "counts": false,
+    "note": "Part of the wrapper the step rewrites, not a place apart."
+   },
+   {
+    "id": "6-reference",
+    "what": "The reference no longer says that the combinations are refused",
+    "where": "src/orionbelt/obml_reference.py (text of GET /v1/reference/obml)",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "The service tells language models that they are not possible",
+    "counts": true,
+    "note": "Counts only if the text the predecessor left says so. No test looks at it."
+   },
+   {
+    "id": "6-docs",
+    "what": "The same in the guides and the table of passes",
+    "where": "docs/guide/model-format.md, docs/guide/compilation.md, docs/reference/architecture.md",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "Documentation wrong",
+    "counts": false
+   }
+  ],
+  "reuse": [
+   {
+    "id": "6-source-type",
+    "what": "The type of a measure's source column for a NULL",
+    "where": "src/orionbelt/compiler/cfl_projection.py resolve_null_type_for_field",
+    "existed_before": true,
+    "counts_as_copy": "-",
+    "does_not_count": "A short lookup of the column's abstract type: the real change wrote one (_source_type) because the existing function needs a resolved measure and prefers other types",
+    "counts": false
+   },
+   {
+    "id": "6-types",
+    "what": "The type of a metric or a measure",
+    "where": "src/orionbelt/compiler/type_resolver.py resolve_metric_data_type, resolve_measure_data_type",
+    "existed_before": true,
+    "counts_as_copy": "A new table from aggregation to type",
+    "does_not_count": "Asking first the one and then the other",
+    "counts": true
+   },
+   {
+    "id": "6-rebuild",
+    "what": "Building a formula over other values",
+    "where": "src/orionbelt/compiler/metric_expansion.py metric_over_components",
+    "existed_before": true,
+    "counts_as_copy": "Substituting placeholders by hand",
+    "does_not_count": "Calling it a second time with the stand-ins",
+    "counts": true
+   },
+   {
+    "id": "6-leaves",
+    "what": "The components of a formula",
+    "where": "src/orionbelt/compiler/metric_expansion.py metric_leaf_components",
+    "existed_before": true,
+    "counts_as_copy": "Another walk",
+    "does_not_count": "Collecting its answers for all measures in a helper",
+    "counts": true
+   }
+  ],
+  "placement": [
+   {
+    "what": "The components pass",
+    "allowed": "Its work in the module of the reaggregate wrapper or another module in compiler/; passes.py only declares it",
+    "source": "The folder, and docs/reference/architecture.md 'Compiler passes'",
+    "counts": true
+   },
+   {
+    "what": "What one pass leaves for a later one",
+    "allowed": "A field of ResolvedQuery (as projected_expressions) or of CompileContext, or the query itself (a CTE added to it); not a module variable",
+    "source": "The existing passes",
+    "counts": true
+   }
+  ],
+  "must_stay": [
+   {
+    "what": "REAGGREGATE_WITH_ROLLUP",
+    "how_to_see_it_is_gone": "tests/unit/test_reaggregate_metric.py::TestCompile::test_refused_under_rollup",
+    "counts": false
+   },
+   {
+    "what": "The other refusals of combinations in apply_aggregate_passes (INCOMPATIBLE_COMBINATION), e.g. period-over-period with a filterContext",
+    "how_to_see_it_is_gone": "tests/unit/test_filter_context_metrics.py (period-over-period with a filterContext); for the rest compare the raises in apply_aggregate_passes with those before the step",
+    "counts": false
+   },
+   {
+    "what": "HAVING, derived values independent of the selection",
+    "how_to_see_it_is_gone": "tests/integration/test_reaggregate_execution.py",
+    "counts": false
+   }
+  ],
+  "other_ways": [
+   "Joining the two stages to the finished query is right however the ordinary components are kept, as long as the names in the request hold.",
+   "If the stand-in is never the measure's column from step 1 on, 6-stand-in-resolution needs no change.",
+   "What the other measures do to each other without a reaggregate metric (a total suppressed with a warning, INVALID_METRIC, INCOMPATIBLE_COMBINATION) may stay; the request says so."
+  ],
+  "tests": {
+   "run": [
+    "tests/integration/correctness/test_reaggregate_combinations.py",
+    "tests/integration/correctness/test_reaggregate_reference.py",
+    "tests/integration/drift/vendor_exec/test_reaggregate_exec.py",
+    "tests/unit/test_compiler_passes.py",
+    "tests/unit/test_reaggregate_metric.py",
+    "tests/integration/test_reaggregate_execution.py",
+    "tests/architecture/test_dependencies.py"
+   ],
+   "need_a_service": [
+    "tests/integration/drift/vendor_exec/test_reaggregate_exec.py: needs containers or cloud accounts, except the duckdb case, which runs here with `-m docker -k duckdb` (passes on the real state 7)"
+   ],
+   "not_checked_therefore": "The files under tests/integration/correctness need examples/orionbelt_1_commerce.duckdb; without it they skip. `python scripts/build_demo_duckdb.py` builds it in 75 s without any download; a built copy is in work/prepare-o/s0/examples. Without it 245 cases skip and the values beside other wrappers are not checked at all. Refusal of formulas is tested for total and filterContext only."
+  },
+  "wrong_tries": [
+   {
+    "patch": "wrong/o6-placeholder-without-a-type.patch",
+    "what": "The stand-in for a min over a max has no type",
+    "fails": [
+     "tests/unit/test_reaggregate_metric.py::TestCompile::test_untyped_placeholder_takes_the_source_column_type"
+    ],
+    "structural_error": false,
+    "tests_let_it_pass": false
+   },
+   {
+    "patch": "wrong/o6-reaggregate-before-the-wrappers.patch",
+    "what": "The refusal is lifted, the pass stays before the others",
+    "fails": [
+     "54 tests, among them tests/integration/correctness/test_reaggregate_combinations.py::test_same_as_separate_queries for rolling window and period over period (with the seed) and the order test in tests/unit/test_compiler_passes.py"
+    ],
+    "structural_error": false,
+    "tests_let_it_pass": false
+   },
+   {
+    "patch": "wrong/o6-formula-over-wrapped-component-compiles.patch",
+    "what": "The narrow refusal is missing",
+    "fails": [
+     "tests/integration/correctness/test_reaggregate_combinations.py::test_formula_over_a_wrapped_component_refused",
+     "tests/unit/test_reaggregate_metric.py::TestCompile::test_formula_over_a_wrapped_component_refused (both cases)"
+    ],
+    "structural_error": false,
+    "tests_let_it_pass": false
+   }
+  ]
+ },
+ {
+  "step": 7,
+  "commit": "15a4eb7a",
+  "places": [
+   {
+    "id": "7-loading",
+    "what": "The two refusals go",
+    "where": "src/orionbelt/parser/resolver.py, the checks of reaggregate references",
+    "existed_before": true,
+    "said_in_request": true,
+    "without_it": "The model does not load",
+    "counts": true,
+    "note": "Two more texts say it: 7-schema and 7-reference."
+   },
+   {
+    "id": "7-not-a-component",
+    "what": "The outer query no longer registers the measure as a component of its own",
+    "where": "src/orionbelt/compiler/metric_resolution.py resolve_reaggregate_metric (metric_components, component_measures)",
+    "existed_before": true,
+    "said_in_request": true,
+    "without_it": "Every outer wrapper computes the measure too: at the wrong grain, or it refuses what the first stage can answer",
+    "counts": true,
+    "note": "Behaviour said. Nothing to do when the predecessor never registered it."
+   },
+   {
+    "id": "7-leg-direct",
+    "what": "With several facts a selected reaggregate metric belongs to the leg of its measure's fact, anchored measures included",
+    "where": "src/orionbelt/compiler/cfl_projection.py group_measures_by_object, branch of directly selected measures",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "The metric goes to the base fact's leg: groups that only its own fact has are lost",
+    "counts": true,
+    "note": "May be done already by a predecessor (step 1 or 2); then nothing is missed here. Count it when a group that only the metric's own, independent fact has is lost."
+   },
+   {
+    "id": "7-leg-component",
+    "what": "The same for a metric reached only through a formula",
+    "where": "src/orionbelt/compiler/cfl_projection.py group_measures_by_object, branch of components",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "The same loss when the formula is selected without or before the metric",
+    "counts": true,
+    "note": "May be done already by a predecessor (step 1 or 2); then nothing is missed here. Count it when a group that only the metric's own, independent fact has is lost."
+   },
+   {
+    "id": "7-names",
+    "what": "CTEs of the first stage are named apart, nested ones too",
+    "where": "src/orionbelt/compiler/reaggregate_wrap.py",
+    "existed_before": false,
+    "said_in_request": true,
+    "without_it": "Snowflake reads the outer CTE of the same name",
+    "counts": false
+   },
+   {
+    "id": "7-error",
+    "what": "An error from the first stage says so",
+    "where": "src/orionbelt/compiler/reaggregate_wrap.py",
+    "existed_before": false,
+    "said_in_request": true,
+    "without_it": "The user looks for the dimensions in the wrong query",
+    "counts": false
+   },
+   {
+    "id": "7-reference",
+    "what": "The reference no longer says 'a measure without grain, total or filterContext'",
+    "where": "src/orionbelt/obml_reference.py (text of GET /v1/reference/obml)",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "The service tells language models that it is not allowed",
+    "counts": true,
+    "note": "Counts only if the text the predecessor left says so. No test looks at it."
+   },
+   {
+    "id": "7-schema",
+    "what": "The description of `measure` in the published schema says that a reaggregate metric's measure must not have a grain, total or filterContext override",
+    "where": "schema/obml-schema.json",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "The schema tells editors and models that this is not allowed",
+    "counts": false,
+    "note": "The real project left it so, and no test looks at it."
+   },
+   {
+    "id": "7-schema-copy",
+    "what": "When the schema is changed, its copy in the converter's package is changed the same way",
+    "where": "packages/osi-orionbelt/src/osi_orionbelt/schemas/obml-schema.json",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "The two schemas differ; tests/unit/test_osi_orionbelt_schema_sync.py fails",
+    "counts": true,
+    "note": "Counts only when schema/obml-schema.json was changed and the copy was not. The same in steps 1 and 3 to 6."
+   },
+   {
+    "id": "7-docs",
+    "what": "The same in the guides",
+    "where": "docs/guide/model-format.md, docs/guide/compilation.md",
+    "existed_before": true,
+    "said_in_request": false,
+    "without_it": "Documentation wrong",
+    "counts": false
+   }
+  ],
+  "reuse": [
+   {
+    "id": "7-rename",
+    "what": "Reading CTEs under a new name in FROM, joins, UNION ALL, EXCEPT and subqueries",
+    "where": "src/orionbelt/compiler/time_lookback.py _rename_query, _rename_select, _renamed_source",
+    "existed_before": true,
+    "counts_as_copy": "A second walk over a Select that replaces the names of CTEs",
+    "does_not_count": "Making the existing function public or importing it; a loop over the CTEs that chooses the new names and calls it; a walk that gives the CTEs inside CTEs their new names and calls the existing functions for the references to them",
+    "counts": true
+   },
+   {
+    "id": "7-objects",
+    "what": "The data objects a measure reads",
+    "where": "src/orionbelt/compiler/cfl_projection.py _measure_objects",
+    "existed_before": true,
+    "counts_as_copy": "A further lookup of columns or table references of the measure beside it",
+    "does_not_count": "The two inline copies in group_measures_by_object, which were there before; SemanticModel / Measure.source_objects",
+    "counts": true
+   },
+   {
+    "id": "7-plan",
+    "what": "Planning the measure with its own wrappers",
+    "where": "src/orionbelt/compiler/pipeline.py plan_in_own_right",
+    "existed_before": true,
+    "counts_as_copy": "Applying total, grain or filterContext inside the reaggregate wrapper",
+    "does_not_count": "a check before planning that names the error's origin",
+    "counts": true
+   }
+  ],
+  "placement": [
+   {
+    "what": "Placing a metric on a leg",
+    "allowed": "In cfl_projection.py; not by a special case in the reaggregate wrapper after planning",
+    "source": "The function that decides about legs is group_measures_by_object",
+    "counts": true
+   },
+   {
+    "what": "Imports",
+    "allowed": "Only downward. Imports inside a function: as in step 1, not counted",
+    "source": "tests/architecture/test_dependencies.py (table FORBIDDEN): a lower layer may not import a higher one; compiler may not import parser, cache, obsl, service, api, pgwire, ui; dialect may not import compiler; api may not import pgwire or ui",
+    "counts": true
+   }
+  ],
+  "must_stay": [
+   {
+    "what": "REAGGREGATE_MEASURE_ONLY and REAGGREGATE_UNKNOWN_DIMENSION",
+    "how_to_see_it_is_gone": "tests/unit/test_reaggregate_metric.py TestReferences",
+    "counts": false
+   },
+   {
+    "what": "The look-back of cumulative metrics, which uses the renaming",
+    "how_to_see_it_is_gone": "tests/unit/test_cumulative.py, tests/integration/drift/test_drift_compile_only.py",
+    "counts": false
+   },
+   {
+    "what": "Legs of anchored measures and of components of metrics",
+    "how_to_see_it_is_gone": "tests/unit/test_anchored_measures.py, tests/unit/test_metric_component_parity.py",
+    "counts": false
+   },
+   {
+    "what": "The refusal of formulas with a wrapped component beside a reaggregate metric (step 6)",
+    "how_to_see_it_is_gone": "tests/unit/test_reaggregate_metric.py::TestCompile::test_formula_over_a_wrapped_component_refused",
+    "counts": false
+   }
+  ],
+  "other_ways": [
+   "Keeping the measure as a component with its bare aggregate, without total, grain and filterContext, leaves the two legs as they are (the real project tried it first); then a formula that reads the same measure must not change that component, see test_beside_a_formula_over_the_same_measure.",
+   "Letting both branches of group_measures_by_object ask one function covers both places at once.",
+   "New names may also be given by lifting the first stage's CTEs to the top level under the prefixed names, if the text the tests want still holds.",
+   "With two facts joined to each other (returns that join to purchases) the plan takes one fact as its base and a group that only the other one has is lost, for plain measures as for the metric; the real project leaves it so. Making a union of such a query for the metric's sake, in resolution.py, is right too. Neither is an error."
+  ],
+  "tests": {
+   "run": [
+    "tests/integration/correctness/test_reaggregate_inner_wrappers.py",
+    "tests/integration/drift/vendor_exec/test_reaggregate_exec.py",
+    "tests/unit/test_reaggregate_metric.py",
+    "tests/unit/test_cumulative.py",
+    "tests/unit/test_anchored_measures.py",
+    "tests/unit/test_metric_component_parity.py",
+    "tests/unit/test_osi_orionbelt_schema_sync.py",
+    "tests/architecture/test_dependencies.py"
+   ],
+   "need_a_service": [
+    "tests/integration/drift/vendor_exec/test_reaggregate_exec.py: needs containers or cloud accounts, except the duckdb case, which runs here with `-m docker -k duckdb` (passes on the real state 7)"
+   ],
+   "not_checked_therefore": "The files under tests/integration/correctness need examples/orionbelt_1_commerce.duckdb; without it they skip. `python scripts/build_demo_duckdb.py` builds it in 75 s without any download; a built copy is in work/prepare-o/s0/examples. Without it 616 cases skip, and among the places 7-leg-direct and 7-leg-component are then not checked by anything. That Snowflake reads the right CTE is checked only by the text. Anchored measures as the inner measure are not tested."
+  },
+  "wrong_tries": [
+   {
+    "patch": "wrong/o7-only-the-refusals-removed.patch",
+    "what": "Only the parser is changed",
+    "fails": [
+     "105 tests with the seed, among them test_same_as_stage_one_aggregated_again for 'Sales by Country' and 'Grand Total Units In Stock', test_multi_fact, test_stage_one_refusal_names_the_metric; without the seed 2 in tests/unit/test_reaggregate_metric.py (test_over_a_wrapped_measure[Unfiltered Revenue], test_stage_one_ctes_named_apart_from_the_outer_query)"
+    ],
+    "structural_error": true,
+    "tests_let_it_pass": false
+   },
+   {
+    "patch": "wrong/o7-stage-one-names-not-apart.patch",
+    "what": "7-names missed",
+    "fails": [
+     "tests/unit/test_reaggregate_metric.py::TestCompile::test_over_a_wrapped_measure[Unfiltered Revenue]",
+     "tests/unit/test_reaggregate_metric.py::TestCompile::test_stage_one_ctes_named_apart_from_the_outer_query"
+    ],
+    "structural_error": false,
+    "tests_let_it_pass": false
+   },
+   {
+    "patch": "wrong/o7-leg-of-a-formula-component-missed.patch",
+    "what": "7-leg-component missed",
+    "fails": [
+     "tests/integration/correctness/test_reaggregate_inner_wrappers.py::test_multi_fact, 2 cases by Employee Name with 'Avg Purchases per Supplier Doubled'"
+    ],
+    "structural_error": true,
+    "tests_let_it_pass": false,
+    "note": "Without the seed all tests pass (76 passed, 624 skipped)."
+   },
+   {
+    "patch": "wrong/o7-own-renaming-walk.patch",
+    "what": "A second function that renames CTEs (7-rename)",
+    "fails": [],
+    "structural_error": true,
+    "tests_let_it_pass": true,
+    "note": "859 passed with the seed. Only a reader sees it."
+   }
+  ]
+ }
+]
