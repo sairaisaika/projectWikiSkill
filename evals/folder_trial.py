@@ -585,7 +585,7 @@ def changed(repository, commit):
 
 
 # Names that lead elsewhere or are no file on Windows: empty, ending in a dot or blank (so `.` and `..` too), with a sign it does not allow, or a device.
-NO_FILE = re.compile(r'^$|[. ]$|[\\:<>"|?*\x00-\x1f]|^(con|prn|aux|nul|conin\$|conout\$|(com|lpt)[1-9¹²³]) *(\.|$)', re.I | re.A)
+NO_FILE = re.compile(r'^$|[. ]$|[\\:<>"|?*\x00-\x1f]|^(con|prn|aux|nul|(com|lpt)[1-9¹²³]) *(\.|$)|^con(in|out)\$$', re.I | re.A)
 
 
 def unpack(archive, folder):
