@@ -11,14 +11,22 @@ import sys
 from urllib.parse import unquote
 
 PAGES = ('.md', '.markdown', '.mdx')
-LINK = re.compile(r"""\]\(\s*(?:<([^<>\n]+)>|((?:[^()<>\s]|\([^()<>\s]*\))+))|^ {0,3}\[[^\]\n]+\]:[ \t]*(?:<([^<>\n]+)>|(\S+))""", re.M)
+LINK = re.compile(r"""\]\(\s*(?:<([^<>\n]+)>|((?:[^()<>\s]|\([^()<>\s]*\))+))|^(?: {0,3}(?:>|(?:[-+*]|\d{1,9}[.)])(?=[ \t])))* {0,3}\[[^\]\n]+\]:[ \t]*(?:<([^<>\n]+)>|(\S+))""", re.M)
 TAG = re.compile(r'<[A-Za-z][^<>]*>')
-ATTRIBUTE = re.compile(r"""\b(?:src|href|poster|(srcset))\s*=\s*(?:"([^"]*)"|'([^']*)')""", re.I)
+ATTRIBUTE = re.compile(r"""([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?""")
+LEADING = ('src', 'href', 'poster', 'srcset', 'xlink:href')  # attributes that hold an address
 ONE_OF_SET = re.compile(r'(?:^|,)\s*([^\s,]+)')
 # A link written there is text: a fenced block, code in a line, a comment.
-NO_LINK = re.compile(r'^ {0,3}(`{3,}|~{3,})[^\n]*\n.*?(?:^ {0,3}\1[`~]*[ \t]*$|\Z)|(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\n).)+?(?<!`)\2(?!`)|<!--.*?(?:-->|\Z)', re.M | re.S)
+NO_LINK = re.compile(r'^ {0,3}(`{3,}(?=[^`\n]*$)|~{3,})[^\n]*\n.*?(?:^ {0,3}\1[`~]*[ \t]*$|\Z)|(?<!`)(`+)(?!`)(?:(?!\n[ \t]*(?:\n|(?:#{1,6}|[-+*>]|\d{1,9}[.)])[ \t])).)+?(?<!`)\2(?!`)|<!--.*?(?:-->|\Z)', re.M | re.S)
 INDENTED = re.compile(r'(?: {4}| {0,3}\t)[ \t]*\S')
-ITEM = re.compile(r' {0,3}(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)')  # of a list
+# What a line of a Markdown page begins, or what it is when nothing else stands on it.
+ITEM = re.compile(r' {0,3}(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)')
+QUOTE = re.compile(r' {0,3}>')
+HEADING = re.compile(r' {0,3}#{1,6}(?:[ \t]|$)')
+RULE = re.compile(r' {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$')
+UNDERLINE = re.compile(r' {0,3}(?:=+|-+)[ \t]*$')
+FENCE = re.compile(r' {0,3}(`{3,}(?=[^`]*$)|~{3,})')
+COMMENT = re.compile(r' {0,3}<!--')
 ELSEWHERE = re.compile(r'[A-Za-z][A-Za-z0-9+.-]*:|//|#|\?|$')
 PLAIN = r'A-Za-z0-9_@\-'
 WORD = re.compile(rf'(?<![{PLAIN}./\\])[{PLAIN}]*[./\\][{PLAIN}./\\]*')  # a word with a dot or a slash in it
@@ -119,17 +127,24 @@ def leads(name, address):
 def indented_code(text):
     """(start, end) of each line of a Markdown page that is code because of its four spaces. Below a paragraph such a line goes on
     with it, and in a list it may belong to an item, so there it is not taken for code."""
-    start, may_begin, in_list = 0, True, False
+    start, paragraph, in_list, until = 0, False, False, None  # `until` ends a block whose lines mean nothing here
     for line in text.splitlines(keepends=True):
-        if not line.strip():
-            may_begin = True
+        if until:
+            until = None if until.search(line) else until
+        elif not line.strip():
+            paragraph = False
         elif INDENTED.match(line):
-            if may_begin and not in_list:
+            if not paragraph and not in_list:
                 yield start, start + len(line)
         else:
-            heading = line.startswith('#')
-            in_list = bool(ITEM.match(line)) or in_list and not heading and not (may_begin and line[0] not in ' \t')
-            may_begin = heading
+            fence, comment, item = FENCE.match(line), COMMENT.match(line), ITEM.match(line)
+            alone = HEADING.match(line) or RULE.match(line) or paragraph == 'open' and not in_list and UNDERLINE.match(line)
+            if line[0] not in ' \t' and (alone or fence or comment or not paragraph):
+                in_list = False
+            if not in_list and (fence or comment and '-->' not in line):
+                until = re.compile(rf' {{0,3}}{fence[1]}{fence[1][0]}*[ \t]*$' if fence else '-->')
+            in_list = in_list or bool(item) and not alone
+            paragraph = False if alone or fence or comment else 'quoted' if QUOTE.match(line) or paragraph == 'quoted' else 'open'
         start += len(line)
 
 
@@ -140,8 +155,10 @@ def links(text, indents=True):
     inside = []
     for tag in TAG.finditer(text):
         for found in ATTRIBUTE.finditer(tag[0]):
-            kind = found.lastindex
-            for start, said in [(one.start(1), one[1]) for one in ONE_OF_SET.finditer(found[kind])] if found[1] else [(0, found[kind])]:
+            kind, name = found.lastindex, found[1].lower()
+            if kind == 1 or name not in LEADING:
+                continue
+            for start, said in [(one.start(1), one[1]) for one in ONE_OF_SET.finditer(found[kind])] if name == 'srcset' else [(0, found[kind])]:
                 inside.append((tag.start() + found.start(kind) + start, said))
     for start, said in [*((found.start(found.lastindex), found[found.lastindex]) for found in LINK.finditer(text)), *inside]:
         within = any((before := bisect_right(parts, (start, len(text))) - 1) >= 0 and start < parts[before][1] for parts in (no_link, code))

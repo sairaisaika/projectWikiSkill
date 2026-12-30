@@ -78,7 +78,7 @@ class Forms(MoveLists):
                         link('- a\n# b\n    '), link('-a\n\n    '), '    <img src="docs/p.png">\n',
                         link('   # a\n    '), link('#\n    '), link('---\n    '), link(' * * *\n    '), link('a\n===\n    '), link('a\n---\n    '), link('- a\n\n---\n    '), link(f'{FENCE}\n- a\n{FENCE}\n    '), link('~~~\n#a\n~~~~\n    '),
                         link('<!-- a -->\n    '), link('<!--\n- a\n-->\n    '))),
-            *map(change, ('<img src=docs/p.png>\n', '<img alt=a src=docs/p.png />\n', '<use xlink:href="docs/p.png"/>\n')),
+            *map(change, ('<img src=docs/p.png>\n', '<img alt=a src=docs/p.png />\n', '<use xlink:href="docs/p.png"/>\n', '- [k]: docs/p.png\n', '> 1. [k]: docs/p.png\n', link(f'{FENCE} x`y\n'), link('- a ` b\n- ', '\n- c ` d\n'), link('a ` b\n# c ` d\n'))),
             *map(look, ('<img data-src="docs/p.png">\n', '<img alt="src=\'docs/p.png\'">\n', '<img alt="a src=docs/p.png">\n', '<img x.src="docs/p.png">\n')),
             ({**P, 'a.mdx': link('    ')}, TO_IMG, ['a.mdx:1'], []),  # that kind of page has no such code
             *map(look, ('    [d]: docs/p.png\n', '<img mysrc="docs/p.png">\n', link('~~~\n', '\n~~~\n'), link('- y\n\n   ~~~\n   ', '\n   ~~~\n'), link(f'{FENCE}\n'), link(f'{FENCE}\n{FENCE}js\n', f'\n{FENCE}\n'),

@@ -233,7 +233,7 @@ The list has these parts:
 - `starts`: folders that packages start from and that will be another one, such as `src` when it is renamed or `app` goes into it: `from`, `to`, how many `imports` lead there from
   then on, and the settings it is `named_in`. The imports are not listed one by one, because one setting repairs them all; its line is in `to_look_at`. A folder the settings name already is left out;
 - `to_look_at`: for a person,
-  - other lines with an old address: settings, comments, commands, texts, web addresses, a path given name by name such as `"app" / "parser.py"`, and links in a block of code, fenced or behind four spaces.
+  - other lines with an old address: settings, comments, commands, texts, web addresses, a path given name by name such as `"app" / "parser.py"`, and links in a block of code, fenced or behind four spaces. In a list, a quotation or a block of HTML a link behind four spaces counts as a link, though it may be code.
     The end of an address counts when no file that stays has the same end;
   - imports that may lead to more than one file, or that hold only when the file is run by its path, as they lead to one beside it;
   - in the moved files, relative addresses such as `../x.json` or `js/app.js` that no longer hold, and `__file__`, `__dirname`, `import.meta.url` and their like: what is counted from there may be off;
