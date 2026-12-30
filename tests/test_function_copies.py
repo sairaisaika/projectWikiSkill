@@ -51,10 +51,13 @@ class Copies(TwoTrees):
                 ('other words about it', NET.replace('"""Net."""', '"""The sum."""'), 1), ('no words about it', NET.replace('    """Net."""\n', ''), 1),
                 ('another name', NET.replace('def net', 'def gross'), 0), ('another parameter', NET.replace('scale=1', 'scale=2'), 0),
                 ('laid out otherwise', NET.replace('scale=1', 'scale = 1').replace('total < 0', '(total < 0)'), 1), ('async', 'async ' + NET, 0),
-                ('decorated', '@cache\n' + NET, 1), ('in a class', 'class A:\n' + ''.join('    ' + line for line in NET.splitlines(True)), 1)):
+                ('decorated', '@cache\n' + NET, 1), ('said to return a number', NET.replace('scale=1)', 'scale=1) -> int'), 1),
+                ('all other parameters', NET.replace('scale=1)', 'scale=1, *rest)'), 0), ('the type of a parameter', NET.replace('(lines', '(lines: list'), 0), ('in a class', 'class A:\n' + ''.join('    ' + line for line in NET.splitlines(True)), 1)):
             with self.subTest(case=name):
                 self.assertEqual(self.said({'b/x.py': other})['total'], total)
-        self.cases(('two statements', {'b/x.py': short}, {'a/x.py': short}, 0),
+        cases, orders = 'def net(x):\n    match x:\n        case 1:\n            return 2\n', 'def net(x):\n    a = 1\n    b = 2\n    return x\n'
+        self.cases(('a case is no statement', {'b/x.py': cases}, {'a/x.py': cases}, 0), ('in another order', {'b/x.py': orders.replace('a = 1\n    b = 2', 'b = 2\n    a = 1')}, {'a/x.py': orders}, 0),
+                   ('a first call is no description', {'b/x.py': orders.replace('a = 1', 'g(1)')}, {'a/x.py': orders.replace('a = 1', 'g(2)')}, 0), ('two statements', {'b/x.py': short}, {'a/x.py': short}, 0),
                    ('three, one inside another', {'b/x.py': 'def f(x):\n    if x:\n        y = 1\n        return y\n'}, {'a/x.py': 'def f(x):\n    if x:\n        y = 1\n        return y\n'}, 1))
 
     def test_only_what_the_branch_added_is_listed(self):
@@ -65,10 +68,59 @@ class Copies(TwoTrees):
                    ('a second one in a file that has it', {'b/x.py': SAME + '\n\n' + SAME}, {'b/x.py': SAME}, 1))
         self.assertEqual(self.said({'a/x.py': None, 'b/x.py': NET, 'c/x.py': NET})['items'][0]['places'], 2)
 
+    def test_a_function_that_stood_in_two_places_before_is_not_written_a_second_time(self):
+        other = NET.replace('total = 0', 'total = 1')
+        old = {'b/x.py': SAME}
+        self.cases(('both changed alike', {'a/x.py': other, 'b/x.py': other}, old, 0), ('changed alike and one moved', {'a/x.py': other, 'b/x.py': None, 'c/x.py': other}, old, 0),
+                   ('both moved', {'a/x.py': None, 'b/x.py': None, 'c/x.py': NET, 'd/x.py': NET}, old, 0), ('made like a third', {'a/x.py': other, 'b/x.py': other}, {**old, 'c/x.py': other}, 1),
+                   ('one changed', {'a/x.py': other}, old, 0))
+        said = self.said({'a/x.py': other, 'b/x.py': other, 'c/x.py': other}, old)['items']
+        self.assertEqual([(item['places'], item['new'], item['examples'][0]['path']) for item in said], [(3, 1, 'c/x.py')])
+
+    def test_which_place_is_new_when_others_only_moved(self):
+        for name, now, before, apart, wanted in (
+                ('its folder got another name', {'a/x.py': None, 'price/x.py': NET, 'bill/tax.py': NET}, {}, (), ['bill/tax.py']),
+                ('and that place is agreed', {'a/x.py': None, 'price/x.py': NET, 'bill/tax.py': NET}, {}, [{**APART, 'paths': ['price', 'web']}], ['bill/tax.py']),
+                ('to another file', {'a/x.py': None, 'c/y.py': NET, 'd/y.py': NET}, {}, (), ['d/y.py']),
+                ('a second one below the old one', {'b/x.py': SAME + '\n\n' + SAME}, {'b/x.py': SAME}, (), ['b/x.py'])):
+            with self.subTest(case=name):
+                (item,) = self.said(now, before, apart)['items']
+                self.assertEqual([place['path'] for place in item['examples'] if place.get('new')], wanted)
+
+    def test_functions_the_branch_did_not_write(self):
+        close = 'class {}:\n    def close(self):\n        self.lock.acquire()\n        self.file.flush()\n        self.file.close()\n'
+        more = close.format('A') + '\n\nclass B:\n    def close(self):\n        self.pool.shutdown()\n'
+        elsewhere = close.format('C') + '\n\npool = None\n\n\ndef shutdown():\n    pass\n'
+        self.cases(('another of its name in the file', {'d/r.py': more}, {'d/r.py': close.format('A'), 'e/p.py': elsewhere}, 0),
+                   ('its file can be parsed again', {'b/x.py': SAME + 'x = 1\n'}, {'b/x.py': SAME + 'print "x"\n'}, 0),
+                   ('the old one is in a file that cannot be parsed now', {'a/x.py': 'def (:\n', 'b/x.py': NET}, {'c/x.py': NET}, 1))
+
+    def test_a_copy_is_found_however_it_came(self):
+        inside = ('if a:\n    pass\nelse:\n{}', 'try:\n    import a\nexcept ImportError:\n{}', 'try:\n    pass\nfinally:\n{}', 'match a:\n  case 1:\n{}', 'with a:\n  for b in c:\n{}')
+        deeper = ''.join('    ' + line for line in NET.splitlines(True))
+        self.cases(('its end went', {'b/x.py': NET}, {'b/x.py': NET + '    log(total)\n'}, 1), ('the end of a line went', {'b/x.py': NET}, {'b/x.py': NET.replace('return total', 'return total + 1')}, 1),
+                   ('no longer async', {'b/x.py': NET}, {'b/x.py': 'async ' + NET}, 1), ('both async', {'b/x.py': 'async ' + NET}, {'a/x.py': 'async ' + NET}, 1),
+                   *((text, {'b/x.py': text.format(deeper)}, {}, 1) for text in inside), ('in a stub', {'b/x.pyi': NET}, {}, 1), ('in a window program', {'b/x.pyw': NET}, {}, 1),
+                   ('tabs', {'b/x.py': 'class A:\n' + ''.join('\t' + line.replace('    ', '\t') for line in NET.splitlines(True))}, {}, 1),
+                   ('a comment at the edge', {'b/x.py': 'class A:\n' + deeper.replace('    # what is paid', '# what')}, {}, 1), ('a form feed', {'b/x.py': 'q = 1\n\f' + NET}, {}, 1),
+                   ('a separator in a text above', {'b/x.py': 'q = "\u2028"\n' + NET}, {}, 1), ('old line ends', {'b/x.py': NET.replace('\n', '\r').encode()}, {}, 1),
+                   ('a byte order mark', {'b/x.py': b'\xef\xbb\xbf' + NET.encode()}, {}, 1), ('a comment nobody can decode', {'b/x.py': NET.encode() + b'# \xe9\n'}, {}, 1),
+                   ('two spaces', {'b/x.py': NET.replace('def net', 'def  net')}, {}, 1), ('a name with other letters', {'b/x.py': NET.replace('net(', 'gro\u0308\u00dfe(')}, {'a/x.py': NET.replace('net(', 'gr\u00f6\u00dfe(')}, 1))
+        latin = '# coding: latin-1\ndef net(x):\n    a = 1\n    b = "{}"\n    return a, b, x\n'
+        self.cases(('declared as Latin-1, other letters', {'b/x.py': latin.format('\u00e9').encode('latin-1')}, {'a/x.py': latin.format('\u00fc').encode('latin-1')}, 0),
+                   ('declared as Latin-1, the same', {'b/x.py': latin.format('\u00e9').encode('latin-1')}, {'a/x.py': latin.format('\u00e9').partition('\n')[2]}, 1))
+
+    def test_two_of_one_name_in_a_file(self):
+        first, second = NET.replace('total = 0', 'total = 5'), NET.replace('total = 0', 'total = 6')
+        said = self.said({'b/x.py': first + '\n\n' + second}, {'a/x.py': first, 'd/x.py': second})
+        self.assertEqual([(item['places'], item['examples'][0]['line']) for item in said['items']], [(2, 1), (2, 12)])
+        said = self.said({'b/x.py': NET + '\n\n' + NET})
+        self.assertEqual([(item['places'], item['new']) for item in said['items']], [(3, 2)])
+
     def test_the_same_folder_is_no_other_place(self):
         """S-710."""
         self.cases(('two files of one folder', {'b/x.py': NET, 'b/y.py': NET}, {'a/x.py': ''}, 0), ('beside the old one', {'a/y.py': NET}, {}, 0),
-                   ('a folder in the folder', {'a/b/y.py': NET}, {}, 1), ('a new one beside one of two', {'a/y.py': NET}, {'b/x.py': SAME}, 1))
+                   ('a folder in the folder', {'a/b/y.py': NET}, {}, 1), ('and another function of its name elsewhere', {'a/y.py': NET}, {'c/x.py': NET.replace('total = 0', 'total = 5')}, 0), ('a new one beside one of two', {'a/y.py': NET}, {'b/x.py': SAME}, 1))
 
     def test_many_copies_are_one_item(self):
         """S-711."""
@@ -96,6 +148,15 @@ class Copies(TwoTrees):
                    ('something else in the file', {'a/x.py': NET + 'x = 1\n'}, {'b/x.py': SAME}, 0, together), ('only a comment', {'a/x.py': SAME}, {'b/x.py': SAME}, 0, together),
                    ('taken out', {'a/x.py': 'x = 1\n'}, {'b/x.py': SAME}, 1, together), ('newly written both', {'a/x.py': NET, 'b/x.py': other}, {'a/x.py': ''}, 0, together),
                    ('one newly written', {'b/x.py': other}, {}, 0, together), ('moved below the folder', {'a/x.py': None, 'a/y.py': NET}, {'b/x.py': SAME}, 0, {**together, 'paths': ['a', 'b']}))
+        folders, method = {**together, 'paths': ['a', 'b']}, '\n\nclass Z:\n    def net(self):\n        return 1\n'
+        self.cases(('below the folder', {'a/x.py': other}, {'b/x.py': SAME}, 1, folders), ('taken away with its file', {'a/x.py': None}, {'b/x.py': SAME}, 1, together),
+                   ('another function', {'a/x.py': NET + '\n\ndef gross():\n    pass\n'}, {'b/x.py': SAME}, 0, together), ('one more of its name', {'a/x.py': NET + method}, {'b/x.py': SAME}, 0, together),
+                   ('one more file with it', {'a/n.py': NET}, {'b/x.py': SAME}, 0, folders), ('two files changed places', {'a/x.py': other, 'a/y.py': NET}, {'a/y.py': other, 'b/x.py': SAME}, 0, folders),
+                   ('nobody knows what it holds now', {'a/x.py': NET + 'def (:\n'}, {'b/x.py': SAME}, 0, together), ('the other place never had it', {'a/x.py': other}, {'b/x.py': 'x = 1\n'}, 0, together),
+                   ('beside a script', {'a/x.py': other}, {'a/a.ts': '1', 'b/x.py': SAME}, 1, folders))
+        for ending in ('lua', 'ps1', 'dart'):  # languages `check` does not know as code
+            self.cases((ending, {f'a/x.{ending}': '2'}, {f'a/x.{ending}': '1', f'b/x.{ending}': '1'}, 1, {**together, 'paths': [f'a/x.{ending}', f'b/x.{ending}']}),
+                       (ending + ' taken away', {f'a/x.{ending}': None}, {f'a/x.{ending}': '1', f'b/x.{ending}': '1'}, 1, {**together, 'paths': [f'a/x.{ending}', f'b/x.{ending}']}))
         script = {'name': 'net', 'paths': ['a/x.ts', 'b/x.ts'], 'reason': 'x', 'together': True}
         self.cases(('another language goes by the file', {'a/x.ts': '1'}, {'a/x.ts': '', 'b/x.ts': ''}, 1, script), ('both files', {'a/x.ts': '1', 'b/x.ts': '1'}, {'a/x.ts': '', 'b/x.ts': ''}, 0, script))
 
@@ -105,6 +166,21 @@ class Copies(TwoTrees):
         self.assertEqual((said['total'], said['files_not_compared']), (0, 3))
         self.assertIn('3', said['note'])
         self.assertEqual(self.said({'b/x.py': 'def (:\n', 'b/old.go': 'x', 'b/words.md': 'x'}, {'b/old.go': ''})['files_not_compared'], 2)
+
+    def test_a_function_that_is_too_deep_to_compare(self):
+        deep = 'def pick(x):\n    if x == 0:\n        return 0\n' + ''.join(f'    elif x == {n}:\n        return {n}\n' for n in range(1, 900))
+        said = self.said({'b/x.py': deep + '\n\n' + NET}, {'a/y.py': deep})
+        self.assertEqual(([item['name'] for item in said['items']], said['files_not_compared']), (['net'], 1))
+        self.assertEqual(self.said({'a/y.py': deep + 'x = 1\n'}, {'a/y.py': deep, 'b/y.py': deep}, [{**APART, 'name': 'pick', 'paths': ['a/y.py', 'b/y.py'], 'together': True}])['total'], 0)
+
+    def test_the_answer_without_a_whole_comparison(self):
+        self.assertEqual([key in self.said({'b/x.py': 'x = 1\n'}) for key in ('ask', 'note')], [False, False])
+        self.assertIn('1', self.said({'b/x.go': 'x'})['note'])
+        self.assertEqual(self.said({'b/x.rs': 'x'})['files_not_compared'], 1)
+        said = self.said({'.git': 'gitdir: nowhere\n'})
+        self.assertEqual((said['status'], 'note' in said), ('incomplete', False))
+        apart = {**APART, 'paths': ['a', 'c']}
+        self.cases(('the start of a name is no folder', {'ab/x.py': SAME}, {}, 1, apart))
 
     def test_the_result_of_check_stays(self):
         self.said({'b/x.py': SAME})
