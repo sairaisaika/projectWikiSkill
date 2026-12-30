@@ -1,41 +1,17 @@
 """R-32, T-100: `moves` lists, before files are moved, the old and new addresses, the lines to change, those a person must
-look at and the branches that touch the files (S-717 to S-724 and S-850 to S-879 in docs/wiki/sdd-roadmap.md)."""
+look at and the branches that touch the files (S-717 to S-724 and S-850 to S-888 in docs/wiki/sdd-roadmap.md)."""
 import contextlib
 import io
 import json
 import subprocess
 import time
 
-from two_trees import TwoTrees, wiki
+from two_trees import GAIN, MoveLists, wiki
 
-GAIN = 'built apart: it becomes its own wheel'
 AGREED = {'areas': [{'name': 'client', 'path': 'client', 'holds': 'what others import', 'public': True}]}
 
 
-class Moves(TwoTrees):
-    def moves(self, files, moves, target=None, **said):
-        """What `moves` says of a project: `moves` is {old address: new address}."""
-        self.tree('now', files)
-        if any(name.startswith('.github') for name in files):
-            self.git('init', '-q')  # without Git nobody knows which files below .github are the project's
-        return self.asked(moves, target, **said)
-
-    def asked(self, moves, target=None, wrong=False, **said):
-        plan, output = self.root / 'plan.json', io.StringIO()
-        plan.write_text(json.dumps({'gain': GAIN, 'moves': [{'from': old, 'to': new} for old, new in moves.items()], **said}))
-        with contextlib.redirect_stdout(output):
-            self.code = wiki.main(['moves', '--root', str(self.root / 'now'), '--plan', str(plan), *([f'--target={target}'] if target else [])])
-        said = json.loads(output.getvalue())
-        self.assertEqual(said.get('error'), said['error'] if wrong else None)
-        return said
-
-    def lines(self, said, part):
-        return [(one['path'], one['line']) for one in said[part]]
-
-    def git(self, *args):
-        subprocess.run(['git', '-C', str(self.root / 'now'), '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'core.autocrlf=false', *args],
-                       check=True, capture_output=True)
-
+class Moves(MoveLists):
     def test_a_move_list_names_old_and_new_addresses(self):
         files = {f'app/pay/m{n}.py': 'x = 1\n' for n in range(8)}
         users = {'app/main.py': 'import os\nfrom app.pay import m0\nimport app.pay.m1\n', 'app/__init__.py': '', 'web/a.ts': "import { x } from './b'\n", 'web/b.ts': 'export const x = 1\n'}
@@ -235,12 +211,6 @@ class Moves(TwoTrees):
         self.assertIn('plan', self.asked_raw('').lower())
         self.tree('now', {'a.py': '', '.project-wiki/structure.json': '{"areas": [{'})
         self.assertIn('structure.json', self.asked({'a.py': 'b.py'}, wrong=True)['error'])
-
-    def asked_raw(self, text):
-        (self.root / 'plan.json').write_text(text)
-        with contextlib.redirect_stdout(io.StringIO()) as output:
-            wiki.main(['moves', '--root', str(self.root / 'now'), '--plan', str(self.root / 'plan.json')])
-        return json.loads(output.getvalue())['error']
 
     def test_many_links_in_one_file(self):
         files = {'app/pay.py': '', 'a.md': '[a](app/pay.py)\n' * 80000, 'b.js': 'a=require("./app/x.js");\n' * 50000, 'app/x.js': '', 'c.py': 'from app.pay import x\n' * 50000}

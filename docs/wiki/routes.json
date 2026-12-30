@@ -4233,6 +4233,7 @@
         "tests/test_area_references.py",
         "tests/test_function_copies.py",
         "tests/test_move_list.py",
+        "tests/test_move_list_forms.py",
         "tests/test_additions_replay.py"
       ],
       "interface": {
@@ -4293,7 +4294,8 @@
             "moves-command"
           ],
           "tests": [
-            "tests/test_move_list.py"
+            "tests/test_move_list.py",
+            "tests/test_move_list_forms.py"
           ]
         }
       ],
@@ -4314,7 +4316,7 @@
           "scope": "Functions of small trees, held against a base tree."
         },
         {
-          "command": "python -m unittest discover -s tests -p test_move_list.py",
+          "command": "python -m unittest discover -s tests -p test_move_list*.py",
           "scope": "The list for moves in small projects, and in one of 3,000 files."
         },
         {
