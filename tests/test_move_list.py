@@ -345,11 +345,11 @@ class Moves(MoveLists):
 
     def test_how_a_page_may_write_a_link(self):
         files = {'docs/b.md': '', 'docs/c (1).md': '', 'docs/d e.md': '', 'root.md': ''}
-        page = '[a](b.md?x=1#y)\n[a](c%20(1).md)\n[a](<d e.md>)\n[a]: b.md\n[a](/root.md)\n[a](/docs/b.md)\n[a](#x) [b](?x) [c](https://b.md)\n'
+        page = '[a](b.md?x=1#y)\n[a](c%20(1).md)\n[a](<d e.md>)\n\n[a]: b.md\n[a](/root.md)\n[a](/docs/b.md)\n[a](#x) [b](?x) [c](https://b.md)\n'
         for name in ('docs/a.md', 'docs/a.markdown', 'docs/a.mdx'):
             with self.subTest(page=name):
                 said = self.moves({**files, name: page}, {name: 'x/in/' + name})
-                self.assertEqual((self.lines(said, 'to_change'), said['to_look_at']), ([(name, line) for line in (1, 2, 3, 4)], []))
+                self.assertEqual((self.lines(said, 'to_change'), said['to_look_at']), ([(name, line) for line in (1, 2, 3, 5)], []))
 
     def test_an_import_that_may_lead_to_two_files(self):
         self.listed(('two folders of source', {'p/src/pay.py': '', 'p/src/x.py': '', 'q/src/pay.py': '', 'm.py': 'import pay\n'}, {'p/src/pay.py': 'p/src/in/pay.py'}, [], [('m.py', 1)]),
